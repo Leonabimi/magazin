@@ -9,6 +9,7 @@ import { Icon, Pill, Pipeline } from '../ui.tsx'
 import { eur, fmtDate } from '../format.ts'
 import { RouteMap } from './route-map.tsx'
 import { depotCity, fmtDuration, googleMapsStopUrl, usePlannedRoute } from './route-plan.ts'
+import { walkOrder, warehouseLayout } from './warehouse-layout.ts'
 
 function OrderDetail(props) {
   return props.order ? <OrderDrawer {...props} /> : null;
@@ -47,6 +48,7 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, pr
 
   const tabs = [
     role === "warehouse" ? "Pick list" : "Overview",
+    ...(role === "warehouse" || order.stage === "picking" ? ["Layout"] : []),
     "Lines",
     ...(role === "driver" || order.stage === "delivery" ? ["Route"] : []),
     ...(role === "driver" && order.stage === "delivery" ? ["Proof"] : []),
@@ -120,6 +122,7 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, pr
           {tab === "Overview" && <OverviewTab order={order} client={client} products={products} stockOk={stockOk} shortLines={shortLines} overCredit={overCredit} exposure={exposure} limit={limit} overdue={overdue} />}
           {tab === "Lines"    && <LinesTab order={order} products={products} />}
           {tab === "Pick list"&& <PickTab order={order} products={products} />}
+          {tab === "Layout"   && <LayoutTab order={order} products={products} />}
           {tab === "Invoice"  && <InvoiceTab order={order} client={client} products={products} invoice={myInvoices?.find(i => i.order_id === order.apiId)} />}
           {tab === "Customer" && <CustomerTab client={client} invoices={myInvoices} overdue={overdue} />}
           {tab === "Route"    && <RouteTab order={order} businesses={businesses} />}
@@ -203,16 +206,19 @@ function LinesTab({ order, products }) {
 }
 
 function PickTab({ order, products }) {
+  const { bySku } = warehouseLayout(products);
+  const lines = walkOrder<PickLine>(order.lines, bySku);
   const [done, setDone] = React.useState(() => new Set());
   const toggle = (sku) => setDone(prev => { const n = new Set(prev); if (n.has(sku)) n.delete(sku); else n.add(sku); return n; });
   return (
     <div className="pick-list">
-      <div className="fmeta" style={{ marginBottom: 8 }}><span>{done.size} of {order.lines.length} lines picked · {order.items} units</span></div>
-      {order.lines.map(l => {
+      <div className="fmeta" style={{ marginBottom: 8 }}><span>{done.size} of {order.lines.length} lines picked · {order.items} units · sorted in walking order</span></div>
+      {lines.map(l => {
         const p = products.find(x => x.sku === l.sku);
         return (
           <label key={l.sku} className="pick-row" data-done={done.has(l.sku) || undefined}>
             <input type="checkbox" checked={done.has(l.sku)} onChange={() => toggle(l.sku)} />
+            <span className="pick-bay mono">{l.slot?.code || "—"}</span>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 500, fontSize: 13.5 }}>{l.name}</div>
               <div className="mono" style={{ fontSize: 11.5, color: "var(--ink-3)" }}>{l.sku}{p ? ` · ${p.stock} on hand` : ""}{p?.unitsPerCase > 1 ? ` · ${p.unitsPerCase}/case` : ""}</div>
@@ -221,6 +227,50 @@ function PickTab({ order, products }) {
           </label>
         );
       })}
+    </div>
+  );
+}
+
+type PickLine = { sku: string; name: string; qty: number };
+
+// Warehouse floor plan: every aisle/bay, with this order's items pinned in pick order.
+function LayoutTab({ order, products }) {
+  const { aisles, bySku } = warehouseLayout(products);
+  const walk = walkOrder<PickLine>(order.lines, bySku).filter(l => l.slot);
+  const stopOf = new Map(walk.map((l, i) => [l.sku, i + 1]));
+  const qtyOf = new Map<string, number>(order.lines.map(l => [l.sku, l.qty]));
+  const usedAisles = new Set(walk.map(l => l.slot.aisle));
+  const missing = order.lines.filter(l => !bySku.has(l.sku));
+  return (
+    <div className="wh-layout">
+      <div className="wh-hd">
+        <div><b>Warehouse layout</b><div className="fmeta" style={{ margin: 0 }}>{walk.length} pick{walk.length === 1 ? "" : "s"} across {usedAisles.size} aisle{usedAisles.size === 1 ? "" : "s"} · numbers show the walking order</div></div>
+        <div className="wh-legend"><span><i className="wh-swatch hit" />In this order</span><span><i className="wh-swatch" />Other products</span></div>
+      </div>
+      <div className="wh-map">
+        <div className="wh-dock"><span>Packing &amp; dispatch</span></div>
+        {aisles.map((a, ai) => (
+          <div key={a.letter} className="wh-row" data-used={usedAisles.has(a.letter) || undefined}>
+            <span className="wh-row-l" title={a.name}>{a.letter}<small>{a.name}</small></span>
+            <div className="wh-bays" data-dir={ai % 2 ? "rev" : undefined}>
+              {a.slots.map(sl => {
+                const n = stopOf.get(sl.sku);
+                return (
+                  <div key={sl.sku} className={`wh-bay ${n ? "hit" : ""}`} title={`${sl.code} · ${sl.name}${n ? ` · pick ×${qtyOf.get(sl.sku)}` : ""}`}>
+                    {n ? <><b>{n}</b><small>×{qtyOf.get(sl.sku)}</small></> : sl.bay}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+      <ol className="wh-route">
+        {walk.map((l, i) => (
+          <li key={l.sku}><span className="wh-stop">{i + 1}</span><span className="mono wh-code">{l.slot.code}</span><span className="wh-name">{l.name}</span><b className="mono">×{l.qty}</b></li>
+        ))}
+      </ol>
+      {missing.length > 0 && <div className="fmeta">Not in the current catalog: {missing.map(l => l.name).join(", ")}</div>}
     </div>
   );
 }
