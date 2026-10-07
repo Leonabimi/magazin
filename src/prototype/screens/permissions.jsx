@@ -1,5 +1,9 @@
 // screens/permissions.jsx — Owner-only role & permission editor
 
+import * as React from 'react'
+import { Icon } from '../ui.jsx'
+import { activity, toast } from '../runtime.js'
+
 const PERM_GROUPS = [
   {
     g: "Inventory",
@@ -120,8 +124,8 @@ function PermissionsScreen() {
               // /workspace/roles/:id/permissions. Here we just clear the dirty
               // flag and emit a toast + activity event so the UI signals success.
               setDirty(false);
-              window.toast?.("Permission changes saved", { kind: "ok" });
-              window.activity?.("Role permissions updated", "info");
+              toast("Permission changes saved", { kind: "ok" });
+              activity("Role permissions updated", "info");
             }}><Icon name="check" size={13} />Save changes</button>
           )}
         </div>
@@ -288,4 +292,4 @@ function PermissionsScreen() {
   );
 }
 
-window.PermissionsScreen = PermissionsScreen;
+export { PermissionsScreen };

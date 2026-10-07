@@ -1,5 +1,9 @@
 // screens/client-dashboard.jsx — business statistics dashboard for clients
 
+import { STAGES } from '../data.jsx'
+import { Icon, Pill } from '../ui.jsx'
+import { toast } from '../runtime.js'
+
 function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, onOpenProduct }) {
   const myOrders = orders.filter(o => o.clientId === biz.id);
   const active = myOrders.filter(o => o.stage !== "delivered");
@@ -120,7 +124,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
                   <div className="title">{p.product.name}</div>
                   <div className="sub">You usually order every {p.avgGap}d · last: {p.daysSince}d ago · ×{p.avgQty}</div>
                 </div>
-                <button className="btn-accent btn btn-sm" onClick={e => { e.stopPropagation(); addToCart(p.sku, p.avgQty); window.toast?.(`${p.avgQty}× ${p.product.name} added to cart`, { kind: "ok" }); }}>
+                <button className="btn-accent btn btn-sm" onClick={e => { e.stopPropagation(); addToCart(p.sku, p.avgQty); toast(`${p.avgQty}× ${p.product.name} added to cart`, { kind: "ok" }); }}>
                   <Icon name="plus" size={11} />Reorder
                 </button>
               </div>
@@ -234,7 +238,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
               <div key={o.id} className="cdash-recent">
                 <div className="cdash-recent-hd">
                   <span className="mono" style={{ fontWeight: 700 }}>{o.id}</span>
-                  <Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : "accent"} dot>{window.STAGES.find(s => s.id === o.stage)?.label}</Pill>
+                  <Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : "accent"} dot>{STAGES.find(s => s.id === o.stage)?.label}</Pill>
                 </div>
                 <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{o.placed} · {o.items} items</div>
                 <div className="cdash-recent-total mono">€{o.total.toFixed(2)}</div>
@@ -262,4 +266,4 @@ function Sparkline({ data, color }) {
   );
 }
 
-window.ClientDashboard = ClientDashboard;
+export { ClientDashboard };

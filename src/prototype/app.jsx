@@ -1,5 +1,25 @@
 // app.jsx — Login (Owner or Client) → workspace or client portal
 
+import * as React from 'react'
+import api from '../api.js'
+import { ROLE_OPTIONS, SEED_CLIENTS, SEED_EMPLOYEES, SEED_ORDERS, SEED_PRODUCTS, applyOrderTransition } from './data.jsx'
+import { ActivityFeedDrawer, CommandPalette, ToastHost, WeeklyRecap } from './improvements.jsx'
+import { AnalyticsScreen } from './screens/analytics.jsx'
+import { BusinessesScreen } from './screens/businesses.jsx'
+import { ClientPortal } from './screens/client-portal.jsx'
+import { DeliveriesScreen } from './screens/deliveries.jsx'
+import { DemoTour } from './screens/demo-tour.jsx'
+import { EmployeeShell } from './screens/employee-shell.jsx'
+import { EmployeesScreen } from './screens/employees.jsx'
+import { InvoicesScreen } from './screens/invoices.jsx'
+import { LoginScreen } from './screens/login.jsx'
+import { OrderDetail } from './screens/order-detail.jsx'
+import { PermissionsScreen } from './screens/permissions.jsx'
+import { EmptyState, FormField, Modal, PageHead } from './screens/shared.jsx'
+import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel, useTweaks } from './tweaks-panel.jsx'
+import { Avatar, Icon, Pill, Pipeline } from './ui.jsx'
+import { claude, current, mzApp, registerCommandPalette, toast } from './runtime.js'
+
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   "dark": false,
   "density": "regular",
@@ -12,10 +32,10 @@ function App() {
   const [t, setTweak] = useTweaks(TWEAK_DEFAULTS);
   const [user, setUser] = React.useState(null);
   const [route, setRoute] = React.useState("dashboard");
-  const [employees, setEmployees] = React.useState(window.SEED_EMPLOYEES || []);
-  const [businesses, setBusinesses] = React.useState(window.SEED_CLIENTS || []);
-  const [products, setProducts] = React.useState(window.SEED_PRODUCTS || []);
-  const [orders, setOrders] = React.useState(window.SEED_ORDERS || []);
+  const [employees, setEmployees] = React.useState(SEED_EMPLOYEES || []);
+  const [businesses, setBusinesses] = React.useState(SEED_CLIENTS || []);
+  const [products, setProducts] = React.useState(SEED_PRODUCTS || []);
+  const [orders, setOrders] = React.useState(SEED_ORDERS || []);
   const [invoices, setInvoices] = React.useState([]);
   const [aiOpen, setAiOpen] = React.useState(false);
   const [addProdOpen, setAddProdOpen] = React.useState(false);
@@ -23,7 +43,7 @@ function App() {
   const [actOpen, setActOpen] = React.useState(false);
   const [recapOpen, setRecapOpen] = React.useState(false);
 
-  React.useEffect(() => { window.__cmd_open = () => setCmdOpen(true); return () => { delete window.__cmd_open; }; }, []);
+  React.useEffect(() => registerCommandPalette(() => setCmdOpen(true)), []);
 
   // ── Live backend wiring ───────────────────────────────────────────────
   // When the user signed in against the real API (user.live), pull live data
@@ -31,9 +51,8 @@ function App() {
   // write. Offline/demo sign-ins keep the seed data and a no-op reload.
   const live = !!(user && user.live);
   const reload = React.useCallback(async () => {
-    if (!live || !window.api) return;
-    const api = window.api;
-    const ROLE_COLOR = { manager: window.ROLE_OPTIONS?.[0]?.color, finance: window.ROLE_OPTIONS?.[1]?.color, warehouse: window.ROLE_OPTIONS?.[2]?.color, driver: window.ROLE_OPTIONS?.[3]?.color };
+    if (!live) return;
+    const ROLE_COLOR = { manager: ROLE_OPTIONS?.[0]?.color, finance: ROLE_OPTIONS?.[1]?.color, warehouse: ROLE_OPTIONS?.[2]?.color, driver: ROLE_OPTIONS?.[3]?.color };
     const fmtJoined = (iso) => {
       if (!iso) return "";
       const d = new Date(iso);
@@ -60,9 +79,9 @@ function App() {
   }, [live, user]);
 
   React.useEffect(() => {
-    window.__mzApp = { get live() { return live; }, reload, user };
+    mzApp.current = { get live() { return live; }, reload, user };
     if (live) reload();
-    return () => { if (window.__mzApp && window.__mzApp.reload === reload) delete window.__mzApp; };
+    return () => { if (mzApp.current && mzApp.current.reload === reload) delete mzApp.current; };
   }, [live, reload]);
 
   React.useEffect(() => {
@@ -82,15 +101,15 @@ function App() {
     }
   }, [t.dark, t.density, t.accent]);
 
-  React.useEffect(() => { window.CLIENTS = businesses; window.PRODUCTS = products; window.ORDERS = orders; }, [businesses, products, orders]);
+  React.useEffect(() => { current.CLIENTS = businesses; current.PRODUCTS = products; current.ORDERS = orders; }, [businesses, products, orders]);
 
   // Guided demo — signs in as the demo owner (live if reachable, else offline)
   // and flags the session so <DemoTour> overlays the owner workspace.
   const startDemo = React.useCallback(async () => {
     setRoute("dashboard");
     try {
-      await window.api.login("owner@northwind.test", "NW-pass-2026", "owner");
-      const me = await window.api.me();
+      await api.login("owner@northwind.test", "NW-pass-2026", "owner");
+      const me = await api.me();
       setUser({ type: "owner", live: true, tour: true, email: "owner@northwind.test",
                 name: me.user?.name || "Owner", company: me.workspace?.name || "Leon Distribució SL",
                 permissions: me.permissions || [] });
@@ -248,7 +267,7 @@ function App() {
         <DemoTour
           route={route}
           setRoute={setRoute}
-          onExit={() => { try { window.api?.logout?.(); } catch { /* noop */ } setUser(null); }}
+          onExit={() => { try { api?.logout?.(); } catch { /* noop */ } setUser(null); }}
           onEnter={() => setUser(u => ({ ...u, tour: false }))}
         />
       )}
@@ -272,12 +291,12 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
   const editing = open && typeof open === "object" ? open : null;
 
   const save = async (p) => {
-    if (window.__mzApp?.live) {
+    if (mzApp.current?.live) {
       try {
-        if (editing) await window.api.updateProduct(editing.id, p);
-        else await window.api.createProduct(p);
-        await window.__mzApp.reload();
-      } catch (ex) { window.toast?.(ex.message || "Save failed", { kind: "danger" }); }
+        if (editing) await api.updateProduct(editing.id, p);
+        else await api.createProduct(p);
+        await mzApp.current.reload();
+      } catch (ex) { toast(ex.message || "Save failed", { kind: "danger" }); }
       setOpen(false);
       return;
     }
@@ -292,9 +311,9 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
   };
   const remove = async (sku, e) => {
     e?.stopPropagation();
-    if (window.__mzApp?.live) {
+    if (mzApp.current?.live) {
       const prod = products.find(p => p.sku === sku);
-      if (prod) { try { await window.api.deleteProduct(prod.id); await window.__mzApp.reload(); } catch (ex) { window.toast?.(ex.message, { kind: "danger" }); } }
+      if (prod) { try { await api.deleteProduct(prod.id); await mzApp.current.reload(); } catch (ex) { toast(ex.message, { kind: "danger" }); } }
       return;
     }
     setProducts(prev => prev.filter(p => p.sku !== sku));
@@ -528,25 +547,25 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts }) {
   const openLive = openOrder ? (orders.find(o => o.id === openOrder.id) || null) : null;
 
   const advance = async (id) => {
-    if (window.__mzApp?.live) {
+    if (mzApp.current?.live) {
       const order = orders.find(o => o.id === id);
       if (!order) return;
-      try { await window.api.advanceOrder(order); await window.__mzApp.reload(); }
-      catch (ex) { window.toast?.(ex.message || "Advance failed", { kind: "danger" }); }
+      try { await api.advanceOrder(order); await mzApp.current.reload(); }
+      catch (ex) { toast(ex.message || "Advance failed", { kind: "danger" }); }
       return;
     }
     setOrders(prev => prev.map(o => {
       if (o.id !== id) return o;
-      const updates = window.applyOrderTransition({ order: o, products, setProducts });
+      const updates = applyOrderTransition({ order: o, products, setProducts });
       return { ...o, ...updates };
     }));
   };
   const cancel = async (id) => {
     const order = orders.find(o => o.id === id);
     if (!order) return;
-    if (window.__mzApp?.live) {
-      try { await window.api.cancel(order.apiId, "cancelled by owner"); await window.__mzApp.reload(); window.toast?.(`${order.id} cancelled`, { kind: "warn" }); }
-      catch (ex) { window.toast?.(ex.message || "Cancel failed", { kind: "danger" }); }
+    if (mzApp.current?.live) {
+      try { await api.cancel(order.apiId, "cancelled by owner"); await mzApp.current.reload(); toast(`${order.id} cancelled`, { kind: "warn" }); }
+      catch (ex) { toast(ex.message || "Cancel failed", { kind: "danger" }); }
       setOpenOrder(null);
       return;
     }
@@ -561,14 +580,14 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts }) {
     });
     advanceable.forEach(advance);
     const skipped = sel.size - advanceable.length;
-    window.toast?.(
+    toast(
       `${advanceable.length} order${advanceable.length === 1 ? "" : "s"} advanced` +
       (skipped ? ` · ${skipped} skipped (already closed)` : ""),
       { kind: advanceable.length ? "ok" : "info" }
     );
     setSel(new Set());
   };
-  const bulkExport = () => window.toast?.(`Exporting ${sel.size} orders…`, { kind: "info" });
+  const bulkExport = () => toast(`Exporting ${sel.size} orders…`, { kind: "info" });
 
   if (orders.length === 0) return <SoftEmpty title="Orders" body="When a client places an order from the portal it'll appear here." icon="cart" />;
 
@@ -738,7 +757,7 @@ function AIAssistant({ open, setOpen, ctx }) {
     setBusy(true);
     try {
       const sys = `You are Magazin AI, helping an Owner set up their distribution OS. State: ${ctx.employees.length} team, ${ctx.businesses.length} clients, ${ctx.products.length} products, ${ctx.orders.length} orders. Reply briefly (40-70 words), practical.`;
-      const ans = await window.claude.complete({ messages: [{ role: "user", content: `${sys}\n\nUser: ${q}` }] });
+      const ans = await claude().complete({ messages: [{ role: "user", content: `${sys}\n\nUser: ${q}` }] });
       setMsgs(prev => [...prev.slice(0, -1), { who: "bot", text: ans }]);
     } catch (e) {
       setMsgs(prev => [...prev.slice(0, -1), { who: "bot", text: "Add a business under Businesses, then a couple of products, then sign out and sign back in as Client — pick the business and place a test order." }]);
@@ -767,8 +786,6 @@ function AIAssistant({ open, setOpen, ctx }) {
   );
 }
 
-// The employee shell (loaded earlier) renders <ProductsScreen> for the manager
-// "Product catalog" tab — expose it so that cross-file reference resolves.
-window.ProductsScreen = ProductsScreen;
 
-ReactDOM.createRoot(document.getElementById("root")).render(<><App /><ToastHost /></>);
+
+export { App, ProductsScreen };

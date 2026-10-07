@@ -4,26 +4,30 @@
 //   - ActivityFeed: live event log drawer
 //   - hooks: useToast(), pushActivity()
 //
-// Mounted once in <App>. Other code calls window.toast(...) / window.activity(...).
+// Mounted once in <App>. Other code calls toast(...) / activity(...) from runtime.js.
+
+import * as React from 'react'
+import api from '../api.js'
+import { Modal } from './screens/shared.jsx'
+import { Icon } from './ui.jsx'
+import { mzApp, openCommandPalette, registerActivity, registerToast, toast } from './runtime.js'
 
 // ============================================================
 // Toast + Undo
 // ============================================================
+
 function ToastHost() {
   const [toasts, setToasts] = React.useState([]);
   const idRef = React.useRef(1);
 
-  React.useEffect(() => {
-    window.toast = (msg, opts = {}) => {
+  React.useEffect(() => registerToast((msg, opts = {}) => {
       const id = idRef.current++;
       const t = { id, msg, kind: opts.kind || "info", undo: opts.undo || null, action: opts.action || null };
       setToasts(prev => [...prev, t]);
       const ttl = opts.ttl ?? 5000;
       setTimeout(() => setToasts(prev => prev.filter(x => x.id !== id)), ttl);
       return id;
-    };
-    return () => { delete window.toast; };
-  }, []);
+    }), []);
 
   const dismiss = (id) => setToasts(prev => prev.filter(x => x.id !== id));
 
@@ -54,19 +58,16 @@ function ActivityFeedDrawer({ open, onClose }) {
   const [loading, setLoading] = React.useState(false);
   const seededRef = React.useRef(false);
 
-  React.useEffect(() => {
-    window.activity = (msg, kind = "info", who = null) => {
+  React.useEffect(() => registerActivity((msg, kind = "info", who = null) => {
       setEvents(prev => [{ id: Date.now() + Math.random(), msg, kind, who, t: new Date() }, ...prev].slice(0, 80));
-    };
-    return () => { delete window.activity; };
-  }, []);
+    }), []);
 
   // When live, pull the real workspace activity log each time the drawer opens.
   React.useEffect(() => {
     if (!open) return;
-    if (window.__mzApp?.live && window.api) {
+    if (mzApp.current?.live && api) {
       setLoading(true);
-      window.api.activity(60).then(rows => {
+      api.activity(60).then(rows => {
         const sev = { warning: "warn", error: "danger", critical: "danger" };
         setEvents(rows.map(r => ({
           id: r.id,
@@ -146,7 +147,7 @@ function CommandPalette({ open, onClose, businesses = [], products = [], orders 
 
   React.useEffect(() => {
     const fn = (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); window.__cmd_open?.(); }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openCommandPalette(); }
     };
     window.addEventListener("keydown", fn);
     return () => window.removeEventListener("keydown", fn);
@@ -263,13 +264,10 @@ function WeeklyRecap({ open, onClose, businesses, products, orders }) {
       </div>
       <div className="modal-foot">
         <button className="btn" onClick={onClose}>Close</button>
-        <button className="btn-accent btn" onClick={() => { window.toast?.("Recap would be emailed weekly to owner@magazin.com", { kind: "ok" }); onClose(); }}><Icon name="check" size={13} />Enable weekly emails</button>
+        <button className="btn-accent btn" onClick={() => { toast("Recap would be emailed weekly to owner@magazin.com", { kind: "ok" }); onClose(); }}><Icon name="check" size={13} />Enable weekly emails</button>
       </div>
     </Modal>
   );
 }
 
-window.ToastHost = ToastHost;
-window.ActivityFeedDrawer = ActivityFeedDrawer;
-window.CommandPalette = CommandPalette;
-window.WeeklyRecap = WeeklyRecap;
+export { ToastHost, ActivityFeedDrawer, CommandPalette, WeeklyRecap };

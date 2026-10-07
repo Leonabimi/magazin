@@ -1,5 +1,7 @@
 // screens/shared.jsx — reusable bits for the new flow
 
+import { Icon } from '../ui.jsx'
+
 function PageHead({ title, sub, actions }) {
   return (
     <div className="page-hd">
@@ -50,4 +52,4 @@ function FormField({ label, children }) {
   );
 }
 
-Object.assign(window, { PageHead, EmptyState, Modal, FormField });
+export { PageHead, EmptyState, Modal, FormField };

@@ -1,5 +1,8 @@
 // screens/client-catalog.jsx — overhauled catalog with modern category selector, better cards, product detail drawer
 
+import * as React from 'react'
+import { Icon } from '../ui.jsx'
+
 const CAT_ICONS = {
   "All": "boxes",
   "Beer": "pkg",
@@ -266,5 +269,4 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
   );
 }
 
-window.ClientCatalog = ClientCatalog;
-window.ProductDrawer = ProductDrawer;
+export { ClientCatalog, ProductDrawer };

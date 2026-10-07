@@ -1,42 +1,49 @@
 // screens/businesses.jsx — clients (businesses we supply)
 
+import * as React from 'react'
+import api from '../../api.js'
+import { pickColor } from '../data.jsx'
+import { EmptyState, FormField, Modal, PageHead } from './shared.jsx'
+import { Avatar, Icon, Pill } from '../ui.jsx'
+import { activity, mzApp, toast } from '../runtime.js'
+
 function BusinessesScreen({ businesses, setBusinesses }) {
   // open: false | true (new) | business object (edit)
   const [open, setOpen] = React.useState(false);
   const editing = open && typeof open === "object" ? open : null;
 
   const save = async (b) => {
-    if (window.__mzApp?.live) {
+    if (mzApp.current?.live) {
       try {
-        if (editing) { await window.api.updateBusiness(editing.id, b); window.toast?.(`${b.name} updated`, { kind: "ok" }); }
-        else { await window.api.createBusiness(b); window.toast?.(`${b.name} added`, { kind: "ok" }); }
-        await window.__mzApp.reload();
-      } catch (ex) { window.toast?.(ex.message || "Save failed", { kind: "danger" }); }
+        if (editing) { await api.updateBusiness(editing.id, b); toast(`${b.name} updated`, { kind: "ok" }); }
+        else { await api.createBusiness(b); toast(`${b.name} added`, { kind: "ok" }); }
+        await mzApp.current.reload();
+      } catch (ex) { toast(ex.message || "Save failed", { kind: "danger" }); }
       setOpen(false);
       return;
     }
     if (editing) {
       setBusinesses(prev => prev.map(x => x.id === editing.id ? { ...x, ...b, id: editing.id, balance: x.balance, color: x.color } : x));
-      window.toast?.(`${b.name} updated`, { kind: "ok" });
-      window.activity?.(`Business updated: ${b.name}`, "info");
+      toast(`${b.name} updated`, { kind: "ok" });
+      activity(`Business updated: ${b.name}`, "info");
     } else {
-      const newBiz = { id: `C-${String(1000 + businesses.length + 1)}`, ...b, balance: 0, color: window.pickColor(businesses.length) };
+      const newBiz = { id: `C-${String(1000 + businesses.length + 1)}`, ...b, balance: 0, color: pickColor(businesses.length) };
       setBusinesses(prev => [...prev, newBiz]);
-      window.toast?.(`${b.name} added`, { kind: "ok" });
-      window.activity?.(`New business added: ${b.name}`, "info");
+      toast(`${b.name} added`, { kind: "ok" });
+      activity(`New business added: ${b.name}`, "info");
     }
     setOpen(false);
   };
 
   const remove = async (biz, e) => {
     e?.stopPropagation();
-    if (window.__mzApp?.live) {
-      try { await window.api.deleteBusiness(biz.id); await window.__mzApp.reload(); window.toast?.(`${biz.name} removed`, { kind: "warn" }); }
-      catch (ex) { window.toast?.(ex.message || "Delete failed", { kind: "danger" }); }
+    if (mzApp.current?.live) {
+      try { await api.deleteBusiness(biz.id); await mzApp.current.reload(); toast(`${biz.name} removed`, { kind: "warn" }); }
+      catch (ex) { toast(ex.message || "Delete failed", { kind: "danger" }); }
       return;
     }
     setBusinesses(prev => prev.filter(x => x.id !== biz.id));
-    window.toast?.(`${biz.name} removed`, {
+    toast(`${biz.name} removed`, {
       kind: "warn",
       undo: () => setBusinesses(prev => [...prev, biz]),
     });
@@ -153,4 +160,4 @@ function BusinessForm({ initial, onSubmit, onClose }) {
   );
 }
 
-window.BusinessesScreen = BusinessesScreen;
+export { BusinessesScreen };

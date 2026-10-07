@@ -5,13 +5,12 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  globalIgnores(['dist', '**/node_modules', 'e2e/report', 'e2e/test-results']),
 
-  // Real ES modules (entry, globals shim, API client) — full strictness,
-  // including the react-hooks and react-refresh rule sets.
+  // Frontend (browser) — full strictness, including the react-hooks rule set
+  // (which carries the React Compiler's rules-of-react checks).
   {
-    files: ['**/*.{js,jsx}'],
-    ignores: ['src/prototype/**', '*.config.js'],
+    files: ['src/**/*.{js,jsx}'],
     extends: [
       js.configs.recommended,
       reactHooks.configs.flat.recommended,
@@ -23,30 +22,15 @@ export default defineConfig([
     },
   },
 
-  // Handoff-bundle prototype: each module installs/consumes symbols on `window`
-  // (React, Icon, STAGES, …) rather than importing them, and exposes components
-  // via Object.assign(window, …). It was authored against <script type=text/babel>
-  // semantics, so the module-oriented rules (no-undef / no-unused-vars / the
-  // react-hooks & react-refresh rule sets) don't model it — lint it with the
-  // base recommended rules only.
+  // Node side: backend, e2e/Playwright, and config files.
   {
-    files: ['src/prototype/**/*.{js,jsx}'],
-    extends: [js.configs.recommended],
-    languageOptions: {
-      globals: { ...globals.browser, React: 'readonly', ReactDOM: 'readonly' },
-      parserOptions: { ecmaFeatures: { jsx: true } },
-    },
-    rules: {
-      'no-undef': 'off',
-      'no-unused-vars': 'off',
-      'no-empty': 'off',
-    },
-  },
-
-  // Node-side config files.
-  {
-    files: ['*.config.js'],
+    files: ['backend/**/*.js', 'e2e/**/*.js', '*.config.js'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // Playwright page.evaluate() callbacks run in the browser.
+    files: ['e2e/**/*.js'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 ])

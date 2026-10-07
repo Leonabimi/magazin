@@ -1,6 +1,6 @@
 // Magazin API client — connects the prototype UI to the magazin-api backend.
 //
-// Exposed as `window.api`. All methods return parsed JSON and throw an Error
+// Default export. All methods return parsed JSON and throw an Error
 // (with `.code` / `.status` / `.details`) on a non-2xx response. Adapter
 // helpers map backend rows onto the prototype's seed shapes so the existing
 // screens render live data without rewrites.
@@ -289,5 +289,4 @@ function adaptOrder(r) {
 
 api.ApiError = ApiError
 api.colorFor = colorFor
-window.api = api
 export default api
