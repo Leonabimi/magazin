@@ -403,3 +403,10 @@ img, svg, video { max-width: 100%; }
   .seg::-webkit-scrollbar { display: none; }
   .seg > button { white-space: nowrap; flex-shrink: 0; }
 }
+
+/* The desktop "sidebar on the canvas" look makes the sidebar transparent;
+   as a slide-over drawer it needs a solid sheet under its items. */
+@media (max-width: 980px) {
+  .sidebar, .port-side { background: var(--bg, #F3F4F8) !important; }
+  .shell[data-nav="open"] .sidebar, .port-shell[data-nav="open"] .port-side { box-shadow: var(--sh-lg, 0 20px 60px rgba(0,0,0,.25)) !important; }
+}
