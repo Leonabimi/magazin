@@ -4,6 +4,8 @@
 import * as React from 'react'
 import { Icon } from './ui.tsx'
 import { installKind, onInstallChange, promptInstall } from '../pwa.ts'
+import { haptic } from '../native.ts'
+import { mzApp } from './runtime.ts'
 
 /** A thin banner while the device has no connection. */
 export function OfflineBanner() {
@@ -67,4 +69,66 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
       </div>
     );
   }
+}
+
+/** Pull down at the top of a screen to reload the live data (touch devices). */
+export function PullToRefresh() {
+  const [pull, setPull] = React.useState(0);
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    const TRIGGER = 70;
+    let startY = 0, active = false, dist = 0;
+    const scrollerOf = (el: Element | null): Element => {
+      for (let a = el; a && a !== document.body; a = a.parentElement) {
+        const s = getComputedStyle(a);
+        if (/(auto|scroll)/.test(s.overflowY) && a.scrollHeight > a.clientHeight) return a;
+      }
+      return document.scrollingElement || document.documentElement;
+    };
+    const blocked = () => !mzApp.current?.live || !!document.querySelector('.modal-bg, .od-drawer, .nav-scrim, .cmd-back, .drw-back, .leaflet-dragging');
+    const onStart = (e: TouchEvent) => {
+      active = false; dist = 0;
+      if (e.touches.length !== 1 || blocked()) return;
+      const target = e.target as Element;
+      if (target.closest('.leaflet-container, input, textarea, select')) return;
+      if (scrollerOf(target).scrollTop > 0) return;
+      startY = e.touches[0].clientY; active = true;
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!active) return;
+      dist = e.touches[0].clientY - startY;
+      if (dist <= 0) { setPull(0); return; }
+      setPull(Math.min(110, dist * 0.55));
+    };
+    const onEnd = async () => {
+      if (!active) return;
+      active = false;
+      const go = dist * 0.55 >= TRIGGER;
+      setPull(0);
+      if (!go) return;
+      haptic('tap');
+      setBusy(true);
+      try { await mzApp.current?.reload?.(); } finally { setBusy(false); }
+    };
+    window.addEventListener('touchstart', onStart, { passive: true });
+    window.addEventListener('touchmove', onMove, { passive: true });
+    window.addEventListener('touchend', onEnd);
+    window.addEventListener('touchcancel', onEnd);
+    return () => {
+      window.removeEventListener('touchstart', onStart);
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('touchend', onEnd);
+      window.removeEventListener('touchcancel', onEnd);
+    };
+  }, []);
+  if (!pull && !busy) return null;
+  const ready = pull >= 70;
+  return (
+    <div className="ptr" style={{ transform: `translate(-50%, ${busy ? 64 : pull}px)` }} aria-hidden={!busy} role={busy ? "status" : undefined}>
+      <span className={`ptr-ic${busy ? " spin" : ""}`} style={busy ? undefined : { transform: `rotate(${pull * 3}deg)`, opacity: Math.min(1, pull / 70) }}>
+        <Icon name="reorder" size={16} />
+      </span>
+      {busy ? <span className="ptr-lbl">Refreshing…</span> : ready ? <span className="ptr-lbl">Release to refresh</span> : null}
+    </div>
+  );
 }
