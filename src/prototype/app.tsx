@@ -136,6 +136,18 @@ function App() {
     ]);
   }, [live, user]);
 
+  // Back from the background (phone app or a long-hidden tab) → pull fresh data.
+  React.useEffect(() => {
+    if (!live) return;
+    let hiddenAt = 0;
+    const onVis = () => {
+      if (document.hidden) hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 60000) reload();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [live, reload]);
+
   React.useEffect(() => {
     mzApp.current = { get live() { return live; }, reload, user };
     if (live) reload();
