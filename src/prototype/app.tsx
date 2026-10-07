@@ -547,7 +547,9 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
 
   const stats = [
     { lbl: "Revenue · 30 days", v: eur0(rev30), sub: d ? `${d.label} vs previous 30 days` : `${last30.length} order${last30.length === 1 ? "" : "s"}`, route: "analytics", icon: "chart", tone: d && !d.flat && !d.up ? "warn" : "" },
-    { lbl: missingCost ? "Gross margin (est.)" : "Gross margin", v: `${margin.toFixed(1)}%`, sub: missingCost ? "some products have no cost price" : margin > 30 ? "healthy" : "review pricing", route: "analytics", icon: "chart", tone: margin < 20 ? "warn" : "" },
+    revenue > 0
+      ? { lbl: missingCost ? "Gross margin (est.)" : "Gross margin", v: `${margin.toFixed(1)}%`, sub: missingCost ? "some products have no cost price" : margin > 30 ? "healthy" : "review pricing", route: "analytics", icon: "chart", tone: margin < 20 ? "warn" : "" }
+      : { lbl: "Gross margin", v: "—", sub: "shows after the first order", route: "analytics", icon: "chart", tone: "" },
     { lbl: "Awaiting approval", v: int(pendingOrders.length), sub: pendingOrders.length ? `${eur0(pendingOrders.reduce((s, o) => s + o.total, 0))} waiting` : "nothing waiting", route: "orders", icon: "cart", tone: pendingOrders.length ? "warn" : "" },
     { lbl: "Receivables", v: eur0(openAR), sub: overdueInv.length ? `${eur0(overdueAmt)} overdue` : "nothing overdue", route: "invoices", icon: "invoice", tone: overdueInv.length ? "bad" : "" },
   ];
@@ -760,7 +762,7 @@ function RecentActivity({ live }) {
 function ProgressRing({ pct }) {
   const r = 32, c = 2 * Math.PI * r;
   return (
-    <svg width="80" height="80">
+    <svg width="80" height="80" viewBox="0 0 80 80">
       <circle cx="40" cy="40" r={r} fill="none" stroke="var(--line)" strokeWidth="6" />
       <circle cx="40" cy="40" r={r} fill="none" stroke="var(--accent)" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(pct/100)*c} ${c}`} transform="rotate(-90 40 40)" />
       <text x="40" y="46" textAnchor="middle" fontSize="18" fontWeight="600" fill="var(--ink)">{pct}%</text>

@@ -264,3 +264,12 @@ img, svg, video { max-width: 100%; }
 .login-server-msg { font-size: 12px; display: flex; align-items: center; gap: 4px; }
 .login-server-msg.bad { color: var(--danger, #c0392b); }
 .login-server-msg.ok { color: var(--ok, #1f8a4c); }
+
+/* Setup card: the progress ring keeps its size next to a long heading. */
+.setup-progress { flex-shrink: 0; }
+.setup-hd > div:first-child { min-width: 0; }
+@media (max-width: 640px) {
+  .setup-hd h2 { font-size: 20px !important; }
+  .setup-progress svg { width: 64px; height: 64px; }
+  .setup-progress { margin-right: -4px; }
+}

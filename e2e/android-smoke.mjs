@@ -1,0 +1,121 @@
+// android-smoke.mjs — drives the real Android app on an emulator.
+// Playwright attaches to the app's WebView over adb, signs in as the owner and
+// a driver, opens real screens, presses the hardware back button, and saves
+// device screenshots (status bar included) to e2e/android-shots/.
+//
+// Expects: an emulator/device on adb with the debug APK installed, and the API
+// reachable from it (CI: http://10.0.2.2:3001 with the test fixture loaded).
+import { _android as android } from '@playwright/test'
+import { mkdirSync, writeFileSync } from 'node:fs'
+
+const PKG = 'app.magazin.distribution'
+const OUT = new URL('./android-shots/', import.meta.url).pathname
+mkdirSync(OUT, { recursive: true })
+
+const [device] = await android.devices()
+if (!device) throw new Error('no adb device')
+console.log('device:', device.model(), device.serial())
+
+let n = 0
+const shot = async (name) => {
+  const file = `${OUT}${String(++n).padStart(2, '0')}-${name}.png`
+  writeFileSync(file, await device.screenshot())
+  console.log('  shot', file)
+}
+const step = (s) => console.log(`\n▶ ${s}`)
+const failures = []
+const check = (cond, label) => { console.log(`  ${cond ? '✓' : '✗'} ${label}`); if (!cond) failures.push(label) }
+
+try {
+  step('launch')
+  await device.shell(`am force-stop ${PKG}`)
+  await device.shell(`am start -n ${PKG}/.MainActivity`)
+  const webview = await device.webView({ pkg: PKG }, { timeout: 60000 })
+  const page = await webview.page()
+  await page.waitForSelector('.login-card', { timeout: 60000 })
+  await page.waitForTimeout(1500)
+  check(await page.evaluate(() => document.documentElement.getAttribute('data-platform')) === 'android', 'runs as the native Android app')
+  await shot('sign-in')
+
+  const signIn = async (pg, portal, email) => {
+    await pg.click(`.portal-card:has-text("${portal}")`)
+    await pg.fill('input[type=email]', email)
+    await pg.fill('input[type=password]', 'demo1234')
+    await pg.click('.login-cta')
+  }
+  const signOut = async (pg) => {
+    const menu = pg.locator('.topbar-menu, .mbar button').first()
+    if (await menu.isVisible().catch(() => false)) { await menu.click(); await pg.waitForTimeout(400) }
+    await pg.locator('[aria-label="Sign out"], button:has-text("Sign out")').first().click()
+    await pg.waitForSelector('.login-card', { timeout: 15000 })
+  }
+
+  step('owner signs in')
+  await signIn(page, 'Owner', 'owner@leon.es')
+  await page.waitForSelector('.main', { timeout: 30000 })
+  await page.waitForTimeout(2500)
+  check(await page.locator('.kpi, .dcard').count() > 0, 'owner dashboard renders')
+  await shot('owner-dashboard')
+
+  step('owner opens orders and an order')
+  await page.locator('.topbar-menu, .mbar button').first().click()
+  await page.waitForTimeout(400)
+  await shot('owner-drawer')
+  await page.locator('.sb-item:has-text("Orders")').first().click()
+  await page.waitForTimeout(1500)
+  await shot('owner-orders')
+  const row = page.locator('tbody tr, .ord-card, .order-row').first()
+  if (await row.count()) {
+    await row.click()
+    await page.waitForSelector('.od-drawer, .modal', { timeout: 10000 })
+    await page.waitForTimeout(800)
+    await shot('order-detail')
+    step('hardware back closes the order')
+    await device.shell('input keyevent KEYCODE_BACK')
+    await page.waitForTimeout(800)
+    check(await page.locator('.od-drawer').count() === 0, 'back button closed the order sheet')
+    check(await page.locator('.main').count() === 1, 'app still open after back')
+  }
+
+  step('session survives an app restart')
+  await device.shell(`am force-stop ${PKG}`)
+  await device.shell(`am start -n ${PKG}/.MainActivity`)
+  const wv2 = await device.webView({ pkg: PKG }, { timeout: 60000 })
+  const page2 = await wv2.page()
+  await page2.waitForSelector('.main, .login-card', { timeout: 60000 })
+  check(await page2.locator('.main').count() === 1, 'reopened straight into the workspace')
+  await page2.waitForTimeout(1500)
+  await shot('after-restart')
+
+  step('driver signs in and opens the route')
+  const p = page2
+  await signOut(p)
+  await signIn(p, 'Staff', 'andreu@leon.es')
+  await p.waitForSelector('.port-main, .emp-shell, .port-nav', { timeout: 30000 })
+  await p.waitForTimeout(2000)
+  await shot('driver-tasks')
+  const routeTab = p.locator('.port-nav-item:has-text("route"), .port-nav-item:has-text("Route"), button:has-text("Today\'s route")').first()
+  if (await routeTab.count()) {
+    const menu = p.locator('.topbar-menu, .mbar button').first()
+    if (!(await routeTab.isVisible()) && await menu.isVisible().catch(() => false)) { await menu.click(); await p.waitForTimeout(400) }
+    await routeTab.click()
+    await p.waitForTimeout(5000)
+    check(await p.locator('.rm-map, .leaflet-container').count() > 0, 'route map renders')
+    await shot('driver-route')
+  }
+
+  step('client signs in')
+  await signOut(p)
+  await signIn(p, 'Client', 'orders@barcremat.com')
+  await p.waitForTimeout(4000)
+  await shot('client-portal')
+} catch (e) {
+  failures.push(String(e?.message || e).split('\n')[0])
+  console.error(e)
+  await shot('failure').catch(() => {})
+} finally {
+  await device.close()
+}
+
+console.log(failures.length ? `\n✗ ${failures.length} failure(s):\n - ${failures.join('\n - ')}` : '\n✓ Android smoke test passed')
+process.exit(failures.length ? 1 : 0)
