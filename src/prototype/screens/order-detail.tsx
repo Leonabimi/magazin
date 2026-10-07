@@ -1,34 +1,62 @@
-// screens/order-detail.jsx — shared order drawer, used by every role
+// screens/order-detail.tsx — shared order drawer, used by every role.
+// Everything shown here comes from the order, its customer record, the catalog
+// and (when given) invoices — no placeholder figures.
 
 import * as React from 'react'
 import { STAGES, computeOrderTotals } from '../data.tsx'
 import { FormField } from './shared.tsx'
-import { Avatar, Icon, Pill, Pipeline } from '../ui.tsx'
+import { Icon, Pill, Pipeline } from '../ui.tsx'
+import { eur, fmtDate } from '../format.ts'
+import { RouteMap } from './route-map.tsx'
+import { depotCity, fmtDuration, googleMapsStopUrl, usePlannedRoute } from './route-plan.ts'
 
 function OrderDetail(props) {
   return props.order ? <OrderDrawer {...props} /> : null;
 }
 
+// "3h", "2d" — how long ago a timestamp was.
+function ago(iso, now) {
+  if (!iso) return null;
+  const m = Math.max(0, (now - new Date(iso).getTime()) / 60000);
+  if (m < 60) return `${Math.round(m)}m`;
+  if (m < 48 * 60) return `${Math.round(m / 60)}h`;
+  return `${Math.round(m / 1440)}d`;
+}
+const when = (iso) => iso ? `${fmtDate(iso)} · ${new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : null;
+
 // Split from OrderDetail so the hooks below always run in the same order.
-function OrderDrawer({ order, role = "manager", onClose, onAdvance, onAction, onCancel, products = [] }) {
-  const stageIdx = STAGES.findIndex(s => s.id === order.stage);
-  const slaMinutes = 45;
-  const placedHM = order.placed || "—";
-  const stockOk = order.lines.every(l => {
+function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, products = [], businesses = [], invoices = null }) {
+  // The order row only carries the customer's name/city; the business record has the rest.
+  const biz = businesses.find(b => b.id === (order.clientId || order.client.id)) || {};
+  const client = { ...order.client, ...biz, name: order.client.name || biz.name, city: order.client.city || biz.city, tier: biz.tier || order.client.tier };
+  const myInvoices = invoices ? invoices.filter(i => i.business_id === client.id && i.status !== "void") : null;
+  const overdue = myInvoices ? myInvoices.filter(i => i.overdue) : null;
+
+  const shortLines = order.lines.filter(l => {
     const p = products.find(x => x.sku === l.sku);
-    return !p || (p.stock || 0) >= l.qty;
+    if (!p) return false;
+    // Before picking, this order's own units are already in `reserved`.
+    const avail = ["pending", "approved", "picking"].includes(order.stage) ? (p.stock || 0) : (p.available ?? p.stock ?? 0);
+    return avail < l.qty;
   });
-  const creditUsed = (order.client.usedCredit || 0) + order.total;
-  const overCredit = creditUsed > (order.client.limit || Infinity);
+  const stockOk = shortLines.length === 0;
+  const limit = Number(client.limit) || 0;
+  const balance = Number(client.balance) || 0;
+  const exposure = balance + (order.stage === "pending" || order.stage === "approved" ? order.total : 0);
+  const overCredit = limit > 0 && exposure > limit;
 
-  const RoleTabs = {
-    manager:   ["Overview", "Lines", "Checks", "Notes"],
-    finance:   ["Overview", "Lines", "Invoice", "Customer"],
-    warehouse: ["Pick list", "Lines", "Layout", "Notes"],
-    driver:    ["Route", "Lines", "Customer", "Proof"],
-  }[role] || ["Overview", "Lines"];
-
-  const [tab, setTab] = React.useState(RoleTabs[0]);
+  const tabs = [
+    role === "warehouse" ? "Pick list" : "Overview",
+    "Lines",
+    ...(role === "driver" || order.stage === "delivery" ? ["Route"] : []),
+    ...(role === "driver" && order.stage === "delivery" ? ["Proof"] : []),
+    ...(role === "finance" || role === "manager" ? ["Invoice"] : []),
+    "Customer",
+    "Timeline",
+  ];
+  const [tab, setTab] = React.useState(tabs[0]);
+  const [now] = React.useState(() => Date.now());
+  const [proof, setProof] = React.useState({ signedByName: client.contact || "", notes: "" });
 
   React.useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
@@ -36,34 +64,38 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onAction, on
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  const age = ago(order.placedAt, now);
+  const stale = order.stage === "pending" && order.placedAt && now - new Date(order.placedAt).getTime() > 24 * 3600 * 1000;
+  const canAct = onAdvance && order.stage !== "delivered" && order.stage !== "cancelled";
+
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="od-drawer" onClick={e => e.stopPropagation()}>
         <header className="od-hd">
           <div className="od-hd-l">
-            <button className="iconbtn" onClick={onClose}><Icon name="return" size={13} /></button>
+            <button className="iconbtn" onClick={onClose} aria-label="Close"><Icon name="return" size={13} /></button>
             <div className="od-id">
               <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)", letterSpacing: "0.06em" }}>ORDER</div>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>{order.id}</h2>
                 <Pill kind="accent">{order.channel}</Pill>
                 {order.priority === "High" && <Pill kind="warn">High priority</Pill>}
-                <span className={`od-sla ${stageIdx >= 2 ? "ok" : "warn"}`}><Icon name="clock" size={11} />SLA · {slaMinutes}m</span>
+                {age && order.stage !== "delivered" && <span className={`od-sla ${stale ? "warn" : "ok"}`}><Icon name="clock" size={11} />Open {age}</span>}
               </div>
             </div>
           </div>
           <div className="od-hd-r">
             <div className="od-total">
               <div className="lbl">Order total</div>
-              <div className="val">€{order.total.toFixed(2)}</div>
+              <div className="val">{eur(order.total)}</div>
             </div>
             {onCancel && order.stage !== "delivered" && order.stage !== "cancelled" && (
               <button className="btn" onClick={() => { if (window.confirm(`Cancel order ${order.id}? Reserved stock is released.`)) onCancel(order.id); }}>
                 <Icon name="x" size={13} />Cancel order
               </button>
             )}
-            {onAdvance && order.stage !== "delivered" && order.stage !== "cancelled" && (
-              <button className="btn-accent btn" onClick={() => onAdvance(order.id)}>
+            {canAct && (
+              <button className="btn-accent btn" onClick={() => onAdvance(order.id, order.stage === "delivery" ? proof : undefined)}>
                 <Icon name="check" size={13} />{actionLabel(role, order.stage)}
               </button>
             )}
@@ -73,28 +105,26 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onAction, on
         <div className="od-pipe-wrap">
           <Pipeline stage={order.stage} />
           <div className="od-meta">
-            <span><Icon name="clock" size={11} />Placed {placedHM}</span>
-            <span><Icon name="user" size={11} />{order.client.contact || order.client.name}</span>
-            <span><Icon name="pin" size={11} />{order.client.city}</span>
+            <span><Icon name="clock" size={11} />Placed {order.placedAt ? when(order.placedAt) : order.placed}</span>
+            <span><Icon name="user" size={11} />{client.contact || client.name}</span>
+            <span><Icon name="pin" size={11} />{client.city}</span>
             {order.driver && <span><Icon name="truck" size={11} />{order.driver}</span>}
           </div>
         </div>
 
         <nav className="od-tabs">
-          {RoleTabs.map(t => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}
+          {tabs.map(t => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}
         </nav>
 
         <div className="od-body">
-          {tab === "Overview" && <OverviewTab order={order} products={products} stockOk={stockOk} overCredit={overCredit} creditUsed={creditUsed} />}
-          {tab === "Lines"    && <LinesTab    order={order} products={products} />}
-          {tab === "Checks"   && <ChecksTab   order={order} stockOk={stockOk} overCredit={overCredit} />}
-          {tab === "Notes"    && <NotesTab    order={order} />}
-          {tab === "Invoice"  && <InvoiceTab  order={order} products={products} />}
-          {tab === "Customer" && <CustomerTab order={order} />}
-          {tab === "Pick list"&& <PickTab     order={order} />}
-          {tab === "Layout"   && <LayoutTab   order={order} />}
-          {tab === "Route"    && <RouteTab    order={order} />}
-          {tab === "Proof"    && <ProofTab    order={order} />}
+          {tab === "Overview" && <OverviewTab order={order} client={client} products={products} stockOk={stockOk} shortLines={shortLines} overCredit={overCredit} exposure={exposure} limit={limit} overdue={overdue} />}
+          {tab === "Lines"    && <LinesTab order={order} products={products} />}
+          {tab === "Pick list"&& <PickTab order={order} products={products} />}
+          {tab === "Invoice"  && <InvoiceTab order={order} client={client} products={products} invoice={myInvoices?.find(i => i.order_id === order.apiId)} />}
+          {tab === "Customer" && <CustomerTab client={client} invoices={myInvoices} overdue={overdue} />}
+          {tab === "Route"    && <RouteTab order={order} businesses={businesses} />}
+          {tab === "Proof"    && <ProofTab proof={proof} setProof={setProof} />}
+          {tab === "Timeline" && <TimelineTab order={order} />}
         </div>
       </div>
     </div>
@@ -102,42 +132,42 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onAction, on
 }
 
 function actionLabel(role, stage) {
-  if (role === "manager" && stage === "pending") return "Approve order";
-  if (role === "finance" && stage === "approved") return "Generate invoice";
-  if (role === "warehouse" && stage === "picking") return "Mark picked";
-  if (role === "driver" && stage === "delivery") return "Confirm delivery";
+  if (stage === "pending") return "Approve order";
+  if (stage === "approved") return "Generate invoice";
+  if (stage === "picking") return "Mark picked";
+  if (stage === "delivery") return role === "driver" ? "Confirm delivery" : "Mark delivered";
   return "Advance →";
 }
 
-function OverviewTab({ order, products, stockOk, overCredit, creditUsed }) {
+function OverviewTab({ order, client, products, stockOk, shortLines, overCredit, exposure, limit, overdue }) {
   const totals = computeOrderTotals(order, products);
   return (
     <div className="od-grid-2">
       <div className="od-section">
         <h3>Customer</h3>
         <div className="od-kv">
-          <div><div className="lbl">Business</div><div className="val">{order.client.name}</div></div>
-          <div><div className="lbl">Tier</div><div className="val">{order.client.tier}</div></div>
-          <div><div className="lbl">City</div><div className="val">{order.client.city}</div></div>
-          <div><div className="lbl">Credit limit</div><div className="val mono">€{(order.client.limit||0).toLocaleString()}</div></div>
+          <div><div className="lbl">Business</div><div className="val">{client.name}</div></div>
+          <div><div className="lbl">Tier</div><div className="val">{client.tier || "—"}</div></div>
+          <div><div className="lbl">City</div><div className="val">{client.city || "—"}</div></div>
+          <div><div className="lbl">Credit limit</div><div className="val mono">{limit ? eur(limit) : "—"}</div></div>
         </div>
       </div>
       <div className="od-section">
         <h3>Order</h3>
         <div className="od-kv">
           <div><div className="lbl">Items</div><div className="val">{order.items}</div></div>
-          <div><div className="lbl">Subtotal</div><div className="val mono">€{totals.subtotal.toFixed(2)}</div></div>
-          <div><div className="lbl">VAT</div><div className="val mono">€{totals.vatTotal.toFixed(2)}</div></div>
-          <div><div className="lbl">Total</div><div className="val mono" style={{ fontSize: 18, fontWeight: 700 }}>€{totals.total.toFixed(2)}</div></div>
+          <div><div className="lbl">Subtotal</div><div className="val mono">{eur(totals.subtotal)}</div></div>
+          <div><div className="lbl">VAT</div><div className="val mono">{eur(totals.vatTotal)}</div></div>
+          <div><div className="lbl">Total</div><div className="val mono" style={{ fontSize: 18, fontWeight: 700 }}>{eur(order.total)}</div></div>
         </div>
       </div>
       <div className="od-section" style={{ gridColumn: "1 / -1" }}>
-        <h3>Pre-flight</h3>
+        <h3>Checks</h3>
         <div className="od-checks">
-          <CheckRow ok={stockOk} ok_text="All items in stock" warn_text="One or more items below requested quantity" />
-          <CheckRow ok={!overCredit} ok_text={`Credit OK · €${creditUsed.toFixed(0)} of €${(order.client.limit||0).toLocaleString()}`} warn_text="Order would exceed credit limit" />
-          <CheckRow ok={true} ok_text="No outstanding invoices > 30 days" />
-          <CheckRow ok={true} ok_text="Delivery zone covered" />
+          <CheckRow ok={stockOk} ok_text="Every line is in stock" warn_text={`Short on ${shortLines.length} line${shortLines.length === 1 ? "" : "s"}`} detail={stockOk ? null : shortLines.map(l => `${l.name} ×${l.qty}`).join(", ")} />
+          <CheckRow ok={!overCredit} ok_text={limit ? `Within credit · ${eur(exposure)} of ${eur(limit)}` : "No credit limit set"} warn_text={`Over credit limit · ${eur(exposure)} of ${eur(limit)}`} />
+          {overdue && <CheckRow ok={overdue.length === 0} ok_text="No overdue invoices" warn_text={`${overdue.length} overdue invoice${overdue.length === 1 ? "" : "s"}`} detail={overdue.length ? overdue.map(i => i.code).join(", ") : null} />}
+          {order.notes && <CheckRow ok={true} ok_text="Customer note" detail={order.notes} />}
         </div>
       </div>
     </div>
@@ -146,42 +176,188 @@ function OverviewTab({ order, products, stockOk, overCredit, creditUsed }) {
 
 function LinesTab({ order, products }) {
   return (
-    <table className="od-table">
-      <thead>
-        <tr><th>SKU</th><th>Item</th><th style={{textAlign:"right"}}>Qty</th><th style={{textAlign:"right"}}>Unit</th><th style={{textAlign:"right"}}>Subtotal</th><th>Stock</th></tr>
-      </thead>
-      <tbody>
-        {order.lines.map(l => {
-          const p = products.find(x => x.sku === l.sku);
-          const stock = p?.stock ?? 999;
-          const lowStock = stock < l.qty;
-          return (
-            <tr key={l.sku}>
-              <td className="mono">{l.sku}</td>
-              <td>{l.name}</td>
-              <td style={{textAlign:"right"}} className="mono">{l.qty}</td>
-              <td style={{textAlign:"right"}} className="mono">€{l.price.toFixed(2)}</td>
-              <td style={{textAlign:"right"}} className="mono"><b>€{(l.price * l.qty).toFixed(2)}</b></td>
-              <td>{lowStock ? <Pill kind="warn" dot>Low · {stock}</Pill> : <Pill kind="ok" dot>{stock}</Pill>}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
-
-function ChecksTab({ order, stockOk, overCredit }) {
-  return (
-    <div className="od-checks">
-      <CheckRow ok={stockOk}     ok_text="Inventory verified — FEFO lots assigned" warn_text="Some lines under requested qty" detail="Reorder triggered automatically for any SKU < par level." />
-      <CheckRow ok={!overCredit} ok_text="Credit & receivables within terms"      warn_text="Credit limit would be exceeded" detail={`Outstanding: €0 · NET 30 terms · Last payment 8 days ago.`} />
-      <CheckRow ok={true}        ok_text="Delivery slot available"                detail={`${order.client.city} · next-day standard route 09:00 – 14:00.`} />
-      <CheckRow ok={true}        ok_text="Customer status: active"                detail="No active disputes. Account opened 14 months ago." />
-      <CheckRow ok={true}        ok_text="Pricing matches contract tier"          detail={`Tier ${order.client.tier} — auto-discount of 6% applied across catalog.`} />
+    <div className="tbl-scroll">
+      <table className="od-table">
+        <thead>
+          <tr><th>SKU</th><th>Item</th><th style={{textAlign:"right"}}>Qty</th><th style={{textAlign:"right"}}>Unit</th><th style={{textAlign:"right"}}>Subtotal</th><th>On hand</th></tr>
+        </thead>
+        <tbody>
+          {order.lines.map(l => {
+            const p = products.find(x => x.sku === l.sku);
+            const low = p && (p.stock || 0) < l.qty;
+            return (
+              <tr key={l.sku}>
+                <td className="mono">{l.sku}</td>
+                <td>{l.name}</td>
+                <td style={{textAlign:"right"}} className="mono">{l.qty}</td>
+                <td style={{textAlign:"right"}} className="mono">{eur(l.price)}</td>
+                <td style={{textAlign:"right"}} className="mono"><b>{eur(l.price * l.qty)}</b></td>
+                <td>{!p ? "—" : low ? <Pill kind="warn" dot>Low · {p.stock}</Pill> : <Pill kind="ok" dot>{p.stock}</Pill>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
+
+function PickTab({ order, products }) {
+  const [done, setDone] = React.useState(() => new Set());
+  const toggle = (sku) => setDone(prev => { const n = new Set(prev); if (n.has(sku)) n.delete(sku); else n.add(sku); return n; });
+  return (
+    <div className="pick-list">
+      <div className="fmeta" style={{ marginBottom: 8 }}><span>{done.size} of {order.lines.length} lines picked · {order.items} units</span></div>
+      {order.lines.map(l => {
+        const p = products.find(x => x.sku === l.sku);
+        return (
+          <label key={l.sku} className="pick-row" data-done={done.has(l.sku) || undefined}>
+            <input type="checkbox" checked={done.has(l.sku)} onChange={() => toggle(l.sku)} />
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 500, fontSize: 13.5 }}>{l.name}</div>
+              <div className="mono" style={{ fontSize: 11.5, color: "var(--ink-3)" }}>{l.sku}{p ? ` · ${p.stock} on hand` : ""}{p?.unitsPerCase > 1 ? ` · ${p.unitsPerCase}/case` : ""}</div>
+            </div>
+            <span className="mono" style={{ fontWeight: 650, fontSize: 15 }}>×{l.qty}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+function InvoiceTab({ order, client, products, invoice }) {
+  const totals = computeOrderTotals(order, products);
+  const terms = client.terms || 30;
+  const byRate: Record<string, number> = {};
+  for (const l of order.lines) {
+    const p = (products || []).find(p => p.sku === l.sku);
+    const rate = p?.vat ?? 21;
+    const lineTotal = l.price * l.qty;
+    byRate[rate] = (byRate[rate] || 0) + (lineTotal - lineTotal / (1 + rate / 100));
+  }
+  const issued = invoice?.issue_date || order.invoicedAt;
+  const due = invoice?.due_date || (issued ? new Date(new Date(issued).getTime() + terms * 86400000).toISOString() : null);
+  return (
+    <div className="inv-preview">
+      <div className="inv-hd">
+        <div>
+          <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)", letterSpacing: "0.06em", textTransform: "uppercase" }}>{issued ? "Invoice" : "Invoice preview"}</div>
+          <div style={{ fontSize: 22, fontWeight: 700 }}>{invoice?.code || `INV-${order.id.replace("ORD-", "")}`}</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4 }}>For {client.name} · NET {terms}{invoice ? ` · ${invoice.status}` : ""}</div>
+        </div>
+        <div style={{ textAlign: "right" }}>
+          <div className="mono" style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>{eur(order.total)}</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{due ? `Due ${fmtDate(due)}` : `Due ${terms} days after invoicing`}</div>
+        </div>
+      </div>
+      <div className="inv-lines">
+        {order.lines.map(l => (
+          <div key={l.sku} className="inv-line"><span>{l.name}</span><span className="mono">×{l.qty}</span><span className="mono">{eur(l.price * l.qty)}</span></div>
+        ))}
+        <div className="inv-totals">
+          <div><span>Subtotal</span><span className="mono">{eur(totals.subtotal)}</span></div>
+          {Object.entries(byRate).sort((a, b) => +a[0] - +b[0]).map(([rate, val]) => (
+            <div key={rate}><span>VAT {rate}%</span><span className="mono">{eur(val)}</span></div>
+          ))}
+          <div className="inv-grand"><span>Total</span><span className="mono">{eur(totals.total)}</span></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CustomerTab({ client, invoices, overdue }) {
+  const open = invoices ? invoices.filter(i => i.status !== "paid") : null;
+  const sum = (list, k) => list.reduce((s, i) => s + (Number(i[k]) || 0), 0);
+  return (
+    <div className="od-grid-2">
+      <div className="od-section">
+        <h3>Profile</h3>
+        <div className="od-kv">
+          <div><div className="lbl">Business</div><div className="val">{client.name}</div></div>
+          <div><div className="lbl">Tier</div><div className="val">{client.tier || "—"}</div></div>
+          <div><div className="lbl">City</div><div className="val">{client.city || "—"}</div></div>
+          <div><div className="lbl">Contact</div><div className="val">{client.contact || "—"}</div></div>
+          <div><div className="lbl">Email</div><div className="val">{client.email || "—"}</div></div>
+          <div><div className="lbl">Phone</div><div className="val">{client.phone || "—"}</div></div>
+        </div>
+      </div>
+      <div className="od-section">
+        <h3>Account</h3>
+        <div className="od-kv">
+          <div><div className="lbl">Credit limit</div><div className="val mono">{client.limit ? eur(client.limit) : "—"}</div></div>
+          <div><div className="lbl">Balance</div><div className="val mono">{eur(client.balance || 0)}</div></div>
+          <div><div className="lbl">Payment terms</div><div className="val">NET {client.terms || 30}</div></div>
+          {open && <div><div className="lbl">Open invoices</div><div className="val mono">{open.length} · {eur(sum(open, "balance"))}</div></div>}
+          {overdue && <div><div className="lbl">Overdue</div><div className="val mono" style={overdue.length ? { color: "var(--danger)" } : undefined}>{overdue.length ? eur(sum(overdue, "balance")) : "None"}</div></div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RouteTab({ order, businesses }) {
+  const depot = depotCity(businesses.map(b => b.city).concat([order.client.city]));
+  const route = usePlannedRoute([{ id: order.id, name: order.client.name, city: order.client.city, seed: order.clientId || order.client.name }], depot);
+  const stop = route?.stops[0];
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <RouteMap route={route} height={260} />
+      <div className="od-grid-2">
+        <div className="od-section"><h3>Stop</h3><div className="od-kv">
+          <div><div className="lbl">Customer</div><div className="val">{order.client.name}</div></div>
+          <div><div className="lbl">City</div><div className="val">{order.client.city}</div></div>
+          <div><div className="lbl">Driver</div><div className="val">{order.driver || "Not assigned"}</div></div>
+          <div><div className="lbl">Picked</div><div className="val">{order.pickedAt ? when(order.pickedAt) : "—"}</div></div>
+        </div></div>
+        <div className="od-section"><h3>From warehouse</h3><div className="od-kv">
+          <div><div className="lbl">Depot</div><div className="val">{depot}</div></div>
+          <div><div className="lbl">Round trip</div><div className="val">{route ? `${route.km.toFixed(1)} km` : "…"}</div></div>
+          <div><div className="lbl">Drive + stop</div><div className="val">{route ? fmtDuration(route.minutes) : "…"}</div></div>
+          <div><div className="lbl">Directions</div><div className="val">{stop ? <a href={googleMapsStopUrl(stop.at)} target="_blank" rel="noreferrer">Open in Google Maps</a> : "…"}</div></div>
+        </div></div>
+      </div>
+    </div>
+  );
+}
+
+function ProofTab({ proof, setProof }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="fmeta">Saved with the delivery when you press <b>Confirm delivery</b>.</div>
+      <div className="od-grid-2">
+        <FormField label="Signed by"><input placeholder="Recipient name" value={proof.signedByName} onChange={e => setProof(p => ({ ...p, signedByName: e.target.value }))} /></FormField>
+        <FormField label="Delivery notes"><input placeholder="Optional — missing items, left at back door…" value={proof.notes} onChange={e => setProof(p => ({ ...p, notes: e.target.value }))} /></FormField>
+      </div>
+    </div>
+  );
+}
+
+function TimelineTab({ order }) {
+  const steps = [
+    { id: "pending", label: "Placed", at: order.placedAt },
+    { id: "approved", label: "Approved", at: order.approvedAt },
+    { id: "picking", label: "Invoiced", at: order.invoicedAt },
+    { id: "delivery", label: "Picked", at: order.pickedAt },
+    { id: "delivered", label: order.driver ? `Delivered by ${order.driver}` : "Delivered", at: order.deliveredAt },
+  ];
+  const cur = STAGES.findIndex(s => s.id === order.stage);
+  return (
+    <ol className="od-timeline">
+      {steps.map((s, i) => {
+        const reached = order.stage === "cancelled" ? !!s.at : i <= cur;
+        return (
+          <li key={s.id} data-on={reached || undefined}>
+            <span className="od-tl-dot">{reached ? <Icon name="check" size={10} /> : null}</span>
+            <div><b>{s.label}</b><div className="od-tl-when">{s.at ? when(s.at) : reached ? "—" : "Not yet"}</div></div>
+          </li>
+        );
+      })}
+      {order.stage === "cancelled" && <li data-on><span className="od-tl-dot"><Icon name="x" size={10} /></span><div><b>Cancelled</b></div></li>}
+    </ol>
+  );
+}
+
 function CheckRow({ ok, ok_text, warn_text, detail }: { ok: boolean; ok_text: React.ReactNode; warn_text?: React.ReactNode; detail?: React.ReactNode }) {
   return (
     <div className={`od-check ${ok ? "ok" : "warn"}`}>
@@ -189,150 +365,6 @@ function CheckRow({ ok, ok_text, warn_text, detail }: { ok: boolean; ok_text: Re
       <div style={{ flex: 1 }}>
         <div style={{ fontWeight: 500, fontSize: 13.5 }}>{ok ? ok_text : (warn_text || ok_text)}</div>
         {detail && <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 3 }}>{detail}</div>}
-      </div>
-    </div>
-  );
-}
-
-function NotesTab({ order }) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <div className="od-note">
-        <Avatar name="System" color="#3F5A8C" size={26} />
-        <div><b>System</b> · placed via Client Portal at {order.placed}<div style={{ fontSize: 12.5, color: "var(--ink-2)", marginTop: 4 }}>Order auto-routed to manager queue. Stock check passed.</div></div>
-      </div>
-      <textarea className="od-textarea" placeholder="Add an internal note for your team…" rows={4}></textarea>
-      <button className="btn btn-sm" style={{ width: "fit-content" }}><Icon name="plus" size={11} />Post note</button>
-    </div>
-  );
-}
-
-function InvoiceTab({ order, products }) {
-  const [now] = React.useState(() => Date.now());
-  const totals = computeOrderTotals(order, products);
-  // Group VAT by rate so a multi-rate order shows the breakdown correctly.
-  const byRate: Record<string, number> = {};
-  for (const l of order.lines) {
-    const p = (products || []).find(p => p.sku === l.sku);
-    const rate = p?.vat ?? 21;
-    const lineTotal = l.price * l.qty;
-    const sub = lineTotal / (1 + rate / 100);
-    byRate[rate] = (byRate[rate] || 0) + (lineTotal - sub);
-  }
-  return (
-    <div className="inv-preview">
-      <div className="inv-hd">
-        <div>
-          <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)", letterSpacing: "0.06em", textTransform: "uppercase" }}>Invoice draft</div>
-          <div style={{ fontSize: 22, fontWeight: 700 }}>INV-{order.id.replace("ORD-","")}</div>
-          <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4 }}>For {order.client.name} · NET 30 · per-line VAT</div>
-        </div>
-        <div style={{ textAlign: "right" }}>
-          <div className="mono" style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>€{totals.total.toFixed(2)}</div>
-          <div style={{ fontSize: 12, color: "var(--ink-3)" }}>Due {new Date(now + 30 * 86400000).toLocaleDateString()}</div>
-        </div>
-      </div>
-      <div className="inv-lines">
-        {order.lines.map(l => (
-          <div key={l.sku} className="inv-line"><span>{l.name}</span><span className="mono">×{l.qty}</span><span className="mono">€{(l.price * l.qty).toFixed(2)}</span></div>
-        ))}
-        <div className="inv-totals">
-          <div><span>Subtotal</span><span className="mono">€{totals.subtotal.toFixed(2)}</span></div>
-          {Object.entries(byRate).sort((a,b) => +a[0] - +b[0]).map(([rate, val]) => (
-            <div key={rate}><span>VAT {rate}%</span><span className="mono">€{val.toFixed(2)}</span></div>
-          ))}
-          <div className="inv-grand"><span>Total</span><span className="mono">€{totals.total.toFixed(2)}</span></div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function CustomerTab({ order }) {
-  return (
-    <div className="od-grid-2">
-      <div className="od-section">
-        <h3>Profile</h3>
-        <div className="od-kv">
-          <div><div className="lbl">Business</div><div className="val">{order.client.name}</div></div>
-          <div><div className="lbl">Tier</div><div className="val">{order.client.tier}</div></div>
-          <div><div className="lbl">City</div><div className="val">{order.client.city}</div></div>
-          <div><div className="lbl">Contact</div><div className="val">{order.client.contact || "—"}</div></div>
-          <div><div className="lbl">Email</div><div className="val">{order.client.email || "—"}</div></div>
-          <div><div className="lbl">Credit limit</div><div className="val mono">€{(order.client.limit||0).toLocaleString()}</div></div>
-        </div>
-      </div>
-      <div className="od-section">
-        <h3>Receivables</h3>
-        <div className="od-kv">
-          <div><div className="lbl">Outstanding</div><div className="val mono">€0.00</div></div>
-          <div><div className="lbl">Overdue</div><div className="val mono">€0.00</div></div>
-          <div><div className="lbl">YTD sales</div><div className="val mono">€{(order.total * 12).toFixed(0)}</div></div>
-          <div><div className="lbl">Avg payment</div><div className="val">22 days</div></div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PickTab({ order }) {
-  return (
-    <div className="pick-list">
-      <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)", marginBottom: 8 }}>PICK LIST · FEFO order · {order.lines.length} stops</div>
-      {order.lines.map((l, i) => (
-        <label key={l.sku} className="pick-row">
-          <input type="checkbox" defaultChecked={false} />
-          <div className="pick-bay mono">A-{(i % 8) + 1}</div>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 500, fontSize: 13 }}>{l.name}</div>
-            <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{l.sku} · Lot L{2400 + i}</div>
-          </div>
-          <span className="mono" style={{ fontWeight: 600 }}>×{l.qty}</span>
-        </label>
-      ))}
-    </div>
-  );
-}
-function LayoutTab({ order }) {
-  return (
-    <div className="wh-layout">
-      <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)", marginBottom: 8 }}>WAREHOUSE LAYOUT · optimized walk path</div>
-      <div className="wh-map">
-        {[..."ABCD"].map(row => (
-          <div key={row} className="wh-row"><span className="wh-row-l">{row}</span>
-            {[1,2,3,4,5,6,7,8].map(col => {
-              const hit = order.lines.some((_, i) => (`${["A","B","C","D"][i%4]}-${(i%8)+1}` === `${row}-${col}`));
-              return <div key={col} className={`wh-bay ${hit ? "hit" : ""}`}>{hit ? <Icon name="pin" size={10} /> : col}</div>;
-            })}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function RouteTab({ order }) {
-  return (
-    <div className="pod">
-      <div className="pod-map pod-map-x">
-        <div className="pod-pin" />
-        <div className="pod-route" />
-        <div className="pod-eta"><Icon name="clock" size={11} />ETA 23 min</div>
-      </div>
-      <div className="od-grid-2">
-        <div className="od-section"><h3>Stops on this route</h3><div className="od-kv"><div><div className="lbl">This stop</div><div className="val">{order.client.name}</div></div><div><div className="lbl">Position</div><div className="val">3 of 7</div></div><div><div className="lbl">Distance left</div><div className="val">14.2 km</div></div><div><div className="lbl">Window</div><div className="val">10:30–11:30</div></div></div></div>
-        <div className="od-section"><h3>Vehicle</h3><div className="od-kv"><div><div className="lbl">Plate</div><div className="val mono">7842-MGZ</div></div><div><div className="lbl">Temp</div><div className="val">4.2°C</div></div><div><div className="lbl">Load</div><div className="val">68%</div></div><div><div className="lbl">Cooler</div><div className="val">ON</div></div></div></div>
-      </div>
-    </div>
-  );
-}
-function ProofTab({ order }) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div className="pod-photo"><Icon name="scan" size={28} /><span>Tap to capture delivery photo</span></div>
-      <div className="od-grid-2">
-        <FormField label="Signed by"><input placeholder="Recipient name" defaultValue={order.client.contact || order.client.name.split(" ")[0]} /></FormField>
-        <FormField label="Notes"><input placeholder="Optional — temperature, missing items, etc." /></FormField>
       </div>
     </div>
   );

@@ -190,3 +190,21 @@ img, svg, video { max-width: 100%; }
 
   .login-portals, .login-portals-3, .login-feats, .role-pick { grid-template-columns: minmax(0, 1fr) !important; }
 }
+
+/* Login on tablets/phones: one scrolling column — door picker, then the form. */
+@media (max-width: 1100px) {
+  .login-shell { overflow-y: auto !important; -webkit-overflow-scrolling: touch; grid-template-columns: minmax(0, 1fr) !important; }
+  .login-left { display: flex !important; border-right: 0 !important; padding: calc(env(safe-area-inset-top, 0px) + 24px) 20px 8px !important; background: transparent !important; }
+  .login-hero { flex: none !important; max-width: none !important; margin-top: 24px; }
+  .login-foot { display: none !important; }
+  .login-right { padding: 16px 20px calc(env(safe-area-inset-bottom, 0px) + 32px) !important; place-items: start center !important; }
+}
+@media (max-width: 640px) {
+  .login-hero h1 { font-size: 38px !important; margin-bottom: 10px !important; }
+  .login-hero p { font-size: 15.5px !important; margin-bottom: 0 !important; }
+  .login-portals-3 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; margin-top: 20px !important; gap: 8px !important; }
+  .login-portals-3 .portal-card { flex-direction: column; align-items: flex-start; padding: 12px !important; }
+  .login-portals-3 .portal-s, .login-portals-3 .portal-check { display: none !important; }
+  .login-demo-btn { display: none !important; }
+  .login-title { font-size: 26px !important; }
+}

@@ -20,7 +20,8 @@ const AREAS = [
 const area = (kind) => String(kind || "").split(".")[0];
 const SEV_ICON = { ok: "check", warn: "alert", danger: "alert", info: "history" };
 
-function AuditLogScreen() {
+// `embedded` drops the page header so staff portals can show the same feed.
+function AuditLogScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const live = !!mzApp.current?.live;
   const [rows, setRows] = React.useState(null);
   const [err, setErr] = React.useState(null);
@@ -34,7 +35,7 @@ function AuditLogScreen() {
     return () => { alive = false; };
   }, [live]);
 
-  const head = <PageHead title="Audit log" sub="Every change recorded in this workspace, newest first" />;
+  const head = embedded ? null : <PageHead title="Audit log" sub="Every change recorded in this workspace, newest first" />;
   if (!live) return (<>{head}<div className="page-body"><EmptyState icon="history" title="Audit log needs the live backend" body="Sign in against the server to see who changed what." /></div></>);
   if (err) return (<>{head}<div className="page-body"><EmptyState icon="alert" title="Couldn't load the audit log" body={err} /></div></>);
   if (!rows) return (<>{head}<div className="page-body"><div className="fmeta">Loading…</div></div></>);
@@ -55,7 +56,7 @@ function AuditLogScreen() {
 
   return (<>
     {head}
-    <div className="page-body">
+    <div className={embedded ? "" : "page-body"}>
       <div className="fbar">
         <SearchBox value={q} onChange={setQ} placeholder="Search changes or people" />
         <FilterChips label="Area" options={opts} value={f} onChange={setF} />

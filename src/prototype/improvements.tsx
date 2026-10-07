@@ -10,7 +10,7 @@ import * as React from 'react'
 import api from '../api.ts'
 import { Modal } from './screens/shared.tsx'
 import { Icon } from './ui.tsx'
-import { mzApp, openCommandPalette, registerActivity, registerToast, toast } from './runtime.ts'
+import { mzApp, openCommandPalette, registerActivity, registerToast } from './runtime.ts'
 
 // ============================================================
 // Toast + Undo
@@ -235,44 +235,54 @@ function CommandPaletteDialog({ onClose, businesses = [], products = [], orders 
 // Weekly Recap modal — Owner snapshot
 // ============================================================
 function WeeklyRecap({ open, onClose, businesses, products, orders }) {
-  if (!open) return null;
-  const total = orders.reduce((s, o) => s + (o.total || 0), 0);
-  const topClient = businesses.slice().sort((a, b) => (b.balance || 0) - (a.balance || 0))[0];
+  return open ? <WeeklyRecapBody onClose={onClose} businesses={businesses} products={products} orders={orders} /> : null;
+}
+function WeeklyRecapBody({ onClose, businesses, products, orders }) {
+  const [now] = React.useState(() => Date.now());
+  const DAY = 86400000;
+  const at = (o) => o.placedAt ? new Date(o.placedAt).getTime() : 0;
+  const week = orders.filter(o => o.stage !== "cancelled" && now - at(o) < 7 * DAY);
+  const total = week.reduce((s, o) => s + (o.total || 0), 0);
+  const byClient = new Map();
+  week.forEach(o => byClient.set(o.client.name, (byClient.get(o.client.name) || 0) + o.total));
+  const top = [...byClient.entries()].sort((a, b) => b[1] - a[1])[0];
+  const lastOrder = new Map();
+  orders.forEach(o => { const id = o.clientId || o.client.id; lastOrder.set(id, Math.max(lastOrder.get(id) || 0, at(o))); });
+  const quiet = businesses.filter(b => now - (lastOrder.get(b.id) || 0) > 14 * DAY).slice(0, 5);
   const lowStock = products.filter(p => p.par && p.stock <= p.par).slice(0, 5);
-  const lateOrders = orders.filter(o => o.stage === "picking" || o.stage === "delivery").slice(0, 3);
+  const stuck = orders.filter(o => ["approved", "picking", "delivery"].includes(o.stage) && now - at(o) > 2 * DAY).slice(0, 5);
+  const from = new Date(now - 6 * DAY).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const to = new Date(now).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
   return (
-    <Modal onClose={onClose} title="Weekly recap" sub={`Week of ${new Date().toLocaleDateString()} · this would be emailed to you every Monday at 8am.`}>
+    <Modal onClose={onClose} title="Weekly recap" sub={`${from} – ${to} · last 7 days`}>
       <div className="recap">
         <div className="recap-kpis">
-          <div className="recap-kpi"><span className="lbl">Revenue (7d)</span><span className="val">€{total.toLocaleString()}</span></div>
-          <div className="recap-kpi"><span className="lbl">Orders</span><span className="val">{orders.length}</span></div>
-          <div className="recap-kpi"><span className="lbl">Active clients</span><span className="val">{businesses.length}</span></div>
+          <div className="recap-kpi"><span className="lbl">Revenue (7d)</span><span className="val">€{Math.round(total).toLocaleString()}</span></div>
+          <div className="recap-kpi"><span className="lbl">Orders (7d)</span><span className="val">{week.length}</span></div>
+          <div className="recap-kpi"><span className="lbl">Ordering clients</span><span className="val">{byClient.size}<small style={{ fontSize: 13, color: "var(--ink-3)" }}> / {businesses.length}</small></span></div>
           <div className="recap-kpi"><span className="lbl">Low-stock SKUs</span><span className="val" style={{ color: lowStock.length ? "var(--danger)" : "inherit" }}>{lowStock.length}</span></div>
         </div>
         <div className="recap-sec">
-          <h4>📈 Top client</h4>
-          {topClient ? <p>{topClient.name} — €{(topClient.balance || 0).toLocaleString()} balance · {topClient.tier} tier</p> : <p className="muted">No clients yet.</p>}
+          <h4>Top client this week</h4>
+          {top ? <p>{top[0]} — €{Math.round(top[1]).toLocaleString()} ordered</p> : <p className="muted">No orders in the last 7 days.</p>}
         </div>
         <div className="recap-sec">
-          <h4>⚠️ Needs attention</h4>
-          {lowStock.length === 0 && lateOrders.length === 0 ? (
-            <p className="muted">All clear this week.</p>
-          ) : (
+          <h4>Needs attention</h4>
+          {lowStock.length === 0 && stuck.length === 0 ? <p className="muted">All clear this week.</p> : (
             <ul>
               {lowStock.map(p => <li key={p.sku}><b>Low stock:</b> {p.name} — {p.stock} on hand (par {p.par})</li>)}
-              {lateOrders.map(o => <li key={o.id}><b>In flight:</b> Order #{o.id} — {o.stage}</li>)}
+              {stuck.map(o => <li key={o.id}><b>Open 2+ days:</b> {o.id} — {o.client.name}, {o.stage}</li>)}
             </ul>
           )}
         </div>
         <div className="recap-sec">
-          <h4>💡 Suggestion</h4>
-          <p>Reach out to clients who haven't ordered in 14+ days — historically the cheapest way to recover revenue.</p>
+          <h4>Clients gone quiet (14+ days)</h4>
+          {quiet.length ? <ul>{quiet.map(b => <li key={b.id}>{b.name} · {b.city}{b.phone ? ` · ${b.phone}` : ""}</li>)}</ul> : <p className="muted">Every client has ordered in the last two weeks.</p>}
         </div>
       </div>
       <div className="modal-foot">
-        <button className="btn" onClick={onClose}>Close</button>
-        <button className="btn-accent btn" onClick={() => { toast("Recap would be emailed weekly to owner@magazin.com", { kind: "ok" }); onClose(); }}><Icon name="check" size={13} />Enable weekly emails</button>
+        <button className="btn-accent btn" onClick={onClose}>Done</button>
       </div>
     </Modal>
   );

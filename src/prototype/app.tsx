@@ -18,7 +18,7 @@ import { OrderDetail } from './screens/order-detail.tsx'
 import { PermissionsScreen } from './screens/permissions.tsx'
 import { ProductsScreen } from './screens/products.tsx'
 import { AuditLogScreen } from './screens/audit.tsx'
-import { eur, eur0, int } from './format.ts'
+import { delta, displayName, eur, eur0, fmtDate, int } from './format.ts'
 import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox } from './screens/shared.tsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
 import { useTweaks } from './use-tweaks.ts'
@@ -255,15 +255,15 @@ function App() {
         </div>
 
         <div className="page">
-          {route === "dashboard"  && <OwnerDashboard user={user} businesses={businesses} employees={employees} products={products} orders={orders} invoices={invoices} onNav={setRoute} />}
+          {route === "dashboard"  && <OwnerDashboard isLive={live} user={user} businesses={businesses} employees={employees} products={products} orders={orders} invoices={invoices} onNav={setRoute} />}
           {route === "businesses" && <BusinessesScreen businesses={businesses} setBusinesses={setBusinesses} />}
           {route === "employees"  && <EmployeesScreen employees={employees} setEmployees={setEmployees} />}
           {route === "inventory"  && <ProductsScreen products={products} setProducts={setProducts} open={addProdOpen} setOpen={setAddProdOpen} />}
-          {route === "orders"     && <SupplierOrdersScreen orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} />}
-          {route === "deliveries" && <DeliveriesScreen orders={orders} setOrders={setOrders} employees={employees} />}
+          {route === "orders"     && <SupplierOrdersScreen orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} invoices={invoices} />}
+          {route === "deliveries" && <DeliveriesScreen orders={orders} setOrders={setOrders} employees={employees} businesses={businesses} />}
           {route === "invoices"   && <InvoicesScreen orders={orders} setOrders={setOrders} invoices={invoices} live={live} onRefresh={reload} />}
           {route === "analytics"  && <AnalyticsScreen orders={orders} products={products} businesses={businesses} />}
-          {route === "permissions" && <PermissionsScreen />}
+          {route === "permissions" && <PermissionsScreen onNav={setRoute} />}
           {route === "audit" && <AuditLogScreen />}
         </div>
       </main>
@@ -319,7 +319,7 @@ function StageDots({ stage }: { stage: string }) {
   );
 }
 
-function SupplierOrdersScreen({ orders, setOrders, products, setProducts }) {
+function SupplierOrdersScreen({ orders, setOrders, products, setProducts, businesses = [], invoices = [] }) {
   const [view, setView] = React.useState("all");
   const [q, setQ] = React.useState("");
   const [biz, setBiz] = React.useState("all");
@@ -331,11 +331,11 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts }) {
   // Keep the open drawer in sync with refreshed order data after a mutation.
   const openLive = openOrder ? (orders.find(o => o.id === openOrder.id) || null) : null;
 
-  const advance = async (id) => {
+  const advance = async (id, proof?) => {
     if (mzApp.current?.live) {
       const order = orders.find(o => o.id === id);
       if (!order) return;
-      try { await api.advanceOrder(order); await mzApp.current.reload(); }
+      try { await api.advanceOrder(order, proof); await mzApp.current.reload(); toast(`${order.id} moved to the next step`, { kind: "ok" }); }
       catch (ex) { toast(ex.message || "Advance failed", { kind: "danger" }); }
       return;
     }
@@ -439,54 +439,97 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts }) {
         order={openLive}
         role="manager"
         products={products}
+        businesses={businesses}
+        invoices={invoices}
         onClose={() => setOpenOrder(null)}
-        onAdvance={(id) => advance(id)}
+        onAdvance={(id, proof) => advance(id, proof)}
         onCancel={["pending", "approved", "picking"].includes(openLive.stage) ? (() => cancel(openLive.id)) : null}
       />
     )}
   </>);
 }
 
-function OwnerDashboard({ user, businesses, employees, products, orders, invoices = [], onNav }) {
-  // Every tile is computed from live data; tone turns amber/red when it needs action.
-  const revenue = orders.reduce((s, o) => s + o.total, 0);
-  const missingCost = orders.some(o => o.lines.some(l => !products.find(p => p.sku === l.sku)?.cost));
-  const cogs = orders.reduce((s, o) => s + o.lines.reduce((a, l) => {
+function OwnerDashboard({ user, businesses, employees, products, orders, invoices = [], isLive = false, onNav }) {
+  // Everything below is computed from live data; tone turns amber/red when it needs action.
+  const [now] = React.useState(() => Date.now());
+  const DAY = 86400000;
+  const live = orders.filter(o => o.stage !== "cancelled");
+  const t = (o) => o.placedAt ? new Date(o.placedAt).getTime() : null;
+  const last30 = live.filter(o => t(o) != null && now - t(o) < 30 * DAY);
+  const prev30 = live.filter(o => t(o) != null && now - t(o) >= 30 * DAY && now - t(o) < 60 * DAY);
+  const rev30 = last30.reduce((s, o) => s + o.total, 0);
+  const revPrev = prev30.reduce((s, o) => s + o.total, 0);
+  const revenue = live.reduce((s, o) => s + o.total, 0);
+  const missingCost = live.some(o => o.lines.some(l => !products.find(p => p.sku === l.sku)?.cost));
+  const cogs = live.reduce((s, o) => s + o.lines.reduce((a, l) => {
     const p = products.find(p => p.sku === l.sku);
     return a + (p?.cost || l.price * 0.6) * l.qty;
   }, 0), 0);
   const margin = revenue > 0 ? ((revenue - cogs) / revenue) * 100 : 0;
-  const pending = orders.filter(o => o.stage === "pending").length;
-  const inFlight = orders.filter(o => ["approved", "picking", "delivery"].includes(o.stage)).length;
-  const delivered = orders.filter(o => o.stage === "delivered").length;
+  const byStage = (id) => orders.filter(o => o.stage === id);
+  const pendingOrders = byStage("pending");
+  const unassigned = orders.filter(o => o.stage === "delivery" && !o.driver);
   const overdueInv = invoices.filter(i => i.overdue && i.status !== "paid" && i.status !== "void");
   const overdueAmt = overdueInv.reduce((s, i) => s + (Number(i.total) - Number(i.amount_paid || 0)), 0);
-  const low = products.filter(p => p.par && p.stock <= p.par);
+  const openAR = invoices.filter(i => i.status !== "paid" && i.status !== "void").reduce((s, i) => s + (Number(i.total) - Number(i.amount_paid || 0)), 0);
+  const low = products.filter(p => p.par && p.stock <= p.par).sort((a, b) => a.stock / (a.par || 1) - b.stock / (b.par || 1));
+  const d = revPrev > 0 ? delta(rev30, revPrev) : null;
+
   const stats = [
-    { lbl: "Order value", v: eur0(revenue), sub: `${orders.length} orders`, route: "orders", icon: "chart" },
+    { lbl: "Revenue · 30 days", v: eur0(rev30), sub: d ? `${d.label} vs previous 30 days` : `${last30.length} order${last30.length === 1 ? "" : "s"}`, route: "analytics", icon: "chart", tone: d && !d.flat && !d.up ? "warn" : "" },
     { lbl: missingCost ? "Gross margin (est.)" : "Gross margin", v: `${margin.toFixed(1)}%`, sub: missingCost ? "some products have no cost price" : margin > 30 ? "healthy" : "review pricing", route: "analytics", icon: "chart", tone: margin < 20 ? "warn" : "" },
-    { lbl: "Awaiting approval", v: int(pending), sub: pending ? "orders to approve" : "nothing waiting", route: "orders", icon: "cart", tone: pending ? "warn" : "" },
-    { lbl: "In progress", v: int(inFlight), sub: "approved, picking or out", route: "deliveries", icon: "truck" },
-    { lbl: "Delivered", v: int(delivered), sub: orders.length ? `${Math.round((delivered / orders.length) * 100)}% of all orders` : "no orders yet", route: "orders", icon: "check" },
-    { lbl: "Overdue invoices", v: eur0(overdueAmt), sub: overdueInv.length ? `${overdueInv.length} invoice${overdueInv.length === 1 ? "" : "s"} past due` : "none overdue", route: "invoices", icon: "invoice", tone: overdueInv.length ? "bad" : "" },
-    { lbl: "Low stock", v: int(low.length), sub: low.length ? `SKUs at or below par` : "all at or above par", route: "inventory", icon: "alert", tone: low.length ? "warn" : "" },
-    { lbl: "Businesses", v: int(businesses.length), sub: "clients you supply", route: "businesses", icon: "company" },
+    { lbl: "Awaiting approval", v: int(pendingOrders.length), sub: pendingOrders.length ? `${eur0(pendingOrders.reduce((s, o) => s + o.total, 0))} waiting` : "nothing waiting", route: "orders", icon: "cart", tone: pendingOrders.length ? "warn" : "" },
+    { lbl: "Receivables", v: eur0(openAR), sub: overdueInv.length ? `${eur0(overdueAmt)} overdue` : "nothing overdue", route: "invoices", icon: "invoice", tone: overdueInv.length ? "bad" : "" },
   ];
+
+  // Daily revenue for the last 30 days.
+  const series = Array.from({ length: 30 }, (_, i) => {
+    const start = new Date(now - (29 - i) * DAY); start.setHours(0, 0, 0, 0);
+    const end = start.getTime() + DAY;
+    return { day: start, v: live.filter(o => t(o) != null && t(o) >= start.getTime() && t(o) < end).reduce((s, o) => s + o.total, 0) };
+  });
+
+  const PIPE = [
+    { id: "pending", label: "Pending", hint: "manager approves" },
+    { id: "approved", label: "Approved", hint: "finance invoices" },
+    { id: "picking", label: "Picking", hint: "warehouse picks" },
+    { id: "delivery", label: "Out for delivery", hint: "driver delivers" },
+    { id: "delivered", label: "Delivered", hint: "done" },
+  ].map(s => ({ ...s, n: byStage(s.id).length, v: byStage(s.id).reduce((a, o) => a + o.total, 0) }));
+  const pipeMax = Math.max(1, ...PIPE.map(s => s.n));
+
+  const attention = [
+    ...pendingOrders.slice(0, 3).map(o => ({ key: o.id, tone: "warn", icon: "cart", title: `Approve ${o.id}`, sub: `${displayName(o.client.name)} · ${eur(o.total)}`, route: "orders" })),
+    ...overdueInv.slice(0, 3).map(i => ({ key: i.id, tone: "bad", icon: "invoice", title: `${i.code} overdue`, sub: `${displayName(i.business_name)} · ${eur(Number(i.total) - Number(i.amount_paid || 0))} due ${fmtDate(i.due_date)}`, route: "invoices" })),
+    ...(unassigned.length ? [{ key: "dispatch", tone: "warn", icon: "truck", title: `${unassigned.length} order${unassigned.length === 1 ? " needs" : "s need"} a driver`, sub: unassigned.map(o => o.client.city).filter((c, i, a) => a.indexOf(c) === i).join(", "), route: "deliveries" }] : []),
+    ...low.slice(0, 3).map(p => ({ key: p.id, tone: p.stock === 0 ? "bad" : "warn", icon: "alert", title: `${displayName(p.name)} ${p.stock === 0 ? "out of stock" : "low"}`, sub: `${p.stock} on hand · par ${p.par}`, route: "inventory" })),
+  ];
+
+  const custTotals = new Map();
+  live.forEach(o => custTotals.set(o.client.name, { name: o.client.name, color: o.client.color, city: o.client.city, v: (custTotals.get(o.client.name)?.v || 0) + o.total, n: (custTotals.get(o.client.name)?.n || 0) + 1 }));
+  const topCust = [...custTotals.values()].sort((a, b) => b.v - a.v).slice(0, 5);
+  const prodTotals = new Map();
+  live.forEach(o => o.lines.forEach(l => prodTotals.set(l.sku, { sku: l.sku, name: l.name, units: (prodTotals.get(l.sku)?.units || 0) + l.qty, v: (prodTotals.get(l.sku)?.v || 0) + l.qty * l.price })));
+  const topProd = [...prodTotals.values()].sort((a, b) => b.v - a.v).slice(0, 5);
+  const topMax = Math.max(1, ...topProd.map(p => p.v));
+
   const setupPct = 20 + (employees.length > 0 ? 20 : 0) + (businesses.length > 0 ? 20 : 0) + (products.length > 0 ? 20 : 0) + (orders.length > 0 ? 20 : 0);
+  const hour = new Date(now).getHours();
+  const greet = hour < 12 ? "Good morning" : hour < 19 ? "Good afternoon" : "Good evening";
 
   return (<>
     <div className="page-hd">
       <div>
-        <h1>Welcome, {user.name.split(" ")[0]}</h1>
-        <div className="sub">{user.company} · {setupPct < 100 ? "Finish setting up to start taking orders." : `${pending} order${pending === 1 ? "" : "s"} awaiting approval · ${inFlight} in progress`}</div>
+        <h1>{greet}, {user.name.split(" ")[0]}</h1>
+        <div className="sub">{user.company} · {setupPct < 100 ? "Finish setting up to start taking orders." : attention.length ? `${attention.length} thing${attention.length === 1 ? "" : "s"} need${attention.length === 1 ? "s" : ""} your attention` : "Everything is on track"}</div>
       </div>
       <div className="actions">
         <button className="btn" onClick={() => onNav("employees")}><Icon name="users" size={13} />Invite team</button>
         <button className="btn-accent btn" onClick={() => onNav("businesses")}><Icon name="plus" />Add business</button>
       </div>
     </div>
-    <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(4, 1fr)" }}>
+    <div className="page-body dash">
+      <div className="kpi-grid">
         {stats.map(s => (
           <button type="button" key={s.lbl} className="kpi kpi-clickable" onClick={() => onNav(s.route)}>
             <div className="kpi-lbl">{s.lbl}</div>
@@ -516,8 +559,132 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
         </div>
       </div>
       )}
+
+      <div className="dash-row dash-row-2-1">
+        <section className="dcard">
+          <header className="dcard-hd"><div><h3>Revenue</h3><p>Daily order value · last 30 days</p></div><div className="dcard-big tnum">{eur0(rev30)}</div></header>
+          <AreaChart series={series} />
+        </section>
+        <section className="dcard">
+          <header className="dcard-hd"><div><h3>Order pipeline</h3><p>{orders.filter(o => !["delivered", "cancelled"].includes(o.stage)).length} open · {eur0(PIPE.slice(0, 4).reduce((s, x) => s + x.v, 0))}</p></div></header>
+          <div className="pipe-list">
+            {PIPE.map(s => (
+              <button type="button" key={s.id} className="pipe-row" onClick={() => onNav(s.id === "delivery" ? "deliveries" : "orders")}>
+                <div className="pipe-row-top"><span>{s.label}</span><b className="tnum">{s.n}</b></div>
+                <div className="pipe-bar"><i style={{ width: `${(s.n / pipeMax) * 100}%` }} data-stage={s.id} /></div>
+                <div className="pipe-row-sub"><span>{s.hint}</span><span className="tnum">{eur0(s.v)}</span></div>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      <div className="dash-row dash-row-1-1">
+        <section className="dcard">
+          <header className="dcard-hd"><div><h3>Needs attention</h3><p>{attention.length ? "Oldest and most urgent first" : "Nothing waiting on you"}</p></div></header>
+          {attention.length === 0 ? <div className="dcard-empty"><Icon name="check" size={18} />All clear — approvals, invoices, dispatch and stock are on track.</div> : (
+            <div className="att-list">
+              {attention.slice(0, 7).map(a => (
+                <button type="button" key={a.key} className={`att-row is-${a.tone}`} onClick={() => onNav(a.route)}>
+                  <span className="att-ic"><Icon name={a.icon} size={14} /></span>
+                  <span className="att-txt"><b>{a.title}</b><small>{a.sub}</small></span>
+                  <Icon name="chevron" size={12} />
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+        <section className="dcard">
+          <header className="dcard-hd"><div><h3>Recent activity</h3><p>Across your whole team</p></div><button className="btn btn-sm" onClick={() => onNav("audit")}>View all</button></header>
+          <RecentActivity live={isLive} />
+        </section>
+      </div>
+
+      <div className="dash-row dash-row-1-1">
+        <section className="dcard">
+          <header className="dcard-hd"><div><h3>Top customers</h3><p>By order value, all time</p></div><button className="btn btn-sm" onClick={() => onNav("businesses")}>All businesses</button></header>
+          {topCust.length === 0 ? <div className="dcard-empty">No orders yet.</div> : (
+            <div className="rank-list">
+              {topCust.map((c, i) => (
+                <div key={c.name} className="rank-item">
+                  <span className="rank-n">{i + 1}</span>
+                  <Avatar name={c.name} color={c.color} size={30} />
+                  <span className="rank-txt"><b>{displayName(c.name)}</b><small>{c.city} · {c.n} order{c.n === 1 ? "" : "s"}</small></span>
+                  <b className="tnum">{eur0(c.v)}</b>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+        <section className="dcard">
+          <header className="dcard-hd"><div><h3>Top products</h3><p>By order value, all time</p></div><button className="btn btn-sm" onClick={() => onNav("inventory")}>Catalog</button></header>
+          {topProd.length === 0 ? <div className="dcard-empty">No orders yet.</div> : (
+            <div className="rank-list">
+              {topProd.map(p => (
+                <div key={p.sku} className="rank-item rank-bar-item">
+                  <span className="rank-txt"><b>{displayName(p.name)}</b><small>{int(p.units)} units</small><span className="pbar"><i style={{ width: `${(p.v / topMax) * 100}%` }} /></span></span>
+                  <b className="tnum">{eur0(p.v)}</b>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   </>);
+}
+
+// Smooth area chart (plain SVG) for a daily series.
+function AreaChart({ series }) {
+  const W = 640, H = 200, P = { l: 8, r: 8, t: 12, b: 4 };
+  const max = Math.max(1, ...series.map(s => s.v));
+  const x = (i) => P.l + (i / (series.length - 1)) * (W - P.l - P.r);
+  const y = (v) => P.t + (1 - v / max) * (H - P.t - P.b);
+  const pts = series.map((s, i) => [x(i), y(s.v)]);
+  const line = pts.map(([px, py], i) => {
+    if (i === 0) return `M${px},${py}`;
+    const [qx, qy] = pts[i - 1]; const cx = (qx + px) / 2;
+    return `C${cx},${qy} ${cx},${py} ${px},${py}`;
+  }).join(" ");
+  const area = `${line} L${x(series.length - 1)},${H - P.b} L${x(0)},${H - P.b} Z`;
+  const ticks = [0, 7, 14, 21, 29];
+  return (<div className="area-wrap">
+    <svg className="area-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Revenue per day, last 30 days">
+      <defs>
+        <linearGradient id="ac-fill" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="var(--accent)" stopOpacity=".22" />
+          <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      {[0.25, 0.5, 0.75, 1].map(f => <line key={f} x1={P.l} x2={W - P.r} y1={y(max * f)} y2={y(max * f)} className="ac-grid" />)}
+      <path d={area} fill="url(#ac-fill)" />
+      <path d={line} fill="none" stroke="var(--accent)" strokeWidth="2.25" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
+    <div className="ac-ticks">{ticks.map(i => <span key={i}>{fmtDate(series[i].day, { year: false })}</span>)}</div>
+  </div>);
+}
+
+function RecentActivity({ live }) {
+  const [rows, setRows] = React.useState(null);
+  React.useEffect(() => {
+    if (!live) return;
+    let alive = true;
+    api.activity(8).then(r => { if (alive) setRows(r); }).catch(() => { if (alive) setRows([]); });
+    return () => { alive = false; };
+  }, [live]);
+  if (!live) return <div className="dcard-empty">Activity needs the live backend.</div>;
+  if (!rows) return <div className="dcard-empty">Loading…</div>;
+  if (!rows.length) return <div className="dcard-empty">No activity yet.</div>;
+  return (
+    <div className="act-list">
+      {rows.map(r => (
+        <div key={r.id} className={`act-row sev-${r.severity || "info"}`}>
+          <span className="act-dot" />
+          <span className="act-txt"><span>{r.message}</span><small>{r.actor_name} · {fmtDate(r.at, { year: false })}, {new Date(r.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function ProgressRing({ pct }) {

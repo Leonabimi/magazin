@@ -1,0 +1,53 @@
+// invoice-print.ts — open a clean, printable invoice in a new window
+// (the browser's "Save as PDF" turns it into a PDF).
+
+import api from '../api.ts'
+
+const esc = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
+const money = (n: unknown) => new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' }).format(Number(n) || 0)
+const day = (d: unknown) => d ? new Date(String(d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
+
+export async function printInvoice(invoiceId: string, supplier: string) {
+  const w = window.open('', '_blank')
+  if (!w) throw new Error('Allow pop-ups to print the invoice')
+  w.document.write('<p style="font:14px system-ui;padding:24px">Preparing invoice…</p>')
+  const { invoice: inv, lines, payments } = await api.invoice(invoiceId)
+  const rows = lines.map((l: { description: string; sku: string; qty: number; unit_price: number; vat_rate: number; line_total: number }) =>
+    `<tr><td>${esc(l.description)}<small>${esc(l.sku)}</small></td><td class="n">${l.qty}</td><td class="n">${money(l.unit_price)}</td><td class="n">${l.vat_rate}%</td><td class="n">${money(l.line_total)}</td></tr>`).join('')
+  const pays = payments.length ? `<h3>Payments</h3><table><tbody>${payments.map((p: { received_on: string; method: string; reference?: string; amount: number }) =>
+    `<tr><td>${day(p.received_on)} · ${esc(p.method)}${p.reference ? ` · ${esc(p.reference)}` : ''}</td><td class="n">${money(p.amount)}</td></tr>`).join('')}</tbody></table>` : ''
+  w.document.open()
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(inv.code)}</title><style>
+    body{font:14px/1.5 "Geist",system-ui,sans-serif;color:#0F1424;max-width:760px;margin:40px auto;padding:0 24px}
+    header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:32px}
+    h1{font-size:28px;margin:0;letter-spacing:-.02em}h3{margin:28px 0 8px;font-size:14px}
+    .muted{color:#667085}.badge{display:inline-block;padding:2px 10px;border-radius:99px;background:#EEF2FF;color:#2347C9;font-weight:600;font-size:12px;text-transform:uppercase}
+    table{width:100%;border-collapse:collapse}th,td{padding:10px 8px;border-bottom:1px solid #E6E8EF;text-align:left;vertical-align:top}
+    th{font-size:12px;color:#667085;font-weight:600}.n{text-align:right;white-space:nowrap}td small{display:block;color:#98A2B3;font-size:11.5px}
+    .tot{margin-left:auto;width:280px;margin-top:12px}.tot td{border:0;padding:4px 8px}.tot tr:last-child td{font-weight:700;font-size:16px;border-top:2px solid #0F1424;padding-top:10px}
+    @media print{body{margin:0}button{display:none}}
+  </style></head><body>
+    <header><div><div class="muted">${esc(supplier)}</div><h1>Invoice ${esc(inv.code)}</h1><div class="muted">Order ${esc(inv.order_code || '—')}</div></div>
+    <div style="text-align:right"><span class="badge">${esc(inv.status)}</span><div style="margin-top:8px">Issued ${day(inv.issue_date)}</div><div>Due ${day(inv.due_date)}</div></div></header>
+    <div class="muted">Bill to</div><div style="font-weight:600;font-size:16px;margin-bottom:24px">${esc(inv.business_name)}</div>
+    <table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Unit</th><th class="n">VAT</th><th class="n">Total</th></tr></thead><tbody>${rows}</tbody></table>
+    <table class="tot"><tbody><tr><td>Subtotal</td><td class="n">${money(inv.subtotal)}</td></tr><tr><td>VAT</td><td class="n">${money(inv.vat_total)}</td></tr>
+    <tr><td>Paid</td><td class="n">${money(inv.amount_paid)}</td></tr><tr><td>Balance due</td><td class="n">${money(inv.balance)}</td></tr></tbody></table>
+    ${pays}
+    <p style="margin-top:32px"><button onclick="print()">Print / Save as PDF</button></p>
+    <script>setTimeout(()=>print(),300)</script>
+  </body></html>`)
+  w.document.close()
+}
+
+/** Download rows as a CSV file. */
+export function downloadCsv(filename: string, rows: (string | number | null | undefined)[][]) {
+  const csv = rows.map(r => r.map(v => {
+    const s = String(v ?? '')
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }).join(',')).join('\n')
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  a.download = filename; a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}

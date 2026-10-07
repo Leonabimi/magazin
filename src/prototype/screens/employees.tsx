@@ -1,6 +1,7 @@
 // screens/employees.jsx — owner-only
 
 import * as React from 'react'
+import { downloadCsv } from '../invoice-print.ts'
 import api from '../../api.ts'
 import { ROLE_OPTIONS } from '../data.tsx'
 import { EmptyState, FormField, Modal, PageHead } from './shared.tsx'
@@ -68,7 +69,7 @@ function EmployeesScreen({ employees, setEmployees }) {
   return (
     <>
       <PageHead title={<>Team <em>&amp;</em> employees</>} sub={`${employees.length} team member${employees.length === 1 ? "" : "s"}`} actions={<>
-        <button className="btn"><Icon name="download" />Export</button>
+        <button className="btn" onClick={() => downloadCsv("team.csv", [["Name", "Email", "Phone", "Role", "Joined"], ...employees.map(e => [e.name, e.email, e.phone, e.role, e.joined])])} disabled={!employees.length}><Icon name="download" />Export CSV</button>
         <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Invite employee</button>
       </>} />
       <div className="page-body">

@@ -202,6 +202,11 @@ describe("API integration", () => {
 
   test("finance", async () => {
     eq((await api('GET', '/invoices', { tok: driver })).status, 403, 'driver cannot see invoices -> 403')
+    {
+      const cInv = await api('GET', '/invoices', { tok: client })
+      eq(cInv.status, 200, 'client can list its invoices')
+      ok(cInv.body.invoices.every((i: Json) => i.business_id === cme.body.business.id), 'client only sees its own business invoices')
+    }
     invoices = await api('GET', '/invoices', { tok: finance })
     target = invoices.body.invoices.find((i: Json) => i.code === invCode)
     ok(target && target.status === 'open' && target.balance === target.total, 'new invoice is open, unpaid')

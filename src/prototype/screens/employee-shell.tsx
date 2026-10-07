@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import api from '../../api.ts'
+import type { Order } from '../../api.ts'
 import { ProductsScreen } from './products.tsx'
 import { STAGES, applyOrderTransition } from '../data.tsx'
 import { OrderDetail } from './order-detail.tsx'
@@ -9,6 +10,9 @@ import { Avatar, Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
 import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox } from './shared.tsx'
 import { CatIcon } from './products.tsx'
+import { AuditLogScreen } from './audit.tsx'
+import { RouteMap } from './route-map.tsx'
+import { depotCity, fmtDuration, googleMapsStopUrl, googleMapsUrl, usePlannedRoute } from './route-plan.ts'
 import { displayName, eur, eur0, fmtDate, initials, int } from '../format.ts'
 
 const ROLE_THEME = {
@@ -21,8 +25,10 @@ const ROLE_THEME = {
 function EmployeeShell({ user, orders, setOrders, products, setProducts, businesses, onSignOut }) {
   const me = user.emp;
   const theme = ROLE_THEME[me.role] || ROLE_THEME.manager;
-  const myQueue = orders.filter(o => o.stage === theme.from);
-  const myDone  = orders.filter(o => STAGES.findIndex(s => s.id === o.stage) > STAGES.findIndex(s => s.id === theme.from));
+  // Drivers see their own stops plus ones dispatch hasn't assigned yet.
+  const mine = (o) => me.role !== "driver" || !o.driver || o.driver === me.name;
+  const myQueue = orders.filter(o => o.stage === theme.from && mine(o));
+  const myDone  = orders.filter(o => STAGES.findIndex(s => s.id === o.stage) > STAGES.findIndex(s => s.id === theme.from) && (me.role !== "driver" || o.driver === me.name));
   const [navOpen, setNavOpen] = React.useState(false);
   const [route, setRoute] = React.useState("tasks");
   const [open, setOpen] = React.useState(null);
@@ -31,11 +37,11 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
   const [filter, setFilter] = React.useState("all");
   const [q, setQ] = React.useState("");
 
-  const advance = async (id) => {
+  const advance = async (id, proof?) => {
     const order = orders.find(o => o.id === id);
     if (!order) return;
     if (mzApp.current?.live) {
-      try { await api.advanceOrder(order); await mzApp.current.reload(); }
+      try { await api.advanceOrder(order, proof); await mzApp.current.reload(); toast(`${order.id} · ${theme.action.toLowerCase()} done`, { kind: "ok" }); }
       catch (ex) { toast(ex.code === "FORBIDDEN" ? "Your role can't perform this step" : (ex.message || "Action failed"), { kind: "danger" }); }
       setOpen(null); setSel(new Set());
       return;
@@ -193,24 +199,24 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
         {route === "alerts" && me.role === "manager" && <ManagerAlerts orders={orders} products={products} businesses={businesses} />}
         {route === "inventory" && me.role === "warehouse" && <WarehouseInventory products={products} />}
         {route === "ar" && me.role === "finance" && <FinanceAR />}
-        {route === "route" && me.role === "driver" && <DriverRoute orders={myQueue} />}
-        {route === "history" && <ActivityFeed orders={orders} />}
+        {route === "route" && me.role === "driver" && <DriverRoute orders={myQueue} me={me} businesses={businesses} onOpen={setOpen} onDeliver={advance} />}
+        {route === "history" && <AuditLogScreen embedded />}
       </main>
 
-      {open && <OrderDetail order={open} role={me.role} products={products} onClose={() => setOpen(null)} onAdvance={advance} />}
+      {open && <OrderDetail order={orders.find(o => o.id === open.id) || open} role={me.role} products={products} businesses={businesses} onClose={() => setOpen(null)} onAdvance={advance} />}
     </div>
   );
 }
 
 function routeSub(r, role, q, d) {
-  if (r === "tasks") return `${q.length} item${q.length === 1 ? "" : "s"} awaiting · ${d.length} completed today`;
+  if (r === "tasks") return `${q.length} item${q.length === 1 ? "" : "s"} awaiting · ${d.length} completed`;
   if (r === "done") return `${d.length} task${d.length === 1 ? "" : "s"} completed`;
   if (r === "team") return "Live pipeline distribution";
   if (r === "alerts") return "Operational signals";
   if (r === "inventory") return "Stock against par levels, lowest first";
   if (r === "ar") return "Unpaid invoices by days past due";
-  if (r === "route") return "Stops in delivery order";
-  return "Activity timeline";
+  if (r === "route") return "Shortest loop from the warehouse, with live road directions";
+  return "Every change in this workspace, newest first";
 }
 
 // Every number here is computed from live orders/products. No sample values.
@@ -402,37 +408,49 @@ function FinanceAR() {
     </table></div>
   </>);
 }
-function DriverRoute({ orders }) {
+function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
+  const stops = orders.map(o => ({ id: o.id, name: o.client.name, city: o.client.city, seed: o.clientId || o.client.name }));
+  const depot = depotCity((businesses || []).map(b => b.city).concat(orders.map(o => o.client.city)));
+  const route = usePlannedRoute(stops, depot);
+  const byId = new Map<string, Order>(orders.map(o => [o.id, o]));
+  const items = orders.reduce((n, o) => n + o.items, 0);
+
+  if (orders.length === 0) return <PortEmpty icon="truck" title="No stops right now" body="Picked orders assigned to you (or not yet assigned) show up here as a route." />;
   return (
-    <>
-      <div className="pod-map pod-map-x" style={{ height: 240, marginBottom: 12 }}>
-        <div className="pod-route" />
-        {orders.slice(0, 7).map((o, i) => <div key={o.id} className="route-pin" style={{ left: `${10 + i * 12}%`, top: `${30 + (i % 3) * 18}%` }}><span>{i + 1}</span></div>)}
-        <div className="pod-eta"><Icon name="truck" size={11} />{orders.length} stop{orders.length === 1 ? "" : "s"} · {orders.reduce((n, o) => n + o.items, 0)} items</div>
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        {orders.map((o, i) => (
-          <div key={o.id} className="route-stop">
-            <div className="route-stop-n">{i + 1}</div>
-            <div style={{ flex: 1 }}><div style={{ fontWeight: 500, fontSize: 14 }}>{o.client.name}</div><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{o.client.city} · <span className="mono">{o.id}</span></div></div>
-            <div style={{ fontSize: 13, textAlign: "right" }}><b>{o.items} items</b><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{eur(o.total)}</div></div>
-          </div>
-        ))}
-      </div>
-    </>
-  );
-}
-function ActivityFeed({ orders }) {
-  const events = orders.slice().reverse().slice(0, 12).map(o => ({ id: o.id, who: o.driver || "System", what: `set to ${o.stage}`, time: o.placed, total: o.total }));
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      {events.map((e, i) => (
-        <div key={i} className="emp-alert info">
-          <Icon name="history" size={13} />
-          <div style={{ flex: 1 }}><b>{e.id}</b> <span style={{ color: "var(--ink-3)" }}>· {e.what}</span><div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>by {e.who} · {e.time}</div></div>
-          <div className="tnum" style={{ fontWeight: 600 }}>{eur(e.total)}</div>
+    <div className="drv-route">
+      <div className="drv-summary">
+        <div><span className="lbl">Stops</span><b className="tnum">{orders.length}</b></div>
+        <div><span className="lbl">Items</span><b className="tnum">{items}</b></div>
+        <div><span className="lbl">Distance</span><b className="tnum">{route ? `${route.km.toFixed(1)} km` : "…"}</b></div>
+        <div><span className="lbl">Drive + stops</span><b className="tnum">{route ? fmtDuration(route.minutes) : "…"}</b></div>
+        <div className="drv-summary-cta">
+          {route && <a className="btn-accent btn" href={googleMapsUrl(route)} target="_blank" rel="noreferrer"><Icon name="truck" size={13} />Start navigation</a>}
         </div>
-      ))}
+      </div>
+      <RouteMap route={route} height={340} />
+      {route && !route.road && <div className="fmeta">Road routing unavailable — showing straight-line estimate.</div>}
+      <ol className="drv-stops">
+        <li className="drv-stop drv-depot"><span className="route-stop-n"><Icon name="boxes" size={12} /></span><div style={{ flex: 1 }}><b>Warehouse</b><div className="drv-sub">Start · {depot}</div></div></li>
+        {(route ? route.stops : stops).map((s, i) => {
+          const o = byId.get(s.id);
+          if (!o) return null;
+          return (
+            <li key={s.id} className="drv-stop">
+              <span className="route-stop-n">{i + 1}</span>
+              <div style={{ flex: 1, minWidth: 0 }} onClick={() => onOpen(o)} role="button">
+                <b>{o.client.name}</b>
+                <div className="drv-sub">{o.client.city} · <span className="mono">{o.id}</span> · {o.items} items · {eur(o.total)}</div>
+                {!o.driver && <Pill kind="warn">Unassigned</Pill>}
+              </div>
+              <div className="drv-actions">
+                {"at" in s && <a className="btn btn-sm" href={googleMapsStopUrl(s.at)} target="_blank" rel="noreferrer"><Icon name="chevron" size={11} />Directions</a>}
+                <button className="btn-accent btn btn-sm" onClick={() => onDeliver(o.id)}><Icon name="check" size={11} />Delivered</button>
+              </div>
+            </li>
+          );
+        })}
+        <li className="drv-stop drv-depot"><span className="route-stop-n"><Icon name="return" size={12} /></span><div style={{ flex: 1 }}><b>Back to warehouse</b><div className="drv-sub">{me.name} · end of route</div></div></li>
+      </ol>
     </div>
   );
 }
