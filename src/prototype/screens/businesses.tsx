@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import api from '../../api.ts'
+import { ResetPasswordButton } from './account.tsx'
 import type { Business } from '../../api.ts'
 import { pickColor } from '../data.tsx'
 import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
@@ -168,6 +169,7 @@ function PortalLogins({ biz, onClose }) {
               <Avatar name={c.name} color={biz.color} size={30} />
               <span className="rank-txt"><b>{c.name}</b><small>{c.email}</small></span>
               <Pill kind={c.status === "active" ? "ok" : ""}>{c.status}</Pill>
+              <ResetPasswordButton memberId={c.id} name={c.name} />
             </div>
           ))}
         </div>

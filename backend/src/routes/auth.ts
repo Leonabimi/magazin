@@ -118,6 +118,19 @@ export default async function authRoutes(app: FastifyInstance) {
     return { token: signToken(member), ...bundle }
   })
 
+  // ── POST /auth/password ── change your own password (needs the current one)
+  app.post<{ Body: { currentPassword?: string; newPassword?: string } }>('/auth/password', { preHandler: requireAuth }, async (req) => {
+    const { currentPassword, newPassword } = req.body || {}
+    if (!currentPassword || !newPassword) throw badRequest('current and new password are required')
+    if (String(newPassword).length < 8) throw badRequest('the new password must be at least 8 characters')
+    if (newPassword === currentPassword) throw badRequest('the new password must be different')
+    const user = db.prepare<[string], UserRow>('SELECT * FROM users WHERE id = ?').get(req.auth.userId)
+    if (!user || !verifyPassword(currentPassword, user.password_hash)) throw badRequest('current password is incorrect')
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), user.id)
+    logActivity(req.auth, { kind: 'account.password_changed', message: `${user.name} changed their password` })
+    return { ok: true }
+  })
+
   // ── POST /auth/logout ── (stateless JWT; client just drops the token)
   app.post('/auth/logout', async () => ({ ok: true }))
 

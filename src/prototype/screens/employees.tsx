@@ -7,21 +7,20 @@ import { ROLE_OPTIONS } from '../data.tsx'
 import { EmptyState, FormField, Modal, PageHead } from './shared.tsx'
 import { Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
+import { ResetPasswordButton, TempPasswordModal } from './account.tsx'
 
 function EmployeesScreen({ employees, setEmployees }) {
   const [open, setOpen] = React.useState(false);
+  const [issued, setIssued] = React.useState<{ name: string; email: string; password: string } | null>(null);
+  const [confirmRemove, setConfirmRemove] = React.useState<string | null>(null);
 
   const addEmp = async (e) => {
     if (mzApp.current?.live) {
       try {
         const r = await api.inviteEmployee(e);
         await mzApp.current.reload();
-        toast(
-          r?.tempPassword
-            ? `${e.name} invited · temp password ${r.tempPassword}`
-            : `${e.name} invited`,
-          { kind: "ok", ttl: 9000 }
-        );
+        toast(`${e.name} invited`, { kind: "ok" });
+        if (r?.tempPassword) setIssued({ name: e.name, email: e.email, password: r.tempPassword });
       } catch (ex) {
         toast(ex.message || "Invite failed", { kind: "danger" });
       }
@@ -62,6 +61,8 @@ function EmployeesScreen({ employees, setEmployees }) {
           />
         </div>
         {open && <EmployeeForm onSubmit={addEmp} onClose={() => setOpen(false)} />}
+        {issued && <TempPasswordModal name={issued.name} email={issued.email} password={issued.password} onClose={() => setIssued(null)}
+          intro="Send these to them privately — they sign in through the Staff door and can change the password from their menu." />}
       </>
     );
   }
@@ -84,12 +85,20 @@ function EmployeesScreen({ employees, setEmployees }) {
                     <div style={{ fontWeight: 500, fontSize: 14 }}>{e.name}</div>
                     <div style={{ fontSize: 11.5, color: "var(--ink-3)" }}>{e.email}</div>
                   </div>
-                  <button className="iconbtn" style={{ width: 26, height: 26 }} onClick={() => remove(e.id)}><Icon name="x" size={12} /></button>
+                  <button className="iconbtn" style={{ width: 26, height: 26 }} onClick={() => setConfirmRemove(e.id)} aria-label={`Remove ${e.name}`} title="Remove from team"><Icon name="x" size={12} /></button>
                 </div>
+                {confirmRemove === e.id && (
+                  <div className="emp-confirm">
+                    <span>Remove {e.name.split(" ")[0]}? They lose access right away.</span>
+                    <button className="btn btn-sm" onClick={() => setConfirmRemove(null)}>Keep</button>
+                    <button className="btn btn-sm btn-danger" onClick={() => { setConfirmRemove(null); remove(e.id); }}>Remove</button>
+                  </div>
+                )}
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: 10, borderTop: "1px dashed var(--line)" }}>
                   <Pill dot kind="accent">{r.name}</Pill>
-                  <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-3)" }}>{e.id} · {e.joined}</span>
+                  <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-3)" }}>{e.joined}</span>
                 </div>
+                {mzApp.current?.live && <div className="emp-card-actions"><ResetPasswordButton memberId={e.id} name={e.name} /></div>}
               </div>
             );
           })}
@@ -101,6 +110,8 @@ function EmployeesScreen({ employees, setEmployees }) {
         </div>
       </div>
       {open && <EmployeeForm onSubmit={addEmp} onClose={() => setOpen(false)} />}
+        {issued && <TempPasswordModal name={issued.name} email={issued.email} password={issued.password} onClose={() => setIssued(null)}
+          intro="Send these to them privately — they sign in through the Staff door and can change the password from their menu." />}
     </>
   );
 }

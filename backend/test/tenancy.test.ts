@@ -157,4 +157,17 @@ describe("Tenant isolation", () => {
     ok((await api('GET', '/analytics/dashboard', { tok: leonClient1.token })).status === 403, "client cannot read the workspace's analytics -> 403")
     ok((await api('GET', '/team', { tok: leonClient1.token })).status === 403, 'client cannot list the team -> 403')
   })
+
+  test("a workspace cannot reset a login that also belongs to another workspace", async () => {
+    // A invites an employee; B then invites the same email (an existing user).
+    const email = `shared-${Date.now()}@t.test`
+    const inA = (await api('POST', '/team', { tok: A.token, body: { name: 'Sam', email, roleKey: 'driver' } })).body
+    ok(inA.member && inA.tempPassword, 'A invites Sam')
+    const inB = (await api('POST', '/team', { tok: B.token, body: { name: 'Sam', email, roleKey: 'driver' } })).body
+    ok(inB.member, 'B adds the same login to its team')
+    const r = await api('POST', `/members/${inB.member.id}/reset-password`, { tok: B.token })
+    ok(r.status === 403, "B can't reset a password that also unlocks workspace A")
+    ok((await api('POST', '/auth/login', { body: { email, password: inA.tempPassword } })).status === 200, "Sam's password is unchanged")
+    ok((await api('POST', `/members/${inB.member.id}/reset-password`, { tok: A.token })).status === 404, "A can't reach B's member id at all")
+  })
 })

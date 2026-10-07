@@ -143,6 +143,9 @@ const api = {
     return r
   },
   me() { return this.get('/me') },
+  changePassword(currentPassword: string, newPassword: string) { return this.post('/auth/password', { currentPassword, newPassword }) },
+  /** New temporary password for a staff or client login (owner / adm.users). */
+  async resetPassword(memberId: string): Promise<{ email: string; tempPassword: string }> { return this.post(`/members/${memberId}/reset-password`) },
   logout() { this.token = null },
 
   // ── Reads ──

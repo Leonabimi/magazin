@@ -18,6 +18,7 @@ import { OrderDetail } from './screens/order-detail.tsx'
 import { PermissionsScreen } from './screens/permissions.tsx'
 import { ProductsScreen } from './screens/products.tsx'
 import { AuditLogScreen } from './screens/audit.tsx'
+import { ChangePasswordModal } from './screens/account.tsx'
 import { delta, displayName, eur, eur0, fmtDate, int } from './format.ts'
 import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox, TabBar } from './screens/shared.tsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
@@ -56,6 +57,7 @@ function App() {
   const cached = <T,>(kind: string, fallback: T): T => restored ? (cacheGet<T>(restored.email, kind) ?? ([] as T)) : fallback;
   const [route, setRoute] = React.useState("dashboard");
   const [navOpen, setNavOpen] = React.useState(false);
+  const [pwOpen, setPwOpen] = React.useState(false);
   const go = (id: string) => { setRoute(id); setNavOpen(false); };
   const [employees, setEmployees] = React.useState(() => cached("employees", SEED_EMPLOYEES || []));
   const [businesses, setBusinesses] = React.useState(() => cached("businesses", SEED_CLIENTS || []));
@@ -300,6 +302,7 @@ function App() {
             <b>{user.name}</b>
             <small>Owner · Super admin</small>
           </div>
+          {live && <button className="iconbtn" onClick={() => { setPwOpen(true); setNavOpen(false); }} aria-label="Change password" title="Change password"><Icon name="lock" size={13} /></button>}
           <button className="iconbtn" onClick={signOut} aria-label="Sign out" title="Sign out"><Icon name="return" size={13} /></button>
         </div>
       </aside>
@@ -337,6 +340,7 @@ function App() {
           {route === "audit" && <AuditLogScreen />}
         </div>
       </main>
+      {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
       <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
       <TabBar
         items={["dashboard", "orders", "deliveries", "inventory", "businesses"].map(id => NAV.find(n => n.id === id)).map(n => ({ ...n, short: n.id === "dashboard" ? "Home" : n.label, badge: n.id === "orders" ? orders.filter(o => o.stage === "pending").length || null : null }))}

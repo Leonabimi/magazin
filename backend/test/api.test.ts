@@ -243,4 +243,23 @@ describe("API integration", () => {
     dash = await api('GET', '/analytics/dashboard', { tok: owner })
     ok('revenue' in dash.body && 'gross_margin' in dash.body && 'ar_outstanding' in dash.body, 'analytics dashboard shape')
   })
+
+  test("passwords", async () => {
+    const change = (tok: string, currentPassword: string, newPassword: string) =>
+      api('POST', '/auth/password', { tok, body: { currentPassword, newPassword } })
+    eq((await change(finance, 'wrong-one', 'longer-pass-1')).status, 400, 'wrong current password -> 400')
+    eq((await change(finance, 'demo1234', 'short')).status, 400, 'too-short new password -> 400')
+    eq((await change(finance, 'demo1234', 'nuria-new-pass')).status, 200, 'change own password')
+    eq((await api('POST', '/auth/login', { body: { email: 'nuria@leon.es', password: 'demo1234' } })).status, 401, 'old password stops working')
+    eq((await api('POST', '/auth/login', { body: { email: 'nuria@leon.es', password: 'nuria-new-pass' } })).status, 200, 'new password works')
+
+    const members = (await api('GET', '/team', { tok: owner })).body.members
+    const andreu = members.find((m: Json) => m.email === 'andreu@leon.es')
+    const ownerMember = members.find((m: Json) => m.member_type === 'owner')
+    eq((await api('POST', `/members/${andreu.id}/reset-password`, { tok: finance })).status, 403, 'staff without adm.users cannot reset')
+    const reset = await api('POST', `/members/${andreu.id}/reset-password`, { tok: owner })
+    ok(reset.status === 200 && reset.body.tempPassword, 'owner resets a driver password')
+    eq((await api('POST', '/auth/login', { body: { email: 'andreu@leon.es', password: reset.body.tempPassword } })).status, 200, 'temp password signs in')
+    eq((await api('POST', `/members/${ownerMember.id}/reset-password`, { tok: owner })).status, 403, 'owner login cannot be reset this way')
+  })
 })

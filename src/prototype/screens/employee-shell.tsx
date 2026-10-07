@@ -6,6 +6,7 @@ import type { Order } from '../../api.ts'
 import { ProductsScreen } from './products.tsx'
 import { STAGES, applyOrderTransition } from '../data.tsx'
 import { OrderDetail } from './order-detail.tsx'
+import { ChangePasswordModal } from './account.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
 import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox, TabBar } from './shared.tsx'
@@ -30,6 +31,7 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
   const myQueue = orders.filter(o => o.stage === theme.from && mine(o));
   const myDone  = orders.filter(o => STAGES.findIndex(s => s.id === o.stage) > STAGES.findIndex(s => s.id === theme.from) && (me.role !== "driver" || o.driver === me.name));
   const [navOpen, setNavOpen] = React.useState(false);
+  const [pwOpen, setPwOpen] = React.useState(false);
   const [route, setRoute] = React.useState("tasks");
   const [open, setOpen] = React.useState(null);
 
@@ -113,10 +115,12 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
         </div>
 
         <div className="port-side-foot">
+          {user.live && <button className="port-foot-btn" onClick={() => { setPwOpen(true); setNavOpen(false); }}><Icon name="lock" size={13} />Change password</button>}
           <button className="port-foot-btn" onClick={onSignOut}><Icon name="return" size={13} />Sign out</button>
         </div>
       </aside>
 
+      {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
       <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
       <TabBar items={NAV} badges={["tasks"]} active={route} onSelect={id => { setRoute(id); setNavOpen(false); }} onMore={() => setNavOpen(true)} />
       <main className="port-main emp-main-x">
