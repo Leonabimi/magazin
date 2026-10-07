@@ -134,7 +134,8 @@ button.kpi { text-align: left; font: inherit; color: inherit; width: 100%; }
 .ord-table td { vertical-align: middle; }
 
 /* ── Client portal: calm icons + product art ─────────────────────────── */
-.cdash-kpi .hd .ic { background: var(--accent-soft) !important; color: var(--accent) !important; box-shadow: none !important; }
+.cdash-kpi .hd > div.ic { width: 28px !important; height: 28px !important; border-radius: 8px !important; display: grid !important; place-items: center; background: var(--accent-soft) !important; color: var(--accent) !important; box-shadow: none !important; }
+.cdash-kpi .hd > div.ic svg { width: 14px !important; height: 14px !important; background: none !important; color: var(--accent) !important; stroke: var(--accent) !important; opacity: 1 !important; }
 .cat-card-glyph, .pdrawer-hero-glyph, .cdash-freq-img span, .pdrawer-pair-card .img span { color: var(--accent) !important; opacity: .85; display: grid; place-items: center; font-size: 0 !important; -webkit-text-fill-color: currentColor !important; background: none !important; text-shadow: none !important; }
 .cat-card-grain, .pdrawer-hero-grain { display: none; }
 .cat-card-cat, .pdrawer-hero-cat { background: var(--surface) !important; color: var(--ink-2) !important; border: 1px solid var(--line); backdrop-filter: none !important; }
@@ -146,3 +147,95 @@ button.kpi { text-align: left; font: inherit; color: inherit; width: 100%; }
 .sb-org-meta small { font-family: var(--font) !important; font-size: 12px !important; letter-spacing: 0 !important; text-transform: none !important; }
 .cat-card-fav { background: var(--surface) !important; color: var(--ink-3) !important; border: 1px solid var(--line) !important; }
 .cat-card-fav.on { color: var(--danger) !important; }
+
+/* ── Modals & product form ───────────────────────────────────────────── */
+.modal { background: var(--surface) !important; backdrop-filter: none !important; }
+.modal-bg { background: color-mix(in srgb, var(--navy-900) 45%, transparent) !important; backdrop-filter: blur(3px); }
+.modal-hd { padding: 18px 22px !important; border-bottom: 1px solid var(--line); }
+.modal-hd h2 { font-size: 20px !important; }
+.modal-body { align-items: stretch !important; }
+/* Footer stays visible while the form scrolls. */
+.modal-body > .modal-foot {
+  position: sticky; bottom: -8px; z-index: 2;
+  margin: 8px -22px -8px; padding: 12px 22px 14px;
+  background: var(--surface); border-top: 1px solid var(--line);
+  align-items: center;
+}
+/* Grid columns may shrink below their content's min width (fixes the
+   form overflowing and the image column being pushed off-screen). */
+.pf-grid { grid-template-columns: 220px minmax(0, 1fr) !important; width: 100%; min-width: 0; gap: 24px !important; }
+.pf-main, .pf-aside { min-width: 0; }
+.pf-row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.pf-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+.pf-row-4 { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+.pf-flags { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.pf-grid .form-field, .pf-grid .form-field > input, .pf-grid .form-field > select, .pf-grid .form-field > textarea { min-width: 0; width: 100%; }
+.pf-image { width: 100% !important; aspect-ratio: 1; height: auto !important; border-radius: 12px !important; }
+.pf-sec { gap: 12px !important; padding-bottom: 18px !important; border-bottom: 1px solid var(--line-2) !important; }
+.pf-sec-hd { font-size: 14px !important; font-weight: 600 !important; color: var(--ink) !important; }
+.pf-prev-row > b { font-family: var(--font) !important; font-variant-numeric: tabular-nums; font-weight: 600; }
+.form-field { gap: 6px; }
+.form-field > input, .form-field > select, .form-field > textarea { height: 38px; border-radius: 8px; font-size: 14px; }
+.form-field > textarea { height: auto; }
+@media (max-width: 760px) { .pf-grid { grid-template-columns: minmax(0, 1fr) !important; } .pf-aside { position: static !important; } }
+
+/* ══ Sidebar: one look for Owner, Staff and Client ═══════════════════ */
+.sb-item, .port-nav-item {
+  height: 36px !important; padding: 0 10px !important; gap: 10px !important;
+  border-radius: 8px !important; border: 0 !important; box-shadow: none !important;
+  font: 500 14px/1 var(--font) !important; letter-spacing: 0 !important;
+  color: var(--ink-2) !important; background: transparent !important;
+  transform: none !important; cursor: pointer;
+}
+.sb-item::before, .sb-item[aria-current="page"]::before { display: none !important; }
+.sb-item .ic, .port-nav-item svg { width: 16px !important; height: 16px !important; color: var(--ink-3) !important; }
+.sb-item:hover, .port-nav-item:hover { background: var(--surface-3) !important; color: var(--ink) !important; }
+.sb-item[aria-current="page"], .port-nav-item[aria-current="page"] {
+  background: var(--accent-soft) !important; color: var(--accent-ink) !important; font-weight: 600 !important;
+}
+.sb-item[aria-current="page"] .ic, .port-nav-item[aria-current="page"] svg { color: var(--accent) !important; }
+.sb-nav, .port-nav { display: flex; flex-direction: column; gap: 2px !important; }
+.sb-section { padding: 16px 10px 6px !important; font: 600 12px var(--font) !important; color: var(--ink-4) !important; letter-spacing: 0 !important; text-transform: none !important; }
+
+/* Count badges: quiet grey pills, same width for 1–2 digits, accent when active. */
+.sb-item .badge, .port-badge {
+  min-width: 22px !important; height: 20px !important; padding: 0 6px !important;
+  border-radius: 999px !important; border: 0 !important;
+  display: inline-grid !important; place-items: center;
+  font: 600 12px/1 var(--font) !important; font-variant-numeric: tabular-nums; letter-spacing: 0 !important;
+  background: var(--surface-3) !important; color: var(--ink-2) !important; box-shadow: none !important;
+}
+.sb-item[aria-current="page"] .badge, .port-nav-item[aria-current="page"] .port-badge { background: var(--accent) !important; color: #fff !important; }
+.owner-badge { display: none !important; }
+
+/* Sidebar header + profile blocks */
+.sidebar, .port-side { background: var(--surface) !important; }
+.sb-brand, .port-brand { gap: 10px !important; }
+.sb-name { font: 650 16px var(--font) !important; letter-spacing: -0.01em !important; }
+.sb-org, .port-biz, .emp-side-me { border-radius: 10px !important; background: var(--surface-2) !important; border: 1px solid var(--line) !important; box-shadow: none !important; }
+.emp-side-stat { border-radius: 10px !important; background: var(--surface-2) !important; box-shadow: none !important; }
+.emp-side-stat .lbl { font: 500 12px var(--font) !important; color: var(--ink-3) !important; text-transform: none !important; letter-spacing: 0 !important; }
+.emp-side-ring .mono { font-family: var(--font) !important; }
+.port-cart-mini { background: var(--navy-800) !important; box-shadow: none !important; border-radius: 10px !important; }
+.port-cart-mini .mono { font-family: var(--font) !important; font-size: 12px !important; }
+.port-foot-btn { border-radius: 8px !important; height: 36px !important; font: 500 13px var(--font) !important; }
+
+/* ══ Numbers: one scale, one weight, aligned digits ══════════════════ */
+.kpi-val, .emp-kpi-val, .cdash-kpi .val, .attn-val, .emp-ar-bucket .val {
+  font-family: var(--font) !important; font-size: 28px !important; font-weight: 650 !important;
+  letter-spacing: -0.02em !important; line-height: 1.1 !important;
+  font-variant-numeric: tabular-nums !important; font-feature-settings: "tnum" !important;
+}
+.kpi-lbl, .emp-kpi-hd span, .cdash-kpi .hd span, .attn-hd { font: 500 13px var(--font) !important; color: var(--ink-3) !important; letter-spacing: 0 !important; text-transform: none !important; }
+.kpi-foot, .emp-kpi-foot, .cdash-kpi .foot { font-size: 12px !important; }
+.inv-aging-b b, .prod-stats b, .credit-row b { font-weight: 600 !important; letter-spacing: -0.01em; }
+/* Money and counts in tables: sans, tabular, right-aligned when .num */
+td.num, th.num { text-align: right !important; font-variant-numeric: tabular-nums; }
+td.num b { font-weight: 600; }
+/* IDs/codes: mono, but lighter so they don't shout */
+td b.mono, td .mono b, b.mono, .mono b { font-weight: 500 !important; }
+.emp-table td.mono, .emp-table .mono, .tbl .mono { font-size: 13px !important; color: var(--ink-2); letter-spacing: 0 !important; }
+.emp-table th, .tbl th { font: 600 12px var(--font) !important; color: var(--ink-3) !important; text-transform: none !important; letter-spacing: 0 !important; }
+.sb-item .badge.owner-badge { display: none !important; }
+
+.cdash-cat-row .mono, .cat-row .mono, .cdash-cat-row span:last-child { font-family: var(--font) !important; font-variant-numeric: tabular-nums; }
