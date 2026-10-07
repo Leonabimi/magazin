@@ -1,4 +1,5 @@
 // auth.js — password hashing, JWT, and the request auth/permission guards.
+import { argon2Sync, randomBytes, timingSafeEqual } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { db } from './db.js'
@@ -19,8 +20,37 @@ if (JWT_SECRET === DEFAULT_SECRET || JWT_SECRET.length < 32) {
   console.warn(`WARNING: ${msg} (dev only; tokens are forgeable)`)
 }
 
-export const hashPassword = (pw) => bcrypt.hashSync(String(pw), 10)
-export const verifyPassword = (pw, hash) => bcrypt.compareSync(String(pw), hash || '')
+// Passwords are hashed with Argon2id (node:crypto) at the OWASP minimums —
+// 19 MiB memory, 2 passes, parallelism 1 — and stored as a PHC string:
+//   $argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>
+// Accounts created before the switch still have bcrypt hashes; those verify
+// through bcryptjs and are re-hashed on the next successful login.
+const ARGON2 = { memory: 19456, passes: 2, parallelism: 1, tagLength: 32 }
+const ARGON2_PARAMS = `m=${ARGON2.memory},t=${ARGON2.passes},p=${ARGON2.parallelism}`
+const b64 = (buf) => buf.toString('base64').replace(/=+$/, '')
+
+const argon2id = (pw, nonce, { memory, passes, parallelism, tagLength }) =>
+  argon2Sync('argon2id', { message: String(pw), nonce, memory, passes, parallelism, tagLength })
+
+export function hashPassword(pw) {
+  const salt = randomBytes(16)
+  return `$argon2id$v=19$${ARGON2_PARAMS}$${b64(salt)}$${b64(argon2id(pw, salt, ARGON2))}`
+}
+
+export function verifyPassword(pw, hash) {
+  if (!hash) return false
+  if (hash.startsWith('$2')) return bcrypt.compareSync(String(pw), hash)
+  const m = /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/.exec(hash)
+  if (!m) return false
+  const expected = Buffer.from(m[5], 'base64')
+  const actual = argon2id(pw, Buffer.from(m[4], 'base64'), {
+    memory: Number(m[1]), passes: Number(m[2]), parallelism: Number(m[3]), tagLength: expected.length,
+  })
+  return timingSafeEqual(actual, expected)
+}
+
+/** True when a stored hash should be upgraded to the current Argon2id settings. */
+export const needsRehash = (hash) => !String(hash).startsWith(`$argon2id$v=19$${ARGON2_PARAMS}$`)
 
 export function signToken(member) {
   return jwt.sign(

@@ -21,6 +21,10 @@ export function migrate() {
   return db
 }
 
+// Apply the (idempotent) schema on open, so modules that prepare statements at
+// import time never see a fresh database without its tables.
+migrate()
+
 // Run a function inside a transaction. better-sqlite3 transactions are sync.
 export function tx(fn) {
   return db.transaction(fn)()

@@ -18,9 +18,8 @@
     "db:dump": "node src/db-view.js dump",
     "db:query": "node src/db-view.js query",
     "db:watch": "node src/db-view.js watch",
-    "test": "node src/test-api.js",
-    "test:tenancy": "node src/test-tenancy.js",
-    "test:all": "node src/test-api.js && node src/test-tenancy.js"
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@fastify/cors": "^11.3.0",
@@ -28,5 +27,8 @@
     "better-sqlite3": "^13.0.3",
     "fastify": "^5.12.5",
     "jsonwebtoken": "^9.0.2"
+  },
+  "devDependencies": {
+    "vitest": "^5.0.3"
   }
 }
