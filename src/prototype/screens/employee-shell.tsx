@@ -7,7 +7,7 @@ import { STAGES, applyOrderTransition } from '../data.tsx'
 import { OrderDetail } from './order-detail.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
-import { BrandMark, FilterChips, SearchBox } from './shared.tsx'
+import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox } from './shared.tsx'
 import { CatIcon } from './products.tsx'
 import { displayName, eur, eur0, fmtDate, initials, int } from '../format.ts'
 
@@ -23,6 +23,7 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
   const theme = ROLE_THEME[me.role] || ROLE_THEME.manager;
   const myQueue = orders.filter(o => o.stage === theme.from);
   const myDone  = orders.filter(o => STAGES.findIndex(s => s.id === o.stage) > STAGES.findIndex(s => s.id === theme.from));
+  const [navOpen, setNavOpen] = React.useState(false);
   const [route, setRoute] = React.useState("tasks");
   const [open, setOpen] = React.useState(null);
 
@@ -72,7 +73,7 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
   const routeLabel = NAV.find(n => n.id === route)?.label || "Tasks";
 
   return (
-    <div className="port-shell emp-shell-x" data-role={me.role}>
+    <div className="port-shell emp-shell-x" data-role={me.role} data-nav={navOpen ? "open" : undefined}>
       <aside className="port-side emp-side">
         <div className="port-brand">
           <BrandMark size={34} />
@@ -89,7 +90,7 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
 
         <nav className="port-nav">
           {NAV.map(n => (
-            <button key={n.id} className="port-nav-item" aria-current={route === n.id ? "page" : undefined} onClick={() => setRoute(n.id)}>
+            <button key={n.id} className="port-nav-item" aria-current={route === n.id ? "page" : undefined} onClick={() => { setRoute(n.id); setNavOpen(false); }}>
               <Icon name={n.icon} size={15} />
               <span>{n.label}</span>
               {n.badge ? <span className="port-badge">{n.badge}</span> : null}
@@ -110,7 +111,9 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
         </div>
       </aside>
 
+      <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
       <main className="port-main emp-main-x">
+        <MobileBar title={routeLabel} onMenu={() => setNavOpen(true)} />
         <header className="port-hd">
           <div><h1>{routeLabel}</h1><div className="sub">{routeSub(route, me.role, myQueue, myDone)}</div></div>
           <div className="port-hd-actions">
@@ -142,7 +145,7 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
             {filteredQueue.length === 0 ? (
               <PortEmpty icon="check" title="Inbox zero" body="No items waiting on you right now." />
             ) : (
-              <table className="emp-table">
+              <div className="tbl-scroll"><table className="emp-table">
                 <thead><tr>
                   <th style={{ width: 36 }}><input type="checkbox" onChange={e => setSel(e.target.checked ? new Set(filteredQueue.map(o => o.id)) : new Set())} /></th>
                   <th>Order</th><th>Business</th><th className="num">Items</th><th className="num">Total</th><th>Priority</th><th style={{ width: 170 }}></th>
@@ -160,14 +163,14 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             )}
           </>
         )}
 
         {route === "done" && (
           myDone.length === 0 ? <PortEmpty icon="check" title="Nothing completed yet" body="Items you action will show here." /> : (
-            <table className="emp-table">
+            <div className="tbl-scroll"><table className="emp-table">
               <thead><tr><th>Order</th><th>Business</th><th>Total</th><th>Stage</th><th>When</th><th></th></tr></thead>
               <tbody>
                 {myDone.slice().reverse().map(o => (
@@ -181,7 +184,7 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )
         )}
 
@@ -330,7 +333,7 @@ function WarehouseInventory({ products }) {
     <FilterChips label="Category" options={[{ id: "All", label: "All", count: products.length }, ...cats.map(c => ({ id: c, label: c, count: products.filter(p => p.cat === c).length }))]} value={cat} onChange={setCat} />
     <div className="fmeta" style={{ marginTop: 12 }}><span>{list.length} of {products.length} SKUs · lowest stock first</span></div>
     {list.length === 0 ? <div className="fempty">No SKUs match these filters.</div> : (
-      <table className="emp-table">
+      <div className="tbl-scroll"><table className="emp-table">
         <thead><tr><th style={{ width: 44 }}></th><th>Item</th><th>Category</th><th style={{ width: 200 }}>Stock vs par</th><th className="num">Stock</th><th className="num">Par</th><th className="num">Reserved</th><th>Status</th></tr></thead>
         <tbody>{list.map(p => {
           const st = state(p);
@@ -347,7 +350,7 @@ function WarehouseInventory({ products }) {
             </tr>
           );
         })}</tbody>
-      </table>
+      </table></div>
     )}
   </>);
 }
@@ -385,7 +388,7 @@ function FinanceAR() {
         </div>
       ))}
     </div>
-    <table className="emp-table" style={{ marginTop: 16 }}>
+    <div className="tbl-scroll"><table className="emp-table" style={{ marginTop: 16 }}>
       <thead><tr><th>Invoice</th><th>Customer</th><th>Due</th><th className="num">Balance</th><th>Status</th></tr></thead>
       <tbody>{open.sort((x, y) => y.late - x.late).map(i => (
         <tr key={i.id}>
@@ -396,7 +399,7 @@ function FinanceAR() {
           <td>{i.overdue ? <Pill kind="danger" dot>Overdue</Pill> : <Pill kind="warn" dot>Open</Pill>}</td>
         </tr>
       ))}</tbody>
-    </table>
+    </table></div>
   </>);
 }
 function DriverRoute({ orders }) {

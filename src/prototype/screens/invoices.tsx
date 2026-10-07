@@ -93,7 +93,7 @@ function LiveInvoices({ invoices, onRefresh }) {
       {rows.length === 0 ? (
         <EmptyState icon="invoice" title="No invoices yet" body="Invoices are created automatically when finance runs the invoice step on an approved order. Advance an order past “Approved” to see one here." />
       ) : (
-        <table className="emp-table">
+        <div className="tbl-scroll"><table className="emp-table">
           <thead><tr><th>Invoice</th><th>Customer</th><th>Order</th><th>Issued</th><th>Due</th><th className="num">Total</th><th className="num">Balance</th><th>Status</th><th></th></tr></thead>
           <tbody>{filtered.map(r => (
             <tr key={r.id} className="emp-row" onClick={() => setOpenInv(r)}>
@@ -112,7 +112,7 @@ function LiveInvoices({ invoices, onRefresh }) {
               </td>
             </tr>
           ))}</tbody>
-        </table>
+        </table></div>
       )}
     </div>
 
@@ -241,7 +241,7 @@ function MockInvoices({ orders, setOrders }) {
         <button aria-pressed={tab==="paid"} onClick={()=>setTab("paid")}>Paid ({invoices.filter(i=>i.status==="paid").length})</button>
       </div>
 
-      <table className="emp-table">
+      <div className="tbl-scroll"><table className="emp-table">
         <thead><tr><th>Invoice</th><th>Customer</th><th>Order</th><th>Issued</th><th>Due</th><th>Subtotal</th><th>VAT</th><th>Total</th><th>Status</th><th></th></tr></thead>
         <tbody>{filtered.map(inv => {
           const totals = computeOrderTotals(inv.order, current.PRODUCTS);
@@ -264,7 +264,7 @@ function MockInvoices({ orders, setOrders }) {
             </tr>
           );
         })}</tbody>
-      </table>
+      </table></div>
     </div>
 
     {openInv && <InvoicePreview inv={openInv} onClose={() => setOpenInv(null)} />}

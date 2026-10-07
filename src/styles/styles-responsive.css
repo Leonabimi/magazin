@@ -1,0 +1,192 @@
+/* styles-responsive.css — tablet and phone layout. Loaded last.
+   Breakpoints: 1200 (small laptop), 980 (tablet: sidebar → drawer), 640 (phone). */
+
+/* Mobile-only chrome is hidden on desktop. */
+.mbar, .topbar-menu, .nav-scrim { display: none; }
+
+/* Wide content scrolls inside its own box instead of pushing the page sideways. */
+.card:has(> table), .card:has(> .emp-table), .card:has(> .port-table),
+.tbl-scroll {
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+img, svg, video { max-width: 100%; }
+/* Grid children default to min-width:auto, so one wide row (catalog tabs) stretched the whole page. */
+.port-main, .main { min-width: 0; }
+.cat-tabs-scroll { overflow-x: auto; scrollbar-width: none; }
+
+/* ─────────── ≤1200: small laptop ─────────── */
+@media (max-width: 1200px) {
+  .kpi-grid, .emp-kpi-grid, .port-stats, .emp-ar { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .analytics-grid, .section-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .emp-load-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .cp-cat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
+
+/* ─────────── ≤980: tablet — sidebar becomes a drawer ─────────── */
+@media (max-width: 980px) {
+  .shell, .shell[data-sidebar="narrow"], .port-shell { grid-template-columns: minmax(0, 1fr) !important; }
+
+  .sidebar, .port-side {
+    display: flex !important;
+    position: fixed !important; top: 0; left: 0; bottom: 0;
+    width: min(300px, 84vw) !important; height: 100dvh !important;
+    z-index: 60;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+    overflow-y: auto;
+    transform: translateX(-100%);
+    transition: transform .22s cubic-bezier(.2,.8,.2,1);
+    box-shadow: none;
+  }
+  .shell[data-nav="open"] .sidebar,
+  .port-shell[data-nav="open"] .port-side {
+    transform: none;
+    box-shadow: 0 24px 60px -12px rgba(15, 18, 36, .35);
+  }
+  .nav-scrim {
+    display: block; position: fixed; inset: 0; z-index: 55;
+    background: rgba(15, 18, 36, .38);
+    animation: fadeIn .16s ease;
+  }
+  /* Narrow-sidebar tweak makes no sense inside a drawer: always show labels. */
+  .shell[data-sidebar="narrow"] .sidebar .lbl,
+  .shell[data-sidebar="narrow"] .sidebar .sb-name,
+  .shell[data-sidebar="narrow"] .sidebar .sb-org-meta { display: revert !important; }
+
+  /* Owner top bar: hamburger in, keyboard hint out. */
+  .topbar { padding: 0 12px; gap: 8px; padding-top: env(safe-area-inset-top, 0px); height: calc(54px + env(safe-area-inset-top, 0px)); }
+  .topbar-menu { display: inline-grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; }
+  .crumb { min-width: 0; overflow: hidden; white-space: nowrap; }
+  .crumb > span:not(.sep), .crumb .sep, .crumb > .ic { display: none; }
+  .crumb b { overflow: hidden; text-overflow: ellipsis; font-size: 15px; font-weight: 600; }
+  .search { max-width: 220px; min-width: 0; }
+  .search .kbd { display: none; }
+
+  /* Portal top bar (staff + client). */
+  .mbar {
+    display: flex; align-items: center; gap: 10px;
+    position: sticky; top: 0; z-index: 20;
+    margin: -16px -16px 0;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px;
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border-bottom: 1px solid var(--line);
+  }
+  .mbar-menu { width: 40px; height: 40px; display: inline-grid; place-items: center; }
+  .mbar-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mbar-right { display: flex; gap: 6px; }
+  .mbar-cart { position: relative; width: 40px; height: 40px; display: inline-grid; place-items: center; }
+  .mbar-cart .port-badge { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; font-size: 11px; padding: 0 5px; }
+
+  .port-main, .port-main-hubfit, .emp-main-x {
+    padding: 16px 16px calc(env(safe-area-inset-bottom, 0px) + 40px) !important;
+    max-width: none !important; min-width: 0; gap: 16px !important;
+  }
+
+  /* Page headers wrap; actions drop below the title. */
+  .page-hd { padding: 18px 16px 12px !important; flex-wrap: wrap; align-items: flex-start; }
+  .page-hd .actions { margin-left: 0; flex-wrap: wrap; width: 100%; }
+  .page-body { padding: 0 16px 32px !important; }
+  .page-hd h1, .port-hd h1 { font-size: 26px !important; }
+  .port-hd { align-items: flex-start; }
+  .port-hd-actions { width: 100%; flex-wrap: wrap; }
+  .port-hd-actions .search { max-width: none !important; flex: 1; }
+
+  /* Two-column layouts collapse to one. */
+  .grid-orders, .od-grid-2, .section-grid-2, .section-grid-3, .analytics-grid,
+  .cdash-grid, .cdash-hero-grid, .cdash-recent-grid, .cdash-predict-grid, .cdash-freq-grid,
+  .login-grid, .perm-layout { grid-template-columns: minmax(0, 1fr) !important; }
+  .emp-grid, .biz-grid, .prod-grid, .cat-grid, .attn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+
+  /* Order detail: header wraps, actions take their own row, stepper scrolls. */
+  .od-drawer { max-width: calc(100vw - 24px) !important; max-height: calc(100dvh - 24px) !important; }
+  .od-hd { flex-wrap: wrap; padding: 14px 16px !important; align-items: flex-start; }
+  .od-hd-l { min-width: 0; flex: 1 1 auto; align-items: flex-start; }
+  .od-id > div:last-child { flex-wrap: wrap; row-gap: 6px; }
+  .od-hd-r { width: 100%; flex-wrap: wrap; gap: 10px; }
+  .od-total { text-align: left; margin-right: auto; }
+  .od-pipe-wrap { overflow-x: auto; }
+  .od-meta { flex-wrap: wrap; row-gap: 6px; }
+  .od-tabs { overflow-x: auto; white-space: nowrap; }
+  .od-body { padding-left: 16px !important; padding-right: 16px !important; }
+
+  /* Client catalog toolbar. */
+  .cat-toolbar { flex-wrap: wrap; gap: 10px; }
+  .cat-toolbar-right { width: 100%; flex-wrap: wrap; }
+  .cat-filter-chips > * { white-space: nowrap; }
+  .cp-cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .emp-load-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+
+  /* Filter bars wrap and let search take the full row. */
+  .fbar, .port-toolbar { flex-wrap: wrap; gap: 8px; }
+  .fsearch { width: 100% !important; max-width: none !important; flex: 1 1 100%; }
+  .fseg, .fchips { overflow-x: auto; max-width: 100%; flex-wrap: nowrap; scrollbar-width: none; }
+  .fchip, .fseg button { white-space: nowrap; flex-shrink: 0; }
+  .fseg::-webkit-scrollbar, .fchips::-webkit-scrollbar { display: none; }
+
+  /* Tables keep their columns and scroll horizontally. */
+  .emp-table, .port-table, .od-table, .tbl { min-width: 640px; }
+  .tbl-scroll { border-radius: 14px; }
+  .emp-table th, .port-table th, .ord-table td:nth-child(-n+2) .mono { white-space: nowrap; }
+  .role-hero { flex-wrap: wrap; }
+  .role-hero-stats { flex-wrap: wrap; gap: 14px; }
+  .card:has(> .emp-table), .card:has(> .port-table) { border-radius: 12px; }
+
+  /* Drawers go full width; modals nearly full-screen. */
+  .drawer-pnl { width: 100% !important; max-width: 100vw !important; }
+  .modal { max-width: calc(100vw - 24px) !important; max-height: calc(100dvh - 24px) !important; }
+}
+
+/* ─────────── ≤640: phone ─────────── */
+@media (max-width: 640px) {
+  .kpi-grid, .emp-kpi-grid, .port-stats, .emp-ar, .cdash-kpis, .op-stats, .recap-kpis, .role-hero-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important;
+  }
+  .emp-grid, .biz-grid, .prod-grid, .emp-load-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  /* Shop catalog stays two-up on phones, with compact cards. */
+  .cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+  .cat-card-body { padding: 10px 12px 12px !important; gap: 6px !important; }
+  .cat-card-name { font-size: 13px !important; }
+  .cat-card-price .big { font-size: 18px !important; }
+  .od-drawer { width: 100vw !important; max-width: 100vw !important; max-height: 94dvh !important; border-radius: 18px 18px 0 0 !important; }
+  .toast-host, .cp-toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 96px) !important; }
+  .cp-cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+  .inv-aging { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .od-kv, .perm-grid, .setup-steps, .cp-acct-grid, .biz-stats { grid-template-columns: minmax(0, 1fr) !important; }
+  .pf-row-3, .pf-row-4 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .pf-row-2, .pf-flags { grid-template-columns: minmax(0, 1fr) !important; }
+
+  /* Inline-style grids set in TSX. */
+  [style*="grid-template-columns: repeat(4"], [style*="grid-template-columns: repeat(3"],
+  [style*="grid-template-columns:repeat(3"], [style*="grid-template-columns: repeat(4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .topbar .search { display: none; }
+  .page-hd h1, .port-hd h1 { font-size: 24px !important; }
+
+  /* Modals become bottom sheets. */
+  .modal-bg { place-items: end center !important; align-items: end !important; }
+  .modal {
+    width: 100vw !important; max-width: 100vw !important;
+    max-height: 92dvh !important;
+    border-radius: 18px 18px 0 0 !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .modal:has(.pf-grid) { width: 100vw !important; }
+
+  .pf-image { aspect-ratio: 16 / 9 !important; max-height: 180px; }
+  /* Assistant button: smaller, above the safe area, and out of the way while a sheet is open. */
+  .ai-fab { width: 46px !important; height: 46px !important; right: 14px !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px) !important; }
+  body:has(.modal-bg) .ai, body:has(.drawer) .ai, body:has(.nav-scrim) .ai { display: none; }
+
+  /* Tap targets. */
+  .sb-item, .port-nav-item { min-height: 44px; }
+  .btn { min-height: 40px; }
+  .btn-sm { min-height: 34px; }
+  input, select, textarea { font-size: 16px !important; } /* stop iOS zoom on focus */
+
+  .login-portals, .login-portals-3, .login-feats, .role-pick { grid-template-columns: minmax(0, 1fr) !important; }
+}

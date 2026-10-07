@@ -132,7 +132,7 @@ function PermissionsScreen() {
       </div>
 
       <div className="page-body">
-        <div style={{ display: "grid", gridTemplateColumns: "280px 1fr", gap: 16 }}>
+        <div className="perm-layout" style={{ display: "grid", gridTemplateColumns: "280px minmax(0, 1fr)", gap: 16 }}>
 
           {/* Role list */}
           <div className="card" style={{ display: "flex", flexDirection: "column" }}>
