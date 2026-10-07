@@ -386,3 +386,8 @@ img, svg, video { max-width: 100%; }
 @keyframes ptr-spin { to { transform: rotate(360deg); } }
 /* Installed app / native: no browser rubber-band reload fighting ours. */
 [data-standalone] body { overscroll-behavior-y: none; }
+
+/* iOS zooms the page when a focused field's text is under 16px. */
+@media (max-width: 640px), (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px !important; }
+}
