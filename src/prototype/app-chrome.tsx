@@ -44,3 +44,27 @@ export function InstallButton({ compact = false }: { compact?: boolean }) {
     </div>
   );
 }
+
+/** Last line of defence: a screen that throws shows this instead of a blank app. */
+export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) { return { error }; }
+  componentDidCatch(error: Error, info: React.ErrorInfo) { console.error('Magazin crashed:', error, info.componentStack); }
+  render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="crash">
+        <div className="crash-card">
+          <div className="crash-ic"><Icon name="alert" size={22} /></div>
+          <h2>Something went wrong</h2>
+          <p>This screen hit an error. Your data is safe on the server — reloading usually fixes it.</p>
+          <details><summary>Technical details</summary><pre>{String(this.state.error?.message || this.state.error)}</pre></details>
+          <div className="crash-actions">
+            <button className="btn" onClick={() => this.setState({ error: null })}>Try again</button>
+            <button className="btn-accent btn" onClick={() => location.reload()}>Reload app</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+}

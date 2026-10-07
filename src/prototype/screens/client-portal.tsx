@@ -186,7 +186,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         {route === "orders" && <MyOrdersView orders={myOrders} onOpen={setOpenOrder} />}
         {route === "tracking" && <TrackingView orders={active} onOpen={setOpenOrder} />}
         {route === "invoices" && <ClientInvoicesView biz={biz} supplier={user.company} />}
-        {route === "account" && <ClientAccountView biz={biz} orders={myOrders} />}
+        {route === "account" && <ClientAccountView biz={biz} orders={myOrders} user={user} onChangePassword={() => setPwOpen(true)} />}
       </main>
 
       {cartOpen && (
@@ -340,10 +340,11 @@ function ClientInvoicesView({ biz, supplier }) {
   );
 }
 
-function ClientAccountView({ biz, orders }) {
+function ClientAccountView({ biz, orders, user, onChangePassword }) {
   return (
     <>
-      <PortHeader title="Account" sub={biz.name} />
+      <PortHeader title="Account" sub={biz.name} actions={user?.live ? <button className="btn" onClick={onChangePassword}><Icon name="lock" size={13} />Change password</button> : null} />
+      {user?.email && <div className="fmeta" style={{ margin: "0 0 12px" }}>Signed in as <b>{user.email}</b></div>}
       <div className="od-grid-2">
         <div className="od-section"><h3>Business</h3><div className="od-kv">
           <div><div className="lbl">Name</div><div className="val">{biz.name}</div></div>
