@@ -1,14 +1,17 @@
 // routes/products.ts — catalog + single-warehouse stock.
 import type { FastifyInstance } from 'fastify'
-import type { IdParams, JsonBody, Row } from '../types.ts'
+import type { IdParams, JsonBody } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
   uid, money, bool, jsonBools, badRequest, notFound, oneOf } from '../util.ts'
 import { requirePerm } from '../auth.ts'
 import { logActivity } from '../events.ts'
+import type { ProductRow } from '../rows.gen.ts'
 
 const VAT_RATES = [0, 4, 10, 21]
 
+// SELECT_COLS = every products column except workspace_id/deleted_at, plus `available`.
+type ProductOut = Omit<ProductRow, 'workspace_id' | 'deleted_at'> & { available: number }
 const SELECT_COLS = `
   id, sku, name, brand, supplier, category, description, image_url, barcode, abv,
   unit, units_per_case, volume, cost_price, sale_price, vat_rate,
@@ -19,7 +22,7 @@ const SELECT_COLS = `
 `
 const BOOL_KEYS = ['active', 'featured', 'perishable', 'age_restricted']
 
-function outProduct(row: Row | undefined) {
+function outProduct(row: ProductOut | undefined) {
   return jsonBools(row, BOOL_KEYS)
 }
 
@@ -27,7 +30,7 @@ export default async function productRoutes(app: FastifyInstance) {
   // ── GET /products ──
   app.get('/products', { preHandler: requirePerm('inv.view') }, async (req) => {
     const clientView = req.auth.memberType === 'client_user'
-    const rows = db.prepare(`
+    const rows = db.prepare<unknown[], ProductOut>(`
       SELECT ${SELECT_COLS} FROM products
       WHERE workspace_id = ? AND deleted_at IS NULL
       ${clientView ? 'AND active = 1' : ''}
@@ -38,7 +41,7 @@ export default async function productRoutes(app: FastifyInstance) {
 
   // ── GET /products/:id ──
   app.get<{ Params: IdParams }>('/products/:id', { preHandler: requirePerm('inv.view') }, async (req) => {
-    const row = db.prepare(`SELECT ${SELECT_COLS} FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`)
+    const row = db.prepare<unknown[], ProductOut>(`SELECT ${SELECT_COLS} FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`)
       .get(req.params.id, req.auth.workspaceId)
     if (!row) throw notFound('product not found')
     return { product: outProduct(row) }
@@ -52,7 +55,7 @@ export default async function productRoutes(app: FastifyInstance) {
     if (!name) throw badRequest('name is required')
     if (!(salePrice > 0)) throw badRequest('salePrice must be greater than 0')
     const sku = String(b.sku || '').trim() || `SKU-${Date.now().toString(36).toUpperCase()}`
-    if (db.prepare('SELECT 1 FROM products WHERE workspace_id = ? AND sku = ?').get(req.auth.workspaceId, sku)) {
+    if (db.prepare<unknown[], { 1: number }>('SELECT 1 FROM products WHERE workspace_id = ? AND sku = ?').get(req.auth.workspaceId, sku)) {
       throw badRequest(`SKU "${sku}" already exists`)
     }
     const vat = oneOf(VAT_RATES, Number(b.vatRate)) ? Number(b.vatRate) : 21
@@ -101,13 +104,13 @@ export default async function productRoutes(app: FastifyInstance) {
       })
     })
 
-    const row = db.prepare(`SELECT ${SELECT_COLS} FROM products WHERE id = ?`).get(id)
+    const row = db.prepare<unknown[], ProductOut>(`SELECT ${SELECT_COLS} FROM products WHERE id = ?`).get(id)
     return { product: outProduct(row) }
   })
 
   // ── PATCH /products/:id ──
   app.patch<{ Params: IdParams; Body: JsonBody }>('/products/:id', { preHandler: requirePerm('inv.edit') }, async (req) => {
-    const cur = db.prepare('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
+    const cur = db.prepare<unknown[], ProductRow>('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(req.params.id, req.auth.workspaceId)
     if (!cur) throw notFound('product not found')
     const b: JsonBody = req.body ?? {}
@@ -145,13 +148,13 @@ export default async function productRoutes(app: FastifyInstance) {
         ref: { type: 'product', id: cur.id, sku: cur.sku },
       })
     }
-    const row = db.prepare(`SELECT ${SELECT_COLS} FROM products WHERE id = ?`).get(cur.id)
+    const row = db.prepare<unknown[], ProductOut>(`SELECT ${SELECT_COLS} FROM products WHERE id = ?`).get(cur.id)
     return { product: outProduct(row) }
   })
 
   // ── DELETE /products/:id ── soft delete
   app.delete<{ Params: IdParams }>('/products/:id', { preHandler: requirePerm('inv.edit') }, async (req) => {
-    const cur = db.prepare('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
+    const cur = db.prepare<unknown[], ProductRow>('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(req.params.id, req.auth.workspaceId)
     if (!cur) throw notFound('product not found')
     if (cur.reserved > 0) {
@@ -167,7 +170,7 @@ export default async function productRoutes(app: FastifyInstance) {
 
   // ── POST /products/:id/receive ── add stock
   app.post<{ Params: IdParams; Body: JsonBody }>('/products/:id/receive', { preHandler: requirePerm('inv.receive') }, async (req) => {
-    const cur = db.prepare('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
+    const cur = db.prepare<unknown[], ProductRow>('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(req.params.id, req.auth.workspaceId)
     if (!cur) throw notFound('product not found')
     const qty = Math.round(Number(req.body?.qty))
@@ -183,7 +186,7 @@ export default async function productRoutes(app: FastifyInstance) {
         severity: 'ok', ref: { type: 'product', id: cur.id, sku: cur.sku },
       })
     })
-    const row = db.prepare(`SELECT ${SELECT_COLS} FROM products WHERE id = ?`).get(cur.id)
+    const row = db.prepare<unknown[], ProductOut>(`SELECT ${SELECT_COLS} FROM products WHERE id = ?`).get(cur.id)
     return { ok: true, product: outProduct(row) }
   })
 }

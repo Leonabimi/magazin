@@ -1,39 +1,18 @@
 // types.ts — shared backend types.
 
 import type { Perm, RoleKey } from './permissions.ts'
+import type { MemberRow } from './rows.gen.ts'
 
 /**
- * A database row whose columns aren't modelled yet. Statements return this by
- * default (see db.ts); the tables auth depends on have precise types below.
+ * An arbitrary row — only for the DB viewer, which browses any table and runs
+ * ad-hoc SQL. Every other query is typed from rows.gen.ts.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = Record<string, any>
 
-export type MemberType = 'owner' | 'employee' | 'client_user'
+export type MemberType = MemberRow['member_type']
 
-export interface UserRow {
-  id: string
-  email: string
-  password_hash: string
-  name: string
-  phone: string | null
-  avatar_color: string | null
-  last_login_at: string | null
-  created_at: string
-}
-
-export interface MemberRow {
-  id: string
-  workspace_id: string
-  user_id: string
-  member_type: MemberType
-  role_key: RoleKey | null
-  business_id: string | null
-  status: 'invited' | 'active' | 'disabled'
-  phone: string | null
-  invited_at: string
-  joined_at: string | null
-}
+export type { MemberRow, UserRow } from './rows.gen.ts'
 
 /** The authenticated caller, attached to every guarded request as `req.auth`. */
 export interface Auth {

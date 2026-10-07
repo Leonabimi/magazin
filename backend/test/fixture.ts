@@ -5,6 +5,7 @@
 import { db, migrate, tx } from '../src/db.ts'
 import { uid, money, addDays } from '../src/util.ts'
 import { hashPassword } from '../src/auth.ts'
+import type { MemberRow, WorkspaceRow } from '../src/rows.gen.ts'
 
 const RESET = true
 const PW = 'demo1234'
@@ -91,7 +92,7 @@ const ORDERS: [client: number, lines: [sku: string, qty: number][], stage: Stage
 
 // --reset drops every table so schema changes take effect, then re-migrates.
 function wipe() {
-  const tables = db.prepare(
+  const tables = db.prepare<[], { name: string }>(
     `SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`,
   ).all().map((r) => r.name)
   db.pragma('foreign_keys = OFF')
@@ -102,7 +103,7 @@ function wipe() {
 function run() {
   if (RESET) wipe()
   migrate()
-  const existing = db.prepare("SELECT id FROM workspaces WHERE name = 'Leon Distribució SL'").get()
+  const existing = db.prepare<unknown[], Pick<WorkspaceRow, 'id'>>("SELECT id FROM workspaces WHERE name = 'Leon Distribució SL'").get()
   if (existing && !RESET) {
     console.log('seed: "Leon Distribució SL" already exists — nothing to do (use --reset to rebuild)')
     return
@@ -188,10 +189,10 @@ function run() {
     `)
     const bumpBalance = db.prepare('UPDATE businesses SET balance = balance + ? WHERE id = ?')
 
-    const managers = db.prepare("SELECT user_id FROM workspace_members WHERE workspace_id=? AND role_key='manager'").all(wsId).map(r => r.user_id)
-    const financeU = db.prepare("SELECT user_id FROM workspace_members WHERE workspace_id=? AND role_key='finance'").all(wsId).map(r => r.user_id)
-    const whU = db.prepare("SELECT user_id FROM workspace_members WHERE workspace_id=? AND role_key='warehouse'").all(wsId).map(r => r.user_id)
-    const drivers = db.prepare("SELECT user_id FROM workspace_members WHERE workspace_id=? AND role_key='driver'").all(wsId).map(r => r.user_id)
+    const managers = db.prepare<unknown[], Pick<MemberRow, 'user_id'>>("SELECT user_id FROM workspace_members WHERE workspace_id=? AND role_key='manager'").all(wsId).map(r => r.user_id)
+    const financeU = db.prepare<unknown[], Pick<MemberRow, 'user_id'>>("SELECT user_id FROM workspace_members WHERE workspace_id=? AND role_key='finance'").all(wsId).map(r => r.user_id)
+    const whU = db.prepare<unknown[], Pick<MemberRow, 'user_id'>>("SELECT user_id FROM workspace_members WHERE workspace_id=? AND role_key='warehouse'").all(wsId).map(r => r.user_id)
+    const drivers = db.prepare<unknown[], Pick<MemberRow, 'user_id'>>("SELECT user_id FROM workspace_members WHERE workspace_id=? AND role_key='driver'").all(wsId).map(r => r.user_id)
     const STAGE_RANK = { pending: 0, approved: 1, picking: 2, delivery: 3, delivered: 4 }
 
     ORDERS.forEach((row, i) => {
@@ -266,7 +267,7 @@ function run() {
   })
 
   const counts = ['users', 'businesses', 'products', 'orders', 'order_lines', 'invoices']
-    .map((t) => `${t}=${db.prepare(`SELECT COUNT(*) c FROM ${t}`).get()!.c}`)
+    .map((t) => `${t}=${db.prepare<[], { c: number }>(`SELECT COUNT(*) c FROM ${t}`).get()!.c}`)
     .join('  ')
   console.log(`test-fixture: built Leon Distribució SL  (${counts})`)
 }

@@ -1,11 +1,12 @@
 // routes/team.ts — workspace members (owner + employees).
 import type { FastifyInstance } from 'fastify'
-import type { IdParams, JsonBody, Row } from '../types.ts'
+import type { IdParams, JsonBody } from '../types.ts'
 import { db, tx } from '../db.ts'
 import { uid, nowIso, badRequest, notFound, forbidden, oneOf } from '../util.ts'
 import { requirePerm } from '../auth.ts'
 import { hashPassword } from '../auth.ts'
 import { logActivity } from '../events.ts'
+import type { MemberRow, UserRow } from '../rows.gen.ts'
 
 const EMP_ROLES = ['manager', 'finance', 'warehouse', 'driver']
 const ROLE_COLOR = {
@@ -24,7 +25,10 @@ const MEMBER_COLS = `
   ORDER BY CASE wm.member_type WHEN 'owner' THEN 0 ELSE 1 END, u.name
 `
 
-function outMember(m: Row) {
+type TeamMemberRow = Pick<MemberRow, 'id' | 'user_id' | 'member_type' | 'role_key' | 'status' | 'invited_at' | 'joined_at'>
+  & Pick<UserRow, 'name' | 'email' | 'avatar_color'> & { member_phone: string | null; user_phone: string | null }
+
+function outMember(m: TeamMemberRow) {
   return {
     id: m.id,
     user_id: m.user_id,
@@ -50,7 +54,7 @@ export default async function teamRoutes(app: FastifyInstance) {
   // client-portal users may not.
   app.get('/team', { preHandler: requirePerm('adm.users', 'ord.view', 'log.view') }, async (req) => {
     if (req.auth.memberType === 'client_user') throw forbidden('team is not visible to client accounts')
-    const rows = db.prepare(MEMBER_COLS).all(req.auth.workspaceId)
+    const rows = db.prepare<unknown[], TeamMemberRow>(MEMBER_COLS).all(req.auth.workspaceId)
     return { members: rows.map(outMember) }
   })
 
@@ -65,7 +69,7 @@ export default async function teamRoutes(app: FastifyInstance) {
     if (!oneOf(EMP_ROLES, roleKey)) throw badRequest(`role must be one of ${EMP_ROLES.join(', ')}`)
 
     const out = tx(() => {
-      let user = db.prepare('SELECT * FROM users WHERE email = ?').get(email)
+      let user = db.prepare<unknown[], UserRow>('SELECT * FROM users WHERE email = ?').get(email)
       let temp = null
       if (!user) {
         // The admin may set an initial password; otherwise generate a temp one.
@@ -76,9 +80,9 @@ export default async function teamRoutes(app: FastifyInstance) {
           INSERT INTO users (id, email, password_hash, name, phone, avatar_color)
           VALUES (?, ?, ?, ?, ?, ?)
         `).run(userId, email, hashPassword(initial), name, b.phone || null, '#3F5A8C')
-        user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId)!
+        user = db.prepare<unknown[], UserRow>('SELECT * FROM users WHERE id = ?').get(userId)!
       }
-      const existing = db.prepare('SELECT * FROM workspace_members WHERE workspace_id = ? AND user_id = ?')
+      const existing = db.prepare<unknown[], MemberRow>('SELECT * FROM workspace_members WHERE workspace_id = ? AND user_id = ?')
         .get(req.auth.workspaceId, user.id)
       if (existing && existing.status !== 'disabled') throw badRequest('this person is already on the team')
 
@@ -96,7 +100,7 @@ export default async function teamRoutes(app: FastifyInstance) {
         kind: 'team.invited', message: `${name} invited as ${roleKey}`,
         ref: { type: 'member', id: memberId },
       })
-      const m = db.prepare(MEMBER_COLS.replace('ORDER BY', 'AND wm.id = ? ORDER BY')).get(req.auth.workspaceId, memberId)!
+      const m = db.prepare<unknown[], TeamMemberRow>(MEMBER_COLS.replace('ORDER BY', 'AND wm.id = ? ORDER BY')).get(req.auth.workspaceId, memberId)!
       return { member: outMember(m), tempPassword: temp }
     })
     return out
@@ -104,7 +108,7 @@ export default async function teamRoutes(app: FastifyInstance) {
 
   // ── PATCH /team/:id ──
   app.patch<{ Params: IdParams; Body: JsonBody }>('/team/:id', { preHandler: requirePerm('adm.users') }, async (req) => {
-    const m = db.prepare('SELECT * FROM workspace_members WHERE id = ? AND workspace_id = ?')
+    const m = db.prepare<unknown[], MemberRow>('SELECT * FROM workspace_members WHERE id = ? AND workspace_id = ?')
       .get(req.params.id, req.auth.workspaceId)
     if (!m) throw notFound('team member not found')
     if (m.member_type === 'owner') throw badRequest('the owner membership cannot be edited here')
@@ -117,18 +121,18 @@ export default async function teamRoutes(app: FastifyInstance) {
     }
     if (b.phone != null) db.prepare('UPDATE workspace_members SET phone = ? WHERE id = ?').run(b.phone || null, m.id)
     if (b.name) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(b.name, m.user_id)
-    const row = db.prepare(MEMBER_COLS.replace('ORDER BY', 'AND wm.id = ? ORDER BY')).get(req.auth.workspaceId, m.id)!
+    const row = db.prepare<unknown[], TeamMemberRow>(MEMBER_COLS.replace('ORDER BY', 'AND wm.id = ? ORDER BY')).get(req.auth.workspaceId, m.id)!
     return { member: outMember(row) }
   })
 
   // ── DELETE /team/:id ── disable membership
   app.delete<{ Params: IdParams }>('/team/:id', { preHandler: requirePerm('adm.users') }, async (req) => {
-    const m = db.prepare('SELECT * FROM workspace_members WHERE id = ? AND workspace_id = ?')
+    const m = db.prepare<unknown[], MemberRow>('SELECT * FROM workspace_members WHERE id = ? AND workspace_id = ?')
       .get(req.params.id, req.auth.workspaceId)
     if (!m) throw notFound('team member not found')
     if (m.member_type === 'owner') throw badRequest('the owner cannot be removed')
     db.prepare("UPDATE workspace_members SET status = 'disabled' WHERE id = ?").run(m.id)
-    const u = db.prepare('SELECT name FROM users WHERE id = ?').get(m.user_id)
+    const u = db.prepare<unknown[], Pick<UserRow, 'name'>>('SELECT name FROM users WHERE id = ?').get(m.user_id)
     logActivity(req.auth, {
       kind: 'team.removed', message: `${u?.name || 'Member'} removed from the team`,
       severity: 'warning', ref: { type: 'member', id: m.id },

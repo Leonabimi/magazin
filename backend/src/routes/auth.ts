@@ -10,6 +10,7 @@ import {
 import { permsFor, ROLE_NAMES, isRoleKey } from '../permissions.ts'
 import type { MemberRow, UserRow } from '../types.ts'
 import { logActivity } from '../events.ts'
+import type { BusinessRow } from '../rows.gen.ts'
 
 const AVATAR_COLORS = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C']
 
@@ -20,7 +21,7 @@ const membersForUser = db.prepare<[string], MemberRow & { workspace_name: string
   WHERE wm.user_id = ? AND wm.status != 'disabled'
   ORDER BY CASE wm.member_type WHEN 'owner' THEN 0 WHEN 'employee' THEN 1 ELSE 2 END
 `)
-const businessById = db.prepare('SELECT * FROM businesses WHERE id = ?')
+const businessById = db.prepare<unknown[], BusinessRow>('SELECT * FROM businesses WHERE id = ?')
 const workspaceById = db.prepare<[string], { id: string; name: string }>('SELECT * FROM workspaces WHERE id = ?')
 const memberById = db.prepare<[string], MemberRow>('SELECT * FROM workspace_members WHERE id = ?')
 
@@ -30,7 +31,7 @@ function meBundle(member: MemberRow) {
   if (!user || !workspace) throw unauthorized('membership not active')
   const roleKey = member.role_key || (member.member_type === 'owner' ? 'owner' : null)
   const perms = [...permsFor(roleKey || '')]
-  let business: { id: string; name: string; city: string; tier: string; color: string } | null = null
+  let business: Pick<BusinessRow, 'id' | 'name' | 'city' | 'tier' | 'color'> | null = null
   if (member.business_id) {
     const b = businessById.get(member.business_id)
     if (b) business = { id: b.id, name: b.name, city: b.city, tier: b.tier, color: b.color }

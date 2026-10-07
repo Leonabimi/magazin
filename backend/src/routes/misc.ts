@@ -5,15 +5,21 @@ import { db } from '../db.ts'
 import { requireAuth, requireStaff } from '../auth.ts'
 import { rolesCatalog, PERMISSIONS } from '../permissions.ts'
 import { money } from '../util.ts'
+import type { ActivityRow, BusinessRow, DeliveryRow, OrderRow } from '../rows.gen.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
+
+type DispatchRow = Pick<OrderRow, 'id' | 'code' | 'stage' | 'priority' | 'total' | 'placed_at' | 'delivered_at'>
+  & Pick<BusinessRow, 'city' | 'color'> & { business_name: string }
+  & { driver_user_id: string | null; driver_name: string | null }
+  & Partial<Pick<DeliveryRow, 'signed_by_name' | 'exception'>>
 
 export default async function miscRoutes(app: FastifyInstance) {
   // ── GET /activity ── workspace-wide event stream (staff/owner only:
   // it names every client's orders, so client accounts must not see it)
   app.get<{ Querystring: PageQuery }>('/activity', { preHandler: requireStaff }, async (req) => {
     const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50))
-    const rows = db.prepare(`
+    const rows = db.prepare<unknown[], Pick<ActivityRow, 'id' | 'actor_name' | 'kind' | 'severity' | 'message' | 'ref' | 'at'>>(`
       SELECT id, actor_name, kind, severity, message, ref, at
       FROM activity_log WHERE workspace_id = ?
       ORDER BY at DESC, rowid DESC LIMIT ?
@@ -33,7 +39,7 @@ export default async function miscRoutes(app: FastifyInstance) {
 
   // ── GET /deliveries ── dispatch board (staff/owner only)
   app.get('/deliveries', { preHandler: requireStaff }, async (req) => {
-    const rows = db.prepare(`
+    const rows = db.prepare<unknown[], DispatchRow>(`
       SELECT o.id, o.code, o.stage, o.priority, o.total, o.placed_at, o.delivered_at,
              b.name AS business_name, b.city, b.color,
              u.id AS driver_user_id, u.name AS driver_name,
@@ -66,7 +72,7 @@ export default async function miscRoutes(app: FastifyInstance) {
   // exposes the whole workspace's revenue, margin and AR)
   app.get('/analytics/dashboard', { preHandler: requireStaff }, async (req) => {
     const ws = req.auth.workspaceId
-    const g = (sql: string, ...p: unknown[]) => db.prepare(sql).get(ws, ...p)!
+    const g = (sql: string, ...p: unknown[]) => db.prepare<unknown[], { v: number }>(sql).get(ws, ...p)!
     const revenue = g("SELECT COALESCE(SUM(total),0) v FROM orders WHERE workspace_id = ? AND stage != 'cancelled'").v
     const orderCount = g("SELECT COUNT(*) v FROM orders WHERE workspace_id = ? AND stage != 'cancelled'").v
     const pending = g("SELECT COUNT(*) v FROM orders WHERE workspace_id = ? AND stage = 'pending'").v
@@ -75,7 +81,7 @@ export default async function miscRoutes(app: FastifyInstance) {
     const businesses = g("SELECT COUNT(*) v FROM businesses WHERE workspace_id = ? AND deleted_at IS NULL").v
     const lowStock = g("SELECT COUNT(*) v FROM products WHERE workspace_id = ? AND deleted_at IS NULL AND par_level > 0 AND on_hand <= par_level").v
     const outstanding = g("SELECT COALESCE(SUM(total - amount_paid),0) v FROM invoices WHERE workspace_id = ? AND status IN ('open','draft')").v
-    const cogs = db.prepare(`
+    const cogs = db.prepare<unknown[], { v: number }>(`
       SELECT COALESCE(SUM(ol.qty * COALESCE(p.cost_price, ol.unit_price * 0.6)),0) v
       FROM order_lines ol JOIN orders o ON o.id = ol.order_id JOIN products p ON p.id = ol.product_id
       WHERE o.workspace_id = ? AND o.stage != 'cancelled'

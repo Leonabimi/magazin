@@ -6,11 +6,14 @@ import {
   uid, money, businessCode, nowIso, badRequest, notFound, oneOf } from '../util.ts'
 import { requirePerm, hashPassword } from '../auth.ts'
 import { logActivity } from '../events.ts'
+import type { BusinessRow, MemberRow, UserRow } from '../rows.gen.ts'
 
 const PALETTE = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
 const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum']
 const TERMS = [0, 7, 14, 30, 60, 90]
 
+// Public business columns (everything but workspace_id / deleted_at).
+type BusinessOut = Omit<BusinessRow, 'workspace_id' | 'deleted_at'>
 const COLS = `id, code, name, city, address, contact_name, email, phone, tier,
   credit_limit, balance, payment_terms_days, color, notes, status, created_at, updated_at`
 
@@ -21,10 +24,10 @@ export default async function businessRoutes(app: FastifyInstance) {
   app.get('/businesses', { preHandler: requirePerm('ord.view') }, async (req) => {
     let rows
     if (req.auth.memberType === 'client_user') {
-      rows = db.prepare(`SELECT ${COLS} FROM businesses WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL`)
+      rows = db.prepare<unknown[], BusinessOut>(`SELECT ${COLS} FROM businesses WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL`)
         .all(req.auth.workspaceId, req.auth.businessId)
     } else {
-      rows = db.prepare(`SELECT ${COLS} FROM businesses WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY name`)
+      rows = db.prepare<unknown[], BusinessOut>(`SELECT ${COLS} FROM businesses WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY name`)
         .all(req.auth.workspaceId)
     }
     return { businesses: rows }
@@ -32,7 +35,7 @@ export default async function businessRoutes(app: FastifyInstance) {
 
   // ── GET /businesses/:id ──
   app.get<{ Params: IdParams }>('/businesses/:id', { preHandler: requirePerm('ord.view') }, async (req) => {
-    const row = db.prepare(`SELECT ${COLS} FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`)
+    const row = db.prepare<unknown[], BusinessOut>(`SELECT ${COLS} FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`)
       .get(req.params.id, req.auth.workspaceId)
     if (!row) throw notFound('business not found')
     if (req.auth.memberType === 'client_user' && row.id !== req.auth.businessId) throw notFound('business not found')
@@ -46,7 +49,7 @@ export default async function businessRoutes(app: FastifyInstance) {
     if (!name) throw badRequest('name is required')
     const tier = oneOf(TIERS, b.tier) ? b.tier : 'Silver'
     const terms = oneOf(TERMS, Number(b.paymentTermsDays)) ? Number(b.paymentTermsDays) : 30
-    const count = db.prepare('SELECT COUNT(*) c FROM businesses WHERE workspace_id = ?').get(req.auth.workspaceId)!.c
+    const count = db.prepare<unknown[], { c: number }>('SELECT COUNT(*) c FROM businesses WHERE workspace_id = ?').get(req.auth.workspaceId)!.c
     const id = uid()
     const code = businessCode(req.auth.workspaceId)
     db.prepare(`
@@ -72,13 +75,13 @@ export default async function businessRoutes(app: FastifyInstance) {
       kind: 'business.created', message: `New business added: ${name}`,
       ref: { type: 'business', id, code },
     })
-    const row = db.prepare(`SELECT ${COLS} FROM businesses WHERE id = ?`).get(id)
+    const row = db.prepare<unknown[], BusinessOut>(`SELECT ${COLS} FROM businesses WHERE id = ?`).get(id)
     return { business: row }
   })
 
   // ── PATCH /businesses/:id ──
   app.patch<{ Params: IdParams; Body: JsonBody }>('/businesses/:id', { preHandler: canWrite }, async (req) => {
-    const cur = db.prepare('SELECT * FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
+    const cur = db.prepare<unknown[], BusinessRow>('SELECT * FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(req.params.id, req.auth.workspaceId)
     if (!cur) throw notFound('business not found')
     const b: JsonBody = req.body ?? {}
@@ -104,16 +107,16 @@ export default async function businessRoutes(app: FastifyInstance) {
         ref: { type: 'business', id: cur.id, code: cur.code },
       })
     }
-    const row = db.prepare(`SELECT ${COLS} FROM businesses WHERE id = ?`).get(cur.id)
+    const row = db.prepare<unknown[], BusinessOut>(`SELECT ${COLS} FROM businesses WHERE id = ?`).get(cur.id)
     return { business: row }
   })
 
   // ── DELETE /businesses/:id ── soft delete
   app.delete<{ Params: IdParams }>('/businesses/:id', { preHandler: canWrite }, async (req) => {
-    const cur = db.prepare('SELECT * FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
+    const cur = db.prepare<unknown[], BusinessRow>('SELECT * FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(req.params.id, req.auth.workspaceId)
     if (!cur) throw notFound('business not found')
-    const openOrders = db.prepare(`
+    const openOrders = db.prepare<unknown[], { c: number }>(`
       SELECT COUNT(*) c FROM orders WHERE business_id = ? AND stage NOT IN ('delivered','cancelled')
     `).get(cur.id)!.c
     if (openOrders > 0) throw badRequest('business has orders in progress — close them before removing')
@@ -130,7 +133,7 @@ export default async function businessRoutes(app: FastifyInstance) {
 
   // ── GET /businesses/:id/contacts ── the business's client-portal logins
   app.get<{ Params: IdParams }>('/businesses/:id/contacts', { preHandler: canWrite }, async (req) => {
-    const biz = db.prepare('SELECT id FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
+    const biz = db.prepare<unknown[], Pick<BusinessRow, 'id'>>('SELECT id FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(req.params.id, req.auth.workspaceId)
     if (!biz) throw notFound('business not found')
     const rows = db.prepare(`
@@ -144,7 +147,7 @@ export default async function businessRoutes(app: FastifyInstance) {
 
   // ── POST /businesses/:id/contacts ── create a client-portal login
   app.post<{ Params: IdParams; Body: JsonBody }>('/businesses/:id/contacts', { preHandler: canWrite }, async (req) => {
-    const biz = db.prepare('SELECT * FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
+    const biz = db.prepare<unknown[], BusinessRow>('SELECT * FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(req.params.id, req.auth.workspaceId)
     if (!biz) throw notFound('business not found')
     const b: JsonBody = req.body ?? {}
@@ -153,7 +156,7 @@ export default async function businessRoutes(app: FastifyInstance) {
     if (!email.includes('@')) throw badRequest('a valid email is required')
 
     const out = tx(() => {
-      let user = db.prepare('SELECT * FROM users WHERE email = ?').get(email)
+      let user = db.prepare<unknown[], UserRow>('SELECT * FROM users WHERE email = ?').get(email)
       let temp = null
       if (!user) {
         const initial = b.password && String(b.password).length >= 6
@@ -163,9 +166,9 @@ export default async function businessRoutes(app: FastifyInstance) {
         const userId = uid()
         db.prepare('INSERT INTO users (id, email, password_hash, name, phone, avatar_color) VALUES (?,?,?,?,?,?)')
           .run(userId, email, hashPassword(initial), name, b.phone || null, biz.color || '#A8552B')
-        user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId)!
+        user = db.prepare<unknown[], UserRow>('SELECT * FROM users WHERE id = ?').get(userId)!
       }
-      const existing = db.prepare('SELECT * FROM workspace_members WHERE workspace_id = ? AND user_id = ?')
+      const existing = db.prepare<unknown[], MemberRow>('SELECT * FROM workspace_members WHERE workspace_id = ? AND user_id = ?')
         .get(req.auth.workspaceId, user.id)
       if (existing && existing.status !== 'disabled') throw badRequest('this person already has access to this workspace')
       const memberId = existing ? existing.id : uid()

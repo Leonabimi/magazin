@@ -57,8 +57,8 @@ export default async function dbViewerRoutes(app: FastifyInstance) {
     if (!isTable(name)) return reply.code(404).send({ error: { code: 'NOT_FOUND', message: `no table ${name}` } })
     const limit = Math.min(500, Math.max(1, Number(req.query.limit) || 100))
     const offset = Math.max(0, Number(req.query.offset) || 0)
-    const columns = db.prepare(`PRAGMA table_info("${name}")`).all().map((c) => c.name)
-    const rows = db.prepare(`SELECT * FROM "${name}" ${orderClause(name)} LIMIT ? OFFSET ?`).all(limit, offset)
+    const columns = db.prepare<[], { name: string }>(`PRAGMA table_info("${name}")`).all().map((c) => c.name)
+    const rows = db.prepare<unknown[], Row>(`SELECT * FROM "${name}" ${orderClause(name)} LIMIT ? OFFSET ?`).all(limit, offset)
     return { name, columns, total: countOf(name), limit, offset, rows: redact(rows) }
   })
 
@@ -69,7 +69,8 @@ export default async function dbViewerRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: 'read-only queries only (SELECT / WITH / PRAGMA / EXPLAIN)' } })
     }
     try {
-      const stmt = db.prepare(sql)
+      // Ad-hoc SQL from the viewer: rows are genuinely arbitrary.
+      const stmt = db.prepare<unknown[], Row>(sql)
       const rows = stmt.reader ? stmt.all() : (stmt.run(), [])
       const columns = rows.length ? Object.keys(rows[0]) : (stmt.columns ? stmt.columns().map((c) => c.name) : [])
       return { columns, rows: redact(rows), rowCount: rows.length }

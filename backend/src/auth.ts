@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import type { FastifyRequest } from 'fastify'
 import { db } from './db.ts'
+import { isRoleKey } from './permissions.ts'
 import type { Perm } from './permissions.ts'
 import type { MemberRow, UserRow } from './types.ts'
 import { permsFor } from './permissions.ts'
@@ -102,7 +103,7 @@ export function authenticate(req: FastifyRequest): void {
   // The token's own workspace claim must still match the membership's workspace
   // (defence in depth against a re-pointed membership row).
   if (claims.wid && claims.wid !== m.workspace_id) throw unauthorized('token/workspace mismatch')
-  const role = m.role_key || (m.member_type === 'owner' ? 'owner' : null)
+  const role = isRoleKey(m.role_key) ? m.role_key : (m.member_type === 'owner' ? 'owner' : null)
   req.auth = {
     userId: m.user_id,
     workspaceId: m.workspace_id,

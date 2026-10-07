@@ -33,6 +33,7 @@ Scripts:
 | `npm test` | Vitest: API, tenant-isolation and password suites (no server needed) |
 | `npm run test:watch` | Vitest in watch mode |
 | `npm run typecheck` | `tsc` (TypeScript 7) — strict type check, no emit |
+| `npm run gen:rows` | regenerate `src/rows.gen.ts` (row types) after editing `schema.sql` |
 | `npm run db:tables` | list every table + row count |
 | `npm run db:dump <table> [n]` | print the newest n rows of a table |
 | `npm run db:query "SELECT …"` | run any read-only SQL |
@@ -206,7 +207,8 @@ src/                TypeScript, run directly by Node 24 (type stripping — no b
   app.ts           buildApp(): Fastify instance, CORS, error envelope, routes
   db.ts            better-sqlite3 connection; applies schema.sql on open
   schema.sql       DDL
-  types.ts         Auth / row / request-shape types
+  types.ts         Auth + request-shape types
+  rows.gen.ts      one interface per table, GENERATED from schema.sql (npm run gen:rows)
   auth.ts          Argon2id hashing (bcrypt fallback), JWT, requireAuth / requirePerm guards
   permissions.ts   permission catalog + role grants
   events.ts        activity_log / order_events writers
@@ -215,6 +217,7 @@ src/                TypeScript, run directly by Node 24 (type stripping — no b
   seed.ts          schema only (DB starts empty; --reset drops all tables)
   routes/          auth, products, businesses, orders, team, invoices, misc, db-viewer
   db-view.ts       tables / dump / query / watch
-test/              Vitest suites (api, tenancy, passwords) + fixture.ts (test-only data)
+scripts/           gen-row-types.ts (schema.sql → rows.gen.ts)
+test/              Vitest suites (api, tenancy, passwords, rows) + fixture.ts (test-only data)
 data/magazin.db    the database (gitignored)
 ```

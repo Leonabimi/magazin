@@ -20,7 +20,8 @@
     "db:watch": "node src/db-view.ts watch",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc"
+    "typecheck": "tsc",
+    "gen:rows": "node scripts/gen-row-types.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.3.0",

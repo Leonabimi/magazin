@@ -1,7 +1,6 @@
 // db.ts — SQLite connection + schema bootstrap.
 import Database from 'better-sqlite3'
 import type { Statement } from 'better-sqlite3'
-import type { Row } from './types.ts'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,10 +12,11 @@ export const DB_PATH =
 
 mkdirSync(dirname(DB_PATH), { recursive: true })
 
-// Statements return `Row` unless the call site names a precise row type:
+// Every statement that reads rows names its row type (see rows.gen.ts):
 //   db.prepare<[string], UserRow>('SELECT * FROM users WHERE id = ?')
+// Unannotated statements return `unknown`, so a read can't go untyped.
 type TypedDatabase = Omit<Database.Database, 'prepare'> & {
-  prepare<P extends unknown[] | object = unknown[], R = Row>(sql: string): Statement<P, R>
+  prepare<P extends unknown[] | object = unknown[], R = unknown>(sql: string): Statement<P, R>
 }
 
 export const db = new Database(DB_PATH) as unknown as TypedDatabase

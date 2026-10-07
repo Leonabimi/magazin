@@ -3,19 +3,23 @@
 // One endpoint per transition. Stock side-effects are server-side and
 // gated by transition, never by which caller hit the route.
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import type { IdParams, JsonBody, Row } from '../types.ts'
+import type { IdParams, JsonBody } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
   uid, money, orderCode, invoiceCodeFromOrder, today, addDays,
   badRequest, notFound, conflict, unprocessable, oneOf } from '../util.ts'
 import { requirePerm } from '../auth.ts'
 import { logActivity, orderEvent } from '../events.ts'
+import type { BusinessRow, IdempotencyKeyRow, InvoiceRow, OrderEventRow, OrderLineRow, OrderRow, ProductRow, UserRow } from '../rows.gen.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
 
 // ── Build the wire shape the frontend's adaptOrder() expects ────────────
+type OrderWithBusiness = OrderRow & Pick<BusinessRow, 'city' | 'color' | 'tier'> & { business_name: string; driver_name: string | null }
+type OrderLineOut = Pick<OrderLineRow, 'sku' | 'qty' | 'vat_rate'> & { name: string; price: number }
+
 function buildOrder(id: string) {
-  const o = db.prepare(`
+  const o = db.prepare<unknown[], OrderWithBusiness>(`
     SELECT o.*, b.name AS business_name, b.city, b.color, b.tier,
            u.name AS driver_name
     FROM orders o
@@ -24,7 +28,7 @@ function buildOrder(id: string) {
     WHERE o.id = ?
   `).get(id)
   if (!o) return null
-  const lines = db.prepare(`
+  const lines = db.prepare<unknown[], OrderLineOut>(`
     SELECT sku, name_at_purchase AS name, qty, unit_price AS price, vat_rate
     FROM order_lines WHERE order_id = ?
   `).all(id)
@@ -56,7 +60,7 @@ function buildOrder(id: string) {
 }
 
 function loadOrder(req: FastifyRequest<{ Params: IdParams }>) {
-  const o = db.prepare('SELECT * FROM orders WHERE id = ? AND workspace_id = ?')
+  const o = db.prepare<unknown[], OrderRow>('SELECT * FROM orders WHERE id = ? AND workspace_id = ?')
     .get(req.params.id, req.auth.workspaceId)
   if (!o) throw notFound('order not found')
   if (req.auth.memberType === 'client_user' && o.business_id !== req.auth.businessId) {
@@ -65,7 +69,7 @@ function loadOrder(req: FastifyRequest<{ Params: IdParams }>) {
   return o
 }
 
-function assertStage(o: Row, expected: string) {
+function assertStage(o: OrderRow, expected: OrderRow['stage']) {
   if (o.stage !== expected) {
     throw unprocessable('WRONG_STAGE', `order is "${o.stage}", expected "${expected}"`)
   }
@@ -75,7 +79,7 @@ export default async function orderRoutes(app: FastifyInstance) {
   // ── GET /orders ──
   app.get('/orders', { preHandler: requirePerm('ord.view') }, async (req) => {
     const clientScope = req.auth.memberType === 'client_user'
-    const rows = db.prepare(`
+    const rows = db.prepare<unknown[], Pick<OrderRow, 'id'>>(`
       SELECT id FROM orders
       WHERE workspace_id = ? ${clientScope ? 'AND business_id = ?' : ''}
       ORDER BY placed_at ASC
@@ -86,7 +90,7 @@ export default async function orderRoutes(app: FastifyInstance) {
   // ── GET /orders/:id ──
   app.get<{ Params: IdParams }>('/orders/:id', { preHandler: requirePerm('ord.view') }, async (req) => {
     const o = loadOrder(req)
-    const events = db.prepare('SELECT * FROM order_events WHERE order_id = ? ORDER BY at').all(o.id)
+    const events = db.prepare<unknown[], OrderEventRow>('SELECT * FROM order_events WHERE order_id = ? ORDER BY at').all(o.id)
     return { order: buildOrder(o.id), events: events.map((e) => ({ ...e, at: iso(e.at) })) }
   })
 
@@ -97,7 +101,7 @@ export default async function orderRoutes(app: FastifyInstance) {
     if (req.auth.memberType === 'client_user') businessId = req.auth.businessId
     if (!businessId) throw badRequest('businessId is required')
 
-    const biz = db.prepare('SELECT * FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
+    const biz = db.prepare<unknown[], BusinessRow>('SELECT * FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(businessId, req.auth.workspaceId)
     if (!biz) throw badRequest('unknown business')
 
@@ -114,7 +118,7 @@ export default async function orderRoutes(app: FastifyInstance) {
     // Scoped to the workspace so keys can never collide across tenants.
     const idemKey = req.headers['idempotency-key']
     if (idemKey) {
-      const prior = db.prepare(
+      const prior = db.prepare<unknown[], Pick<IdempotencyKeyRow, 'response'>>(
         'SELECT response FROM idempotency_keys WHERE workspace_id = ? AND key = ? AND scope = ?',
       ).get(req.auth.workspaceId, idemKey, 'order.place')
       if (prior) return JSON.parse(prior.response)
@@ -124,7 +128,7 @@ export default async function orderRoutes(app: FastifyInstance) {
       const products = []
       const shortages = []
       for (const [pid, qty] of merged) {
-        const p = db.prepare('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
+        const p = db.prepare<unknown[], ProductRow>('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
           .get(pid, req.auth.workspaceId)
         if (!p || !p.active) { shortages.push({ product_id: pid, requested: qty, available: 0, reason: 'unavailable' }); continue }
         const available = p.on_hand - p.reserved
@@ -213,7 +217,7 @@ export default async function orderRoutes(app: FastifyInstance) {
     const o = loadOrder(req)
     assertStage(o, 'approved')
     const invoice = tx(() => {
-      const biz = db.prepare('SELECT * FROM businesses WHERE id = ?').get(o.business_id)!
+      const biz = db.prepare<unknown[], BusinessRow>('SELECT * FROM businesses WHERE id = ?').get(o.business_id)!
       const invId = uid()
       const code = invoiceCodeFromOrder(o.code)
       const issue = today()
@@ -240,7 +244,7 @@ export default async function orderRoutes(app: FastifyInstance) {
     const o = loadOrder(req)
     assertStage(o, 'picking')
     tx(() => {
-      const lines = db.prepare('SELECT * FROM order_lines WHERE order_id = ?').all(o.id)
+      const lines = db.prepare<unknown[], OrderLineRow>('SELECT * FROM order_lines WHERE order_id = ?').all(o.id)
       const dec = db.prepare('UPDATE products SET on_hand = MAX(0, on_hand - ?), reserved = MAX(0, reserved - ?) WHERE id = ?')
       const mv = db.prepare(`
         INSERT INTO inventory_movements (id, workspace_id, product_id, kind, on_hand_delta, reserved_delta, ref_type, ref_id, performed_by)
@@ -268,7 +272,7 @@ export default async function orderRoutes(app: FastifyInstance) {
       throw unprocessable('WRONG_STAGE', 'order must be picked (stage "delivery") before a driver is assigned')
     }
     const driverUserId = req.body?.driverUserId
-    const drv = db.prepare(`
+    const drv = db.prepare<unknown[], Pick<UserRow, 'id' | 'name'>>(`
       SELECT u.id, u.name FROM workspace_members wm JOIN users u ON u.id = wm.user_id
       WHERE wm.workspace_id = ? AND wm.user_id = ? AND wm.role_key = 'driver' AND wm.status != 'disabled'
     `).get(req.auth.workspaceId, driverUserId)
@@ -319,7 +323,7 @@ export default async function orderRoutes(app: FastifyInstance) {
     }
     tx(() => {
       // Reservation is still held for pending/approved/picking — release it.
-      const lines = db.prepare('SELECT * FROM order_lines WHERE order_id = ?').all(o.id)
+      const lines = db.prepare<unknown[], OrderLineRow>('SELECT * FROM order_lines WHERE order_id = ?').all(o.id)
       const rel = db.prepare('UPDATE products SET reserved = MAX(0, reserved - ?) WHERE id = ?')
       const mv = db.prepare(`
         INSERT INTO inventory_movements (id, workspace_id, product_id, kind, reserved_delta, ref_type, ref_id, performed_by)
@@ -332,7 +336,7 @@ export default async function orderRoutes(app: FastifyInstance) {
       db.prepare("UPDATE orders SET stage = 'cancelled', cancelled_by = ?, cancelled_at = datetime('now'), cancel_reason = ? WHERE id = ?")
         .run(req.auth.userId, req.body?.reason || 'cancelled', o.id)
       // Void any linked, unpaid invoice and roll back the AR balance.
-      const inv = db.prepare("SELECT * FROM invoices WHERE order_id = ? AND status IN ('draft','open')").get(o.id)
+      const inv = db.prepare<unknown[], InvoiceRow>("SELECT * FROM invoices WHERE order_id = ? AND status IN ('draft','open')").get(o.id)
       if (inv) {
         db.prepare("UPDATE invoices SET status = 'void' WHERE id = ?").run(inv.id)
         db.prepare('UPDATE businesses SET balance = MAX(0, balance - ?) WHERE id = ?')
