@@ -152,7 +152,9 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
             {filteredQueue.length === 0 ? (
               <PortEmpty icon="check" title="Inbox zero" body="No items waiting on you right now." />
             ) : (
-              <div className="tbl-scroll"><table className="emp-table">
+              <>
+              <OrderCards orders={filteredQueue} onOpen={setOpen} actionLabel={theme.action} onAction={o => advance(o.id)} />
+              <div className="tbl-scroll only-wide"><table className="emp-table">
                 <thead><tr>
                   <th style={{ width: 36 }}><input type="checkbox" onChange={e => setSel(e.target.checked ? new Set(filteredQueue.map(o => o.id)) : new Set())} /></th>
                   <th>Order</th><th>Business</th><th className="num">Items</th><th className="num">Total</th><th>Priority</th><th style={{ width: 170 }}></th>
@@ -171,13 +173,16 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
                   ))}
                 </tbody>
               </table></div>
+              </>
             )}
           </>
         )}
 
         {route === "done" && (
           myDone.length === 0 ? <PortEmpty icon="check" title="Nothing completed yet" body="Items you action will show here." /> : (
-            <div className="tbl-scroll"><table className="emp-table">
+            <>
+            <OrderCards orders={myDone.slice().reverse()} onOpen={setOpen} />
+            <div className="tbl-scroll only-wide"><table className="emp-table">
               <thead><tr><th>Order</th><th>Business</th><th>Total</th><th>Stage</th><th>When</th><th></th></tr></thead>
               <tbody>
                 {myDone.slice().reverse().map(o => (
@@ -192,6 +197,7 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
                 ))}
               </tbody>
             </table></div>
+            </>
           )
         )}
 
@@ -452,6 +458,40 @@ function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
         })}
         <li className="drv-stop drv-depot"><span className="route-stop-n"><Icon name="return" size={12} /></span><div style={{ flex: 1 }}><b>Back to warehouse</b><div className="drv-sub">{me.name} · end of route</div></div></li>
       </ol>
+    </div>
+  );
+}
+
+// Phone layout of an order queue: one tappable card per order, with the
+// role's action as a full-width button (tables stay on wider screens).
+function OrderCards({ orders, onOpen, actionLabel, onAction }: { orders: any[]; onOpen: (o: any) => void; actionLabel?: string; onAction?: (o: any) => void }) {
+  return (
+    <div className="ocards only-phone">
+      {orders.map(o => (
+        <div key={o.id} className="ocard" role="button" tabIndex={0} onClick={() => onOpen(o)} onKeyDown={e => { if (e.key === "Enter") onOpen(o); }}>
+          <div className="ocard-top">
+            <Avatar name={o.client.name} color={o.client.color} size={36} />
+            <div className="ocard-who">
+              <b>{o.client.name}</b>
+              <small>{[o.client.city, o.client.tier].filter(Boolean).join(" · ")}</small>
+            </div>
+            <div className="ocard-total tnum">{eur(o.total)}</div>
+          </div>
+          <div className="ocard-meta">
+            <span className="mono">{o.id}</span>
+            <span>{o.items} item{o.items === 1 ? "" : "s"}</span>
+            <span>{o.placed}</span>
+            {onAction
+              ? (o.priority === "High" ? <Pill kind="warn">High</Pill> : null)
+              : <Pill kind="ok" dot>{STAGES.find(s => s.id === o.stage)?.label}</Pill>}
+          </div>
+          {onAction && (
+            <button className="btn-accent btn ocard-cta" onClick={e => { e.stopPropagation(); onAction(o); }}>
+              <Icon name="check" size={14} />{actionLabel}
+            </button>
+          )}
+        </div>
+      ))}
     </div>
   );
 }

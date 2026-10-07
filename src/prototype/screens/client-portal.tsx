@@ -225,7 +225,21 @@ function MyOrdersView({ orders, onOpen }) {
   return (
     <>
       <PortHeader title="My orders" sub={`${orders.length} order${orders.length === 1 ? "" : "s"} · ${orders.filter(o=>o.stage!=='delivered').length} active`} />
-      <div className="tbl-scroll"><table className="port-table">
+      <div className="ocards only-phone">
+        {orders.slice().reverse().map(o => (
+          <div key={o.id} className="ocard" role="button" tabIndex={0} onClick={() => onOpen(o)} onKeyDown={e => { if (e.key === "Enter") onOpen(o); }}>
+            <div className="ocard-top">
+              <div className="ocard-who"><b className="mono">{o.id}</b><small>{o.placed} · {o.items} item{o.items === 1 ? "" : "s"}</small></div>
+              <div className="ocard-total tnum">€{o.total.toFixed(2)}</div>
+            </div>
+            <div className="ocard-meta">
+              <span>{o.stage === "delivered" ? "Delivered" : trackLine(o)}</span>
+              <Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : "accent"} dot>{STAGES.find(s => s.id === o.stage)?.label}</Pill>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="tbl-scroll only-wide"><table className="port-table">
         <thead><tr><th>Order</th><th>Placed</th><th>Items</th><th>Total</th><th>Stage</th><th></th></tr></thead>
         <tbody>
           {orders.slice().reverse().map(o => (

@@ -500,3 +500,10 @@ html, body {
 .wh-code { color: var(--accent-ink); font-weight: 600; min-width: 34px; }
 .wh-name { flex: 1; min-width: 0; }
 .pick-bay { width: auto !important; height: auto !important; white-space: nowrap; display: inline-block !important; padding: 3px 8px; border-radius: 7px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 650; font-size: 12px; flex-shrink: 0; }
+
+/* Disabled buttons look disabled (they were indistinguishable before). */
+.btn:disabled, .btn[aria-disabled="true"], .iconbtn:disabled {
+  opacity: .45 !important; cursor: not-allowed !important;
+  box-shadow: none !important; transform: none !important; filter: saturate(.6);
+}
+.cat-card-fav.on svg { fill: currentColor; }

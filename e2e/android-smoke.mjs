@@ -29,6 +29,7 @@ const check = (cond, label) => { console.log(`  ${cond ? '✓' : '✗'} ${label}
 try {
   step('launch')
   await device.shell(`am force-stop ${PKG}`)
+  await device.shell('logcat -c')
   await device.shell(`am start -n ${PKG}/.MainActivity`)
   const webview = await device.webView({ pkg: PKG }, { timeout: 60000 })
   const page = await webview.page()
@@ -42,6 +43,10 @@ try {
     await pg.fill('input[type=email]', email)
     await pg.fill('input[type=password]', 'demo1234')
     await pg.click('.login-cta')
+    // Report a sign-in error shown in the form instead of timing out blind.
+    await pg.waitForTimeout(1500)
+    const err = await pg.locator('.login-card .hint-box').innerText().catch(() => '')
+    if (err) console.log('  sign-in message:', err)
   }
   const signOut = async (pg) => {
     const menu = pg.locator('.topbar-menu, .mbar button').first()
@@ -114,6 +119,12 @@ try {
   console.error(e)
   await shot('failure').catch(() => {})
 } finally {
+  // Native-side log for crashes the WebView can't report (renderer gone, etc.).
+  try {
+    writeFileSync(`${OUT}logcat.txt`, String(await device.shell('logcat -d -v time -t 3000')))
+    console.log('\n── logcat (crash-related) ──')
+    console.log(String(await device.shell("logcat -d -v brief -t 3000 | grep -iE 'FATAL|AndroidRuntime|chromium.*(crash|renderer)|Capacitor|cr_|ActivityManager: .*magazin|DEBUG' | tail -60")))
+  } catch { /* device gone */ }
   await device.close()
 }
 

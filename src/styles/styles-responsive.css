@@ -317,3 +317,34 @@ img, svg, video { max-width: 100%; }
   /* Typing: the keyboard takes the space, the bar steps aside. */
   [data-keyboard] .tabbar { display: none; }
 }
+
+/* ── Phone-only / wide-only blocks + order cards ───────────────────── */
+.only-phone { display: none !important; }
+@media (max-width: 640px) {
+  .only-phone { display: flex !important; }
+  .only-wide { display: none !important; }
+}
+.ocards { flex-direction: column; gap: 10px; }
+.ocard {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; border-radius: 16px;
+  background: var(--panel, #fff); border: 1px solid var(--line);
+  box-shadow: var(--sh-xs, 0 1px 2px rgba(16,24,40,.05));
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.ocard:active { transform: scale(.99); }
+.ocard-top { display: flex; align-items: center; gap: 10px; }
+.ocard-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ocard-who b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ocard-who small { font-size: 12.5px; color: var(--ink-3); }
+.ocard-total { font-size: 16px; font-weight: 700; }
+.ocard-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12.5px; color: var(--ink-3); }
+.ocard-meta .mono { color: var(--ink-2); font-weight: 600; }
+.ocard-meta .pill { margin-left: auto; }
+.ocard-cta { width: 100%; justify-content: center; height: 44px; font-size: 14.5px; border-radius: 12px; }
+@media (max-width: 640px) {
+  /* An odd last KPI tile takes the full row instead of leaving a gap. */
+  .emp-kpi-grid > :last-child:nth-child(odd),
+  .cdash-kpis > :last-child:nth-child(odd),
+  .kpi-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
