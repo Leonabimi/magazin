@@ -225,6 +225,29 @@ here — nothing was in transit at the moment of the tour).
 
 ---
 
+## 4. On phones — installed web app and native Android / iOS app
+
+The same app runs as an installable web app (PWA) and as a Capacitor native
+app (`android/`, `ios/`). The full guide is [`docs/MOBILE.md`](docs/MOBILE.md). What changes on a phone:
+
+- **Bottom tab bar** (`TabBar` in `screens/shared.tsx`): every portal's main
+  destinations. "More" opens the side drawer. Badges appear only for counts
+  that need action.
+- **Order lists become cards** (`screens/order-cards.tsx`, `.only-phone` /
+  `.only-wide`), with the role's next step as a full-width button.
+- **Sessions persist** (`session.ts`): the app opens into the workspace with
+  the last-synced data, even offline, and **pull to refresh** reloads it.
+- **Drivers can confirm deliveries without signal** (`outbox.ts`). The delivery
+  waits on the phone and syncs with its real time when the connection is back.
+- **Native-only** (`native.ts`): edge-to-edge system bars, Android back
+  closes the top sheet or drawer, haptics, splash screen.
+- **Server address** is set on the sign-in screen in the phone app
+  (`api.setServer`). Web builds call same-origin `/api`.
+
+CI builds an installable APK on every push to `main`. On PRs it also runs
+the app on an **Android emulator** (`e2e/android-smoke.mjs`), driving the
+real WebView. Device screenshots are uploaded as an artifact.
+
 ## Regenerating these screenshots
 
 The whole tour is one Playwright spec, `e2e/tour-screenshots.spec.js`. It
