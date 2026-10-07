@@ -461,6 +461,7 @@ function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
         {(route ? route.stops : stops).map((s, i) => {
           const o = byId.get(s.id);
           if (!o) return null;
+          const phone = businesses?.find(b => b.id === o.clientId || b.name === o.client.name)?.phone;
           return (
             <li key={s.id} className="drv-stop">
               <span className="route-stop-n">{i + 1}</span>
@@ -470,6 +471,7 @@ function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
                 {!o.driver && <Pill kind="warn">Unassigned</Pill>}
               </div>
               <div className="drv-actions">
+                {phone && <a className="btn btn-sm" href={`tel:${phone.replace(/[^\d+]/g, "")}`} aria-label={`Call ${o.client.name}`}><Icon name="phone" size={11} />Call</a>}
                 {"at" in s && <a className="btn btn-sm" href={googleMapsStopUrl(s.at)} target="_blank" rel="noreferrer"><Icon name="chevron" size={11} />Directions</a>}
                 <button className="btn-accent btn btn-sm" onClick={() => onDeliver(o.id)}><Icon name="check" size={11} />Delivered</button>
               </div>

@@ -25,6 +25,7 @@ const Icon = ({ name, size = 16, stroke = 1.5, className = "" }: IconProps) => {
     check:    <><path d="M5 12l5 5L20 7"/></>,
     x:        <><path d="M6 6l12 12M18 6L6 18"/></>,
     menu:     <><path d="M4 7h16M4 12h16M4 17h16"/></>,
+    phone:    <><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></>,
     lock:     <><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></>,
     copy:     <><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h8"/></>,
     heart:    <><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/></>,
