@@ -6,6 +6,7 @@ import type { Order } from '../../api.ts'
 import { ProductsScreen } from './products.tsx'
 import { STAGES, applyOrderTransition } from '../data.tsx'
 import { OrderDetail } from './order-detail.tsx'
+import { OrderCards } from './order-cards.tsx'
 import { ChangePasswordModal } from './account.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
@@ -462,40 +463,6 @@ function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
         })}
         <li className="drv-stop drv-depot"><span className="route-stop-n"><Icon name="return" size={12} /></span><div style={{ flex: 1 }}><b>Back to warehouse</b><div className="drv-sub">{me.name} · end of route</div></div></li>
       </ol>
-    </div>
-  );
-}
-
-// Phone layout of an order queue: one tappable card per order, with the
-// role's action as a full-width button (tables stay on wider screens).
-function OrderCards({ orders, onOpen, actionLabel, onAction }: { orders: any[]; onOpen: (o: any) => void; actionLabel?: string; onAction?: (o: any) => void }) {
-  return (
-    <div className="ocards only-phone">
-      {orders.map(o => (
-        <div key={o.id} className="ocard" role="button" tabIndex={0} onClick={() => onOpen(o)} onKeyDown={e => { if (e.key === "Enter") onOpen(o); }}>
-          <div className="ocard-top">
-            <Avatar name={o.client.name} color={o.client.color} size={36} />
-            <div className="ocard-who">
-              <b>{o.client.name}</b>
-              <small>{[o.client.city, o.client.tier].filter(Boolean).join(" · ")}</small>
-            </div>
-            <div className="ocard-total tnum">{eur(o.total)}</div>
-          </div>
-          <div className="ocard-meta">
-            <span className="mono">{o.id}</span>
-            <span>{o.items} item{o.items === 1 ? "" : "s"}</span>
-            <span>{o.placed}</span>
-            {onAction
-              ? (o.priority === "High" ? <Pill kind="warn">High</Pill> : null)
-              : <Pill kind="ok" dot>{STAGES.find(s => s.id === o.stage)?.label}</Pill>}
-          </div>
-          {onAction && (
-            <button className="btn-accent btn ocard-cta" onClick={e => { e.stopPropagation(); onAction(o); }}>
-              <Icon name="check" size={14} />{actionLabel}
-            </button>
-          )}
-        </div>
-      ))}
     </div>
   );
 }

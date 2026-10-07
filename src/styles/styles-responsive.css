@@ -311,7 +311,10 @@ img, svg, video { max-width: 100%; }
 
   /* Room for the bar under the scrolling content and floating buttons. */
   .main, .port-main { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 76px) !important; }
-  .ai-fab { bottom: calc(env(safe-area-inset-bottom, 0px) + 84px) !important; }
+  /* Lift the whole AI wrapper above the bar (moving only the button left
+     its invisible box over the last tab). */
+  .ai { right: 14px !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px) !important; }
+  .ai-fab { bottom: auto !important; right: auto !important; }
   .toast-host, .cp-toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 150px) !important; }
 
   /* Typing: the keyboard takes the space, the bar steps aside. */
@@ -390,4 +393,13 @@ img, svg, video { max-width: 100%; }
 /* iOS zooms the page when a focused field's text is under 16px. */
 @media (max-width: 640px), (pointer: coarse) {
   input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px !important; }
+}
+
+@media (max-width: 640px) {
+  /* The floating AI button would cover list content above the tab bar. */
+  .ai:not(:has(.ai-pnl)) { display: none; }
+  /* Segmented controls scroll sideways instead of wrapping their counts. */
+  .seg { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .seg::-webkit-scrollbar { display: none; }
+  .seg > button { white-space: nowrap; flex-shrink: 0; }
 }

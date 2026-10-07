@@ -19,13 +19,14 @@ import { PermissionsScreen } from './screens/permissions.tsx'
 import { ProductsScreen } from './screens/products.tsx'
 import { AuditLogScreen } from './screens/audit.tsx'
 import { ChangePasswordModal } from './screens/account.tsx'
+import { OrderCards } from './screens/order-cards.tsx'
 import { delta, displayName, eur, eur0, fmtDate, int } from './format.ts'
 import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox, TabBar } from './screens/shared.tsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
 import { useTweaks } from './use-tweaks.ts'
 import { Avatar, Icon, Pill } from './ui.tsx'
 import { claude, current, mzApp, registerCommandPalette, toast } from './runtime.ts'
-import { cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
+import { DEMO_MODE, cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
 import type { SessionUser } from './session.ts'
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
@@ -346,7 +347,8 @@ function App() {
         items={["dashboard", "orders", "deliveries", "inventory", "businesses"].map(id => NAV.find(n => n.id === id)).map(n => ({ ...n, short: n.id === "dashboard" ? "Home" : n.label, badge: n.id === "orders" ? orders.filter(o => o.stage === "pending").length || null : null }))}
         badges={["orders"]} active={route} onSelect={go} onMore={() => setNavOpen(true)} max={4} />
 
-      {t.showAI && <AIAssistant open={aiOpen} setOpen={setAiOpen} ctx={{ employees, businesses, products, orders, company: user.company }} />}
+      {/* Canned replies unless the host provides window.claude — demo builds only. */}
+      {t.showAI && (DEMO_MODE || window.claude) && <AIAssistant open={aiOpen} setOpen={setAiOpen} ctx={{ employees, businesses, products, orders, company: user.company }} />}
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} businesses={businesses} products={products} orders={orders} employees={employees} onNavigate={setRoute} />
       <ActivityFeedDrawer open={actOpen} onClose={() => setActOpen(false)} />
       <WeeklyRecap open={recapOpen} onClose={() => setRecapOpen(false)} businesses={businesses} products={products} orders={orders} />
@@ -477,7 +479,11 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
       {rows.length === 0 ? (
         <div className="fempty">No orders match. <button type="button" className="linkbtn" onClick={() => { setView("all"); setQ(""); setBiz("all"); }}>Clear filters</button></div>
       ) : (
-        <div className="card" style={{ overflow: "hidden" }}>
+        <>
+        <OrderCards orders={rows} onOpen={setOpenOrder} showStage
+          actionLabel={o => o.stage === "delivered" || o.stage === "cancelled" ? "" : NEXT_ACTION[o.stage]}
+          onAction={o => advance(o.id)} />
+        <div className="card only-wide" style={{ overflow: "hidden" }}>
           <table className="emp-table ord-table">
             <thead><tr>
               <th style={{ width: 36 }}><input type="checkbox" aria-label="Select all open orders" checked={openRows.length > 0 && openRows.every(o => sel.has(o.id))} onChange={e => setSel(e.target.checked ? new Set(openRows.map(o => o.id)) : new Set())} /></th>
@@ -502,6 +508,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
             })}</tbody>
           </table>
         </div>
+        </>
       )}
       {sel.size > 0 && (
         <div className="bulk-bar">
