@@ -1,28 +1,23 @@
-/* styles-client-v3.css — HubFit-inspired client portal aesthetic
-   Electric blue, big bold type, soft white cards, generous whitespace.
+/* styles-client-v3.css — client portal layout: big type, soft white cards.
+   Colours come from the brand tokens in styles-v3.css.
    Scoped to .port-main-hubfit so employee side is unaffected. */
 
-/* ===== Electric blue accent override (client portal only) ===== */
+/* ===== Client portal surface tokens ===== */
 .port-main-hubfit {
-  --accent: #2051f1;
-  --accent-soft: #eaf0ff;
-  --accent-ink: #1a3fc4;
-  --accent-2: #4f7bff;
-  --client-bg: #f6f7fb;
-  --client-card: #ffffff;
-  --client-card-2: #fafbfd;
-  --client-line: #e8ebf3;
-  --client-line-2: #eef0f6;
-  --client-ink: #0b1020;
-  --client-ink-2: #4a5170;
-  --client-ink-3: #8489a3;
+  --client-bg: var(--bg);
+  --client-card: var(--surface);
+  --client-card-2: var(--surface-2);
+  --client-line: var(--line);
+  --client-line-2: var(--line-2);
+  --client-ink: var(--ink);
+  --client-ink-2: var(--ink-2);
+  --client-ink-3: var(--ink-3);
   --client-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
   --client-shadow-lg: 0 1px 2px rgba(15, 23, 42, 0.04), 0 24px 60px -20px rgba(15, 23, 42, 0.14);
 
   background: var(--client-bg);
   color: var(--client-ink);
-  font-feature-settings: "ss01", "cv11";
-  letter-spacing: -0.005em;
+  letter-spacing: 0;
 }
 
 /* Light theme overrides for cards inside client portal */
@@ -42,7 +37,7 @@
   letter-spacing: -0.025em;
   color: var(--client-ink);
 }
-.port-main-hubfit .port-hd .sub { color: var(--client-ink-3); font-size: 13.5px; }
+.port-main-hubfit .port-hd .sub { color: var(--client-ink-3); font-size: 14px; }
 
 /* ===== Reusable modern card ===== */
 .card-x {
@@ -68,7 +63,7 @@
   color: var(--client-ink);
 }
 .card-x-sub {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--client-ink-3);
   margin-top: 2px;
 }
@@ -80,7 +75,7 @@
   overflow: hidden;
   padding: 38px 40px;
   margin-bottom: 24px;
-  background: linear-gradient(135deg, #0b1020 0%, #131a35 60%, #1a2454 100%);
+  background: linear-gradient(135deg, var(--navy-900) 0%, var(--navy-800) 60%, var(--navy-700) 100%);
   color: white;
   display: grid;
   grid-template-columns: 1fr 280px;
@@ -99,19 +94,19 @@
   position: absolute;
   border-radius: 50%;
   filter: blur(60px);
-  opacity: 0.5;
+  opacity: 0.28;
 }
 .cdash-hero-orb.o1 {
   width: 360px;
   height: 360px;
-  background: radial-gradient(circle, #2051f1 0%, transparent 70%);
+  background: radial-gradient(circle, var(--accent) 0%, transparent 70%);
   top: -120px;
   right: -60px;
 }
 .cdash-hero-orb.o2 {
   width: 280px;
   height: 280px;
-  background: radial-gradient(circle, #4f7bff 0%, transparent 70%);
+  background: radial-gradient(circle, var(--accent-2) 0%, transparent 70%);
   bottom: -100px;
   left: 20%;
   opacity: 0.4;
@@ -130,19 +125,19 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.12em;
-  color: #a8b6ff;
+  color: var(--accent-200);
   margin-bottom: 12px;
-  font-family: "JetBrains Mono", monospace;
+  font-family: var(--mono);
 }
 .cdash-hero-eyebrow .dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #4f7bff;
-  box-shadow: 0 0 10px #4f7bff;
+  background: var(--accent-2);
+  box-shadow: 0 0 10px var(--accent-2);
   animation: pulseDot 2s ease-in-out infinite;
 }
 @keyframes pulseDot {
@@ -158,15 +153,15 @@
   color: white;
 }
 .cdash-hero h1 em {
-  font-family: "Instrument Serif", serif;
+  font-family: var(--font);
   font-style: italic;
   font-weight: 400;
-  color: #a8b6ff;
+  color: var(--accent-200);
 }
 .cdash-hero p {
   margin: 0 0 22px;
   color: rgba(255, 255, 255, 0.7);
-  font-size: 14.5px;
+  font-size: 14px;
   max-width: 560px;
   line-height: 1.5;
 }
@@ -176,13 +171,13 @@
   flex-wrap: wrap;
 }
 .cdash-hero-cta .btn-accent {
-  background: #2051f1;
+  background: var(--accent);
   color: white;
   border: none;
-  box-shadow: 0 8px 24px -8px rgba(32, 81, 241, 0.6);
+  box-shadow: 0 8px 24px -8px rgba(196,73,26, 0.6);
 }
 .cdash-hero-cta .btn-accent:hover {
-  background: #1a45d8;
+  background: var(--accent-ink);
   transform: translateY(-1px);
 }
 .cdash-hero-cta .btn-glass {
@@ -202,11 +197,11 @@
   backdrop-filter: blur(20px);
 }
 .cdash-hero-side-eyebrow {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.14em;
   font-weight: 600;
-  color: #a8b6ff;
-  font-family: "JetBrains Mono", monospace;
+  color: var(--accent-200);
+  font-family: var(--mono);
   margin-bottom: 6px;
 }
 .cdash-hero-side-id {
@@ -223,7 +218,7 @@
   line-height: 1;
 }
 .cdash-hero-side-eta .lbl {
-  font-size: 11.5px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.6);
   margin-top: 6px;
   line-height: 1.4;
@@ -237,7 +232,7 @@
 }
 .cdash-hero-side-bar .seg {
   height: 100%;
-  background: linear-gradient(90deg, #4f7bff, #2051f1);
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
   border-radius: 99px;
   transition: width 0.6s ease;
 }
@@ -275,7 +270,7 @@
   align-items: center;
   gap: 10px;
   margin-bottom: 10px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--client-ink-2);
 }
@@ -298,7 +293,7 @@
   margin-bottom: 8px;
 }
 .cdash-kpi .foot {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--client-ink-3);
   font-weight: 500;
 }
@@ -360,7 +355,7 @@
   justify-content: center;
   padding: 32px 16px;
   color: var(--client-ink-3);
-  font-size: 12.5px;
+  font-size: 13px;
   gap: 10px;
 }
 
@@ -384,7 +379,7 @@
 .cdash-freq:hover {
   border-color: var(--accent);
   background: white;
-  box-shadow: 0 4px 14px -6px rgba(32, 81, 241, 0.2);
+  box-shadow: 0 4px 14px -6px rgba(196,73,26, 0.2);
 }
 .cdash-freq-img {
   width: 44px;
@@ -394,7 +389,7 @@
   place-items: center;
   color: white;
   font-weight: 700;
-  font-size: 18px;
+  font-size: 20px;
   flex: none;
   position: relative;
   overflow: hidden;
@@ -415,7 +410,7 @@
   border-radius: 99px;
   padding: 6px 10px;
   font-weight: 600;
-  font-size: 11.5px;
+  font-size: 12px;
   cursor: pointer;
   transition: background 0.16s ease;
 }
@@ -482,7 +477,7 @@
 }
 .cat-search:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 4px rgba(32, 81, 241, 0.1);
+  box-shadow: 0 0 0 4px rgba(196,73,26, 0.1);
 }
 .cat-search input {
   flex: 1;
@@ -548,7 +543,7 @@
   border: none;
   background: transparent;
   padding: 8px 30px 8px 12px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--client-ink);
   cursor: pointer;
@@ -598,7 +593,7 @@
   transition: all 0.16s ease;
 }
 .cat-tab-n {
-  font-size: 10.5px;
+  font-size: 12px;
   background: var(--client-line-2);
   color: var(--client-ink-3);
   padding: 2px 7px;
@@ -639,7 +634,7 @@
 .cat-card:hover {
   transform: translateY(-3px);
   box-shadow: var(--client-shadow-lg);
-  border-color: rgba(32, 81, 241, 0.3);
+  border-color: rgba(196,73,26, 0.3);
 }
 .cat-card-img {
   position: relative;
@@ -660,7 +655,7 @@
   position: absolute;
   top: 12px;
   left: 12px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -698,7 +693,7 @@
   color: rgba(255, 255, 255, 0.92);
   letter-spacing: -0.04em;
   text-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
-  font-family: "Instrument Serif", serif;
+  font-family: var(--font);
   font-style: italic;
 }
 .cat-card-offer {
@@ -710,7 +705,7 @@
   gap: 4px;
   background: #ef4444;
   color: white;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   padding: 4px 10px;
   border-radius: 99px;
@@ -725,7 +720,7 @@
   gap: 4px;
   background: #10b981;
   color: white;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   padding: 4px 10px;
   border-radius: 99px;
@@ -745,7 +740,7 @@
 }
 .cat-card-overlay span {
   color: white;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -765,7 +760,7 @@
   flex: 1;
 }
 .cat-card-name {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--client-ink);
@@ -780,7 +775,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--client-ink-3);
 }
 .cat-card-stock {
@@ -808,7 +803,7 @@
   padding-top: 6px;
 }
 .cat-card-price .big {
-  font-size: 22px;
+  font-size: 24px;
   font-weight: 800;
   letter-spacing: -0.025em;
   color: var(--client-ink);
@@ -816,7 +811,7 @@
   font-variant-numeric: tabular-nums;
 }
 .cat-card-price .sub {
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--client-ink-3);
   margin-top: 4px;
 }
@@ -832,7 +827,7 @@
   place-items: center;
   cursor: pointer;
   transition: all 0.16s ease;
-  box-shadow: 0 4px 12px -4px rgba(32, 81, 241, 0.4);
+  box-shadow: 0 4px 12px -4px rgba(196,73,26, 0.4);
 }
 .cat-card-add:hover {
   background: var(--accent-ink);
@@ -853,7 +848,7 @@
   background: white;
   border: 1px solid var(--client-line);
   color: var(--client-ink);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   display: grid;
   place-items: center;
@@ -924,7 +919,7 @@
   position: absolute;
   top: 20px;
   left: 24px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -938,7 +933,7 @@
   font-size: 160px;
   font-weight: 800;
   color: rgba(255, 255, 255, 0.95);
-  font-family: "Instrument Serif", serif;
+  font-family: var(--font);
   font-style: italic;
   letter-spacing: -0.05em;
   text-shadow: 0 8px 32px rgba(0, 0, 0, 0.18);
@@ -954,7 +949,7 @@
   color: var(--client-ink);
   padding: 7px 12px;
   border-radius: 99px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   backdrop-filter: blur(10px);
 }
@@ -964,7 +959,7 @@
   padding: 26px 28px 28px;
 }
 .pdrawer-eyebrow {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--client-ink-3);
   letter-spacing: 0.06em;
@@ -973,7 +968,7 @@
 }
 .pdrawer-title {
   margin: 0 0 20px;
-  font-size: 30px;
+  font-size: 32px;
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.1;
@@ -985,8 +980,8 @@
   justify-content: space-between;
   gap: 16px;
   padding: 18px 20px;
-  background: linear-gradient(135deg, var(--accent-soft) 0%, rgba(234, 240, 255, 0.4) 100%);
-  border: 1px solid rgba(32, 81, 241, 0.12);
+  background: linear-gradient(135deg, var(--accent-soft) 0%, rgba(252, 231, 218, 0.4) 100%);
+  border: 1px solid rgba(196,73,26, 0.12);
   border-radius: 14px;
   margin-bottom: 20px;
 }
@@ -999,7 +994,7 @@
   font-variant-numeric: tabular-nums;
 }
 .pdrawer-unit {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--client-ink-2);
   margin-top: 6px;
   font-weight: 500;
@@ -1021,14 +1016,14 @@
   box-shadow: 0 0 8px #10b981;
 }
 .pdrawer-stock .lbl {
-  font-size: 11px;
+  font-size: 12px;
   color: #10b981;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .pdrawer-stock .val {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--client-ink-2);
   font-weight: 600;
 }
@@ -1056,7 +1051,7 @@
   padding: 12px 14px;
 }
 .pdrawer-specs .lbl {
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--client-ink-3);
   font-weight: 600;
   text-transform: uppercase;
@@ -1064,7 +1059,7 @@
   margin-bottom: 4px;
 }
 .pdrawer-specs .val {
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--client-ink);
   font-weight: 700;
 }
@@ -1092,7 +1087,7 @@
   gap: 14px;
 }
 .pdrawer-history-stats .lbl {
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--client-ink-3);
   font-weight: 600;
   text-transform: uppercase;
@@ -1100,7 +1095,7 @@
   margin-bottom: 4px;
 }
 .pdrawer-history-stats .val {
-  font-size: 18px;
+  font-size: 20px;
   color: var(--client-ink);
   font-weight: 700;
   letter-spacing: -0.015em;
@@ -1130,7 +1125,7 @@
 }
 .pdrawer-pair-card:hover {
   border-color: var(--accent);
-  box-shadow: 0 4px 14px -6px rgba(32, 81, 241, 0.2);
+  box-shadow: 0 4px 14px -6px rgba(196,73,26, 0.2);
 }
 .pdrawer-pair-card .img {
   width: 40px;
@@ -1141,9 +1136,9 @@
   color: white;
   font-weight: 700;
   flex: none;
-  font-family: "Instrument Serif", serif;
+  font-family: var(--font);
   font-style: italic;
-  font-size: 18px;
+  font-size: 20px;
 }
 .pdrawer-pair-card .name {
   font-size: 13px;
@@ -1190,7 +1185,7 @@
   background: white;
   border: 1px solid var(--client-line);
   color: var(--client-ink);
-  font-size: 17px;
+  font-size: 16px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -1198,7 +1193,7 @@
 .pdrawer-stepper span {
   min-width: 32px;
   text-align: center;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
 }
 .pdrawer-foot-total {
@@ -1214,7 +1209,7 @@
   background: var(--accent);
   color: white;
   border: none;
-  box-shadow: 0 8px 20px -6px rgba(32, 81, 241, 0.4);
+  box-shadow: 0 8px 20px -6px rgba(196,73,26, 0.4);
 }
 .pdrawer-foot .btn-accent:hover { background: var(--accent-ink); }
 

@@ -5,14 +5,14 @@
 .emp-role-pill {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 6px 13px;
-  color: white; font-weight: 500; font-size: 12.5px;
+  color: white; font-weight: 500; font-size: 13px;
   border-radius: 999px;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 0 4px 12px rgba(0,0,0,.15);
 }
 .emp-role-glyph {
   width: 18px; height: 18px; display: grid; place-items: center;
   background: rgba(255,255,255,.22); border-radius: 50%;
-  font-family: var(--mono); font-size: 11px; font-weight: 700;
+  font-family: var(--mono); font-size: 12px; font-weight: 700;
 }
 
 /* Hero gets role-tinted top edge */
@@ -39,8 +39,8 @@
 
 .emp-stats { display: flex; gap: 28px; margin-top: 22px; }
 .emp-stats > div { display: flex; flex-direction: column; }
-.emp-stats b { font-family: var(--font); font-size: 28px; font-weight: 600; letter-spacing: -0.02em; line-height: 1; }
-.emp-stats span { font-size: 11.5px; color: var(--ink-3); font-family: var(--mono); letter-spacing: 0.05em; text-transform: uppercase; margin-top: 6px; }
+.emp-stats b { font-family: var(--font); font-size: 32px; font-weight: 600; letter-spacing: -0.02em; line-height: 1; }
+.emp-stats span { font-size: 12px; color: var(--ink-3); font-family: var(--font); letter-spacing: 0; text-transform: none; margin-top: 6px; }
 
 .emp-task {
   background: var(--surface); border: 1px solid var(--line);
@@ -62,7 +62,7 @@
 }
 .inv-hd { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 12px; border-bottom: 1px dashed var(--line); margin-bottom: 10px; }
 .inv-lines { display: flex; flex-direction: column; gap: 4px; }
-.inv-line { display: grid; grid-template-columns: 1fr 50px 80px; gap: 8px; font-size: 12.5px; color: var(--ink-2); }
+.inv-line { display: grid; grid-template-columns: 1fr 50px 80px; gap: 8px; font-size: 13px; color: var(--ink-2); }
 .inv-line .mono:last-child { text-align: right; font-weight: 500; }
 
 /* Pick list (warehouse) */
@@ -110,8 +110,8 @@
 .login-portals-3 { grid-template-columns: 1fr 1fr 1fr; max-width: 560px; }
 .login-portals-3 .portal-card { padding: 12px; }
 .login-portals-3 .portal-ic { width: 32px; height: 32px; border-radius: 8px; }
-.login-portals-3 .portal-t { font-size: 12.5px; }
-.login-portals-3 .portal-s { font-size: 10.5px; }
+.login-portals-3 .portal-t { font-size: 13px; }
+.login-portals-3 .portal-s { font-size: 12px; }
 
 /* "Watch the demo" call-to-action under the portal picker */
 .login-demo-btn {
@@ -129,16 +129,16 @@
   cursor: pointer;
   transition: background .15s ease, border-color .15s ease, transform .1s ease;
 }
-.login-demo-btn:hover { background: var(--bg-1, rgba(255,255,255,0.09)); border-color: var(--accent, #2563EB); }
+.login-demo-btn:hover { background: var(--bg-1, rgba(255,255,255,0.09)); border-color: var(--accent, var(--accent)); }
 .login-demo-btn:active { transform: translateY(1px); }
 .login-demo-play {
   width: 22px; height: 22px; border-radius: 99px;
   display: grid; place-items: center;
-  background: var(--accent, #2563EB); color: #fff;
+  background: var(--accent, var(--accent)); color: #fff;
 }
 .login-demo-hint {
   font-weight: 500;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-3, rgba(255,255,255,0.5));
   font-family: var(--mono, ui-monospace);
   letter-spacing: .02em;

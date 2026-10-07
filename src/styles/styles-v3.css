@@ -1,51 +1,63 @@
-/* Type + palette refresh — blue accent, Manrope */
+/* Brand tokens — "Depot" direction: navy ink + pallet-label orange, Geist.
+   These are the source of truth; later sheets read them via var(). */
 
 :root {
-  --font: "Manrope", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif !important;
-  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace !important;
-  --serif: "Instrument Serif", "Times New Roman", serif !important;
+  --font: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif !important;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace !important;
+  --serif: var(--font) !important;
 
-  --accent: #2563EB !important;
-  --accent-ink: #1E3A8A !important;
-  --accent-soft: #DBE7FE !important;
+  --accent: #C4491A !important;
+  --accent-2: #D9541E;
+  --accent-ink: #7A2E10 !important;
+  --accent-soft: #FCE7DA !important;
+  --accent-100: #FBDCCB;
+  --accent-200: #F6C3A8;
+  --accent-300: #F2A57E;
+
+  --navy-900: #12161F;
+  --navy-800: #1B2230;
+  --navy-700: #262F40;
+  --navy-600: #354056;
+  --navy-500: #56607A;
 }
 [data-theme="dark"] {
-  --accent: #60A5FA !important;
-  --accent-ink: #BFD3FB !important;
-  --accent-soft: rgba(96,165,250,.16) !important;
+  --accent: #F08A57 !important;
+  --accent-2: #F5A47A;
+  --accent-ink: #FFD2BA !important;
+  --accent-soft: rgba(240,138,87,.16) !important;
 }
 
-html, body { font-family: var(--font); letter-spacing: -0.005em; }
+html, body { font-family: var(--font); letter-spacing: 0; }
 
 h1, h2, h3 { font-family: var(--font); font-weight: 700; letter-spacing: -0.025em; }
 .login-hero h1, .cp-hero h1, .emp-hero h1, .page-hd h1, .setup-hd h2, .modal-hd h2, .login-title, .empty-hero h3 {
   font-weight: 700 !important;
 }
 .login-hero h1 em, .cp-hero h1 em, .emp-hero h1 em, .page-hd h1 em, .login-title em {
-  font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -0.01em;
+  font-family: var(--font); font-style: normal; font-weight: inherit; letter-spacing: inherit;
 }
 
-.kpi-val { font-family: var(--font) !important; font-style: normal !important; font-weight: 700 !important; font-size: 34px !important; letter-spacing: -0.03em !important; }
+.kpi-val { font-family: var(--font) !important; font-style: normal !important; font-weight: 700 !important; font-size: 32px !important; letter-spacing: -0.03em !important; }
 
-.mono, .kpi-lbl, .login-lbl, .form-lbl, .cp-hero-eyebrow, .setup-eyebrow, .login-eyebrow, .login-pill, .login-divider, .biz-stats .lbl, .login-meta, .cp-cart-foot .lbl, .cp-acct-grid .lbl, .pill {
+.mono {
   font-family: var(--mono) !important;
-  font-feature-settings: "ss01", "tnum";
+  font-feature-settings: "tnum";
 }
 
-.login-blob.b1 { background: #2563EB !important; }
-.login-blob.b2 { background: #60A5FA !important; opacity: 0.3 !important; }
-[data-theme="dark"] .login-blob.b1 { background: #3B82F6 !important; }
+.login-blob.b1 { background: var(--accent) !important; }
+.login-blob.b2 { background: var(--accent-300) !important; opacity: 0.3 !important; }
+[data-theme="dark"] .login-blob.b1 { background: var(--accent) !important; }
 
-.sb-mark { background: linear-gradient(135deg, #2563EB, #1E3A8A) !important; color: white !important; }
+.sb-mark { background: linear-gradient(135deg, var(--accent), var(--accent-ink)) !important; color: white !important; }
 
 .btn-accent {
-  background: linear-gradient(180deg, #3B82F6, #2563EB) !important;
-  border-color: #1E40AF !important;
+  background: linear-gradient(180deg, var(--accent), var(--accent)) !important;
+  border-color: var(--accent-ink) !important;
   color: white !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 1px 0 rgba(0,0,0,.04), 0 8px 20px -8px rgba(37,99,235,.55) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 1px 0 rgba(0,0,0,.04), 0 8px 20px -8px rgba(196,73,26,.55) !important;
 }
 .btn-accent:hover {
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.32), 0 1px 0 rgba(0,0,0,.04), 0 14px 28px -8px rgba(37,99,235,.65) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.32), 0 1px 0 rgba(0,0,0,.04), 0 14px 28px -8px rgba(196,73,26,.65) !important;
 }
 
 .kpi-ic { background: var(--accent-soft) !important; color: var(--accent) !important; }
@@ -55,14 +67,14 @@ h1, h2, h3 { font-family: var(--font); font-weight: 700; letter-spacing: -0.025e
 .sidebar { background: radial-gradient(80% 60% at 0% 0%, color-mix(in srgb, var(--accent-soft) 80%, transparent), transparent 60%), var(--surface) !important; }
 .sb-item[aria-current="page"]::before { background: var(--accent) !important; }
 
-.pipe-step.active { background: var(--accent) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 4px 12px -4px rgba(37,99,235,.45) !important; }
+.pipe-step.active { background: var(--accent) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 4px 12px -4px rgba(196,73,26,.45) !important; }
 
 .login-card { border-color: color-mix(in srgb, var(--accent) 12%, var(--line)) !important; }
 
 .cp-hero-bg {
   background:
     radial-gradient(60% 80% at 0% 0%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 60%),
-    radial-gradient(70% 100% at 100% 100%, color-mix(in srgb, #93C5FD 30%, transparent), transparent 60%) !important;
+    radial-gradient(70% 100% at 100% 100%, color-mix(in srgb, var(--accent-200) 30%, transparent), transparent 60%) !important;
 }
 
 .setup-card::after { background: radial-gradient(100% 60% at 100% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%) !important; }
@@ -71,28 +83,28 @@ h1, h2, h3 { font-family: var(--font); font-weight: 700; letter-spacing: -0.025e
 
 body, .shell, .cp-shell { background: var(--bg); }
 :root {
-  --bg: #F7F8FB;
+  --bg: #F5F4F0;
   --surface: #FFFFFF;
-  --surface-2: #F1F4F9;
-  --surface-3: #E5EAF2;
-  --line: #E4E8EF;
-  --line-2: #EEF1F6;
-  --line-strong: #D4DAE3;
-  --ink: #0B1220;
-  --ink-2: #2A3344;
-  --ink-3: #5B6577;
-  --ink-4: #8E97A8;
+  --surface-2: #F3F2EE;
+  --surface-3: #E9E7E1;
+  --line: #E4E1D8;
+  --line-2: #EDEBE5;
+  --line-strong: #D3CFC4;
+  --ink: #1B2230;
+  --ink-2: #3A4150;
+  --ink-3: #5F6572;
+  --ink-4: #8F939C;
 }
 [data-theme="dark"] {
-  --bg: #0A0F1C;
-  --surface: #0F1626;
-  --surface-2: #131C30;
-  --surface-3: #1B2542;
-  --line: #1F2A44;
-  --line-2: #182135;
-  --line-strong: #2E3A57;
-  --ink: #F0F4FB;
-  --ink-2: #C8D2E6;
-  --ink-3: #8997B3;
-  --ink-4: #5E6A85;
+  --bg: #101318;
+  --surface: #171B22;
+  --surface-2: #1D222A;
+  --surface-3: #252B35;
+  --line: #2A303B;
+  --line-2: #212630;
+  --line-strong: #3A4250;
+  --ink: #EEF0F3;
+  --ink-2: #C5CAD3;
+  --ink-3: #8D94A1;
+  --ink-4: #5F6673;
 }
