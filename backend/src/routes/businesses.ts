@@ -1,10 +1,11 @@
-// routes/businesses.js — clients the workspace supplies.
-import { db, tx } from '../db.js'
+// routes/businesses.ts — clients the workspace supplies.
+import type { FastifyInstance } from 'fastify'
+import type { IdParams, JsonBody } from '../types.ts'
+import { db, tx } from '../db.ts'
 import {
-  uid, money, businessCode, nowIso, badRequest, notFound,
-} from '../util.js'
-import { requirePerm, hashPassword } from '../auth.js'
-import { logActivity } from '../events.js'
+  uid, money, businessCode, nowIso, badRequest, notFound, oneOf } from '../util.ts'
+import { requirePerm, hashPassword } from '../auth.ts'
+import { logActivity } from '../events.ts'
 
 const PALETTE = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
 const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum']
@@ -15,7 +16,7 @@ const COLS = `id, code, name, city, address, contact_name, email, phone, tier,
 
 const canWrite = requirePerm('adm.users', 'ord.approve', 'fin.credit')
 
-export default async function businessRoutes(app) {
+export default async function businessRoutes(app: FastifyInstance) {
   // ── GET /businesses ──
   app.get('/businesses', { preHandler: requirePerm('ord.view') }, async (req) => {
     let rows
@@ -30,7 +31,7 @@ export default async function businessRoutes(app) {
   })
 
   // ── GET /businesses/:id ──
-  app.get('/businesses/:id', { preHandler: requirePerm('ord.view') }, async (req) => {
+  app.get<{ Params: IdParams }>('/businesses/:id', { preHandler: requirePerm('ord.view') }, async (req) => {
     const row = db.prepare(`SELECT ${COLS} FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`)
       .get(req.params.id, req.auth.workspaceId)
     if (!row) throw notFound('business not found')
@@ -39,13 +40,13 @@ export default async function businessRoutes(app) {
   })
 
   // ── POST /businesses ──
-  app.post('/businesses', { preHandler: canWrite }, async (req) => {
-    const b = req.body || {}
+  app.post<{ Body: JsonBody }>('/businesses', { preHandler: canWrite }, async (req) => {
+    const b: JsonBody = req.body ?? {}
     const name = String(b.name || '').trim()
     if (!name) throw badRequest('name is required')
-    const tier = TIERS.includes(b.tier) ? b.tier : 'Silver'
-    const terms = TERMS.includes(Number(b.paymentTermsDays)) ? Number(b.paymentTermsDays) : 30
-    const count = db.prepare('SELECT COUNT(*) c FROM businesses WHERE workspace_id = ?').get(req.auth.workspaceId).c
+    const tier = oneOf(TIERS, b.tier) ? b.tier : 'Silver'
+    const terms = oneOf(TERMS, Number(b.paymentTermsDays)) ? Number(b.paymentTermsDays) : 30
+    const count = db.prepare('SELECT COUNT(*) c FROM businesses WHERE workspace_id = ?').get(req.auth.workspaceId)!.c
     const id = uid()
     const code = businessCode(req.auth.workspaceId)
     db.prepare(`
@@ -56,7 +57,7 @@ export default async function businessRoutes(app) {
          @credit_limit, @terms, @color, @notes)
     `).run({
       id, ws: req.auth.workspaceId, code, name,
-      city: (b.city || '').trim() || 'Barcelona',
+      city: String(b.city || '').trim() || 'Barcelona',
       address: b.address || null,
       contact_name: b.contactName || null,
       email: b.email || null,
@@ -76,23 +77,23 @@ export default async function businessRoutes(app) {
   })
 
   // ── PATCH /businesses/:id ──
-  app.patch('/businesses/:id', { preHandler: canWrite }, async (req) => {
+  app.patch<{ Params: IdParams; Body: JsonBody }>('/businesses/:id', { preHandler: canWrite }, async (req) => {
     const cur = db.prepare('SELECT * FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(req.params.id, req.auth.workspaceId)
     if (!cur) throw notFound('business not found')
-    const b = req.body || {}
-    const map = {
+    const b: JsonBody = req.body ?? {}
+    const map: Record<string, unknown> = {
       name: b.name, city: b.city, address: b.address,
       contact_name: b.contactName, email: b.email, phone: b.phone, notes: b.notes,
     }
-    const sets = []
-    const vals = {}
+    const sets: string[] = []
+    const vals: Record<string, unknown> = {}
     for (const [col, v] of Object.entries(map)) {
       if (v != null) { sets.push(`${col} = @${col}`); vals[col] = v }
     }
-    if (b.tier != null && TIERS.includes(b.tier)) { sets.push('tier = @tier'); vals.tier = b.tier }
+    if (b.tier != null && oneOf(TIERS, b.tier)) { sets.push('tier = @tier'); vals.tier = b.tier }
     if (b.creditLimit != null) { sets.push('credit_limit = @credit_limit'); vals.credit_limit = money(b.creditLimit) }
-    if (b.paymentTermsDays != null && TERMS.includes(Number(b.paymentTermsDays))) {
+    if (b.paymentTermsDays != null && oneOf(TERMS, Number(b.paymentTermsDays))) {
       sets.push('payment_terms_days = @terms'); vals.terms = Number(b.paymentTermsDays)
     }
     if (sets.length) {
@@ -108,13 +109,13 @@ export default async function businessRoutes(app) {
   })
 
   // ── DELETE /businesses/:id ── soft delete
-  app.delete('/businesses/:id', { preHandler: canWrite }, async (req) => {
+  app.delete<{ Params: IdParams }>('/businesses/:id', { preHandler: canWrite }, async (req) => {
     const cur = db.prepare('SELECT * FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(req.params.id, req.auth.workspaceId)
     if (!cur) throw notFound('business not found')
     const openOrders = db.prepare(`
       SELECT COUNT(*) c FROM orders WHERE business_id = ? AND stage NOT IN ('delivered','cancelled')
-    `).get(cur.id).c
+    `).get(cur.id)!.c
     if (openOrders > 0) throw badRequest('business has orders in progress — close them before removing')
     tx(() => {
       db.prepare("UPDATE businesses SET deleted_at = datetime('now'), status = 'archived' WHERE id = ?").run(cur.id)
@@ -128,7 +129,7 @@ export default async function businessRoutes(app) {
   })
 
   // ── GET /businesses/:id/contacts ── the business's client-portal logins
-  app.get('/businesses/:id/contacts', { preHandler: canWrite }, async (req) => {
+  app.get<{ Params: IdParams }>('/businesses/:id/contacts', { preHandler: canWrite }, async (req) => {
     const biz = db.prepare('SELECT id FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(req.params.id, req.auth.workspaceId)
     if (!biz) throw notFound('business not found')
@@ -142,11 +143,11 @@ export default async function businessRoutes(app) {
   })
 
   // ── POST /businesses/:id/contacts ── create a client-portal login
-  app.post('/businesses/:id/contacts', { preHandler: canWrite }, async (req) => {
+  app.post<{ Params: IdParams; Body: JsonBody }>('/businesses/:id/contacts', { preHandler: canWrite }, async (req) => {
     const biz = db.prepare('SELECT * FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(req.params.id, req.auth.workspaceId)
     if (!biz) throw notFound('business not found')
-    const b = req.body || {}
+    const b: JsonBody = req.body ?? {}
     const name = String(b.name || '').trim() || biz.contact_name || `${biz.name} contact`
     const email = String(b.email || biz.email || '').trim().toLowerCase()
     if (!email.includes('@')) throw badRequest('a valid email is required')
@@ -162,7 +163,7 @@ export default async function businessRoutes(app) {
         const userId = uid()
         db.prepare('INSERT INTO users (id, email, password_hash, name, phone, avatar_color) VALUES (?,?,?,?,?,?)')
           .run(userId, email, hashPassword(initial), name, b.phone || null, biz.color || '#A8552B')
-        user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId)
+        user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId)!
       }
       const existing = db.prepare('SELECT * FROM workspace_members WHERE workspace_id = ? AND user_id = ?')
         .get(req.auth.workspaceId, user.id)

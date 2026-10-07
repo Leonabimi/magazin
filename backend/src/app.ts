@@ -1,20 +1,23 @@
 // app.js — builds the Fastify app (routes, CORS, error envelope) without listening.
 // server.js starts it on a port; the Vitest suites drive it through app.inject().
 import Fastify from 'fastify'
+import type { FastifyError, FastifyServerOptions } from 'fastify'
 import cors from '@fastify/cors'
-import { DB_PATH } from './db.js'
-import { ApiError } from './util.js'
+import { DB_PATH } from './db.ts'
+import { ApiError } from './util.ts'
 
-import authRoutes from './routes/auth.js'
-import productRoutes from './routes/products.js'
-import businessRoutes from './routes/businesses.js'
-import orderRoutes from './routes/orders.js'
-import teamRoutes from './routes/team.js'
-import invoiceRoutes from './routes/invoices.js'
-import miscRoutes from './routes/misc.js'
-import dbViewerRoutes from './routes/db-viewer.js'
+import authRoutes from './routes/auth.ts'
+import productRoutes from './routes/products.ts'
+import businessRoutes from './routes/businesses.ts'
+import orderRoutes from './routes/orders.ts'
+import teamRoutes from './routes/team.ts'
+import invoiceRoutes from './routes/invoices.ts'
+import miscRoutes from './routes/misc.ts'
+import dbViewerRoutes from './routes/db-viewer.ts'
 
-export async function buildApp({ logger = { level: process.env.LOG_LEVEL || 'info' } } = {}) {
+export async function buildApp({
+  logger = { level: process.env.LOG_LEVEL || 'info' },
+}: { logger?: FastifyServerOptions['logger'] } = {}) {
   const app = Fastify({ logger })
 
   // CORS_ORIGIN="https://app.example.com,https://admin.example.com" locks the
@@ -33,17 +36,19 @@ export async function buildApp({ logger = { level: process.env.LOG_LEVEL || 'inf
   // Tolerate an empty body on JSON requests — several transition endpoints
   // (approve/pick/invoice/void) legitimately take no payload.
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
-    if (!body || !body.trim()) return done(null, {})
+    const text = String(body)
+    if (!text.trim()) return done(null, {})
     try {
-      done(null, JSON.parse(body))
+      done(null, JSON.parse(text))
     } catch (err) {
-      err.statusCode = 400
-      done(err)
+      const e = err as FastifyError
+      e.statusCode = 400
+      done(e)
     }
   })
 
   // Uniform error envelope: { error: { code, message, details } } — matches src/api.js.
-  app.setErrorHandler((err, req, reply) => {
+  app.setErrorHandler((err: FastifyError, req, reply) => {
     if (err instanceof ApiError) {
       return reply.code(err.statusCode).send({
         error: { code: err.code, message: err.message, details: err.details },

@@ -1,13 +1,16 @@
-// events.js — write helpers for the audit trail (activity_log + order_events).
-import { db } from './db.js'
-import { uid } from './util.js'
+// events.ts — write helpers for the audit trail (activity_log + order_events).
+import { db } from './db.ts'
+import { uid } from './util.ts'
+import type { Actor } from './types.ts'
 
 const logStmt = db.prepare(`
   INSERT INTO activity_log (id, workspace_id, actor_user_id, actor_name, kind, severity, message, ref)
   VALUES (@id, @workspace_id, @actor_user_id, @actor_name, @kind, @severity, @message, @ref)
 `)
 
-export function logActivity(auth, { kind, message, severity = 'info', ref = null }) {
+interface ActivityEntry { kind: string; message: string; severity?: 'info' | 'ok' | 'warning' | 'error' | 'critical'; ref?: unknown }
+
+export function logActivity(auth: Actor, { kind, message, severity = 'info', ref = null }: ActivityEntry) {
   logStmt.run({
     id: uid(),
     workspace_id: auth.workspaceId,
@@ -25,7 +28,9 @@ const evStmt = db.prepare(`
   VALUES (@id, @order_id, @actor_user_id, @kind, @from_stage, @to_stage, @payload)
 `)
 
-export function orderEvent(orderId, auth, { kind, fromStage = null, toStage = null, payload = null }) {
+interface OrderEventEntry { kind: string; fromStage?: string | null; toStage?: string | null; payload?: unknown }
+
+export function orderEvent(orderId: string, auth: Actor, { kind, fromStage = null, toStage = null, payload = null }: OrderEventEntry) {
   evStmt.run({
     id: uid(),
     order_id: orderId,

@@ -1,5 +1,5 @@
 // server.js — start the Magazin API on PORT (default 3001).
-import { buildApp } from './app.js'
+import { buildApp } from './app.ts'
 
 const PORT = Number(process.env.PORT) || 3001
 const HOST = process.env.HOST || '0.0.0.0'

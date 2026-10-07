@@ -1,34 +1,36 @@
-// routes/db-viewer.js — a tiny built-in web DB browser at /_db
+// routes/db-viewer.ts — a tiny built-in web DB browser at /_db
 //
 // Dev convenience only. Disabled when NODE_ENV=production or DB_VIEWER=off.
 // Rejects non-local requests unless DB_VIEWER=all. Redacts secret columns.
-import { db, DB_PATH } from '../db.js'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import type { JsonBody, PageQuery, Row } from '../types.ts'
+import { db, DB_PATH } from '../db.ts'
 
 const REDACT = new Set(['password_hash', 'mfa_secret'])
 
 const listTables = () =>
-  db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+  db.prepare<[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
     .all().map((r) => r.name)
 
-const isTable = (n) => listTables().includes(n)
-const countOf = (t) => db.prepare(`SELECT COUNT(*) c FROM "${t}"`).get().c
+const isTable = (n: string) => listTables().includes(n)
+const countOf = (t: string): number => db.prepare<[], { c: number }>(`SELECT COUNT(*) c FROM "${t}"`).get()!.c
 
-function orderClause(table) {
-  const cols = db.prepare(`PRAGMA table_info("${table}")`).all().map((c) => c.name)
+function orderClause(table: string) {
+  const cols = db.prepare<[], { name: string }>(`PRAGMA table_info("${table}")`).all().map((c) => c.name)
   for (const c of ['at', 'created_at', 'placed_at', 'invited_at', 'received_on']) {
     if (cols.includes(c)) return `ORDER BY "${c}" DESC`
   }
   return 'ORDER BY rowid DESC'
 }
 
-const redact = (rows) =>
+const redact = (rows: Row[]) =>
   rows.map((r) => {
     const o = { ...r }
     for (const k of Object.keys(o)) if (REDACT.has(k) && o[k] != null) o[k] = '••• redacted •••'
     return o
   })
 
-function localOnly(req, reply) {
+function localOnly(req: FastifyRequest, reply: FastifyReply) {
   if (process.env.DB_VIEWER === 'all') return true
   const ip = (req.ip || '').replace('::ffff:', '')
   if (ip === '127.0.0.1' || ip === '::1' || ip === 'localhost') return true
@@ -36,7 +38,7 @@ function localOnly(req, reply) {
   return false
 }
 
-export default async function dbViewerRoutes(app) {
+export default async function dbViewerRoutes(app: FastifyInstance) {
   if (process.env.NODE_ENV === 'production' || process.env.DB_VIEWER === 'off') return
 
   app.get('/_db', async (req, reply) => {
@@ -49,7 +51,7 @@ export default async function dbViewerRoutes(app) {
     return { db: DB_PATH, tables: listTables().map((name) => ({ name, count: countOf(name) })) }
   })
 
-  app.get('/_db/api/table/:name', async (req, reply) => {
+  app.get<{ Params: { name: string }; Querystring: PageQuery }>('/_db/api/table/:name', async (req, reply) => {
     if (!localOnly(req, reply)) return
     const { name } = req.params
     if (!isTable(name)) return reply.code(404).send({ error: { code: 'NOT_FOUND', message: `no table ${name}` } })
@@ -60,9 +62,9 @@ export default async function dbViewerRoutes(app) {
     return { name, columns, total: countOf(name), limit, offset, rows: redact(rows) }
   })
 
-  app.post('/_db/api/query', async (req, reply) => {
+  app.post<{ Body: JsonBody }>('/_db/api/query', async (req, reply) => {
     if (!localOnly(req, reply)) return
-    const sql = (req.body || {}).sql || ''
+    const sql = String(req.body?.sql || '')
     if (!/^\s*(select|with|pragma|explain)\b/i.test(sql)) {
       return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: 'read-only queries only (SELECT / WITH / PRAGMA / EXPLAIN)' } })
     }
@@ -72,7 +74,7 @@ export default async function dbViewerRoutes(app) {
       const columns = rows.length ? Object.keys(rows[0]) : (stmt.columns ? stmt.columns().map((c) => c.name) : [])
       return { columns, rows: redact(rows), rowCount: rows.length }
     } catch (err) {
-      return reply.code(400).send({ error: { code: 'SQL_ERROR', message: err.message } })
+      return reply.code(400).send({ error: { code: 'SQL_ERROR', message: (err as Error).message } })
     }
   })
 }

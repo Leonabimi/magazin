@@ -1,10 +1,11 @@
-// routes/products.js — catalog + single-warehouse stock.
-import { db, tx } from '../db.js'
+// routes/products.ts — catalog + single-warehouse stock.
+import type { FastifyInstance } from 'fastify'
+import type { IdParams, JsonBody, Row } from '../types.ts'
+import { db, tx } from '../db.ts'
 import {
-  uid, money, bool, jsonBools, badRequest, notFound,
-} from '../util.js'
-import { requirePerm } from '../auth.js'
-import { logActivity } from '../events.js'
+  uid, money, bool, jsonBools, badRequest, notFound, oneOf } from '../util.ts'
+import { requirePerm } from '../auth.ts'
+import { logActivity } from '../events.ts'
 
 const VAT_RATES = [0, 4, 10, 21]
 
@@ -18,11 +19,11 @@ const SELECT_COLS = `
 `
 const BOOL_KEYS = ['active', 'featured', 'perishable', 'age_restricted']
 
-function outProduct(row) {
+function outProduct(row: Row | undefined) {
   return jsonBools(row, BOOL_KEYS)
 }
 
-export default async function productRoutes(app) {
+export default async function productRoutes(app: FastifyInstance) {
   // ── GET /products ──
   app.get('/products', { preHandler: requirePerm('inv.view') }, async (req) => {
     const clientView = req.auth.memberType === 'client_user'
@@ -36,7 +37,7 @@ export default async function productRoutes(app) {
   })
 
   // ── GET /products/:id ──
-  app.get('/products/:id', { preHandler: requirePerm('inv.view') }, async (req) => {
+  app.get<{ Params: IdParams }>('/products/:id', { preHandler: requirePerm('inv.view') }, async (req) => {
     const row = db.prepare(`SELECT ${SELECT_COLS} FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`)
       .get(req.params.id, req.auth.workspaceId)
     if (!row) throw notFound('product not found')
@@ -44,8 +45,8 @@ export default async function productRoutes(app) {
   })
 
   // ── POST /products ──
-  app.post('/products', { preHandler: requirePerm('inv.edit') }, async (req) => {
-    const b = req.body || {}
+  app.post<{ Body: JsonBody }>('/products', { preHandler: requirePerm('inv.edit') }, async (req) => {
+    const b: JsonBody = req.body ?? {}
     const name = String(b.name || '').trim()
     const salePrice = Number(b.salePrice)
     if (!name) throw badRequest('name is required')
@@ -54,7 +55,7 @@ export default async function productRoutes(app) {
     if (db.prepare('SELECT 1 FROM products WHERE workspace_id = ? AND sku = ?').get(req.auth.workspaceId, sku)) {
       throw badRequest(`SKU "${sku}" already exists`)
     }
-    const vat = VAT_RATES.includes(Number(b.vatRate)) ? Number(b.vatRate) : 21
+    const vat = oneOf(VAT_RATES, Number(b.vatRate)) ? Number(b.vatRate) : 21
     const opening = Math.max(0, Math.round(Number(b.openingStock) || 0))
     const id = uid()
 
@@ -105,19 +106,19 @@ export default async function productRoutes(app) {
   })
 
   // ── PATCH /products/:id ──
-  app.patch('/products/:id', { preHandler: requirePerm('inv.edit') }, async (req) => {
+  app.patch<{ Params: IdParams; Body: JsonBody }>('/products/:id', { preHandler: requirePerm('inv.edit') }, async (req) => {
     const cur = db.prepare('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(req.params.id, req.auth.workspaceId)
     if (!cur) throw notFound('product not found')
-    const b = req.body || {}
-    const map = {
+    const b: JsonBody = req.body ?? {}
+    const map: Record<string, unknown> = {
       name: b.name, brand: b.brand, supplier: b.supplier, category: b.category,
       description: b.description, image_url: b.imageUrl, barcode: b.barcode,
       unit: b.unit, volume: b.volume,
     }
     if (b.abv != null && Number(b.abv) >= 0) { map.abv = Number(b.abv) }
-    const sets = []
-    const vals = {}
+    const sets: string[] = []
+    const vals: Record<string, unknown> = {}
     for (const [col, v] of Object.entries(map)) {
       if (v != null) { sets.push(`${col} = @${col}`); vals[col] = v }
     }
@@ -126,7 +127,7 @@ export default async function productRoutes(app) {
       sets.push('sale_price = @sale_price'); vals.sale_price = money(b.salePrice)
     }
     if (b.costPrice != null && Number(b.costPrice) > 0) { sets.push('cost_price = @cost_price'); vals.cost_price = money(b.costPrice) }
-    if (b.vatRate != null && VAT_RATES.includes(Number(b.vatRate))) { sets.push('vat_rate = @vat_rate'); vals.vat_rate = Number(b.vatRate) }
+    if (b.vatRate != null && oneOf(VAT_RATES, Number(b.vatRate))) { sets.push('vat_rate = @vat_rate'); vals.vat_rate = Number(b.vatRate) }
     if (b.parLevel != null) { sets.push('par_level = @par_level'); vals.par_level = Math.max(0, Math.round(Number(b.parLevel))) }
     if (b.reorderQty != null) { sets.push('reorder_qty = @reorder_qty'); vals.reorder_qty = Math.max(0, Math.round(Number(b.reorderQty))) }
     if (b.minOrderQty != null) { sets.push('min_order_qty = @min_order_qty'); vals.min_order_qty = Math.max(1, Math.round(Number(b.minOrderQty))) }
@@ -149,7 +150,7 @@ export default async function productRoutes(app) {
   })
 
   // ── DELETE /products/:id ── soft delete
-  app.delete('/products/:id', { preHandler: requirePerm('inv.edit') }, async (req) => {
+  app.delete<{ Params: IdParams }>('/products/:id', { preHandler: requirePerm('inv.edit') }, async (req) => {
     const cur = db.prepare('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(req.params.id, req.auth.workspaceId)
     if (!cur) throw notFound('product not found')
@@ -165,18 +166,18 @@ export default async function productRoutes(app) {
   })
 
   // ── POST /products/:id/receive ── add stock
-  app.post('/products/:id/receive', { preHandler: requirePerm('inv.receive') }, async (req) => {
+  app.post<{ Params: IdParams; Body: JsonBody }>('/products/:id/receive', { preHandler: requirePerm('inv.receive') }, async (req) => {
     const cur = db.prepare('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
       .get(req.params.id, req.auth.workspaceId)
     if (!cur) throw notFound('product not found')
-    const qty = Math.round(Number((req.body || {}).qty))
+    const qty = Math.round(Number(req.body?.qty))
     if (!(qty > 0)) throw badRequest('qty must be a positive integer')
     tx(() => {
       db.prepare("UPDATE products SET on_hand = on_hand + ?, updated_at = datetime('now') WHERE id = ?").run(qty, cur.id)
       db.prepare(`
         INSERT INTO inventory_movements (id, workspace_id, product_id, kind, on_hand_delta, performed_by, note)
         VALUES (?, ?, ?, 'receive', ?, ?, ?)
-      `).run(uid(), req.auth.workspaceId, cur.id, qty, req.auth.userId, (req.body || {}).note || null)
+      `).run(uid(), req.auth.workspaceId, cur.id, qty, req.auth.userId, req.body?.note || null)
       logActivity(req.auth, {
         kind: 'stock.received', message: `Received ${qty} × ${cur.name}`,
         severity: 'ok', ref: { type: 'product', id: cur.id, sku: cur.sku },

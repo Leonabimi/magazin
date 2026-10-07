@@ -1,9 +1,11 @@
-// routes/team.js — workspace members (owner + employees).
-import { db, tx } from '../db.js'
-import { uid, nowIso, badRequest, notFound, forbidden } from '../util.js'
-import { requirePerm } from '../auth.js'
-import { hashPassword } from '../auth.js'
-import { logActivity } from '../events.js'
+// routes/team.ts — workspace members (owner + employees).
+import type { FastifyInstance } from 'fastify'
+import type { IdParams, JsonBody, Row } from '../types.ts'
+import { db, tx } from '../db.ts'
+import { uid, nowIso, badRequest, notFound, forbidden, oneOf } from '../util.ts'
+import { requirePerm } from '../auth.ts'
+import { hashPassword } from '../auth.ts'
+import { logActivity } from '../events.ts'
 
 const EMP_ROLES = ['manager', 'finance', 'warehouse', 'driver']
 const ROLE_COLOR = {
@@ -22,7 +24,7 @@ const MEMBER_COLS = `
   ORDER BY CASE wm.member_type WHEN 'owner' THEN 0 ELSE 1 END, u.name
 `
 
-function outMember(m) {
+function outMember(m: Row) {
   return {
     id: m.id,
     user_id: m.user_id,
@@ -34,7 +36,7 @@ function outMember(m) {
     status: m.status,
     invited_at: m.invited_at,
     joined_at: m.joined_at,
-    color: ROLE_COLOR[m.role_key] || null,
+    color: ROLE_COLOR[m.role_key as keyof typeof ROLE_COLOR] || null,
   }
 }
 
@@ -43,7 +45,7 @@ function tempPassword() {
   return `${w[Math.floor(Math.random() * w.length)]}-${Math.floor(1000 + Math.random() * 9000)}`
 }
 
-export default async function teamRoutes(app) {
+export default async function teamRoutes(app: FastifyInstance) {
   // ── GET /team ── any staff/owner may see colleague names (dispatch, hand-offs);
   // client-portal users may not.
   app.get('/team', { preHandler: requirePerm('adm.users', 'ord.view', 'log.view') }, async (req) => {
@@ -53,14 +55,14 @@ export default async function teamRoutes(app) {
   })
 
   // ── POST /team ── invite an employee
-  app.post('/team', { preHandler: requirePerm('adm.users') }, async (req) => {
-    const b = req.body || {}
+  app.post<{ Body: JsonBody }>('/team', { preHandler: requirePerm('adm.users') }, async (req) => {
+    const b: JsonBody = req.body ?? {}
     const name = String(b.name || '').trim()
     const email = String(b.email || '').trim().toLowerCase()
     const roleKey = b.roleKey || b.role || b.role_key || 'manager'
     if (!name) throw badRequest('name is required')
     if (!email.includes('@')) throw badRequest('a valid email is required')
-    if (!EMP_ROLES.includes(roleKey)) throw badRequest(`role must be one of ${EMP_ROLES.join(', ')}`)
+    if (!oneOf(EMP_ROLES, roleKey)) throw badRequest(`role must be one of ${EMP_ROLES.join(', ')}`)
 
     const out = tx(() => {
       let user = db.prepare('SELECT * FROM users WHERE email = ?').get(email)
@@ -74,7 +76,7 @@ export default async function teamRoutes(app) {
           INSERT INTO users (id, email, password_hash, name, phone, avatar_color)
           VALUES (?, ?, ?, ?, ?, ?)
         `).run(userId, email, hashPassword(initial), name, b.phone || null, '#3F5A8C')
-        user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId)
+        user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId)!
       }
       const existing = db.prepare('SELECT * FROM workspace_members WHERE workspace_id = ? AND user_id = ?')
         .get(req.auth.workspaceId, user.id)
@@ -94,33 +96,33 @@ export default async function teamRoutes(app) {
         kind: 'team.invited', message: `${name} invited as ${roleKey}`,
         ref: { type: 'member', id: memberId },
       })
-      const m = db.prepare(MEMBER_COLS.replace('ORDER BY', 'AND wm.id = ? ORDER BY')).get(req.auth.workspaceId, memberId)
+      const m = db.prepare(MEMBER_COLS.replace('ORDER BY', 'AND wm.id = ? ORDER BY')).get(req.auth.workspaceId, memberId)!
       return { member: outMember(m), tempPassword: temp }
     })
     return out
   })
 
   // ── PATCH /team/:id ──
-  app.patch('/team/:id', { preHandler: requirePerm('adm.users') }, async (req) => {
+  app.patch<{ Params: IdParams; Body: JsonBody }>('/team/:id', { preHandler: requirePerm('adm.users') }, async (req) => {
     const m = db.prepare('SELECT * FROM workspace_members WHERE id = ? AND workspace_id = ?')
       .get(req.params.id, req.auth.workspaceId)
     if (!m) throw notFound('team member not found')
     if (m.member_type === 'owner') throw badRequest('the owner membership cannot be edited here')
-    const b = req.body || {}
+    const b: JsonBody = req.body ?? {}
     const roleKey = b.roleKey || b.role || b.role_key
-    if (roleKey && !EMP_ROLES.includes(roleKey)) throw badRequest('invalid role')
+    if (roleKey && !oneOf(EMP_ROLES, roleKey)) throw badRequest('invalid role')
     if (roleKey) db.prepare('UPDATE workspace_members SET role_key = ? WHERE id = ?').run(roleKey, m.id)
-    if (b.status && ['active', 'invited', 'disabled'].includes(b.status)) {
+    if (b.status && oneOf(['active', 'invited', 'disabled'], b.status)) {
       db.prepare('UPDATE workspace_members SET status = ? WHERE id = ?').run(b.status, m.id)
     }
     if (b.phone != null) db.prepare('UPDATE workspace_members SET phone = ? WHERE id = ?').run(b.phone || null, m.id)
     if (b.name) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(b.name, m.user_id)
-    const row = db.prepare(MEMBER_COLS.replace('ORDER BY', 'AND wm.id = ? ORDER BY')).get(req.auth.workspaceId, m.id)
+    const row = db.prepare(MEMBER_COLS.replace('ORDER BY', 'AND wm.id = ? ORDER BY')).get(req.auth.workspaceId, m.id)!
     return { member: outMember(row) }
   })
 
   // ── DELETE /team/:id ── disable membership
-  app.delete('/team/:id', { preHandler: requirePerm('adm.users') }, async (req) => {
+  app.delete<{ Params: IdParams }>('/team/:id', { preHandler: requirePerm('adm.users') }, async (req) => {
     const m = db.prepare('SELECT * FROM workspace_members WHERE id = ? AND workspace_id = ?')
       .get(req.params.id, req.auth.workspaceId)
     if (!m) throw notFound('team member not found')

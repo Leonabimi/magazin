@@ -1,14 +1,17 @@
-// auth.js — password hashing, JWT, and the request auth/permission guards.
+// auth.ts — password hashing, JWT, and the request auth/permission guards.
 import { argon2Sync, randomBytes, timingSafeEqual } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
-import { db } from './db.js'
-import { permsFor } from './permissions.js'
-import { unauthorized, forbidden } from './util.js'
+import type { FastifyRequest } from 'fastify'
+import { db } from './db.ts'
+import type { Perm } from './permissions.ts'
+import type { MemberRow, UserRow } from './types.ts'
+import { permsFor } from './permissions.ts'
+import { unauthorized, forbidden } from './util.ts'
 
 const DEFAULT_SECRET = 'magazin-dev-secret-change-me'
 export const JWT_SECRET = process.env.JWT_SECRET || DEFAULT_SECRET
-const JWT_TTL = process.env.JWT_TTL || '30d'
+const JWT_TTL = (process.env.JWT_TTL || '30d') as jwt.SignOptions['expiresIn']
 const JWT_ALG = 'HS256'
 const IS_PROD = process.env.NODE_ENV === 'production'
 
@@ -27,17 +30,18 @@ if (JWT_SECRET === DEFAULT_SECRET || JWT_SECRET.length < 32) {
 // through bcryptjs and are re-hashed on the next successful login.
 const ARGON2 = { memory: 19456, passes: 2, parallelism: 1, tagLength: 32 }
 const ARGON2_PARAMS = `m=${ARGON2.memory},t=${ARGON2.passes},p=${ARGON2.parallelism}`
-const b64 = (buf) => buf.toString('base64').replace(/=+$/, '')
+const b64 = (buf: Buffer) => buf.toString('base64').replace(/=+$/, '')
 
-const argon2id = (pw, nonce, { memory, passes, parallelism, tagLength }) =>
+type Argon2Params = typeof ARGON2
+const argon2id = (pw: unknown, nonce: Buffer, { memory, passes, parallelism, tagLength }: Argon2Params) =>
   argon2Sync('argon2id', { message: String(pw), nonce, memory, passes, parallelism, tagLength })
 
-export function hashPassword(pw) {
+export function hashPassword(pw: unknown): string {
   const salt = randomBytes(16)
   return `$argon2id$v=19$${ARGON2_PARAMS}$${b64(salt)}$${b64(argon2id(pw, salt, ARGON2))}`
 }
 
-export function verifyPassword(pw, hash) {
+export function verifyPassword(pw: unknown, hash: string | null | undefined): boolean {
   if (!hash) return false
   if (hash.startsWith('$2')) return bcrypt.compareSync(String(pw), hash)
   const m = /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/.exec(hash)
@@ -50,9 +54,12 @@ export function verifyPassword(pw, hash) {
 }
 
 /** True when a stored hash should be upgraded to the current Argon2id settings. */
-export const needsRehash = (hash) => !String(hash).startsWith(`$argon2id$v=19$${ARGON2_PARAMS}$`)
+export const needsRehash = (hash: string) => !String(hash).startsWith(`$argon2id$v=19$${ARGON2_PARAMS}$`)
 
-export function signToken(member) {
+/** JWT payload. Only `mid` is trusted; everything else is re-read from the DB. */
+interface Claims { uid: string; wid: string; mid: string; type: string; role: string | null; bid: string | null }
+
+export function signToken(member: MemberRow): string {
   return jwt.sign(
     {
       uid: member.user_id,
@@ -67,7 +74,8 @@ export function signToken(member) {
   )
 }
 
-const memberByIdStmt = db.prepare(`
+type MemberWithUser = MemberRow & { user_name: UserRow['name']; user_email: UserRow['email']; user_phone: UserRow['phone'] }
+const memberByIdStmt = db.prepare<[string], MemberWithUser>(`
   SELECT wm.*, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
   FROM workspace_members wm JOIN users u ON u.id = wm.user_id
   WHERE wm.id = ?
@@ -78,17 +86,17 @@ const memberByIdStmt = db.prepare(`
 // role, business and status all come from the current DB row. Attaches
 // req.auth = { userId, workspaceId, memberId, memberType, role, businessId,
 // name, email, perms:Set }.
-export function authenticate(req) {
+export function authenticate(req: FastifyRequest): void {
   const h = req.headers.authorization || ''
   const token = h.startsWith('Bearer ') ? h.slice(7) : null
   if (!token) throw unauthorized()
-  let claims
+  let claims: Partial<Claims> | string
   try {
-    claims = jwt.verify(token, JWT_SECRET, { algorithms: [JWT_ALG] })
+    claims = jwt.verify(token, JWT_SECRET, { algorithms: [JWT_ALG] }) as Partial<Claims> | string
   } catch {
     throw unauthorized('invalid or expired token')
   }
-  if (!claims || typeof claims.mid !== 'string') throw unauthorized('malformed token')
+  if (!claims || typeof claims === 'string' || typeof claims.mid !== 'string') throw unauthorized('malformed token')
   const m = memberByIdStmt.get(claims.mid)
   if (!m || m.status === 'disabled') throw unauthorized('membership not active')
   // The token's own workspace claim must still match the membership's workspace
@@ -110,14 +118,14 @@ export function authenticate(req) {
 }
 
 // Fastify preHandler (async style). Throws ApiError on failure.
-export async function requireAuth(req) {
+export async function requireAuth(req: FastifyRequest) {
   authenticate(req)
 }
 
 // Guard: authenticated, and NOT a client-portal user. Use on workspace-wide
 // reads (activity feed, dispatch board, analytics) that must never expose one
 // client's activity to another.
-export async function requireStaff(req) {
+export async function requireStaff(req: FastifyRequest) {
   authenticate(req)
   if (req.auth.memberType === 'client_user') {
     throw forbidden('this resource is not available to client accounts')
@@ -126,8 +134,8 @@ export async function requireStaff(req) {
 
 // Route guard factory: requires the caller to hold at least one of `perms`.
 // Owner bypasses every check.
-export function requirePerm(...perms) {
-  return async function permGuard(req) {
+export function requirePerm(...perms: Perm[]) {
+  return async function permGuard(req: FastifyRequest) {
     authenticate(req)
     if (req.auth.memberType === 'owner') return
     const ok = perms.some((p) => req.auth.perms.has(p))

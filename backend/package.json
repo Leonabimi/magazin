@@ -5,21 +5,22 @@
   "type": "module",
   "description": "Backend API for Magazin — Distribution OS",
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "scripts": {
-    "dev": "node --watch src/server.js",
-    "start": "node src/server.js",
-    "migrate": "node src/migrate.js",
-    "seed": "node src/seed.js",
-    "seed:reset": "node src/seed.js --reset",
-    "db:reset": "node src/seed.js --reset",
-    "db:tables": "node src/db-view.js tables",
-    "db:dump": "node src/db-view.js dump",
-    "db:query": "node src/db-view.js query",
-    "db:watch": "node src/db-view.js watch",
+    "dev": "node --watch src/server.ts",
+    "start": "node src/server.ts",
+    "migrate": "node src/migrate.ts",
+    "seed": "node src/seed.ts",
+    "seed:reset": "node src/seed.ts --reset",
+    "db:reset": "node src/seed.ts --reset",
+    "db:tables": "node src/db-view.ts tables",
+    "db:dump": "node src/db-view.ts dump",
+    "db:query": "node src/db-view.ts query",
+    "db:watch": "node src/db-view.ts watch",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "typecheck": "tsc"
   },
   "dependencies": {
     "@fastify/cors": "^11.3.0",
@@ -29,6 +30,10 @@
     "jsonwebtoken": "^9.0.2"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^24.19.1",
+    "typescript": "^7.0.2",
     "vitest": "^5.0.3"
   }
 }
