@@ -1,0 +1,239 @@
+-- Magazin API — SQLite schema
+-- Single-file relational store. Multi-tenant ready: every business row carries
+-- workspace_id. One implicit warehouse per workspace; stock lives on `products`.
+
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS workspaces (
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL,
+  vat_id       TEXT,
+  address      TEXT,
+  iban         TEXT,
+  owner_user_id TEXT,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id            TEXT PRIMARY KEY,
+  email         TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  phone         TEXT,
+  avatar_color  TEXT,
+  last_login_at TEXT,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS workspace_members (
+  id           TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  member_type  TEXT NOT NULL CHECK (member_type IN ('owner','employee','client_user')),
+  role_key     TEXT,                         -- manager|finance|warehouse|driver|client|owner
+  business_id  TEXT REFERENCES businesses(id) ON DELETE SET NULL,
+  status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('invited','active','disabled')),
+  phone        TEXT,
+  invited_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  joined_at    TEXT,
+  UNIQUE (workspace_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_members_ws ON workspace_members (workspace_id, member_type, status);
+
+CREATE TABLE IF NOT EXISTS businesses (
+  id                 TEXT PRIMARY KEY,
+  workspace_id       TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  code               TEXT NOT NULL,
+  name               TEXT NOT NULL,
+  city               TEXT NOT NULL DEFAULT 'Barcelona',
+  address            TEXT,
+  contact_name       TEXT,
+  email              TEXT,
+  phone              TEXT,
+  tier               TEXT NOT NULL DEFAULT 'Silver',
+  credit_limit       REAL NOT NULL DEFAULT 0,
+  balance            REAL NOT NULL DEFAULT 0,
+  payment_terms_days INTEGER NOT NULL DEFAULT 30,
+  color              TEXT,
+  notes              TEXT,
+  status             TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','on_hold','archived')),
+  deleted_at         TEXT,
+  created_at         TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at         TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (workspace_id, code)
+);
+CREATE INDEX IF NOT EXISTS idx_biz_ws ON businesses (workspace_id, status);
+
+CREATE TABLE IF NOT EXISTS products (
+  id             TEXT PRIMARY KEY,
+  workspace_id   TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  sku            TEXT NOT NULL,
+  name           TEXT NOT NULL,
+  brand          TEXT,
+  supplier       TEXT,
+  category       TEXT DEFAULT 'Other',
+  description    TEXT,
+  image_url      TEXT,
+  barcode        TEXT,
+  abv            REAL,
+  unit           TEXT NOT NULL DEFAULT 'bottle',
+  units_per_case INTEGER NOT NULL DEFAULT 1,
+  volume         TEXT,
+  cost_price     REAL,
+  sale_price     REAL NOT NULL,
+  vat_rate       REAL NOT NULL DEFAULT 21,
+  min_order_qty  INTEGER NOT NULL DEFAULT 1,
+  reorder_qty    INTEGER NOT NULL DEFAULT 0,
+  par_level      INTEGER NOT NULL DEFAULT 0,
+  weight_kg      REAL,
+  width_cm       REAL,
+  height_cm      REAL,
+  depth_cm       REAL,
+  active         INTEGER NOT NULL DEFAULT 1,
+  featured       INTEGER NOT NULL DEFAULT 0,
+  perishable     INTEGER NOT NULL DEFAULT 0,
+  age_restricted INTEGER NOT NULL DEFAULT 0,
+  on_hand        INTEGER NOT NULL DEFAULT 0,
+  reserved       INTEGER NOT NULL DEFAULT 0,
+  deleted_at     TEXT,
+  created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at     TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (workspace_id, sku)
+);
+CREATE INDEX IF NOT EXISTS idx_prod_ws ON products (workspace_id, active);
+
+CREATE TABLE IF NOT EXISTS inventory_movements (
+  id            TEXT PRIMARY KEY,
+  workspace_id  TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  product_id    TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  kind          TEXT NOT NULL CHECK (kind IN ('receive','reserve','release','pick','adjust','writeoff','return')),
+  on_hand_delta INTEGER NOT NULL DEFAULT 0,
+  reserved_delta INTEGER NOT NULL DEFAULT 0,
+  ref_type      TEXT,
+  ref_id        TEXT,
+  performed_by  TEXT REFERENCES users(id),
+  note          TEXT,
+  at            TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_mov_prod ON inventory_movements (workspace_id, product_id, at);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id             TEXT PRIMARY KEY,
+  workspace_id   TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  code           TEXT NOT NULL,
+  business_id    TEXT NOT NULL REFERENCES businesses(id),
+  channel        TEXT NOT NULL DEFAULT 'Portal' CHECK (channel IN ('Portal','Phone','Email','Manual')),
+  priority       TEXT NOT NULL DEFAULT 'Normal' CHECK (priority IN ('Low','Normal','High')),
+  stage          TEXT NOT NULL DEFAULT 'pending'
+                 CHECK (stage IN ('pending','approved','picking','delivery','delivered','cancelled')),
+  notes          TEXT,
+  subtotal       REAL NOT NULL DEFAULT 0,
+  vat_total      REAL NOT NULL DEFAULT 0,
+  total          REAL NOT NULL DEFAULT 0,
+  placed_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  approved_by    TEXT REFERENCES users(id),  approved_at  TEXT,
+  invoiced_by    TEXT REFERENCES users(id),  invoiced_at  TEXT,
+  picked_by      TEXT REFERENCES users(id),  picked_at    TEXT,
+  driver_user_id TEXT REFERENCES users(id),  delivered_at TEXT,
+  cancelled_by   TEXT REFERENCES users(id),  cancelled_at TEXT,
+  cancel_reason  TEXT,
+  UNIQUE (workspace_id, code)
+);
+CREATE INDEX IF NOT EXISTS idx_ord_ws ON orders (workspace_id, stage, placed_at);
+CREATE INDEX IF NOT EXISTS idx_ord_biz ON orders (workspace_id, business_id, placed_at);
+
+CREATE TABLE IF NOT EXISTS order_lines (
+  id               TEXT PRIMARY KEY,
+  order_id         TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  product_id       TEXT NOT NULL REFERENCES products(id),
+  sku              TEXT NOT NULL,
+  name_at_purchase TEXT NOT NULL,
+  qty              INTEGER NOT NULL CHECK (qty > 0),
+  unit_price       REAL NOT NULL,
+  vat_rate         REAL NOT NULL DEFAULT 21,
+  line_total       REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_lines_ord ON order_lines (order_id);
+
+CREATE TABLE IF NOT EXISTS order_events (
+  id            TEXT PRIMARY KEY,
+  order_id      TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  actor_user_id TEXT REFERENCES users(id),
+  kind          TEXT NOT NULL,
+  from_stage    TEXT,
+  to_stage      TEXT,
+  payload       TEXT,
+  at            TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_events_ord ON order_events (order_id, at);
+
+CREATE TABLE IF NOT EXISTS invoices (
+  id           TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  code         TEXT NOT NULL,
+  business_id  TEXT NOT NULL REFERENCES businesses(id),
+  order_id     TEXT REFERENCES orders(id),
+  status       TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('draft','open','paid','void')),
+  issue_date   TEXT,
+  due_date     TEXT,
+  subtotal     REAL NOT NULL DEFAULT 0,
+  vat_total    REAL NOT NULL DEFAULT 0,
+  total        REAL NOT NULL DEFAULT 0,
+  amount_paid  REAL NOT NULL DEFAULT 0,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (workspace_id, code)
+);
+CREATE INDEX IF NOT EXISTS idx_inv_ws ON invoices (workspace_id, status);
+
+CREATE TABLE IF NOT EXISTS payments (
+  id           TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  invoice_id   TEXT REFERENCES invoices(id),
+  business_id  TEXT NOT NULL REFERENCES businesses(id),
+  method       TEXT NOT NULL DEFAULT 'transfer',
+  amount       REAL NOT NULL CHECK (amount > 0),
+  received_on  TEXT NOT NULL DEFAULT (date('now')),
+  reference    TEXT,
+  recorded_by  TEXT REFERENCES users(id),
+  created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS deliveries (
+  order_id       TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE CASCADE,
+  signed_by_name TEXT,
+  notes          TEXT,
+  exception      TEXT NOT NULL DEFAULT 'none' CHECK (exception IN ('none','damaged','refused','partial')),
+  delivered_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  delivered_by   TEXT REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS activity_log (
+  id            TEXT PRIMARY KEY,
+  workspace_id  TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  actor_user_id TEXT REFERENCES users(id),
+  actor_name    TEXT,
+  kind          TEXT NOT NULL,
+  severity      TEXT NOT NULL DEFAULT 'info' CHECK (severity IN ('info','ok','warning','error','critical')),
+  message       TEXT NOT NULL,
+  ref           TEXT,
+  at            TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_activity_ws ON activity_log (workspace_id, at);
+
+CREATE TABLE IF NOT EXISTS counters (
+  workspace_id TEXT NOT NULL,
+  name         TEXT NOT NULL,
+  value        INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (workspace_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  workspace_id TEXT NOT NULL,
+  key          TEXT NOT NULL,
+  scope        TEXT NOT NULL,
+  response     TEXT NOT NULL,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (workspace_id, key, scope)
+);

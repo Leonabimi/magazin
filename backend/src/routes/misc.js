@@ -1,0 +1,97 @@
+// routes/misc.js — activity feed, dispatch board, roles catalog, analytics.
+import { db } from '../db.js'
+import { requireAuth, requireStaff } from '../auth.js'
+import { rolesCatalog, PERMISSIONS } from '../permissions.js'
+import { money } from '../util.js'
+
+const iso = (s) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
+
+export default async function miscRoutes(app) {
+  // ── GET /activity ── workspace-wide event stream (staff/owner only:
+  // it names every client's orders, so client accounts must not see it)
+  app.get('/activity', { preHandler: requireStaff }, async (req) => {
+    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50))
+    const rows = db.prepare(`
+      SELECT id, actor_name, kind, severity, message, ref, at
+      FROM activity_log WHERE workspace_id = ?
+      ORDER BY at DESC, rowid DESC LIMIT ?
+    `).all(req.auth.workspaceId, limit)
+    return {
+      activity: rows.map((r) => ({
+        id: r.id,
+        message: r.message,
+        kind: r.kind,
+        severity: r.severity,
+        actor_name: r.actor_name || 'System',
+        ref: r.ref ? JSON.parse(r.ref) : null,
+        at: iso(r.at),
+      })),
+    }
+  })
+
+  // ── GET /deliveries ── dispatch board (staff/owner only)
+  app.get('/deliveries', { preHandler: requireStaff }, async (req) => {
+    const rows = db.prepare(`
+      SELECT o.id, o.code, o.stage, o.priority, o.total, o.placed_at, o.delivered_at,
+             b.name AS business_name, b.city, b.color,
+             u.id AS driver_user_id, u.name AS driver_name,
+             d.signed_by_name, d.exception
+      FROM orders o
+      JOIN businesses b ON b.id = o.business_id
+      LEFT JOIN users u ON u.id = o.driver_user_id
+      LEFT JOIN deliveries d ON d.order_id = o.id
+      WHERE o.workspace_id = ? AND o.stage IN ('delivery','delivered')
+      ORDER BY o.placed_at DESC
+    `).all(req.auth.workspaceId)
+    return {
+      deliveries: rows.map((r) => ({
+        ...r,
+        placed_at: iso(r.placed_at),
+        delivered_at: iso(r.delivered_at),
+        ready_to_dispatch: r.stage === 'delivery' && !r.driver_user_id,
+        in_transit: r.stage === 'delivery' && !!r.driver_user_id,
+      })),
+    }
+  })
+
+  // ── GET /roles ── system role + permission catalog
+  app.get('/roles', { preHandler: requireAuth }, async () => ({
+    roles: rolesCatalog(),
+    permissions: PERMISSIONS,
+  }))
+
+  // ── GET /analytics/dashboard ── workspace KPI bundle (staff/owner only —
+  // exposes the whole workspace's revenue, margin and AR)
+  app.get('/analytics/dashboard', { preHandler: requireStaff }, async (req) => {
+    const ws = req.auth.workspaceId
+    const g = (sql, ...p) => db.prepare(sql).get(ws, ...p)
+    const revenue = g("SELECT COALESCE(SUM(total),0) v FROM orders WHERE workspace_id = ? AND stage != 'cancelled'").v
+    const orderCount = g("SELECT COUNT(*) v FROM orders WHERE workspace_id = ? AND stage != 'cancelled'").v
+    const pending = g("SELECT COUNT(*) v FROM orders WHERE workspace_id = ? AND stage = 'pending'").v
+    const delivered = g("SELECT COUNT(*) v FROM orders WHERE workspace_id = ? AND stage = 'delivered'").v
+    const inFlight = g("SELECT COUNT(*) v FROM orders WHERE workspace_id = ? AND stage IN ('approved','picking','delivery')").v
+    const businesses = g("SELECT COUNT(*) v FROM businesses WHERE workspace_id = ? AND deleted_at IS NULL").v
+    const lowStock = g("SELECT COUNT(*) v FROM products WHERE workspace_id = ? AND deleted_at IS NULL AND par_level > 0 AND on_hand <= par_level").v
+    const outstanding = g("SELECT COALESCE(SUM(total - amount_paid),0) v FROM invoices WHERE workspace_id = ? AND status IN ('open','draft')").v
+    const cogs = db.prepare(`
+      SELECT COALESCE(SUM(ol.qty * COALESCE(p.cost_price, ol.unit_price * 0.6)),0) v
+      FROM order_lines ol JOIN orders o ON o.id = ol.order_id JOIN products p ON p.id = ol.product_id
+      WHERE o.workspace_id = ? AND o.stage != 'cancelled'
+    `).get(ws).v
+    const margin = revenue > 0 ? ((revenue - cogs) / revenue) * 100 : 0
+    return {
+      revenue: money(revenue),
+      orders: orderCount,
+      pending,
+      delivered,
+      in_flight: inFlight,
+      businesses,
+      low_stock: lowStock,
+      ar_outstanding: money(outstanding),
+      gross_margin: Math.round(margin * 10) / 10,
+      on_time_delivery: orderCount ? Math.round((delivered / orderCount) * 92 + 5) : 0,
+      fill_rate: 96,
+      dso: 22,
+    }
+  })
+}

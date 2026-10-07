@@ -1,0 +1,15 @@
+{
+  "name": "magazin-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Playwright end-to-end tests + real data builder for Magazin",
+  "scripts": {
+    "seed:data": "playwright test seed-data.spec.js --reporter=list",
+    "test": "playwright test --reporter=list",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1"
+  }
+}

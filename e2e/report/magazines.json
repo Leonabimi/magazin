@@ -1,0 +1,1027 @@
+{
+  "builtAt": "2026-09-10T13:33:28.228Z",
+  "api": "http://localhost:3001",
+  "magazines": [
+    {
+      "tag": "NW",
+      "name": "Northwind Drinks",
+      "city": "Barcelona",
+      "owner": {
+        "name": "Olivia Marín",
+        "email": "owner@northwind.test",
+        "password": "NW-pass-2026"
+      },
+      "employees": [
+        {
+          "name": "Marc Talló",
+          "email": "marc@northwind.test",
+          "role": "General Manager",
+          "phone": "+34 931 000 101",
+          "roleKey": "manager",
+          "tempPassword": "grove-4299"
+        },
+        {
+          "name": "Júlia Serra",
+          "email": "julia@northwind.test",
+          "role": "General Manager",
+          "phone": "+34 931 000 102",
+          "roleKey": "manager",
+          "tempPassword": "harbor-3596"
+        },
+        {
+          "name": "Pau Ferrer",
+          "email": "pau@northwind.test",
+          "role": "Finance",
+          "phone": "+34 931 000 103",
+          "roleKey": "finance",
+          "tempPassword": "cedar-1220"
+        },
+        {
+          "name": "Nadia Gómez",
+          "email": "nadia@northwind.test",
+          "role": "Warehouse",
+          "phone": "+34 931 000 104",
+          "roleKey": "warehouse",
+          "tempPassword": "grove-6198"
+        },
+        {
+          "name": "Ismael Ruiz",
+          "email": "ismael@northwind.test",
+          "role": "Driver",
+          "phone": "+34 931 000 105",
+          "roleKey": "driver",
+          "tempPassword": "amber-3830"
+        },
+        {
+          "name": "Berta Lloret",
+          "email": "berta@northwind.test",
+          "role": "Driver",
+          "phone": "+34 931 000 106",
+          "roleKey": "driver",
+          "tempPassword": "amber-6689"
+        }
+      ],
+      "businesses": [
+        {
+          "code": "C-005",
+          "name": "[NW] Brew & Co",
+          "city": "Terrassa",
+          "tier": "Silver",
+          "credit_limit": 3500,
+          "terms": 7
+        },
+        {
+          "code": "C-002",
+          "name": "[NW] Cafè Diagonal",
+          "city": "Barcelona",
+          "tier": "Silver",
+          "credit_limit": 6000,
+          "terms": 14
+        },
+        {
+          "code": "C-008",
+          "name": "[NW] Club Nàutic",
+          "city": "Mataró",
+          "tier": "Gold",
+          "credit_limit": 14000,
+          "terms": 30
+        },
+        {
+          "code": "C-003",
+          "name": "[NW] Hotel Miramar",
+          "city": "Sitges",
+          "tier": "Platinum",
+          "credit_limit": 30000,
+          "terms": 30
+        },
+        {
+          "code": "C-006",
+          "name": "[NW] Restaurant Solell",
+          "city": "Barcelona",
+          "tier": "Gold",
+          "credit_limit": 15000,
+          "terms": 30
+        },
+        {
+          "code": "C-004",
+          "name": "[NW] Taverna del Port",
+          "city": "Badalona",
+          "tier": "Silver",
+          "credit_limit": 7000,
+          "terms": 14
+        },
+        {
+          "code": "C-001",
+          "name": "[NW] The Oak Barrel",
+          "city": "Barcelona",
+          "tier": "Gold",
+          "credit_limit": 12000,
+          "terms": 30
+        },
+        {
+          "code": "C-007",
+          "name": "[NW] Vermuteria Nord",
+          "city": "Girona",
+          "tier": "Silver",
+          "credit_limit": 8000,
+          "terms": 14
+        }
+      ],
+      "products": [
+        {
+          "sku": "NW-P02",
+          "name": "[NW] Amber Ale 33cl x24",
+          "category": "Beer",
+          "price": 22.1,
+          "vat": 21,
+          "on_hand": 300,
+          "par": 150
+        },
+        {
+          "sku": "NW-P01",
+          "name": "[NW] Pilsner Lager 33cl x24",
+          "category": "Beer",
+          "price": 18.4,
+          "vat": 21,
+          "on_hand": 480,
+          "par": 200
+        },
+        {
+          "sku": "NW-P03",
+          "name": "[NW] Stout 44cl x12",
+          "category": "Beer",
+          "price": 25,
+          "vat": 21,
+          "on_hand": 120,
+          "par": 60
+        },
+        {
+          "sku": "NW-P12",
+          "name": "[NW] Ground Coffee 1kg",
+          "category": "Coffee & Tea",
+          "price": 18.9,
+          "vat": 10,
+          "on_hand": 96,
+          "par": 50
+        },
+        {
+          "sku": "NW-P10",
+          "name": "[NW] Tonic Water 20cl x24",
+          "category": "Mixers",
+          "price": 12.4,
+          "vat": 21,
+          "on_hand": 432,
+          "par": 220
+        },
+        {
+          "sku": "NW-P11",
+          "name": "[NW] Cola 33cl x24",
+          "category": "Soft drinks",
+          "price": 14.8,
+          "vat": 10,
+          "on_hand": 600,
+          "par": 320
+        },
+        {
+          "sku": "NW-P07",
+          "name": "[NW] Dry Gin 70cl",
+          "category": "Spirits",
+          "price": 19.8,
+          "vat": 21,
+          "on_hand": 96,
+          "par": 48
+        },
+        {
+          "sku": "NW-P08",
+          "name": "[NW] Vermouth Rojo 1L",
+          "category": "Spirits",
+          "price": 9.4,
+          "vat": 21,
+          "on_hand": 150,
+          "par": 70
+        },
+        {
+          "sku": "NW-P09",
+          "name": "[NW] Sparkling Water 50cl x24",
+          "category": "Water",
+          "price": 6.2,
+          "vat": 10,
+          "on_hand": 720,
+          "par": 300
+        },
+        {
+          "sku": "NW-P04",
+          "name": "[NW] Cava Brut Nature 75cl",
+          "category": "Wine",
+          "price": 16.5,
+          "vat": 21,
+          "on_hand": 180,
+          "par": 90
+        },
+        {
+          "sku": "NW-P05",
+          "name": "[NW] Red Reserva 75cl",
+          "category": "Wine",
+          "price": 12.9,
+          "vat": 21,
+          "on_hand": 210,
+          "par": 100
+        },
+        {
+          "sku": "NW-P06",
+          "name": "[NW] White Verdejo 75cl",
+          "category": "Wine",
+          "price": 11.4,
+          "vat": 21,
+          "on_hand": 168,
+          "par": 80
+        }
+      ],
+      "clientLogins": [
+        {
+          "business": "[NW] Brew & Co",
+          "email": "client+c-005@nw.test",
+          "password": "NWclient-2026"
+        },
+        {
+          "business": "[NW] Club Nàutic",
+          "email": "client+c-008@nw.test",
+          "password": "NWclient-2026"
+        },
+        {
+          "business": "[NW] Taverna del Port",
+          "email": "client+c-004@nw.test",
+          "password": "NWclient-2026"
+        },
+        {
+          "business": "[NW] Cafè Diagonal",
+          "email": "client+c-002@nw.test",
+          "password": "NWclient-2026"
+        },
+        {
+          "business": "[NW] Vermuteria Nord",
+          "email": "client+c-007@nw.test",
+          "password": "NWclient-2026"
+        },
+        {
+          "business": "[NW] Hotel Miramar",
+          "email": "client+c-003@nw.test",
+          "password": "NWclient-2026"
+        }
+      ],
+      "orders": [
+        {
+          "code": "ORD-30101",
+          "business": "[NW] Brew & Co",
+          "items": 13,
+          "total": 196.1,
+          "stage": "delivered",
+          "planned_stage": "delivered"
+        },
+        {
+          "code": "ORD-30102",
+          "business": "[NW] Club Nàutic",
+          "items": 16,
+          "total": 265.2,
+          "stage": "delivered",
+          "planned_stage": "delivered"
+        },
+        {
+          "code": "ORD-30103",
+          "business": "[NW] Taverna del Port",
+          "items": 7,
+          "total": 137.9,
+          "stage": "delivery",
+          "planned_stage": "delivery"
+        },
+        {
+          "code": "ORD-30104",
+          "business": "[NW] Cafè Diagonal",
+          "items": 7,
+          "total": 76.9,
+          "stage": "picking",
+          "planned_stage": "picking"
+        },
+        {
+          "code": "ORD-30105",
+          "business": "[NW] Vermuteria Nord",
+          "items": 7,
+          "total": 92.8,
+          "stage": "approved",
+          "planned_stage": "approved"
+        },
+        {
+          "code": "ORD-30106",
+          "business": "[NW] Hotel Miramar",
+          "items": 4,
+          "total": 69,
+          "stage": "pending",
+          "planned_stage": "pending"
+        }
+      ],
+      "workspaceId": "24ec3841-4066-47c4-8834-39c2fa726af8"
+    },
+    {
+      "tag": "IB",
+      "name": "Iberia Beverages",
+      "city": "Madrid",
+      "owner": {
+        "name": "Diego Salas",
+        "email": "owner@iberia.test",
+        "password": "IB-pass-2026"
+      },
+      "employees": [
+        {
+          "name": "Lucía Prieto",
+          "email": "lucia@iberia.test",
+          "role": "General Manager",
+          "phone": "+34 915 000 201",
+          "roleKey": "manager",
+          "tempPassword": "ember-7078"
+        },
+        {
+          "name": "Hugo Cano",
+          "email": "hugo@iberia.test",
+          "role": "Finance",
+          "phone": "+34 915 000 202",
+          "roleKey": "finance",
+          "tempPassword": "ember-7237"
+        },
+        {
+          "name": "Elsa Moreno",
+          "email": "elsa@iberia.test",
+          "role": "Finance",
+          "phone": "+34 915 000 203",
+          "roleKey": "finance",
+          "tempPassword": "harbor-9366"
+        },
+        {
+          "name": "Omar Haddad",
+          "email": "omar@iberia.test",
+          "role": "Warehouse",
+          "phone": "+34 915 000 204",
+          "roleKey": "warehouse",
+          "tempPassword": "basil-3125"
+        },
+        {
+          "name": "Rubén Vega",
+          "email": "ruben@iberia.test",
+          "role": "Warehouse",
+          "phone": "+34 915 000 205",
+          "roleKey": "warehouse",
+          "tempPassword": "delta-1282"
+        },
+        {
+          "name": "Tania Ortiz",
+          "email": "tania@iberia.test",
+          "role": "Driver",
+          "phone": "+34 915 000 206",
+          "roleKey": "driver",
+          "tempPassword": "grove-9399"
+        }
+      ],
+      "businesses": [
+        {
+          "code": "C-005",
+          "name": "[IB] Bodega Lavapiés",
+          "city": "Madrid",
+          "tier": "Silver",
+          "credit_limit": 4000,
+          "terms": 7
+        },
+        {
+          "code": "C-004",
+          "name": "[IB] Café Retiro",
+          "city": "Madrid",
+          "tier": "Silver",
+          "credit_limit": 6500,
+          "terms": 14
+        },
+        {
+          "code": "C-003",
+          "name": "[IB] Cervecería Atocha",
+          "city": "Madrid",
+          "tier": "Silver",
+          "credit_limit": 7500,
+          "terms": 14
+        },
+        {
+          "code": "C-002",
+          "name": "[IB] Gran Vía Rooftop",
+          "city": "Madrid",
+          "tier": "Platinum",
+          "credit_limit": 28000,
+          "terms": 30
+        },
+        {
+          "code": "C-006",
+          "name": "[IB] Hotel Alcalá",
+          "city": "Alcalá de Henares",
+          "tier": "Gold",
+          "credit_limit": 16000,
+          "terms": 30
+        },
+        {
+          "code": "C-001",
+          "name": "[IB] Mesón Castilla",
+          "city": "Madrid",
+          "tier": "Gold",
+          "credit_limit": 13000,
+          "terms": 30
+        },
+        {
+          "code": "C-007",
+          "name": "[IB] Terraza Sur",
+          "city": "Getafe",
+          "tier": "Silver",
+          "credit_limit": 9000,
+          "terms": 14
+        }
+      ],
+      "products": [
+        {
+          "sku": "IB-P02",
+          "name": "[IB] Doble Malta 33cl x24",
+          "category": "Beer",
+          "price": 23,
+          "vat": 21,
+          "on_hand": 260,
+          "par": 130
+        },
+        {
+          "sku": "IB-P01",
+          "name": "[IB] Lager Especial 33cl x24",
+          "category": "Beer",
+          "price": 19.5,
+          "vat": 21,
+          "on_hand": 420,
+          "par": 200
+        },
+        {
+          "sku": "IB-P11",
+          "name": "[IB] Café en grano 1kg",
+          "category": "Coffee & Tea",
+          "price": 20.5,
+          "vat": 10,
+          "on_hand": 90,
+          "par": 45
+        },
+        {
+          "sku": "IB-P09",
+          "name": "[IB] Tónica 20cl x24",
+          "category": "Mixers",
+          "price": 12.9,
+          "vat": 21,
+          "on_hand": 360,
+          "par": 180
+        },
+        {
+          "sku": "IB-P10",
+          "name": "[IB] Naranjada 33cl x24",
+          "category": "Soft drinks",
+          "price": 13.2,
+          "vat": 10,
+          "on_hand": 300,
+          "par": 160
+        },
+        {
+          "sku": "IB-P07",
+          "name": "[IB] Ginebra Premium 70cl",
+          "category": "Spirits",
+          "price": 24.9,
+          "vat": 21,
+          "on_hand": 84,
+          "par": 40
+        },
+        {
+          "sku": "IB-P06",
+          "name": "[IB] Vermut Reserva 1L",
+          "category": "Spirits",
+          "price": 10.4,
+          "vat": 21,
+          "on_hand": 132,
+          "par": 60
+        },
+        {
+          "sku": "IB-P08",
+          "name": "[IB] Agua Mineral 1L x12",
+          "category": "Water",
+          "price": 8.7,
+          "vat": 10,
+          "on_hand": 540,
+          "par": 260
+        },
+        {
+          "sku": "IB-P05",
+          "name": "[IB] Albariño 75cl",
+          "category": "Wine",
+          "price": 13.5,
+          "vat": 21,
+          "on_hand": 150,
+          "par": 70
+        },
+        {
+          "sku": "IB-P04",
+          "name": "[IB] Ribera Roble 75cl",
+          "category": "Wine",
+          "price": 14.6,
+          "vat": 21,
+          "on_hand": 180,
+          "par": 90
+        },
+        {
+          "sku": "IB-P03",
+          "name": "[IB] Rioja Crianza 75cl",
+          "category": "Wine",
+          "price": 12.2,
+          "vat": 21,
+          "on_hand": 240,
+          "par": 120
+        }
+      ],
+      "clientLogins": [
+        {
+          "business": "[IB] Café Retiro",
+          "email": "client+c-004@ib.test",
+          "password": "IBclient-2026"
+        },
+        {
+          "business": "[IB] Bodega Lavapiés",
+          "email": "client+c-005@ib.test",
+          "password": "IBclient-2026"
+        },
+        {
+          "business": "[IB] Mesón Castilla",
+          "email": "client+c-001@ib.test",
+          "password": "IBclient-2026"
+        },
+        {
+          "business": "[IB] Gran Vía Rooftop",
+          "email": "client+c-002@ib.test",
+          "password": "IBclient-2026"
+        },
+        {
+          "business": "[IB] Cervecería Atocha",
+          "email": "client+c-003@ib.test",
+          "password": "IBclient-2026"
+        },
+        {
+          "business": "[IB] Terraza Sur",
+          "email": "client+c-007@ib.test",
+          "password": "IBclient-2026"
+        }
+      ],
+      "orders": [
+        {
+          "code": "ORD-30101",
+          "business": "[IB] Café Retiro",
+          "items": 18,
+          "total": 290.2,
+          "stage": "delivered",
+          "planned_stage": "delivered"
+        },
+        {
+          "code": "ORD-30102",
+          "business": "[IB] Bodega Lavapiés",
+          "items": 10,
+          "total": 174.6,
+          "stage": "delivered",
+          "planned_stage": "delivered"
+        },
+        {
+          "code": "ORD-30103",
+          "business": "[IB] Mesón Castilla",
+          "items": 8,
+          "total": 158.8,
+          "stage": "delivery",
+          "planned_stage": "delivery"
+        },
+        {
+          "code": "ORD-30104",
+          "business": "[IB] Gran Vía Rooftop",
+          "items": 6,
+          "total": 66.2,
+          "stage": "picking",
+          "planned_stage": "picking"
+        },
+        {
+          "code": "ORD-30105",
+          "business": "[IB] Cervecería Atocha",
+          "items": 6,
+          "total": 98.8,
+          "stage": "approved",
+          "planned_stage": "approved"
+        },
+        {
+          "code": "ORD-30106",
+          "business": "[IB] Terraza Sur",
+          "items": 3,
+          "total": 69,
+          "stage": "pending",
+          "planned_stage": "pending"
+        }
+      ],
+      "workspaceId": "331d91e1-56b0-4bae-b167-c6d83ee71f1c"
+    },
+    {
+      "tag": "CW",
+      "name": "Costa Wholesale",
+      "city": "Valencia",
+      "owner": {
+        "name": "Nerea Camps",
+        "email": "owner@costa.test",
+        "password": "CW-pass-2026"
+      },
+      "employees": [
+        {
+          "name": "Vicent Alós",
+          "email": "vicent@costa.test",
+          "role": "General Manager",
+          "phone": "+34 961 000 301",
+          "roleKey": "manager",
+          "tempPassword": "cedar-9406"
+        },
+        {
+          "name": "Paula Server",
+          "email": "paula@costa.test",
+          "role": "General Manager",
+          "phone": "+34 961 000 302",
+          "roleKey": "manager",
+          "tempPassword": "harbor-6661"
+        },
+        {
+          "name": "Aitana Broch",
+          "email": "aitana@costa.test",
+          "role": "Finance",
+          "phone": "+34 961 000 303",
+          "roleKey": "finance",
+          "tempPassword": "ember-7808"
+        },
+        {
+          "name": "Youssef Alami",
+          "email": "youssef@costa.test",
+          "role": "Warehouse",
+          "phone": "+34 961 000 304",
+          "roleKey": "warehouse",
+          "tempPassword": "delta-8757"
+        },
+        {
+          "name": "Marina Gil",
+          "email": "marina@costa.test",
+          "role": "Driver",
+          "phone": "+34 961 000 305",
+          "roleKey": "driver",
+          "tempPassword": "amber-1296"
+        },
+        {
+          "name": "Bruno Pastor",
+          "email": "bruno@costa.test",
+          "role": "Driver",
+          "phone": "+34 961 000 306",
+          "roleKey": "driver",
+          "tempPassword": "flint-5474"
+        }
+      ],
+      "businesses": [
+        {
+          "code": "C-001",
+          "name": "[CW] Arrocería La Marina",
+          "city": "Valencia",
+          "tier": "Gold",
+          "credit_limit": 12500,
+          "terms": 30
+        },
+        {
+          "code": "C-005",
+          "name": "[CW] Bodegón El Cabanyal",
+          "city": "Valencia",
+          "tier": "Silver",
+          "credit_limit": 4000,
+          "terms": 7
+        },
+        {
+          "code": "C-004",
+          "name": "[CW] Cafetería Ruzafa",
+          "city": "Valencia",
+          "tier": "Silver",
+          "credit_limit": 5500,
+          "terms": 14
+        },
+        {
+          "code": "C-008",
+          "name": "[CW] Casino Sagunto",
+          "city": "Sagunto",
+          "tier": "Gold",
+          "credit_limit": 15500,
+          "terms": 30
+        },
+        {
+          "code": "C-007",
+          "name": "[CW] Chiringuito Gandía",
+          "city": "Gandia",
+          "tier": "Silver",
+          "credit_limit": 7000,
+          "terms": 14
+        },
+        {
+          "code": "C-006",
+          "name": "[CW] Gastrobar Colón",
+          "city": "Valencia",
+          "tier": "Gold",
+          "credit_limit": 14500,
+          "terms": 30
+        },
+        {
+          "code": "C-003",
+          "name": "[CW] Hotel Turia",
+          "city": "Valencia",
+          "tier": "Platinum",
+          "credit_limit": 32000,
+          "terms": 30
+        },
+        {
+          "code": "C-002",
+          "name": "[CW] Malvarrosa Beach Bar",
+          "city": "Valencia",
+          "tier": "Silver",
+          "credit_limit": 6000,
+          "terms": 14
+        },
+        {
+          "code": "C-009",
+          "name": "[CW] Terraza Xàtiva",
+          "city": "Xàtiva",
+          "tier": "Silver",
+          "credit_limit": 3000,
+          "terms": 7
+        }
+      ],
+      "products": [
+        {
+          "sku": "CW-P01",
+          "name": "[CW] Cerveza Mediterránea 33cl x24",
+          "category": "Beer",
+          "price": 18.9,
+          "vat": 21,
+          "on_hand": 500,
+          "par": 240
+        },
+        {
+          "sku": "CW-P02",
+          "name": "[CW] IPA Costera 33cl x24",
+          "category": "Beer",
+          "price": 24,
+          "vat": 21,
+          "on_hand": 240,
+          "par": 120
+        },
+        {
+          "sku": "CW-P12",
+          "name": "[CW] Té Frío 33cl x24",
+          "category": "Coffee & Tea",
+          "price": 12.8,
+          "vat": 10,
+          "on_hand": 288,
+          "par": 140
+        },
+        {
+          "sku": "CW-P06",
+          "name": "[CW] Agua de Valencia mix 1L",
+          "category": "Mixers",
+          "price": 12,
+          "vat": 21,
+          "on_hand": 108,
+          "par": 50
+        },
+        {
+          "sku": "CW-P07",
+          "name": "[CW] Horchata 1L x8",
+          "category": "Soft drinks",
+          "price": 15.6,
+          "vat": 10,
+          "on_hand": 200,
+          "par": 100
+        },
+        {
+          "sku": "CW-P08",
+          "name": "[CW] Refresco Limón 33cl x24",
+          "category": "Soft drinks",
+          "price": 13.6,
+          "vat": 10,
+          "on_hand": 336,
+          "par": 170
+        },
+        {
+          "sku": "CW-P11",
+          "name": "[CW] Ron Añejo 70cl",
+          "category": "Spirits",
+          "price": 21.5,
+          "vat": 21,
+          "on_hand": 90,
+          "par": 44
+        },
+        {
+          "sku": "CW-P10",
+          "name": "[CW] Vermut de Valencia 1L",
+          "category": "Spirits",
+          "price": 9.9,
+          "vat": 21,
+          "on_hand": 144,
+          "par": 70
+        },
+        {
+          "sku": "CW-P09",
+          "name": "[CW] Agua Mineral 50cl x24",
+          "category": "Water",
+          "price": 6.8,
+          "vat": 10,
+          "on_hand": 700,
+          "par": 320
+        },
+        {
+          "sku": "CW-P03",
+          "name": "[CW] Cava Rosado 75cl",
+          "category": "Wine",
+          "price": 15,
+          "vat": 21,
+          "on_hand": 156,
+          "par": 78
+        },
+        {
+          "sku": "CW-P05",
+          "name": "[CW] Moscatel 50cl",
+          "category": "Wine",
+          "price": 11.2,
+          "vat": 21,
+          "on_hand": 120,
+          "par": 60
+        },
+        {
+          "sku": "CW-P04",
+          "name": "[CW] Tinto Utiel 75cl",
+          "category": "Wine",
+          "price": 10.9,
+          "vat": 21,
+          "on_hand": 264,
+          "par": 130
+        }
+      ],
+      "clientLogins": [
+        {
+          "business": "[CW] Arrocería La Marina",
+          "email": "client+c-001@cw.test",
+          "password": "CWclient-2026"
+        },
+        {
+          "business": "[CW] Cafetería Ruzafa",
+          "email": "client+c-004@cw.test",
+          "password": "CWclient-2026"
+        },
+        {
+          "business": "[CW] Malvarrosa Beach Bar",
+          "email": "client+c-002@cw.test",
+          "password": "CWclient-2026"
+        },
+        {
+          "business": "[CW] Gastrobar Colón",
+          "email": "client+c-006@cw.test",
+          "password": "CWclient-2026"
+        },
+        {
+          "business": "[CW] Bodegón El Cabanyal",
+          "email": "client+c-005@cw.test",
+          "password": "CWclient-2026"
+        },
+        {
+          "business": "[CW] Terraza Xàtiva",
+          "email": "client+c-009@cw.test",
+          "password": "CWclient-2026"
+        }
+      ],
+      "orders": [
+        {
+          "code": "ORD-30101",
+          "business": "[CW] Arrocería La Marina",
+          "items": 14,
+          "total": 211.9,
+          "stage": "delivered",
+          "planned_stage": "delivered"
+        },
+        {
+          "code": "ORD-30102",
+          "business": "[CW] Cafetería Ruzafa",
+          "items": 14,
+          "total": 171.2,
+          "stage": "delivered",
+          "planned_stage": "delivered"
+        },
+        {
+          "code": "ORD-30103",
+          "business": "[CW] Malvarrosa Beach Bar",
+          "items": 7,
+          "total": 108.3,
+          "stage": "delivery",
+          "planned_stage": "delivery"
+        },
+        {
+          "code": "ORD-30104",
+          "business": "[CW] Gastrobar Colón",
+          "items": 6,
+          "total": 74.8,
+          "stage": "picking",
+          "planned_stage": "picking"
+        },
+        {
+          "code": "ORD-30105",
+          "business": "[CW] Bodegón El Cabanyal",
+          "items": 5,
+          "total": 99.2,
+          "stage": "approved",
+          "planned_stage": "approved"
+        },
+        {
+          "code": "ORD-30106",
+          "business": "[CW] Terraza Xàtiva",
+          "items": 2,
+          "total": 37.8,
+          "stage": "pending",
+          "planned_stage": "pending"
+        }
+      ],
+      "workspaceId": "61c677a1-44d8-4683-8b5d-d0abe5621d9c"
+    }
+  ],
+  "isolation": [
+    {
+      "check": "Businesses screen",
+      "onlyOwnTag": true
+    },
+    {
+      "check": "Products screen",
+      "onlyOwnTag": true
+    },
+    {
+      "label": "GET NW business by id",
+      "status": 404,
+      "blocked": true
+    },
+    {
+      "label": "GET NW product by id",
+      "status": 404,
+      "blocked": true
+    },
+    {
+      "label": "GET CW business by id",
+      "status": 404,
+      "blocked": true
+    },
+    {
+      "label": "PATCH NW product",
+      "status": 404,
+      "blocked": true
+    },
+    {
+      "check": "IB business count",
+      "value": "7 (own only)"
+    },
+    {
+      "check": "IB product count",
+      "value": "11 (own only)"
+    }
+  ],
+  "issues": [
+    {
+      "area": "product category dropped",
+      "finding": "The Add/Edit product form has a Category selector, but src/api.js createProduct/updateProduct never forwarded it — every product created through the UI landed as \"Other\" (confirmed: first run stored 35/35 products as Other).",
+      "fix": "src/api.js now sends category (and barcode / abv / imageUrl / perishable / age-restricted, which were also dropped). Backend PATCH now also accepts abv."
+    },
+    {
+      "area": "tier options mismatch",
+      "finding": "The Add business form offers Silver / Gold / Platinum, but the DB (and the old demo seed) also used a \"Bronze\" tier — not selectable in the UI.",
+      "fix": "Dataset avoids Bronze. Flagged for the team to either add Bronze to the form or drop it from the allowed set."
+    },
+    {
+      "area": "client provisioning",
+      "finding": "The owner UI has no screen to create a client-portal login for a business — businesses could be added but their contacts could never sign in.",
+      "fix": "Added POST /businesses/:id/contacts (+ GET) to the API. Used here to create the client logins listed under each magazine. A UI screen for it is still open work."
+    },
+    {
+      "area": "team invite password",
+      "finding": "POST /team always generated a random temp password, so an automated/admin flow could not set known credentials.",
+      "fix": "POST /team and POST /businesses/:id/contacts now accept an optional \"password\"."
+    },
+    {
+      "area": "demo/mock data",
+      "finding": "The backend shipped a hard-coded \"Leon Distribució SL\" workspace from npm run seed.",
+      "fix": "Removed. npm run seed / seed --reset now only manage the schema; the DB starts empty. The old demo lives on only as src/test-fixture.js for the automated API test suites."
+    }
+  ],
+  "totals": {
+    "magazines": 3,
+    "employees": 18,
+    "businesses": 24,
+    "products": 35,
+    "orders": 18,
+    "clientLogins": 18
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -n \"^#\\\\{1,3\\\\} \" ARCHITECTURE.md)",
+      "Bash(timeout 180 npm run build)",
+      "Bash(timeout 120 npm run lint)",
+      "Bash(npm run *)",
+      "Bash(npm test *)",
+      "Bash(docker exec magazin-pg *)",
+      "Bash(npm install *)",
+      "Bash(node -e \"console.log\\(require\\('./node_modules/@fastify/rate-limit/package.json'\\).version\\)\")",
+      "Bash(npx tsc *)",
+      "Bash(pkill -f \"tsx src/server.ts\")",
+      "Bash(pkill -f \"server.ts\")",
+      "Bash(echo \"exit=$?\")",
+      "Bash(echo \"tsc exit=$?\")",
+      "Bash(npx eslint *)",
+      "Bash(echo \"=== eslint exit: $? ===\")",
+      "Bash(echo \"eslint exit=$?\")",
+      "Bash(echo \"lint exit=$?\")",
+      "Bash(echo \"build exit=$?\")",
+      "Bash(echo \"typecheck exit=$?\")",
+      "Bash(echo \"test exit=$?\")"
+    ]
+  }
+}

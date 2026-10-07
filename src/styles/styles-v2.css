@@ -1,0 +1,226 @@
+/* Modernization v2 — refined tokens, motion, depth */
+
+:root {
+  --r-xs: 8px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 18px;
+  --r-xl: 22px;
+
+  --ease: cubic-bezier(.2, .8, .2, 1);
+
+  --shadow-soft: 0 1px 0 rgba(0,0,0,.02), 0 8px 24px -10px rgba(15,14,9,.10);
+  --shadow-hover: 0 1px 0 rgba(0,0,0,.04), 0 18px 48px -18px rgba(15,14,9,.18);
+  --shadow-card: 0 1px 0 rgba(255,255,255,.5) inset, 0 1px 2px rgba(15,14,9,.04), 0 12px 32px -16px rgba(15,14,9,.18);
+}
+[data-theme="dark"] {
+  --shadow-soft: 0 1px 0 rgba(0,0,0,.4), 0 8px 24px -10px rgba(0,0,0,.6);
+  --shadow-hover: 0 1px 0 rgba(0,0,0,.5), 0 18px 48px -18px rgba(0,0,0,.85);
+  --shadow-card: 0 1px 0 rgba(255,255,255,.04) inset, 0 1px 2px rgba(0,0,0,.5), 0 12px 32px -16px rgba(0,0,0,.7);
+}
+
+html, body { font-feature-settings: "ss01", "cv11", "tnum"; }
+
+/* Smoother global focus ring */
+*:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 2px; border-radius: 6px; }
+
+/* Frosted/elevated everything */
+.kpi, .card, .emp-card, .biz-card, .setup-card, .cp-order, .cp-prod, .emp-task, .cp-hero, .emp-hero, .modal, .cp-cart-pnl, .login-card {
+  box-shadow: var(--shadow-card) !important;
+  border-radius: var(--r-md) !important;
+  transition: transform .25s var(--ease), box-shadow .25s var(--ease), border-color .2s var(--ease);
+}
+.cp-hero, .emp-hero, .setup-card, .login-card, .modal { border-radius: var(--r-lg) !important; }
+
+.kpi:hover, .emp-card:hover, .biz-card:hover, .cp-prod:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-hover) !important;
+}
+
+/* Buttons — pill shape, refined depth */
+.btn {
+  border-radius: 10px !important;
+  transition: transform .15s var(--ease), background-color .15s, border-color .15s, color .15s, box-shadow .2s;
+  letter-spacing: -0.005em;
+}
+.btn:hover { transform: translateY(-1px); }
+.btn:active { transform: translateY(0); }
+.btn-accent {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 92%, white 8%), var(--accent)) !important;
+  border-color: color-mix(in srgb, var(--accent) 60%, #000 40%) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 1px 0 rgba(0,0,0,.04), 0 6px 16px -8px color-mix(in srgb, var(--accent) 60%, transparent) !important;
+}
+.btn-accent:hover {
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 1px 0 rgba(0,0,0,.04), 0 10px 24px -8px color-mix(in srgb, var(--accent) 65%, transparent) !important;
+}
+
+/* Sidebar refinement */
+.sidebar {
+  background:
+    radial-gradient(80% 60% at 0% 0%, color-mix(in srgb, var(--accent-soft) 70%, transparent), transparent 60%),
+    var(--surface);
+  border-right: 1px solid var(--line);
+}
+.sb-item {
+  border-radius: 10px !important;
+  transition: background-color .15s, color .15s, transform .15s var(--ease);
+}
+.sb-item:hover { transform: translateX(2px); }
+.sb-item[aria-current="page"] {
+  background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--accent-soft) 50%, var(--surface))) !important;
+  box-shadow: inset 0 0 0 1px var(--line), 0 1px 0 rgba(255,255,255,.5);
+}
+[data-theme="dark"] .sb-item[aria-current="page"] {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 14%, var(--surface)), var(--surface)) !important;
+}
+.sb-item[aria-current="page"]::before {
+  content: ""; position: absolute; left: -1px; top: 8px; bottom: 8px; width: 3px;
+  background: var(--accent); border-radius: 0 3px 3px 0;
+}
+
+/* Topbar */
+.topbar {
+  background: color-mix(in srgb, var(--surface) 80%, transparent) !important;
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+}
+
+/* KPI cards — accent rail + serif numerals */
+.kpi {
+  position: relative; overflow: hidden;
+  background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--surface-2) 40%, var(--surface))) !important;
+}
+.kpi::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: linear-gradient(180deg, var(--accent), transparent);
+  opacity: 0; transition: opacity .25s var(--ease);
+}
+.kpi:hover::before { opacity: 1; }
+.kpi-val {
+  font-family: var(--serif) !important;
+  font-style: italic; font-weight: 400 !important;
+  font-size: 38px !important;
+  letter-spacing: -0.02em;
+}
+.kpi-lbl {
+  font-family: var(--mono); font-size: 10.5px;
+  letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* Empty hero — richer */
+.empty-hero {
+  background:
+    conic-gradient(from 220deg at 50% 0%, color-mix(in srgb, var(--accent-soft) 50%, transparent), transparent 40%),
+    radial-gradient(80% 60% at 50% 0%, color-mix(in srgb, var(--accent-soft) 70%, transparent), transparent 70%),
+    var(--surface) !important;
+  border-style: solid !important;
+  box-shadow: var(--shadow-soft) !important;
+}
+.empty-hero h3 { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 30px !important; }
+
+/* Modal — softer entrance */
+.modal {
+  border-radius: var(--r-lg) !important;
+  background: color-mix(in srgb, var(--surface) 96%, transparent) !important;
+  backdrop-filter: blur(20px);
+}
+
+/* Pipeline — connected pill rail */
+.pipe {
+  display: flex; align-items: center; gap: 0;
+  padding: 4px; background: var(--surface-2);
+  border-radius: 999px; border: 1px solid var(--line);
+  width: fit-content;
+}
+.pipe-step {
+  font-size: 11px; padding: 5px 12px; border-radius: 999px;
+  color: var(--ink-3); white-space: nowrap;
+  transition: all .2s var(--ease);
+}
+.pipe-step.done { color: var(--ok); }
+.pipe-step.active {
+  background: var(--accent); color: white;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 4px 12px -4px color-mix(in srgb, var(--accent) 50%, transparent);
+}
+
+/* Pills — refined */
+.pill {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  padding: 3px 9px !important;
+  border-radius: 999px !important;
+}
+
+/* Login modernization */
+.login-card { border-radius: var(--r-xl) !important; }
+.login-hero h1 { font-size: 58px !important; letter-spacing: -0.04em !important; }
+.login-blob.b1 { mix-blend-mode: multiply; }
+[data-theme="dark"] .login-blob.b1 { mix-blend-mode: screen; }
+
+/* Client portal — bigger product cards, prettier imagery */
+.cp-prod-img {
+  height: 160px !important;
+  background-image:
+    radial-gradient(120% 80% at 0% 0%, rgba(255,255,255,.25), transparent 50%),
+    radial-gradient(80% 60% at 100% 100%, rgba(0,0,0,.18), transparent 50%) !important;
+}
+.cp-prod-img::after {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(45deg, transparent 0 18px, rgba(255,255,255,.04) 18px 19px);
+  pointer-events: none;
+}
+.cp-prod-glyph {
+  font-size: 84px !important;
+  text-shadow: 0 6px 24px rgba(0,0,0,.25);
+}
+
+/* Cart panel — refined */
+.cp-cart-pnl { border-radius: var(--r-xl) !important; }
+
+/* Setup card — gradient frame */
+.setup-card {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 60%, var(--surface)), var(--surface) 65%) !important;
+  position: relative;
+}
+.setup-card::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  border-radius: inherit;
+  background:
+    radial-gradient(100% 60% at 100% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 60%);
+  mix-blend-mode: overlay;
+}
+.setup-step.done {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-soft) 60%, var(--surface-2)), var(--surface-2)) !important;
+  border-color: color-mix(in srgb, var(--accent) 25%, var(--line)) !important;
+}
+
+/* Employee shell — make hero pop */
+.emp-hero h1 { font-size: 36px !important; letter-spacing: -0.025em !important; }
+.emp-role-pill {
+  font-weight: 600 !important;
+  letter-spacing: -0.005em;
+  font-size: 12px !important;
+  padding: 7px 14px !important;
+}
+
+/* Scrollbars — slim */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--ink-3); border: 3px solid transparent; background-clip: padding-box; }
+
+/* Sign-in card glass refinement */
+.login-card {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--surface) 92%, transparent), color-mix(in srgb, var(--surface) 82%, transparent)) !important;
+}
+
+/* Subtle page transition on first paint */
+@keyframes pageIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.page-body, .cp-main { animation: pageIn .35s var(--ease); }
+
+/* Page headers — serif emphasis */
+.page-hd h1 { font-size: 30px !important; letter-spacing: -0.025em !important; }
+.page-hd h1 em { color: var(--accent) !important; }

@@ -1,0 +1,32 @@
+{
+  "name": "magazin-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Backend API for Magazin — Distribution OS",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "migrate": "node src/migrate.js",
+    "seed": "node src/seed.js",
+    "seed:reset": "node src/seed.js --reset",
+    "db:reset": "node src/seed.js --reset",
+    "db:tables": "node src/db-view.js tables",
+    "db:dump": "node src/db-view.js dump",
+    "db:query": "node src/db-view.js query",
+    "db:watch": "node src/db-view.js watch",
+    "test": "node src/test-api.js",
+    "test:tenancy": "node src/test-tenancy.js",
+    "test:all": "node src/test-api.js && node src/test-tenancy.js"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.3.0",
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^13.0.3",
+    "fastify": "^5.12.5",
+    "jsonwebtoken": "^9.0.2"
+  }
+}

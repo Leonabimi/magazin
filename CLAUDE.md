@@ -1,0 +1,252 @@
+# Magazin — App Guide
+
+This file is a walkthrough of every screen in the app, organized by **who's
+using it**: the Owner, each Staff role, and a Client (shop). It exists so a
+new team member — or an AI agent picking up this project — can see what the
+product actually does without spinning it up first.
+
+Screenshots live in `docs/screenshots/` and were captured against the live
+app with the Playwright script at `e2e/tour-screenshots.spec.js` (see
+[Regenerating these screenshots](#regenerating-these-screenshots) below). All
+of them show the **Northwind Drinks** demo workspace from the `e2e/`
+data-builder — one of the 3 magazines described in `e2e/report/SUMMARY.md`.
+
+For setup/run instructions see `README.md`. This file is about *what each
+screen does*, not how to install anything.
+
+## The one-platform, three-doors model
+
+Everyone signs in from the same screen and picks a door:
+
+| ![Login — Owner](docs/screenshots/00-login-owner.png) | ![Login — Staff](docs/screenshots/00-login-staff.png) | ![Login — Client](docs/screenshots/00-login-client.png) |
+|---|---|---|
+
+- **Owner** — runs the distribution business: catalog, clients, team, orders, finance, analytics.
+- **Staff** — an employee with one of 4 roles (General Manager, Finance, Warehouse, Driver), each seeing only the tools their job needs.
+- **Client** — a shop/bar/restaurant that buys from the Owner: browses the catalog, places orders, tracks deliveries, pays invoices.
+
+All three log in against the same backend and the same order pipeline:
+`pending → approved → invoiced (picking) → picked (delivery) → delivered`.
+Every role above sees a different slice of that one pipeline.
+
+---
+
+## 1. Owner — running the distribution business
+
+Signed in as `owner@northwind.test`. The Owner is the only role with the full
+sidebar: 8 day-to-day screens, plus 3 admin-only screens under "Owner".
+
+### Dashboard
+![Owner dashboard](docs/screenshots/01-owner-dashboard.png)
+Landing screen after sign-in. KPI tiles (revenue, gross margin, on-time
+delivery, fill rate, DSO, active businesses) plus a 5-step "getting started"
+checklist for a brand-new workspace (create account → invite team → add
+businesses → add products → receive first order).
+
+### Businesses
+![Owner businesses](docs/screenshots/02-owner-businesses.png)
+The client roster — every shop/bar/restaurant this magazine supplies. Each
+card shows tier (Silver/Gold/Platinum), credit limit, and current balance.
+"Add business" is also where a supplier onboards a new client; a new
+business needs a **client-portal login** created separately (via
+`POST /businesses/:id/contacts` — there's no dedicated UI screen for this
+yet, see the "Issues found" note in `e2e/report/SUMMARY.md`).
+
+### Team
+![Owner team](docs/screenshots/03-owner-team.png)
+The employee roster. "Invite employee" creates a login with one of 4 roles
+(General Manager, Finance, Warehouse, Driver) — the role determines exactly
+which screens that person gets in the Staff portal (see §2).
+
+### Products
+![Owner products](docs/screenshots/04-owner-products.png)
+The catalog every client sees. Each card shows price, stock on hand, and
+units reserved against open orders. "Add product" / clicking a card opens
+the product form (SKU, category, price, VAT, par level, image).
+
+### Orders
+![Owner orders](docs/screenshots/05-owner-orders.png)
+Every order across every client, filterable by saved views (All / Awaiting
+approval / High priority / In flight / Delivered). Clicking a row opens the
+order detail modal:
+
+![Order detail](docs/screenshots/12-owner-order-detail.png)
+Shows the pipeline stepper (Pending → Approved → Picking → Out → Delivered),
+customer + order totals, and a pre-flight checklist (stock available, credit
+OK, no overdue invoices, delivery zone covered) before the Owner can approve.
+
+### Dispatch
+![Owner dispatch](docs/screenshots/06-owner-dispatch.png)
+Logistics view: orders ready to dispatch, active routes, completed
+deliveries, and "Auto-assign routes" to batch-assign drivers.
+
+### Invoices
+![Owner invoices](docs/screenshots/07-owner-invoices.png)
+One invoice is generated automatically per order at the finance step.
+Tracks outstanding / overdue / collected totals and lets the Owner (or
+Finance staff) record a payment against each invoice.
+
+### Analytics
+![Owner analytics](docs/screenshots/08-owner-analytics.png)
+Revenue trend, category mix, top products, top customers, and operational
+KPIs (fulfillment rate, on-time delivery, order accuracy) over a selectable
+window (14d/30d/90d/YTD).
+
+### Roles & permissions *(Owner-only)*
+![Owner permissions](docs/screenshots/09-owner-permissions.png)
+The 24-permission catalog across 5 groups (Inventory, Orders, Finance,
+Logistics, People & Admin), with default grants per built-in role. This is
+what actually drives what each Staff role can see and do — see
+`backend/src/permissions.js` for the source of truth.
+
+### Audit log *(Owner-only)*
+![Owner audit log](docs/screenshots/10-owner-audit.png)
+Who did what, when — every mutation across the workspace.
+
+### Workspace settings *(Owner-only)*
+![Owner settings](docs/screenshots/11-owner-settings.png)
+Workspace-level configuration (company profile, billing, API keys —
+`adm.billing` / `adm.api` permissions).
+
+---
+
+## 2. Staff — 4 roles, 4 different jobs
+
+Everyone signs in through the same "Staff" door and picks their name from a
+dropdown (which sets their email). What they see next depends entirely on
+their **role**, defined by `ROLE_GRANTS` in `backend/src/permissions.js` and
+rendered by `src/prototype/screens/employee-shell.jsx`. Every staff role
+shares the same shell shape — a task queue that maps to *one step* of the
+order pipeline, a Completed tab, and an Activity feed — with 1-2 extra
+screens specific to the job.
+
+| Role | Order-pipeline step they own | Action button |
+|---|---|---|
+| General Manager | pending → approved | "Approve" |
+| Finance | approved → picking | "Generate invoice" |
+| Warehouse | picking → delivery | "Mark picked" |
+| Driver | delivery → delivered | "Confirm delivery" |
+
+### General Manager
+Signed in as `marc@northwind.test`.
+
+![Manager tasks](docs/screenshots/20-manager-tasks.png)
+**My tasks** — orders awaiting approval, plus a "Needs your attention" strip
+(pending approvals, low stock, out-for-delivery, near credit limit) unique
+to this role.
+
+![Manager team load](docs/screenshots/21-manager-team-load.png)
+**Team load** — live order count and value per pipeline stage, so a manager
+can see where the backlog is building.
+
+![Manager catalog](docs/screenshots/22-manager-catalog.png)
+**Product catalog** — the same product management screen the Owner has
+(`inv.edit` grant), for managers who also handle purchasing.
+
+![Manager alerts](docs/screenshots/23-manager-alerts.png)
+**Alerts** — operational signals: approval backlogs, stock nearing par,
+client tier upgrades ready for review, route status.
+
+![Manager completed](docs/screenshots/24-manager-completed.png)
+**Completed** — orders this manager has already approved.
+
+![Manager activity](docs/screenshots/25-manager-activity.png)
+**Activity** — a chronological feed of pipeline events across the workspace.
+
+### Finance
+Signed in as `pau@northwind.test`.
+
+![Finance tasks](docs/screenshots/30-finance-tasks.png)
+**My tasks** — approved orders waiting to be invoiced.
+
+![Finance receivables](docs/screenshots/31-finance-receivables.png)
+**Receivables** — AR aging buckets (0–30 / 31–60 / 61–90 / 90+ days), this
+role's reason for existing (`fin.invoice`, `fin.payment`, `fin.vat`,
+`fin.credit` grants).
+
+![Finance completed](docs/screenshots/32-finance-completed.png) ![Finance activity](docs/screenshots/33-finance-activity.png)
+
+### Warehouse
+Signed in as `nadia@northwind.test`.
+
+![Warehouse tasks](docs/screenshots/40-warehouse-tasks.png)
+**My tasks** — orders to pick, with a walk-distance estimate per queue.
+
+![Warehouse inventory](docs/screenshots/41-warehouse-inventory.png)
+**Inventory** — read/adjust stock levels and par thresholds
+(`inv.adjust`, `inv.move` grants — this role can move stock between
+warehouses, unlike Manager).
+
+![Warehouse completed](docs/screenshots/42-warehouse-completed.png) ![Warehouse activity](docs/screenshots/43-warehouse-activity.png)
+
+### Driver
+Signed in as `ismael@northwind.test`.
+
+![Driver tasks](docs/screenshots/50-driver-tasks.png)
+**My tasks** — stops for today's route, each a "Confirm delivery" away from
+done.
+
+![Driver route](docs/screenshots/51-driver-route.png)
+**Today's route** — an optimized stop sequence with map + ETA per stop, the
+narrowest role in the system (`ord.view`, `log.view`, `log.assign` only —
+drivers can't see finance or inventory at all).
+
+![Driver completed](docs/screenshots/52-driver-completed.png) ![Driver activity](docs/screenshots/53-driver-activity.png)
+
+---
+
+## 3. Client portal — the shop's side of the door
+
+Signed in as `client+c-005@nw.test` (the login for **[NW] Brew & Co**, a
+Silver-tier bar). A client only ever sees *their own* business — everything
+here is scoped to the signed-in company (`backend` enforces this
+server-side; see the tenant-isolation checks in
+`e2e/report/SUMMARY.md`).
+
+![Client dashboard](docs/screenshots/60-client-dashboard.png)
+**Dashboard** — spend this month, orders placed, average basket, tier
+savings, a 12-week spend trend, and top categories.
+
+![Client catalog](docs/screenshots/61-client-catalog.png)
+**Catalog** — the supplier's products, tier-adjusted pricing, add to cart.
+
+![Client orders](docs/screenshots/62-client-orders.png)
+**My orders** — every order this business has placed, with live stage.
+
+![Client tracking](docs/screenshots/63-client-tracking.png)
+**Live tracking** — orders currently out for delivery (empty state shown
+here — nothing was in transit at the moment of the tour).
+
+![Client invoices](docs/screenshots/64-client-invoices.png)
+**Invoices** — invoices issued against this business's delivered orders.
+
+![Client account](docs/screenshots/65-client-account.png)
+**Account** — company profile, contact details, credit terms.
+
+---
+
+## Regenerating these screenshots
+
+The whole tour is one Playwright spec, `e2e/tour-screenshots.spec.js`. It
+signs in as the Owner, each of the 4 staff roles, and one client (all
+Northwind Drinks accounts from `e2e/report/SUMMARY.md`), clicks through
+every nav item, and screenshots it to `docs/screenshots/`. It's **read-only**
+against the demo data — it never resets the DB — so it's safe to re-run any
+time the app changes and the guide above needs fresh pictures.
+
+```sh
+# 1. both servers running (see README.md)
+cd backend && npm run dev      # http://localhost:3001
+npm run dev                    # http://localhost:5173 (repo root)
+
+# 2. demo data must exist — only needed once
+cd e2e && npm run seed:data
+
+# 3. run the tour (KEEP_DB=1 is what keeps it read-only / non-destructive)
+cd e2e && KEEP_DB=1 npx playwright test tour-screenshots.spec.js --reporter=list
+```
+
+If a screen's layout changes enough that a nav label or CSS class no longer
+matches (`.sb-item` for the Owner sidebar, `.port-nav-item` for the
+Staff/Client sidebars — see `navTo()` in the spec), update the spec's
+selectors before re-running.

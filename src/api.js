@@ -1,0 +1,293 @@
+// Magazin API client — connects the prototype UI to the magazin-api backend.
+//
+// Exposed as `window.api`. All methods return parsed JSON and throw an Error
+// (with `.code` / `.status` / `.details`) on a non-2xx response. Adapter
+// helpers map backend rows onto the prototype's seed shapes so the existing
+// screens render live data without rewrites.
+
+const BASE = (import.meta.env && import.meta.env.VITE_API_URL) || 'http://localhost:3001'
+const TOKEN_KEY = 'mz_token'
+
+const palette = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
+function colorFor(id) {
+  // Stable colour from an id string (businesses may have a null colour column).
+  let h = 0
+  for (let i = 0; i < String(id).length; i++) h = (h * 31 + String(id).charCodeAt(i)) | 0
+  return palette[Math.abs(h) % palette.length]
+}
+
+function fmtTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const now = new Date()
+  const sameDay = d.toDateString() === now.toDateString()
+  const yest = new Date(now); yest.setDate(now.getDate() - 1)
+  if (sameDay) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  if (d.toDateString() === yest.toDateString()) return 'Yesterday'
+  return d.toLocaleDateString([], { day: '2-digit', month: 'short' })
+}
+
+class ApiError extends Error {
+  constructor(status, code, message, details) {
+    super(message || code || `HTTP ${status}`)
+    this.status = status; this.code = code; this.details = details
+  }
+}
+
+const api = {
+  base: BASE,
+  get token() { try { return localStorage.getItem(TOKEN_KEY) } catch { return this._t || null } },
+  set token(v) { this._t = v; try { v ? localStorage.setItem(TOKEN_KEY, v) : localStorage.removeItem(TOKEN_KEY) } catch { /* localStorage unavailable */ } },
+
+  async request(method, path, body, extraHeaders) {
+    const headers = { ...(extraHeaders || {}) }
+    // Only advertise a JSON body when we actually send one — some endpoints
+    // (approve/pick/invoice/void) take no body and a bare content-type header
+    // makes strict servers reject the request.
+    if (body !== undefined) headers['content-type'] = 'application/json'
+    const t = this.token
+    if (t) headers.authorization = `Bearer ${t}`
+    let res
+    try {
+      res = await fetch(`${BASE}${path}`, {
+        method, headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+      })
+    } catch {
+      throw new ApiError(0, 'NETWORK', 'cannot reach API')
+    }
+    const text = await res.text()
+    const json = text ? JSON.parse(text) : {}
+    if (!res.ok) {
+      const err = json.error || {}
+      throw new ApiError(res.status, err.code, err.message, err.details)
+    }
+    return json
+  },
+  get(p, h) { return this.request('GET', p, undefined, h) },
+  post(p, b, h) { return this.request('POST', p, b, h) },
+  patch(p, b) { return this.request('PATCH', p, b) },
+  put(p, b) { return this.request('PUT', p, b) },
+  del(p) { return this.request('DELETE', p) },
+
+  // ── Auth ──
+  async login(email, password, portal) {
+    const r = await this.post('/auth/login', { email, password, portal })
+    this.token = r.token
+    return r
+  },
+  async signup(email, password, name, company) {
+    const r = await this.post('/auth/signup', { email, password, name, company })
+    this.token = r.token
+    return r
+  },
+  me() { return this.get('/me') },
+  logout() { this.token = null },
+
+  // ── Reads ──
+  async products() { return (await this.get('/products')).products.map(adaptProduct) },
+  async businesses() { return (await this.get('/businesses')).businesses.map(adaptBusiness) },
+  async orders() { return (await this.get('/orders')).orders.map(adaptOrder) },
+  async team() { return (await this.get('/team')).members },
+  async invoices() { return (await this.get('/invoices')).invoices },
+  async invoice(id) { return this.get(`/invoices/${id}`) },
+  async dashboard() { return this.get('/analytics/dashboard') },
+  async activity(limit = 50) { return (await this.get(`/activity?limit=${limit}`)).activity },
+  async deliveries() { return (await this.get('/deliveries')).deliveries },
+  async roles() { return (await this.get('/roles')).roles },
+
+  // ── Order lifecycle ──
+  placeOrder(businessId, lines, idemKey) {
+    return this.post('/orders', { businessId, lines },
+      idemKey ? { 'idempotency-key': idemKey } : undefined)
+  },
+  approve(id) { return this.post(`/orders/${id}/approve`) },
+  invoiceOrder(id) { return this.post(`/orders/${id}/invoice`) },
+  pick(id) { return this.post(`/orders/${id}/pick`) },
+  deliver(id, signedByName) { return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery' }) },
+  cancel(id, reason) { return this.post(`/orders/${id}/cancel`, { reason: reason || 'cancelled' }) },
+  assignDriver(id, driverUserId) { return this.post(`/orders/${id}/assign-driver`, { driverUserId }) },
+
+  // Advance one stage based on current stage. Returns the API response.
+  advanceOrder(order) {
+    switch (order.stage) {
+      case 'pending':  return this.approve(order.apiId)
+      case 'approved': return this.invoiceOrder(order.apiId)
+      case 'picking':  return this.pick(order.apiId)
+      case 'delivery': return this.deliver(order.apiId, order.client && order.client.contact)
+      default: return Promise.reject(new ApiError(422, 'WRONG_STAGE', `cannot advance from ${order.stage}`))
+    }
+  },
+
+  // ── Catalog writes ──
+  createProduct(p) {
+    // The backend requires a non-empty SKU; the form lets it be blank ("Auto").
+    const sku = (p.sku && String(p.sku).trim())
+      || `SKU-${Date.now().toString(36).toUpperCase()}`
+    const vat = p.vat != null ? Number(p.vat) : 21
+    const body = {
+      sku, name: p.name,
+      salePrice: Number(p.price) || 0,
+      vatRate: [0, 4, 10, 21].includes(vat) ? vat : 21,
+      parLevel: Math.max(0, Math.round(Number(p.par) || 0)),
+      openingStock: Math.max(0, Math.round(Number(p.stock) || 0)),
+    }
+    if (p.cat) body.category = p.cat
+    if (p.brand) body.brand = p.brand
+    if (p.supplier) body.supplier = p.supplier
+    if (p.volume) body.volume = p.volume
+    if (p.description) body.description = p.description
+    if (p.unit) body.unit = p.unit
+    if (p.barcode) body.barcode = p.barcode
+    if (Number(p.abv) > 0) body.abv = Number(p.abv)
+    if (p.image) body.imageUrl = p.image
+    if (Number(p.cost) > 0) body.costPrice = Number(p.cost)
+    if (Number(p.unitsPerCase) > 0) body.unitsPerCase = Math.round(Number(p.unitsPerCase))
+    if (Number(p.minOrder) > 0) body.minOrderQty = Math.round(Number(p.minOrder))
+    if (Number(p.reorderQty) >= 0 && p.reorderQty !== '') body.reorderQty = Math.round(Number(p.reorderQty))
+    if (typeof p.active === 'boolean') body.active = p.active
+    if (typeof p.featured === 'boolean') body.featured = p.featured
+    if (typeof p.perishable === 'boolean') body.perishable = p.perishable
+    if (typeof p.requiresAge === 'boolean') body.ageRestricted = p.requiresAge
+    return this.post('/products', body)
+  },
+  updateProduct(id, p) {
+    const body = {}
+    if (p.name != null) body.name = p.name
+    if (p.price != null) body.salePrice = Number(p.price)
+    if (p.par != null) body.parLevel = Math.max(0, Math.round(Number(p.par)))
+    if (p.vat != null && [0, 4, 10, 21].includes(Number(p.vat))) body.vatRate = Number(p.vat)
+    if (p.cat != null) body.category = p.cat
+    if (p.brand != null) body.brand = p.brand
+    if (p.supplier != null) body.supplier = p.supplier
+    if (p.volume != null) body.volume = p.volume
+    if (p.description != null) body.description = p.description
+    if (p.unit != null) body.unit = p.unit
+    if (p.barcode != null) body.barcode = p.barcode
+    if (Number(p.abv) > 0) body.abv = Number(p.abv)
+    if (p.image != null) body.imageUrl = p.image
+    if (Number(p.cost) > 0) body.costPrice = Number(p.cost)
+    if (Number(p.unitsPerCase) > 0) body.unitsPerCase = Math.round(Number(p.unitsPerCase))
+    if (Number(p.minOrder) > 0) body.minOrderQty = Math.round(Number(p.minOrder))
+    if (typeof p.active === 'boolean') body.active = p.active
+    if (typeof p.featured === 'boolean') body.featured = p.featured
+    return this.patch(`/products/${id}`, body)
+  },
+  deleteProduct(id) { return this.del(`/products/${id}`) },
+  receiveStock(id, qty, note) { return this.post(`/products/${id}/receive`, { qty: Number(qty), note }) },
+
+  // ── Business writes ──
+  createBusiness(b) {
+    const s = (v) => { const t = (v == null ? '' : String(v)).trim(); return t || undefined }
+    const terms = Number(b.paymentTerms)
+    const body = {
+      name: b.name, city: s(b.city) || 'Barcelona', tier: b.tier || 'Silver',
+      creditLimit: Number(b.limit) || 0,
+    }
+    if (s(b.contact)) body.contactName = s(b.contact)
+    if (s(b.email)) body.email = s(b.email)
+    if (s(b.phone)) body.phone = s(b.phone)
+    if (s(b.address)) body.address = s(b.address)
+    if (s(b.notes)) body.notes = s(b.notes)
+    if ([0, 7, 14, 30, 60, 90].includes(terms)) body.paymentTermsDays = terms
+    return this.post('/businesses', body)
+  },
+  updateBusiness(id, b) {
+    // Empty strings mean "left blank" — omit them so optional validators
+    // (email in particular) don't reject the request.
+    const s = (v) => { const t = (v == null ? '' : String(v)).trim(); return t || undefined }
+    const body = {}
+    if (b.name != null) body.name = b.name
+    if (s(b.city)) body.city = s(b.city)
+    if (b.tier != null) body.tier = b.tier
+    if (b.contact != null) body.contactName = s(b.contact) ?? ''
+    if (s(b.email)) body.email = s(b.email)
+    if (b.phone != null) body.phone = s(b.phone) ?? ''
+    if (b.address != null) body.address = s(b.address) ?? ''
+    if (b.notes != null) body.notes = s(b.notes) ?? ''
+    if (b.limit != null) body.creditLimit = Number(b.limit)
+    const terms = Number(b.paymentTerms)
+    if ([0, 7, 14, 30, 60, 90].includes(terms)) body.paymentTermsDays = terms
+    return this.patch(`/businesses/${id}`, body)
+  },
+  deleteBusiness(id) { return this.del(`/businesses/${id}`) },
+
+  // ── Team writes ──
+  invite(m) { return this.post('/team', m) },
+  inviteEmployee({ name, email, phone, role }) {
+    return this.post('/team', {
+      name, email, phone: phone || undefined,
+      memberType: 'employee', roleKey: role || 'manager',
+    })
+  },
+  updateMember(id, body) { return this.patch(`/team/${id}`, body) },
+  removeMember(id) { return this.del(`/team/${id}`) },
+
+  // ── Finance writes ──
+  payInvoice(id, amount, method, reference) {
+    return this.post(`/invoices/${id}/payments`, {
+      amount: Number(amount), method: method || 'transfer',
+      reference: reference || undefined,
+    })
+  },
+  voidInvoice(id) { return this.post(`/invoices/${id}/void`) },
+
+  adapters: { adaptProduct, adaptBusiness, adaptOrder },
+}
+
+function adaptProduct(r) {
+  return {
+    id: r.id, sku: r.sku, name: r.name,
+    cat: r.category || 'Other',
+    brand: r.brand || '',
+    supplier: r.supplier || '',
+    volume: r.volume || '',
+    unit: r.unit || 'bottle',
+    price: Number(r.sale_price),
+    cost: Number(r.cost_price) || 0,
+    stock: Number(r.on_hand) || 0,
+    reserved: Number(r.reserved) || 0,
+    available: r.available != null ? Number(r.available) : (Number(r.on_hand) || 0) - (Number(r.reserved) || 0),
+    par: Number(r.par_level) || 0,
+    reorderQty: Number(r.reorder_qty) || 0,
+    minOrder: Number(r.min_order_qty) || 1,
+    unitsPerCase: Number(r.units_per_case) || 1,
+    vat: Number(r.vat_rate),
+    active: r.active !== false,
+    featured: !!r.featured,
+  }
+}
+
+function adaptBusiness(r) {
+  return {
+    id: r.id, code: r.code, name: r.name, city: r.city,
+    tier: r.tier, contact: r.contactName || r.contact_name || '',
+    email: r.email || '', phone: r.phone || '',
+    limit: Number(r.creditLimit ?? r.credit_limit ?? 0),
+    balance: Number(r.balance ?? 0),
+    color: r.color || colorFor(r.id),
+  }
+}
+
+function adaptOrder(r) {
+  const lines = (r.lines || []).map((l) => ({
+    sku: l.sku, name: l.name, qty: Number(l.qty), price: Number(l.price),
+  }))
+  return {
+    id: r.code,            // human code for display + matching in the UI
+    apiId: r.id,           // real uuid for API calls
+    clientId: r.business_id,
+    client: { id: r.business_id, name: r.business_name, city: r.city, color: r.color || colorFor(r.business_id) },
+    total: Number(r.total),
+    items: Number(r.item_count) || lines.reduce((s, l) => s + l.qty, 0),
+    placed: fmtTime(r.placed_at),
+    channel: r.channel, priority: r.priority, stage: r.stage,
+    driver: r.driver_name || null,
+    lines,
+  }
+}
+
+api.ApiError = ApiError
+api.colorFor = colorFor
+window.api = api
+export default api

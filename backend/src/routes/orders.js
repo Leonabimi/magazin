@@ -1,0 +1,350 @@
+// routes/orders.js — the order pipeline:
+//   pending → approved → picking → delivery → delivered   (+ cancelled)
+// One endpoint per transition. Stock side-effects are server-side and
+// gated by transition, never by which caller hit the route.
+import { db, tx } from '../db.js'
+import {
+  uid, money, orderCode, invoiceCodeFromOrder, today, addDays,
+  badRequest, notFound, conflict, unprocessable,
+} from '../util.js'
+import { requirePerm } from '../auth.js'
+import { logActivity, orderEvent } from '../events.js'
+
+const iso = (s) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
+
+// ── Build the wire shape the frontend's adaptOrder() expects ────────────
+function buildOrder(id) {
+  const o = db.prepare(`
+    SELECT o.*, b.name AS business_name, b.city, b.color, b.tier,
+           u.name AS driver_name
+    FROM orders o
+    JOIN businesses b ON b.id = o.business_id
+    LEFT JOIN users u ON u.id = o.driver_user_id
+    WHERE o.id = ?
+  `).get(id)
+  if (!o) return null
+  const lines = db.prepare(`
+    SELECT sku, name_at_purchase AS name, qty, unit_price AS price, vat_rate
+    FROM order_lines WHERE order_id = ?
+  `).all(id)
+  return {
+    id: o.id,
+    code: o.code,
+    business_id: o.business_id,
+    business_name: o.business_name,
+    city: o.city,
+    color: o.color,
+    tier: o.tier,
+    channel: o.channel,
+    priority: o.priority,
+    stage: o.stage,
+    notes: o.notes || '',
+    subtotal: o.subtotal,
+    vat_total: o.vat_total,
+    total: o.total,
+    item_count: lines.reduce((s, l) => s + l.qty, 0),
+    placed_at: iso(o.placed_at),
+    approved_at: iso(o.approved_at),
+    invoiced_at: iso(o.invoiced_at),
+    picked_at: iso(o.picked_at),
+    delivered_at: iso(o.delivered_at),
+    driver_user_id: o.driver_user_id,
+    driver_name: o.driver_name,
+    lines,
+  }
+}
+
+function loadOrder(req) {
+  const o = db.prepare('SELECT * FROM orders WHERE id = ? AND workspace_id = ?')
+    .get(req.params.id, req.auth.workspaceId)
+  if (!o) throw notFound('order not found')
+  if (req.auth.memberType === 'client_user' && o.business_id !== req.auth.businessId) {
+    throw notFound('order not found')
+  }
+  return o
+}
+
+function assertStage(o, expected) {
+  if (o.stage !== expected) {
+    throw unprocessable('WRONG_STAGE', `order is "${o.stage}", expected "${expected}"`)
+  }
+}
+
+export default async function orderRoutes(app) {
+  // ── GET /orders ──
+  app.get('/orders', { preHandler: requirePerm('ord.view') }, async (req) => {
+    const clientScope = req.auth.memberType === 'client_user'
+    const rows = db.prepare(`
+      SELECT id FROM orders
+      WHERE workspace_id = ? ${clientScope ? 'AND business_id = ?' : ''}
+      ORDER BY placed_at ASC
+    `).all(...(clientScope ? [req.auth.workspaceId, req.auth.businessId] : [req.auth.workspaceId]))
+    return { orders: rows.map((r) => buildOrder(r.id)) }
+  })
+
+  // ── GET /orders/:id ──
+  app.get('/orders/:id', { preHandler: requirePerm('ord.view') }, async (req) => {
+    const o = loadOrder(req)
+    const events = db.prepare('SELECT * FROM order_events WHERE order_id = ? ORDER BY at').all(o.id)
+    return { order: buildOrder(o.id), events: events.map((e) => ({ ...e, at: iso(e.at) })) }
+  })
+
+  // ── POST /orders ── place an order (reserves stock atomically)
+  app.post('/orders', { preHandler: requirePerm('ord.create') }, async (req) => {
+    const b = req.body || {}
+    let businessId = b.businessId
+    if (req.auth.memberType === 'client_user') businessId = req.auth.businessId
+    if (!businessId) throw badRequest('businessId is required')
+
+    const biz = db.prepare('SELECT * FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
+      .get(businessId, req.auth.workspaceId)
+    if (!biz) throw badRequest('unknown business')
+
+    const rawLines = Array.isArray(b.lines) ? b.lines : []
+    const merged = new Map()
+    for (const l of rawLines) {
+      const qty = Math.round(Number(l.qty) || 0)
+      if (!l.productId || qty <= 0) continue
+      merged.set(l.productId, (merged.get(l.productId) || 0) + qty)
+    }
+    if (merged.size === 0) throw badRequest('order must have at least one line with qty > 0')
+
+    // Idempotency: replay the stored response if this key was already used.
+    // Scoped to the workspace so keys can never collide across tenants.
+    const idemKey = req.headers['idempotency-key']
+    if (idemKey) {
+      const prior = db.prepare(
+        'SELECT response FROM idempotency_keys WHERE workspace_id = ? AND key = ? AND scope = ?',
+      ).get(req.auth.workspaceId, idemKey, 'order.place')
+      if (prior) return JSON.parse(prior.response)
+    }
+
+    const result = tx(() => {
+      const products = []
+      const shortages = []
+      for (const [pid, qty] of merged) {
+        const p = db.prepare('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
+          .get(pid, req.auth.workspaceId)
+        if (!p || !p.active) { shortages.push({ product_id: pid, requested: qty, available: 0, reason: 'unavailable' }); continue }
+        const available = p.on_hand - p.reserved
+        if (available < qty) shortages.push({ product_id: pid, sku: p.sku, requested: qty, available })
+        products.push({ p, qty })
+      }
+      if (shortages.length) throw conflict('STOCK_SHORTAGE', 'one or more lines exceed available stock', { shortages })
+
+      let subtotal = 0
+      let vatTotal = 0
+      let total = 0
+      const lineRows = products.map(({ p, qty }) => {
+        const lineTotal = money(p.sale_price * qty) // sale_price is VAT-inclusive
+        const sub = lineTotal / (1 + p.vat_rate / 100)
+        subtotal += sub
+        vatTotal += lineTotal - sub
+        total += lineTotal
+        return {
+          id: uid(), product_id: p.id, sku: p.sku, name: p.name,
+          qty, unit_price: p.sale_price, vat_rate: p.vat_rate, line_total: lineTotal,
+        }
+      })
+
+      const orderId = uid()
+      const code = orderCode(req.auth.workspaceId)
+      const channel = ['Portal', 'Phone', 'Email', 'Manual'].includes(b.channel)
+        ? b.channel
+        : (req.auth.memberType === 'client_user' ? 'Portal' : 'Manual')
+      const priority = ['Low', 'Normal', 'High'].includes(b.priority) ? b.priority : 'Normal'
+
+      db.prepare(`
+        INSERT INTO orders (id, workspace_id, code, business_id, channel, priority, stage, notes, subtotal, vat_total, total)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
+      `).run(orderId, req.auth.workspaceId, code, businessId, channel, priority,
+        b.notes || null, money(subtotal), money(vatTotal), money(total))
+
+      const insLine = db.prepare(`
+        INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total)
+        VALUES (@id, @order_id, @product_id, @sku, @name, @qty, @unit_price, @vat_rate, @line_total)
+      `)
+      const bumpReserved = db.prepare('UPDATE products SET reserved = reserved + ? WHERE id = ?')
+      const insMove = db.prepare(`
+        INSERT INTO inventory_movements (id, workspace_id, product_id, kind, reserved_delta, ref_type, ref_id, performed_by)
+        VALUES (?, ?, ?, 'reserve', ?, 'order', ?, ?)
+      `)
+      for (const lr of lineRows) {
+        insLine.run({ ...lr, order_id: orderId })
+        bumpReserved.run(lr.qty, lr.product_id)
+        insMove.run(uid(), req.auth.workspaceId, lr.product_id, lr.qty, orderId, req.auth.userId)
+      }
+
+      orderEvent(orderId, req.auth, { kind: 'placed', toStage: 'pending', payload: { total: money(total) } })
+      logActivity(req.auth, {
+        kind: 'order.placed',
+        message: `Order ${code} placed by ${biz.name} — €${money(total).toFixed(2)}`,
+        severity: 'ok', ref: { type: 'order', id: orderId, code },
+      })
+      return { order: buildOrder(orderId) }
+    })
+
+    if (idemKey) {
+      db.prepare('INSERT OR IGNORE INTO idempotency_keys (key, workspace_id, scope, response) VALUES (?, ?, ?, ?)')
+        .run(idemKey, req.auth.workspaceId, 'order.place', JSON.stringify(result))
+    }
+    return result
+  })
+
+  // ── POST /orders/:id/approve ── pending → approved
+  app.post('/orders/:id/approve', { preHandler: requirePerm('ord.approve') }, async (req) => {
+    const o = loadOrder(req)
+    assertStage(o, 'pending')
+    tx(() => {
+      db.prepare("UPDATE orders SET stage = 'approved', approved_by = ?, approved_at = datetime('now') WHERE id = ?")
+        .run(req.auth.userId, o.id)
+      orderEvent(o.id, req.auth, { kind: 'approved', fromStage: 'pending', toStage: 'approved' })
+      logActivity(req.auth, {
+        kind: 'order.approved', message: `Order ${o.code} approved`,
+        ref: { type: 'order', id: o.id, code: o.code },
+      })
+    })
+    return { order: buildOrder(o.id) }
+  })
+
+  // ── POST /orders/:id/invoice ── approved → picking (+ creates invoice)
+  app.post('/orders/:id/invoice', { preHandler: requirePerm('fin.invoice') }, async (req) => {
+    const o = loadOrder(req)
+    assertStage(o, 'approved')
+    const invoice = tx(() => {
+      const biz = db.prepare('SELECT * FROM businesses WHERE id = ?').get(o.business_id)
+      const invId = uid()
+      const code = invoiceCodeFromOrder(o.code)
+      const issue = today()
+      const due = addDays(issue, biz.payment_terms_days ?? 30)
+      db.prepare(`
+        INSERT INTO invoices (id, workspace_id, code, business_id, order_id, status, issue_date, due_date, subtotal, vat_total, total)
+        VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)
+      `).run(invId, req.auth.workspaceId, code, o.business_id, o.id, issue, due, o.subtotal, o.vat_total, o.total)
+      db.prepare('UPDATE businesses SET balance = balance + ? WHERE id = ?').run(o.total, o.business_id)
+      db.prepare("UPDATE orders SET stage = 'picking', invoiced_by = ?, invoiced_at = datetime('now') WHERE id = ?")
+        .run(req.auth.userId, o.id)
+      orderEvent(o.id, req.auth, { kind: 'invoiced', fromStage: 'approved', toStage: 'picking', payload: { invoice_code: code } })
+      logActivity(req.auth, {
+        kind: 'order.invoiced', message: `Invoice ${code} issued for ${biz.name} — €${o.total.toFixed(2)}`,
+        ref: { type: 'invoice', id: invId, code },
+      })
+      return { id: invId, code }
+    })
+    return { order: buildOrder(o.id), invoice }
+  })
+
+  // ── POST /orders/:id/pick ── picking → delivery (decrements physical stock)
+  app.post('/orders/:id/pick', { preHandler: requirePerm('inv.adjust') }, async (req) => {
+    const o = loadOrder(req)
+    assertStage(o, 'picking')
+    tx(() => {
+      const lines = db.prepare('SELECT * FROM order_lines WHERE order_id = ?').all(o.id)
+      const dec = db.prepare('UPDATE products SET on_hand = MAX(0, on_hand - ?), reserved = MAX(0, reserved - ?) WHERE id = ?')
+      const mv = db.prepare(`
+        INSERT INTO inventory_movements (id, workspace_id, product_id, kind, on_hand_delta, reserved_delta, ref_type, ref_id, performed_by)
+        VALUES (?, ?, ?, 'pick', ?, ?, 'order', ?, ?)
+      `)
+      for (const l of lines) {
+        dec.run(l.qty, l.qty, l.product_id)
+        mv.run(uid(), req.auth.workspaceId, l.product_id, -l.qty, -l.qty, o.id, req.auth.userId)
+      }
+      db.prepare("UPDATE orders SET stage = 'delivery', picked_by = ?, picked_at = datetime('now') WHERE id = ?")
+        .run(req.auth.userId, o.id)
+      orderEvent(o.id, req.auth, { kind: 'picked', fromStage: 'picking', toStage: 'delivery' })
+      logActivity(req.auth, {
+        kind: 'order.picked', message: `Order ${o.code} picked & packed`,
+        ref: { type: 'order', id: o.id, code: o.code },
+      })
+    })
+    return { order: buildOrder(o.id) }
+  })
+
+  // ── POST /orders/:id/assign-driver ── stays at "delivery", sets the driver
+  app.post('/orders/:id/assign-driver', { preHandler: requirePerm('log.assign') }, async (req) => {
+    const o = loadOrder(req)
+    if (!['delivery'].includes(o.stage)) {
+      throw unprocessable('WRONG_STAGE', 'order must be picked (stage "delivery") before a driver is assigned')
+    }
+    const driverUserId = (req.body || {}).driverUserId
+    const drv = db.prepare(`
+      SELECT u.id, u.name FROM workspace_members wm JOIN users u ON u.id = wm.user_id
+      WHERE wm.workspace_id = ? AND wm.user_id = ? AND wm.role_key = 'driver' AND wm.status != 'disabled'
+    `).get(req.auth.workspaceId, driverUserId)
+    if (!drv) throw badRequest('unknown driver')
+    db.prepare('UPDATE orders SET driver_user_id = ? WHERE id = ?').run(drv.id, o.id)
+    orderEvent(o.id, req.auth, { kind: 'driver_assigned', payload: { driver: drv.name } })
+    logActivity(req.auth, {
+      kind: 'order.dispatched', message: `Order ${o.code} assigned to ${drv.name}`,
+      ref: { type: 'order', id: o.id, code: o.code },
+    })
+    return { order: buildOrder(o.id) }
+  })
+
+  // ── POST /orders/:id/deliver ── delivery → delivered
+  app.post('/orders/:id/deliver', { preHandler: requirePerm('log.view') }, async (req) => {
+    const o = loadOrder(req)
+    assertStage(o, 'delivery')
+    const body = req.body || {}
+    tx(() => {
+      const driver = o.driver_user_id || req.auth.userId
+      db.prepare("UPDATE orders SET stage = 'delivered', driver_user_id = ?, delivered_at = datetime('now') WHERE id = ?")
+        .run(driver, o.id)
+      db.prepare(`
+        INSERT INTO deliveries (order_id, signed_by_name, notes, exception, delivered_by)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (order_id) DO UPDATE SET
+          signed_by_name = excluded.signed_by_name, notes = excluded.notes,
+          exception = excluded.exception, delivered_at = datetime('now')
+      `).run(o.id, body.signedByName || 'Signed on delivery', body.notes || null,
+        ['none', 'damaged', 'refused', 'partial'].includes(body.exception) ? body.exception : 'none', driver)
+      orderEvent(o.id, req.auth, {
+        kind: 'delivered', fromStage: 'delivery', toStage: 'delivered',
+        payload: { signed_by: body.signedByName || 'Signed on delivery' },
+      })
+      logActivity(req.auth, {
+        kind: 'order.delivered', message: `Order ${o.code} delivered`,
+        severity: 'ok', ref: { type: 'order', id: o.id, code: o.code },
+      })
+    })
+    return { order: buildOrder(o.id) }
+  })
+
+  // ── POST /orders/:id/cancel ── releases the stock reservation
+  app.post('/orders/:id/cancel', { preHandler: requirePerm('ord.approve') }, async (req) => {
+    const o = loadOrder(req)
+    if (o.stage === 'delivered' || o.stage === 'cancelled') {
+      throw unprocessable('WRONG_STAGE', `cannot cancel a ${o.stage} order`)
+    }
+    tx(() => {
+      // Reservation is still held for pending/approved/picking — release it.
+      const lines = db.prepare('SELECT * FROM order_lines WHERE order_id = ?').all(o.id)
+      const rel = db.prepare('UPDATE products SET reserved = MAX(0, reserved - ?) WHERE id = ?')
+      const mv = db.prepare(`
+        INSERT INTO inventory_movements (id, workspace_id, product_id, kind, reserved_delta, ref_type, ref_id, performed_by)
+        VALUES (?, ?, ?, 'release', ?, 'order', ?, ?)
+      `)
+      for (const l of lines) {
+        rel.run(l.qty, l.product_id)
+        mv.run(uid(), req.auth.workspaceId, l.product_id, -l.qty, o.id, req.auth.userId)
+      }
+      db.prepare("UPDATE orders SET stage = 'cancelled', cancelled_by = ?, cancelled_at = datetime('now'), cancel_reason = ? WHERE id = ?")
+        .run(req.auth.userId, (req.body || {}).reason || 'cancelled', o.id)
+      // Void any linked, unpaid invoice and roll back the AR balance.
+      const inv = db.prepare("SELECT * FROM invoices WHERE order_id = ? AND status IN ('draft','open')").get(o.id)
+      if (inv) {
+        db.prepare("UPDATE invoices SET status = 'void' WHERE id = ?").run(inv.id)
+        db.prepare('UPDATE businesses SET balance = MAX(0, balance - ?) WHERE id = ?')
+          .run(inv.total - inv.amount_paid, o.business_id)
+      }
+      orderEvent(o.id, req.auth, { kind: 'cancelled', fromStage: o.stage, toStage: 'cancelled' })
+      logActivity(req.auth, {
+        kind: 'order.cancelled', message: `Order ${o.code} cancelled`,
+        severity: 'warning', ref: { type: 'order', id: o.id, code: o.code },
+      })
+    })
+    return { order: buildOrder(o.id) }
+  })
+}
+
+export { buildOrder }
