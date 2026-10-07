@@ -1,4 +1,4 @@
-/* Brand tokens — "Depot" direction: navy ink + pallet-label orange, Geist.
+/* Brand tokens — "Signal" direction: one electric blue + cool navy, Geist.
    These are the source of truth; later sheets read them via var(). */
 
 :root {
@@ -6,25 +6,25 @@
   --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace !important;
   --serif: var(--font) !important;
 
-  --accent: #C4491A !important;
-  --accent-2: #D9541E;
-  --accent-ink: #7A2E10 !important;
-  --accent-soft: #FCE7DA !important;
-  --accent-100: #FBDCCB;
-  --accent-200: #F6C3A8;
-  --accent-300: #F2A57E;
+  --accent: #2051F1 !important;
+  --accent-2: #4F7BFF;
+  --accent-ink: #1A3FC4 !important;
+  --accent-soft: #E3EAFF !important;
+  --accent-100: #D6E0FF;
+  --accent-200: #B9CBFF;
+  --accent-300: #8AA8FF;
 
-  --navy-900: #12161F;
-  --navy-800: #1B2230;
-  --navy-700: #262F40;
-  --navy-600: #354056;
-  --navy-500: #56607A;
+  --navy-900: #0B1020;
+  --navy-800: #131A35;
+  --navy-700: #1E2B6B;
+  --navy-600: #33417A;
+  --navy-500: #5A6699;
 }
 [data-theme="dark"] {
-  --accent: #F08A57 !important;
-  --accent-2: #F5A47A;
-  --accent-ink: #FFD2BA !important;
-  --accent-soft: rgba(240,138,87,.16) !important;
+  --accent: #6E95FF !important;
+  --accent-2: #8FAEFF;
+  --accent-ink: #C9D7FF !important;
+  --accent-soft: rgba(110,149,255,.16) !important;
 }
 
 html, body { font-family: var(--font); letter-spacing: 0; }
@@ -54,10 +54,10 @@ h1, h2, h3 { font-family: var(--font); font-weight: 700; letter-spacing: -0.025e
   background: linear-gradient(180deg, var(--accent), var(--accent)) !important;
   border-color: var(--accent-ink) !important;
   color: white !important;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 1px 0 rgba(0,0,0,.04), 0 8px 20px -8px rgba(196,73,26,.55) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 1px 0 rgba(0,0,0,.04), 0 8px 20px -8px rgba(32,81,241,.55) !important;
 }
 .btn-accent:hover {
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.32), 0 1px 0 rgba(0,0,0,.04), 0 14px 28px -8px rgba(196,73,26,.65) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.32), 0 1px 0 rgba(0,0,0,.04), 0 14px 28px -8px rgba(32,81,241,.65) !important;
 }
 
 .kpi-ic { background: var(--accent-soft) !important; color: var(--accent) !important; }
@@ -67,7 +67,7 @@ h1, h2, h3 { font-family: var(--font); font-weight: 700; letter-spacing: -0.025e
 .sidebar { background: radial-gradient(80% 60% at 0% 0%, color-mix(in srgb, var(--accent-soft) 80%, transparent), transparent 60%), var(--surface) !important; }
 .sb-item[aria-current="page"]::before { background: var(--accent) !important; }
 
-.pipe-step.active { background: var(--accent) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 4px 12px -4px rgba(196,73,26,.45) !important; }
+.pipe-step.active { background: var(--accent) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 4px 12px -4px rgba(32,81,241,.45) !important; }
 
 .login-card { border-color: color-mix(in srgb, var(--accent) 12%, var(--line)) !important; }
 
@@ -83,26 +83,26 @@ h1, h2, h3 { font-family: var(--font); font-weight: 700; letter-spacing: -0.025e
 
 body, .shell, .cp-shell { background: var(--bg); }
 :root {
-  --bg: #F5F4F0;
+  --bg: #F6F7FB;
   --surface: #FFFFFF;
-  --surface-2: #F3F2EE;
-  --surface-3: #E9E7E1;
-  --line: #E4E1D8;
-  --line-2: #EDEBE5;
-  --line-strong: #D3CFC4;
-  --ink: #1B2230;
-  --ink-2: #3A4150;
-  --ink-3: #5F6572;
-  --ink-4: #8F939C;
+  --surface-2: #F1F3F8;
+  --surface-3: #E6EAF2;
+  --line: #E3E7EF;
+  --line-2: #EDF0F6;
+  --line-strong: #D2D8E3;
+  --ink: #0B1020;
+  --ink-2: #2A3247;
+  --ink-3: #5B6378;
+  --ink-4: #8C93A6;
 }
 [data-theme="dark"] {
-  --bg: #101318;
-  --surface: #171B22;
-  --surface-2: #1D222A;
-  --surface-3: #252B35;
-  --line: #2A303B;
-  --line-2: #212630;
-  --line-strong: #3A4250;
+  --bg: #0A0E18;
+  --surface: #10162A;
+  --surface-2: #141B31;
+  --surface-3: #1B2440;
+  --line: #222B45;
+  --line-2: #19213A;
+  --line-strong: #303B5C;
   --ink: #EEF0F3;
   --ink-2: #C5CAD3;
   --ink-3: #8D94A1;

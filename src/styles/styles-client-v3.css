@@ -174,7 +174,7 @@
   background: var(--accent);
   color: white;
   border: none;
-  box-shadow: 0 8px 24px -8px rgba(196,73,26, 0.6);
+  box-shadow: 0 8px 24px -8px rgba(32,81,241, 0.6);
 }
 .cdash-hero-cta .btn-accent:hover {
   background: var(--accent-ink);
@@ -379,7 +379,7 @@
 .cdash-freq:hover {
   border-color: var(--accent);
   background: white;
-  box-shadow: 0 4px 14px -6px rgba(196,73,26, 0.2);
+  box-shadow: 0 4px 14px -6px rgba(32,81,241, 0.2);
 }
 .cdash-freq-img {
   width: 44px;
@@ -477,7 +477,7 @@
 }
 .cat-search:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 4px rgba(196,73,26, 0.1);
+  box-shadow: 0 0 0 4px rgba(32,81,241, 0.1);
 }
 .cat-search input {
   flex: 1;
@@ -634,7 +634,7 @@
 .cat-card:hover {
   transform: translateY(-3px);
   box-shadow: var(--client-shadow-lg);
-  border-color: rgba(196,73,26, 0.3);
+  border-color: rgba(32,81,241, 0.3);
 }
 .cat-card-img {
   position: relative;
@@ -827,7 +827,7 @@
   place-items: center;
   cursor: pointer;
   transition: all 0.16s ease;
-  box-shadow: 0 4px 12px -4px rgba(196,73,26, 0.4);
+  box-shadow: 0 4px 12px -4px rgba(32,81,241, 0.4);
 }
 .cat-card-add:hover {
   background: var(--accent-ink);
@@ -980,8 +980,8 @@
   justify-content: space-between;
   gap: 16px;
   padding: 18px 20px;
-  background: linear-gradient(135deg, var(--accent-soft) 0%, rgba(252, 231, 218, 0.4) 100%);
-  border: 1px solid rgba(196,73,26, 0.12);
+  background: linear-gradient(135deg, var(--accent-soft) 0%, rgba(227, 234, 255, 0.4) 100%);
+  border: 1px solid rgba(32,81,241, 0.12);
   border-radius: 14px;
   margin-bottom: 20px;
 }
@@ -1125,7 +1125,7 @@
 }
 .pdrawer-pair-card:hover {
   border-color: var(--accent);
-  box-shadow: 0 4px 14px -6px rgba(196,73,26, 0.2);
+  box-shadow: 0 4px 14px -6px rgba(32,81,241, 0.2);
 }
 .pdrawer-pair-card .img {
   width: 40px;
@@ -1209,7 +1209,7 @@
   background: var(--accent);
   color: white;
   border: none;
-  box-shadow: 0 8px 20px -6px rgba(196,73,26, 0.4);
+  box-shadow: 0 8px 20px -6px rgba(32,81,241, 0.4);
 }
 .pdrawer-foot .btn-accent:hover { background: var(--accent-ink); }
 

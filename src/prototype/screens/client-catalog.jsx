@@ -2,6 +2,8 @@
 
 import * as React from 'react'
 import { Icon } from '../ui.jsx'
+import { CatIcon } from './products.jsx'
+import { productArt } from '../format.js'
 
 const CAT_ICONS = {
   "All": "boxes",
@@ -19,7 +21,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
   const [q, setQ] = React.useState("");
   const [cat, setCat] = React.useState("All");
   const [sort, setSort] = React.useState("popular");
-  const [showFilters, setShowFilters] = React.useState({ inStock: false, onOffer: false, fav: false });
+  const [showFilters, setShowFilters] = React.useState({ inStock: false, fav: false });
   const [favs, setFavs] = React.useState(new Set());
 
   const cats = ["All", ...Array.from(new Set(products.map(p => p.cat)))];
@@ -27,7 +29,6 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
 
   let filtered = products.filter(p => (cat === "All" || p.cat === cat) && (!q || p.name.toLowerCase().includes(q.toLowerCase()) || p.sku.toLowerCase().includes(q.toLowerCase())));
   if (showFilters.inStock) filtered = filtered.filter(p => (p.stock ?? 50) > 0);
-  if (showFilters.onOffer) filtered = filtered.filter((_, i) => i % 4 === 0);
   if (showFilters.fav) filtered = filtered.filter(p => favs.has(p.sku));
 
   // "popular" keeps the default order.
@@ -53,9 +54,6 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
           <div className="cat-filter-chips">
             <button className={`cat-chip ${showFilters.inStock ? "on" : ""}`} onClick={() => setShowFilters(f => ({ ...f, inStock: !f.inStock }))}>
               <span className="dot" style={{ background: "var(--ok)" }} />In stock
-            </button>
-            <button className={`cat-chip ${showFilters.onOffer ? "on" : ""}`} onClick={() => setShowFilters(f => ({ ...f, onOffer: !f.onOffer }))}>
-              <Icon name="tag" size={11} />On offer
             </button>
             <button className={`cat-chip ${showFilters.fav ? "on" : ""}`} onClick={() => setShowFilters(f => ({ ...f, fav: !f.fav }))}>
               <Icon name="heart" size={11} />Favorites {favs.size > 0 && <span className="mono" style={{ marginLeft: 4, opacity: 0.7 }}>{favs.size}</span>}
@@ -95,11 +93,9 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
             const stock = p.stock ?? 50;
             const outOfStock = stock <= 0;
             const lowStock = !outOfStock && stock < 20;
-            const onOffer = i % 4 === 0;
-            const hue = (i * 53 + 200) % 360;
             return (
               <div key={p.sku} className="cat-card" onClick={() => onOpenProduct(p)}>
-                <div className="cat-card-img" style={{ background: `radial-gradient(120% 90% at 20% 20%, hsl(${hue}deg 70% 70% / 0.95), hsl(${hue}deg 55% 45%) 60%, hsl(${(hue+30)%360}deg 60% 30%))` }}>
+                <div className="cat-card-img" style={productArt(p)}>
                   <div className="cat-card-grain" />
                   <div className="cat-card-cat">{p.cat}</div>
                   {outOfStock && <div className="stock-badge out">Out of stock</div>}
@@ -107,8 +103,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
                   <button className={`cat-card-fav ${fav ? "on" : ""}`} onClick={e => { e.stopPropagation(); toggleFav(p.sku); }} aria-label="Favorite">
                     <Icon name="heart" size={13} />
                   </button>
-                  <div className="cat-card-glyph">{p.name[0]}</div>
-                  {onOffer && <div className="cat-card-offer"><Icon name="tag" size={9} />−10%</div>}
+                  {!p.image && <div className="cat-card-glyph"><CatIcon cat={p.cat} size={56} /></div>}
                   {inCart && <div className="cat-card-incart"><Icon name="check" size={10} />{inCart.qty} in cart</div>}
                   <div className="cat-card-overlay">
                     <span>View details</span>
@@ -126,7 +121,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
                   <div className="cat-card-foot">
                     <div className="cat-card-price">
                       <div className="big">€{p.price.toFixed(2)}</div>
-                      <div className="sub">per unit{onOffer && <span className="cat-card-savings"> · Save €{(p.price * 0.1).toFixed(2)}</span>}</div>
+                      <div className="sub">per unit</div>
                     </div>
                     {outOfStock ? (
                       <button className="cat-card-add" disabled style={{ opacity: 0.4, cursor: "not-allowed" }} onClick={e => e.stopPropagation()}>—</button>
@@ -161,7 +156,6 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
   const inCart = cart.find(l => l.sku === product.sku);
   const stock = product.stock ?? 50;
   const lowStock = stock < 20;
-  const hue = ((product.sku.charCodeAt(product.sku.length - 1)) * 53 + 200) % 360;
 
   // suggested pairings — other products in same category
   const pairings = products.filter(p => p.cat === product.cat && p.sku !== product.sku).slice(0, 4);
@@ -177,10 +171,10 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
       <div className="pdrawer" onClick={e => e.stopPropagation()}>
         <button className="pdrawer-close" onClick={onClose}><Icon name="x" size={14} /></button>
 
-        <div className="pdrawer-hero" style={{ background: `radial-gradient(120% 90% at 20% 20%, hsl(${hue}deg 70% 70% / 0.95), hsl(${hue}deg 55% 45%) 55%, hsl(${(hue+30)%360}deg 60% 30%))` }}>
+        <div className="pdrawer-hero" style={productArt(product)}>
           <div className="pdrawer-hero-grain" />
           <div className="pdrawer-hero-cat">{product.cat}</div>
-          <div className="pdrawer-hero-glyph">{product.name[0]}</div>
+          {!product.image && <div className="pdrawer-hero-glyph"><CatIcon cat={product.cat} size={80} /></div>}
           {timesOrdered > 0 && (
             <div className="pdrawer-hero-badge">
               <Icon name="check" size={11} />Ordered {timesOrdered}× before
@@ -236,10 +230,9 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
               <div className="pdrawer-pair-hd">Frequently bought together</div>
               <div className="pdrawer-pair-grid">
                 {pairings.map((pp, i) => {
-                  const ph = ((pp.sku.charCodeAt(pp.sku.length - 1)) * 67 + 200) % 360;
                   return (
                     <div key={pp.sku} className="pdrawer-pair-card" onClick={() => onOpenProduct(pp)}>
-                      <div className="img" style={{ background: `radial-gradient(120% 90% at 20% 20%, hsl(${ph}deg 70% 70% / 0.95), hsl(${ph}deg 55% 45%) 60%, hsl(${(ph+30)%360}deg 60% 30%))` }}><span>{pp.name[0]}</span></div>
+                      <div className="img" style={productArt(pp)}>{!pp.image && <span><CatIcon cat={pp.cat} size={18} /></span>}</div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div className="name">{pp.name}</div>
                         <div className="mono" style={{ fontSize: 10, color: "var(--ink-3)" }}>€{pp.price.toFixed(2)}</div>

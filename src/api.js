@@ -255,6 +255,10 @@ function adaptProduct(r) {
     vat: Number(r.vat_rate),
     active: r.active !== false,
     featured: !!r.featured,
+    perishable: !!r.perishable,
+    image: r.image_url || '',
+    createdAt: r.created_at || null,
+    updatedAt: r.updated_at || null,
   }
 }
 
@@ -281,6 +285,7 @@ function adaptOrder(r) {
     total: Number(r.total),
     items: Number(r.item_count) || lines.reduce((s, l) => s + l.qty, 0),
     placed: fmtTime(r.placed_at),
+    placedAt: r.placed_at || null,
     channel: r.channel, priority: r.priority, stage: r.stage,
     driver: r.driver_name || null,
     lines,

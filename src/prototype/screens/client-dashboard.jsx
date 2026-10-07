@@ -4,6 +4,8 @@ import * as React from 'react'
 import { STAGES } from '../data.jsx'
 import { Icon, Pill } from '../ui.jsx'
 import { toast } from '../runtime.js'
+import { CatIcon } from './products.jsx'
+import { delta, displayName, eur0, fmtDate, productArt } from '../format.js'
 
 function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, onOpenProduct }) {
   const [now] = React.useState(() => Date.now());
@@ -15,16 +17,20 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
   const tierSavings = { Silver: 0.04, Gold: 0.08, Platinum: 0.12 }[biz.tier] || 0.04;
   const savings = totalSpend * tierSavings;
 
-  // 12-week spend trend (synthetic but stable per biz)
-  const seed = biz.id.charCodeAt(biz.id.length - 1);
-  const weeks = Array.from({ length: 12 }, (_, i) => ({
-    w: i,
-    val: Math.round(420 + Math.sin((i + seed) * 0.7) * 180 + (i * 22) + ((i + seed) % 3 === 0 ? 110 : 0)),
-  }));
-  const maxW = Math.max(...weeks.map(w => w.val));
-  const thisWeek = weeks[weeks.length - 1].val;
-  const lastWeek = weeks[weeks.length - 2].val;
-  const wow = ((thisWeek - lastWeek) / lastWeek) * 100;
+  // 12-week spend trend from real order dates (oldest → newest week).
+  const WEEK = 7 * 86400000;
+  const placedTs = (o) => o.placedAt ? Date.parse(String(o.placedAt).replace(" ", "T") + (String(o.placedAt).endsWith("Z") ? "" : "Z")) : null;
+  const weeks = Array.from({ length: 12 }, (_, i) => ({ w: i, val: 0, n: 0, start: now - (12 - i) * WEEK }));
+  myOrders.forEach(o => {
+    const t = placedTs(o); if (t == null) return;
+    const i = 11 - Math.floor((now - t) / WEEK);
+    if (i >= 0 && i < 12) { weeks[i].val += o.total; weeks[i].n += 1; }
+  });
+  const maxW = Math.max(1, ...weeks.map(w => w.val));
+  const spend12 = weeks.reduce((s, w) => s + w.val, 0);
+  const last4 = weeks.slice(-4).reduce((s, w) => s + w.val, 0);
+  const prev4 = weeks.slice(-8, -4).reduce((s, w) => s + w.val, 0);
+  const trend = delta(last4, prev4);
 
   // top categories ordered (from this biz's orders)
   const catTotals = {};
@@ -35,7 +41,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
   }));
   const catEntries = Object.entries(catTotals).sort((a,b)=>b[1]-a[1]).slice(0, 5);
   const catSum = catEntries.reduce((s,[,v])=>s+v,0) || 1;
-  const catColors = ["#3B82F6","#10B981","#A855F7","#F59E0B","#EC4899"];
+  const catColors = ["var(--accent)", "#10B981", "#A855F7", "#F59E0B", "#EC4899"];
 
   // reorder predictions — find SKUs ordered 3+ times and compute cadence
   const skuOrders = {};
@@ -88,9 +94,9 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
           <div className="cdash-hero-grid" />
         </div>
         <div className="cdash-hero-body">
-          <div className="cdash-hero-eyebrow"><span className="dot" />{monthLabel.toUpperCase()} · TIER {biz.tier.toUpperCase()}</div>
-          <h1>Hello, <em>{biz.name}</em></h1>
-          <p>{myOrders.length} order{myOrders.length === 1 ? "" : "s"} this period · €{totalSpend.toFixed(0)} spent · €{savings.toFixed(0)} saved with {biz.tier} pricing</p>
+          <div className="cdash-hero-eyebrow"><span className="dot" />{monthLabel} · {biz.tier} tier</div>
+          <h1>Hello, {displayName(biz.name)}</h1>
+          <p>{myOrders.length} order{myOrders.length === 1 ? "" : "s"} · {eur0(totalSpend)} spent · {eur0(savings)} saved with {biz.tier} pricing</p>
           <div className="cdash-hero-cta">
             <button className="btn-accent btn btn-lg" onClick={() => onNavigate("catalog")}><Icon name="cart" size={13} />Browse catalog</button>
             {recent[0] && <button className="btn btn-lg btn-glass" onClick={() => addToCart && recent[0].lines.forEach(l => addToCart(l.sku, l.qty))}><Icon name="reorder" size={13} />Reorder last</button>}
@@ -98,11 +104,11 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
         </div>
         {nextDelivery && (
           <div className="cdash-hero-side">
-            <div className="cdash-hero-side-eyebrow">NEXT DELIVERY</div>
+            <div className="cdash-hero-side-eyebrow">Next delivery</div>
             <div className="cdash-hero-side-id mono">{nextDelivery.id}</div>
             <div className="cdash-hero-side-eta">
-              <div className="big">{nextDelivery.stage === "delivery" ? "23m" : nextDelivery.stage === "picking" ? "Today" : "Soon"}</div>
-              <div className="lbl">{nextDelivery.stage === "delivery" ? "ETA · driver en route" : nextDelivery.stage === "picking" ? "Being picked at warehouse" : "Awaiting approval"}</div>
+              <div className="big">{{ delivery: "On the way", picking: "Picking", approved: "Approved", pending: "Received" }[nextDelivery.stage] || "Soon"}</div>
+              <div className="lbl">{{ delivery: "The driver is on the way", picking: "Being picked at the warehouse", approved: "Approved, waiting for invoice", pending: "Waiting for approval" }[nextDelivery.stage] || ""}</div>
             </div>
             <div className="cdash-hero-side-bar"><div className="seg" style={{ width: `${["pending","approved","picking","delivery","delivered"].indexOf(nextDelivery.stage) * 25 + 25}%` }} /></div>
             <button className="btn btn-sm btn-glass" onClick={() => onNavigate("tracking")}>Track live<Icon name="chevron" size={11} /></button>
@@ -136,36 +142,36 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
 
       <section className="cdash-kpis">
         <div className="cdash-kpi">
-          <div className="hd"><div className="ic" style={{ background: "linear-gradient(135deg,#3B82F6,#1E40AF)" }}><Icon name="cart" size={14} /></div><span>Spend MTD</span></div>
-          <div className="val">€{totalSpend.toFixed(0)}</div>
-          <div className="foot" style={{ color: wow >= 0 ? "var(--ok)" : "var(--danger)" }}>{wow >= 0 ? "▲" : "▼"} {Math.abs(wow).toFixed(1)}% vs last week</div>
+          <div className="hd"><div className="ic"><Icon name="cart" size={14} /></div><span>Spend · last 4 weeks</span></div>
+          <div className="val">{eur0(last4)}</div>
+          <div className={`foot${trend.flat ? " delta-flat" : ""}`} style={trend.flat ? null : { color: trend.up ? "var(--ok)" : "var(--ink-2)" }}>{trend.label === "—" ? "no earlier orders to compare" : `${trend.label} vs previous 4 weeks`}</div>
           <Sparkline data={weeks.map(w => w.val)} color="var(--accent)" />
         </div>
         <div className="cdash-kpi">
-          <div className="hd"><div className="ic" style={{ background: "linear-gradient(135deg,#10B981,#065F46)" }}><Icon name="boxes" size={14} /></div><span>Orders placed</span></div>
+          <div className="hd"><div className="ic"><Icon name="boxes" size={14} /></div><span>Orders placed</span></div>
           <div className="val">{myOrders.length}</div>
           <div className="foot">{active.length} active · {delivered.length} delivered</div>
-          <Sparkline data={weeks.map((_,i) => 2 + ((i + seed) % 4))} color="#10B981" />
+          <Sparkline data={weeks.map(w => w.n)} color="var(--accent)" />
         </div>
         <div className="cdash-kpi">
-          <div className="hd"><div className="ic" style={{ background: "linear-gradient(135deg,#A855F7,#6B21A8)" }}><Icon name="chart" size={14} /></div><span>Avg basket</span></div>
-          <div className="val">€{avgBasket.toFixed(0)}</div>
+          <div className="hd"><div className="ic"><Icon name="chart" size={14} /></div><span>Average order</span></div>
+          <div className="val">{eur0(avgBasket)}</div>
           <div className="foot">across all orders</div>
-          <Sparkline data={weeks.map(w => w.val * 0.85 + 50)} color="#A855F7" />
+          <Sparkline data={weeks.map(w => w.n ? w.val / w.n : 0)} color="var(--accent)" />
         </div>
         <div className="cdash-kpi">
-          <div className="hd"><div className="ic" style={{ background: "linear-gradient(135deg,#F59E0B,#92400E)" }}><Icon name="tag" size={14} /></div><span>{biz.tier} savings</span></div>
-          <div className="val">€{savings.toFixed(0)}</div>
+          <div className="hd"><div className="ic"><Icon name="tag" size={14} /></div><span>{biz.tier} savings</span></div>
+          <div className="val">{eur0(savings)}</div>
           <div className="foot">{(tierSavings * 100).toFixed(0)}% vs retail pricing</div>
-          <Sparkline data={weeks.map(w => w.val * tierSavings)} color="#F59E0B" />
+          <Sparkline data={weeks.map(w => w.val * tierSavings)} color="var(--accent)" />
         </div>
       </section>
 
       <section className="cdash-grid">
         <div className="card-x cdash-trend">
           <div className="card-x-hd">
-            <div><h3>Spend trend</h3><div className="card-x-sub">Last 12 weeks · weekly total</div></div>
-            <div className="mono" style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em" }}>€{thisWeek}</div>
+            <div><h3>Spend trend</h3><div className="card-x-sub">Last 12 weeks · weekly total · {fmtDate(weeks[0].start, { year: false })} – today</div></div>
+            <div className="tnum" style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em" }}>{eur0(spend12)}</div>
           </div>
           <div className="cdash-trend-chart">
             <svg width="100%" height="180" viewBox="0 0 600 180" preserveAspectRatio="none">
@@ -195,7 +201,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5 }}>
                       <span style={{ fontWeight: 500 }}>{cat}</span>
-                      <span className="mono">€{val.toFixed(0)}</span>
+                      <span className="tnum">{eur0(val)}</span>
                     </div>
                     <div className="cdash-cat-bar"><i style={{ width: `${(val/catSum)*100}%`, background: catColors[i] }} /></div>
                   </div>
@@ -212,11 +218,10 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
         <div className="cdash-freq-grid">
           {suggestions.map((s, i) => {
             const inCart = cart.find(l => l.sku === s.sku);
-            const hue = (i * 67 + 200) % 360;
             return (
               <div key={s.sku} className="cdash-freq" onClick={() => onOpenProduct(s.product)}>
-                <div className="cdash-freq-img" style={{ background: `radial-gradient(120% 90% at 20% 20%, hsl(${hue}deg 70% 70% / 0.95), hsl(${hue}deg 55% 45%) 60%, hsl(${(hue+30)%360}deg 60% 30%))` }}>
-                  <span>{s.product.name[0]}</span>
+                <div className="cdash-freq-img" style={productArt(s.product)}>
+                  {!s.product.image && <span><CatIcon cat={s.product.cat} size={20} /></span>}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 500, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.product.name}</div>

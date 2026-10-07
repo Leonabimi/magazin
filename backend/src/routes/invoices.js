@@ -1,10 +1,10 @@
 // routes/invoices.js — AR: invoices, payments, voids.
-import { db, tx } from '../db.js'
+import { db, tx } from '../db.ts'
 import {
   uid, money, today, badRequest, notFound, unprocessable,
-} from '../util.js'
-import { requirePerm } from '../auth.js'
-import { logActivity } from '../events.js'
+} from '../util.ts'
+import { requirePerm } from '../auth.ts'
+import { logActivity } from '../events.ts'
 
 const METHODS = ['transfer', 'cash', 'card', 'cheque', 'direct_debit', 'other']
 
@@ -17,6 +17,7 @@ function outInvoice(row) {
     id: row.id,
     code: row.code,
     order_id: row.order_id,
+    order_code: row.order_code || null,
     business_id: row.business_id,
     business_name: row.business_name,
     issue_date: row.issue_date,
@@ -33,8 +34,9 @@ function outInvoice(row) {
 }
 
 const JOINED = `
-  SELECT i.*, b.name AS business_name
+  SELECT i.*, b.name AS business_name, o.code AS order_code
   FROM invoices i JOIN businesses b ON b.id = i.business_id
+  LEFT JOIN orders o ON o.id = i.order_id
   WHERE i.workspace_id = ?
 `
 

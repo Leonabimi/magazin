@@ -3,6 +3,7 @@
 import * as React from 'react'
 import api from '../../api.js'
 import { Icon } from '../ui.jsx'
+import { BrandMark } from './shared.jsx'
 
 function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   const [portal, setPortal] = React.useState("owner"); // owner | client | staff
@@ -34,7 +35,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
     }
     await api.login(email, password, portal);
     const me = await api.me();
-    const base = { live: true, email, role: me.role, permissions: me.permissions || [] };
+    const base = { live: true, email, role: me.role, permissions: me.permissions || [], company: me.workspace?.name || "" };
     if (me.memberType === "client_user") {
       let biz = me.business ? { ...me.business } : null;
       try {
@@ -91,20 +92,19 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
 
       <div className="login-left">
         <div className="login-brand">
-          <div className="sb-mark" style={{ width: 36, height: 36, fontSize: 17, borderRadius: 10 }}>M</div>
+          <BrandMark size={36} />
           <div>
-            <div style={{ fontWeight: 600, fontSize: 17, letterSpacing: "-0.01em" }}>Magazin</div>
-            <div className="mono" style={{ fontSize: 10.5, color: "var(--ink-3)", letterSpacing: "0.06em", textTransform: "uppercase" }}>Distribution OS · v3.2</div>
+            <div style={{ fontWeight: 650, fontSize: 18, letterSpacing: "-0.02em" }}>Magazin</div>
+            <div style={{ fontSize: 12, color: "var(--ink-3)" }}>Distribution OS</div>
           </div>
         </div>
 
         <div className="login-hero">
-          <div className="login-eyebrow"><span className="dot" /> Operations · live</div>
-          <h1>One platform.<br/>Two <em>doors</em>.</h1>
+          <h1>One platform.<br/>Three doors.</h1>
           <p>
-            Suppliers run their distribution from the Owner workspace.
-            Their clients place orders from the Client portal —
-            both live in the same system, perfectly in sync.
+            Owners run the distribution business, staff handle approvals,
+            invoicing, picking and delivery, and clients order from their own
+            portal. Everyone works on the same live orders.
           </p>
 
           <div className="login-portals login-portals-3">
@@ -144,7 +144,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
         </div>
 
         <div className="login-foot">
-          <span>© 2026 Magazin</span><span>·</span><a>Privacy</a><a>Terms</a><a>Status</a>
+          <span>© 2026 Magazin</span>
         </div>
       </div>
 
@@ -157,23 +157,25 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
             </div>
           ) : (
             <div className="login-tabs">
-              <button aria-pressed={true}>Client sign in</button>
+              <button aria-pressed={true}>{portal === "staff" ? "Staff sign in" : "Client sign in"}</button>
             </div>
           )}
 
           <div style={{ padding: "22px 26px 26px" }}>
             <div className="login-pill">
               <Icon name={portal === "client" ? "cart" : "bolt"} size={12} />
-              <span>{portal === "client" ? "Welcome back, partner" : (mode === "signin" ? "Welcome back" : "Set up your distribution OS")}</span>
+              <span>{portal === "client" ? "Welcome back" : portal === "staff" ? "Your tasks are waiting" : (mode === "signin" ? "Welcome back" : "Set up your workspace")}</span>
             </div>
             <h2 className="login-title">
               {portal === "client"
-                ? <>Sign in to <em>order</em></>
-                : (mode === "signin" ? <>Sign in as <em>Owner</em></> : <>Create your <em>workspace</em></>)}
+                ? "Sign in to order"
+                : portal === "staff" ? "Sign in as staff"
+                : (mode === "signin" ? "Sign in as Owner" : "Create your workspace")}
             </h2>
             <p className="login-sub">
               {portal === "client"
                 ? "Sign in with the login your supplier gave you to browse the catalog, place orders and track deliveries."
+                : portal === "staff" ? "Use the login your manager sent you. You'll see the tasks for your role."
                 : (mode === "signin"
                     ? "You'll start with an empty workspace — add your team, businesses you supply, and products as you go."
                     : "Spin up a fresh workspace in seconds. You'll be the Owner and can invite anyone after.")}
@@ -190,7 +192,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
                     </Field>
                   </>
                 )}
-                <Field label={portal === "client" ? "Contact email" : "Work email"} icon="msg">
+                <Field label={portal === "client" ? "Contact email" : "Work email"} icon="user">
                   <input type="email" value={email} onChange={e => setEmail(e.target.value)} required />
                 </Field>
                 <Field label="Password" icon="settings">
@@ -209,19 +211,8 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
                   <Icon name="chevron" size={14} />
                 </button>
 
-                {portal === "owner" && (<>
-                  <div className="login-divider"><span>or</span></div>
-                  <button type="button" className="btn btn-lg login-sso"><span className="sso-g">G</span>Continue with Google</button>
-                </>)}
               </form>
 
-            <div className="login-meta">
-              <Icon name="check" size={11} /> SOC 2 Type II
-              <span className="sep">·</span>
-              <Icon name="check" size={11} /> GDPR
-              <span className="sep">·</span>
-              <Icon name="check" size={11} /> 2FA enforced
-            </div>
           </div>
         </div>
       </div>

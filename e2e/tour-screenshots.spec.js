@@ -54,7 +54,6 @@ test('owner tour', async ({ page }) => {
     ['Analytics', '08-owner-analytics'],
     ['Roles & permissions', '09-owner-permissions'],
     ['Audit log', '10-owner-audit'],
-    ['Workspace settings', '11-owner-settings'],
   ]
   for (const [label, name] of screens) {
     await navTo(page, '.sb-nav', label)
