@@ -1,11 +1,11 @@
 // screens/client-dashboard.jsx — business statistics dashboard for clients
 
 import * as React from 'react'
-import { STAGES } from '../data.jsx'
-import { Icon, Pill } from '../ui.jsx'
-import { toast } from '../runtime.js'
-import { CatIcon } from './products.jsx'
-import { delta, displayName, eur0, fmtDate, productArt } from '../format.js'
+import { STAGES } from '../data.tsx'
+import { Icon, Pill } from '../ui.tsx'
+import { toast } from '../runtime.ts'
+import { CatIcon } from './products.tsx'
+import { delta, displayName, eur0, fmtDate, productArt } from '../format.ts'
 
 function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, onOpenProduct }) {
   const [now] = React.useState(() => Date.now());
@@ -33,7 +33,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
   const trend = delta(last4, prev4);
 
   // top categories ordered (from this biz's orders)
-  const catTotals = {};
+  const catTotals: Record<string, number> = {};
   myOrders.forEach(o => o.lines.forEach(l => {
     const p = products.find(p => p.sku === l.sku);
     const c = p?.cat || "Other";
@@ -44,7 +44,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
   const catColors = ["var(--accent)", "#10B981", "#A855F7", "#F59E0B", "#EC4899"];
 
   // reorder predictions — find SKUs ordered 3+ times and compute cadence
-  const skuOrders = {};
+  const skuOrders: Record<string, { date: Date; qty: number }[]> = {};
   myOrders.forEach(o => o.lines.forEach(l => {
     if (!skuOrders[l.sku]) skuOrders[l.sku] = [];
     skuOrders[l.sku].push({ date: new Date(o.placed), qty: l.qty });
@@ -52,9 +52,9 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
   const predictions = Object.entries(skuOrders)
     .map(([sku, hits]) => {
       if (hits.length < 2) return null;
-      const sorted = hits.sort((a, b) => a.date - b.date);
-      const gaps = [];
-      for (let i = 1; i < sorted.length; i++) gaps.push((sorted[i].date - sorted[i - 1].date) / (1000 * 60 * 60 * 24));
+      const sorted = hits.sort((a, b) => a.date.getTime() - b.date.getTime());
+      const gaps: number[] = [];
+      for (let i = 1; i < sorted.length; i++) gaps.push((sorted[i].date.getTime() - sorted[i - 1].date.getTime()) / (1000 * 60 * 60 * 24));
       const avgGap = gaps.reduce((s, g) => s + g, 0) / gaps.length;
       const last = sorted[sorted.length - 1].date;
       const daysSince = Math.floor((now - last.getTime()) / (1000 * 60 * 60 * 24));
@@ -68,7 +68,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
     .slice(0, 3);
 
   // most-ordered SKUs (from this biz's orders) — for reorder
-  const skuTotals = {};
+  const skuTotals: Record<string, { count: number; last: string }> = {};
   myOrders.forEach(o => o.lines.forEach(l => {
     skuTotals[l.sku] = { count: (skuTotals[l.sku]?.count || 0) + l.qty, last: o.placed };
   }));

@@ -97,7 +97,7 @@ window (14d/30d/90d/YTD).
 The 24-permission catalog across 5 groups (Inventory, Orders, Finance,
 Logistics, People & Admin), with default grants per built-in role. This is
 what actually drives what each Staff role can see and do — see
-`backend/src/permissions.js` for the source of truth.
+`backend/src/permissions.ts` for the source of truth.
 
 ### Audit log *(Owner-only)*
 ![Owner audit log](docs/screenshots/10-owner-audit.png)
@@ -112,10 +112,10 @@ Workspace-level configuration (company profile, billing, API keys —
 
 ## 2. Staff — 4 roles, 4 different jobs
 
-Everyone signs in through the same "Staff" door and picks their name from a
-dropdown (which sets their email). What they see next depends entirely on
-their **role**, defined by `ROLE_GRANTS` in `backend/src/permissions.js` and
-rendered by `src/prototype/screens/employee-shell.jsx`. Every staff role
+Everyone signs in through the same "Staff" door with their own work email
+and password. What they see next depends entirely on
+their **role**, defined by `ROLE_GRANTS` in `backend/src/permissions.ts` and
+rendered by `src/prototype/screens/employee-shell.tsx`. Every staff role
 shares the same shell shape — a task queue that maps to *one step* of the
 order pipeline, a Completed tab, and an Activity feed — with 1-2 extra
 screens specific to the job.

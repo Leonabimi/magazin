@@ -1,11 +1,14 @@
 // ui.jsx — shared UI primitives (icons, badges, atoms)
 
-import { STAGES } from './data.jsx'
-import { initials } from './format.js'
+import type React from 'react'
+import type { ReactNode } from 'react'
+import { STAGES } from './data.tsx'
+import { initials } from './format.ts'
 
-const Icon = ({ name, size = 16, stroke = 1.5, className = "" }) => {
+interface IconProps { name: string; size?: number; stroke?: number; className?: string }
+const Icon = ({ name, size = 16, stroke = 1.5, className = "" }: IconProps) => {
   const s = size;
-  const props = { width: s, height: s, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: stroke, strokeLinecap: "round", strokeLinejoin: "round", className: `ic ${className}` };
+  const props: React.SVGProps<SVGSVGElement> = { width: s, height: s, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: stroke, strokeLinecap: "round", strokeLinejoin: "round", className: `ic ${className}` };
   const P = {
     grid:     <><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></>,
     box:      <><path d="M21 8L12 3 3 8l9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></>,
@@ -55,22 +58,22 @@ const Icon = ({ name, size = 16, stroke = 1.5, className = "" }) => {
   return <svg {...props}>{P[name] || P.box}</svg>;
 };
 
-const Avatar = ({ name, color, size = 24 }) => {
+const Avatar = ({ name, color, size = 24 }: { name: string; color?: string | null; size?: number }) => {
   const ini = initials(name);
   return <span className="av-c" style={{ width: size, height: size, background: color || "var(--ink-3)", fontSize: size * 0.42 }}>{ini}</span>;
 };
 
-const StockBar = ({ qty, par }) => {
+const StockBar = ({ qty, par }: { qty: number; par: number }) => {
   const pct = Math.max(2, Math.min(100, (qty / par) * 100));
   const cls = qty < par * 0.25 ? "danger" : qty < par * 0.6 ? "warn" : "";
   return <span className={`stockbar ${cls}`}><i style={{ width: `${pct}%` }} /></span>;
 };
 
-const Pill = ({ kind, children, dot }) => (
+const Pill = ({ kind, children, dot }: { kind?: string; children?: ReactNode; dot?: boolean }) => (
   <span className={`pill ${kind || ""}`}>{dot && <span className="dot" />}{children}</span>
 );
 
-const Pipeline = ({ stage }) => {
+const Pipeline = ({ stage }: { stage: string }) => {
   const idx = STAGES.findIndex(s => s.id === stage);
   return (
     <div className="pipe">

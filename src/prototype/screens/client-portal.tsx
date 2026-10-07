@@ -1,14 +1,14 @@
 // screens/client-portal.jsx — sidebar layout with Products / Orders / Invoices / Tracking
 
 import * as React from 'react'
-import api from '../../api.js'
-import { STAGES } from '../data.jsx'
-import { ClientCatalog, ProductDrawer } from './client-catalog.jsx'
-import { ClientDashboard } from './client-dashboard.jsx'
-import { OrderDetail } from './order-detail.jsx'
-import { Avatar, Icon, Pill, Pipeline } from '../ui.jsx'
-import { mzApp } from '../runtime.js'
-import { BrandMark } from './shared.jsx'
+import api from '../../api.ts'
+import { STAGES } from '../data.tsx'
+import { ClientCatalog, ProductDrawer } from './client-catalog.tsx'
+import { ClientDashboard } from './client-dashboard.tsx'
+import { OrderDetail } from './order-detail.tsx'
+import { Avatar, Icon, Pill, Pipeline } from '../ui.tsx'
+import { mzApp } from '../runtime.ts'
+import { BrandMark } from './shared.tsx'
 
 function ClientPortal({ user, businesses, setBusinesses, products, setProducts, orders, setOrders, onSignOut }) {
   const biz = user.biz || businesses[0];
@@ -318,7 +318,7 @@ function ClientAccountView({ biz, orders }) {
   );
 }
 
-function PortHeader({ title, sub, actions }) {
+function PortHeader({ title, sub, actions }: { title: React.ReactNode; sub?: React.ReactNode; actions?: React.ReactNode }) {
   return (
     <header className="port-hd">
       <div><h1>{title}</h1>{sub && <div className="sub">{sub}</div>}</div>
@@ -326,7 +326,7 @@ function PortHeader({ title, sub, actions }) {
     </header>
   );
 }
-function PortEmpty({ icon, title, body }) {
+function PortEmpty({ icon, title, body }: { icon: string; title: React.ReactNode; body?: React.ReactNode }) {
   return <div className="empty-hero" style={{ marginTop: 8 }}><div className="empty-glow" /><div className="empty-ic"><Icon name={icon} size={28} /></div><h3>{title}</h3><p>{body}</p></div>;
 }
 

@@ -1,9 +1,9 @@
 // screens/client-catalog.jsx — overhauled catalog with modern category selector, better cards, product detail drawer
 
 import * as React from 'react'
-import { Icon } from '../ui.jsx'
-import { CatIcon } from './products.jsx'
-import { productArt } from '../format.js'
+import { Icon } from '../ui.tsx'
+import { CatIcon } from './products.tsx'
+import { productArt } from '../format.ts'
 
 const CAT_ICONS = {
   "All": "boxes",
@@ -24,7 +24,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
   const [showFilters, setShowFilters] = React.useState({ inStock: false, fav: false });
   const [favs, setFavs] = React.useState(new Set());
 
-  const cats = ["All", ...Array.from(new Set(products.map(p => p.cat)))];
+  const cats = ["All", ...Array.from(new Set<string>(products.map(p => p.cat)))];
   const counts = Object.fromEntries(cats.map(c => [c, c === "All" ? products.length : products.filter(p => p.cat === c).length]));
 
   let filtered = products.filter(p => (cat === "All" || p.cat === cat) && (!q || p.name.toLowerCase().includes(q.toLowerCase()) || p.sku.toLowerCase().includes(q.toLowerCase())));
@@ -36,7 +36,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
   else if (sort === "price-desc") filtered = [...filtered].sort((a,b) => b.price - a.price);
   else if (sort === "name") filtered = [...filtered].sort((a,b) => a.name.localeCompare(b.name));
 
-  const toggleFav = (sku) => setFavs(f => { const n = new Set(f); n.has(sku) ? n.delete(sku) : n.add(sku); return n; });
+  const toggleFav = (sku) => setFavs(f => { const n = new Set(f); if (n.has(sku)) n.delete(sku); else n.add(sku); return n; });
 
   return (
     <>

@@ -1,15 +1,15 @@
 // screens/employee-shell.jsx — sidebar workspace with Tasks / Done / role-specific tools
 
 import * as React from 'react'
-import api from '../../api.js'
-import { ProductsScreen } from './products.jsx'
-import { STAGES, applyOrderTransition } from '../data.jsx'
-import { OrderDetail } from './order-detail.jsx'
-import { Avatar, Icon, Pill } from '../ui.jsx'
-import { mzApp, toast } from '../runtime.js'
-import { BrandMark, FilterChips, SearchBox } from './shared.jsx'
-import { CatIcon } from './products.jsx'
-import { displayName, eur, eur0, fmtDate, initials, int } from '../format.js'
+import api from '../../api.ts'
+import { ProductsScreen } from './products.tsx'
+import { STAGES, applyOrderTransition } from '../data.tsx'
+import { OrderDetail } from './order-detail.tsx'
+import { Avatar, Icon, Pill } from '../ui.tsx'
+import { mzApp, toast } from '../runtime.ts'
+import { BrandMark, FilterChips, SearchBox } from './shared.tsx'
+import { CatIcon } from './products.tsx'
+import { displayName, eur, eur0, fmtDate, initials, int } from '../format.ts'
 
 const ROLE_THEME = {
   manager:   { name: "General Manager", glyph: "★", color: "linear-gradient(135deg,#3B82F6,#1E3A8A)", action: "Approve",        from: "pending",   to: "approved" },
@@ -150,7 +150,7 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
                 <tbody>
                   {filteredQueue.map(o => (
                     <tr key={o.id} onClick={() => setOpen(o)} className="emp-row">
-                      <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); e.target.checked ? n.add(o.id) : n.delete(o.id); setSel(n); }} /></td>
+                      <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} /></td>
                       <td><b className="mono">{o.id}</b><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{o.placed}</div></td>
                       <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={26} /><div><div style={{ fontWeight: 500, fontSize: 13 }}>{o.client.name}</div><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{[o.client.city, o.client.tier].filter(Boolean).join(" · ")}</div></div></div></td>
                       <td className="num">{o.items}</td>
@@ -311,7 +311,7 @@ function WarehouseInventory({ products }) {
   const [cat, setCat] = React.useState("All");
   const [status, setStatus] = React.useState("all");
   const state = (p) => p.stock <= 0 ? "out" : p.par && p.stock <= p.par ? "low" : "ok";
-  const cats = [...new Set(products.map(p => p.cat))].sort((x, y) => x.localeCompare(y));
+  const cats = [...new Set<string>(products.map(p => p.cat))].sort((x, y) => x.localeCompare(y));
   const inCat = products.filter(p => cat === "All" || p.cat === cat);
   const ql = q.trim().toLowerCase();
   const list = inCat

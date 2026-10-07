@@ -7,10 +7,10 @@
 // Mounted once in <App>. Other code calls toast(...) / activity(...) from runtime.js.
 
 import * as React from 'react'
-import api from '../api.js'
-import { Modal } from './screens/shared.jsx'
-import { Icon } from './ui.jsx'
-import { mzApp, openCommandPalette, registerActivity, registerToast, toast } from './runtime.js'
+import api from '../api.ts'
+import { Modal } from './screens/shared.tsx'
+import { Icon } from './ui.tsx'
+import { mzApp, openCommandPalette, registerActivity, registerToast, toast } from './runtime.ts'
 
 // ============================================================
 // Toast + Undo
@@ -138,7 +138,8 @@ function ActivityFeedPanel({ events, setEvents, onClose }) {
 // ============================================================
 // Command Palette (⌘K)
 // ============================================================
-function CommandPalette({ open, ...props }) {
+interface PaletteProps { onClose: () => void; onNavigate?: (route: string) => void; businesses?: any[]; products?: any[]; orders?: any[]; employees?: any[] }
+function CommandPalette({ open, ...props }: PaletteProps & { open: boolean }) {
   React.useEffect(() => {
     const fn = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openCommandPalette(); }
@@ -151,10 +152,11 @@ function CommandPalette({ open, ...props }) {
 }
 
 // Mounted only while open, so the query and selection start fresh every time.
-function CommandPaletteDialog({ onClose, businesses = [], products = [], orders = [], employees = [], onNavigate }) {
+interface PaletteItem { type: string; label: string; sub?: string; route: string; icon: string }
+function CommandPaletteDialog({ onClose, businesses = [], products = [], orders = [], employees = [], onNavigate }: PaletteProps) {
   const [q, setQ] = React.useState("");
   const [idx, setIdx] = React.useState(0);
-  const inputRef = React.useRef();
+  const inputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
     const t = setTimeout(() => inputRef.current?.focus(), 10);
@@ -163,7 +165,7 @@ function CommandPaletteDialog({ onClose, businesses = [], products = [], orders 
 
   const items = React.useMemo(() => {
     const term = q.trim().toLowerCase();
-    const nav = [
+    const nav: PaletteItem[] = [
       { type: "Go to", label: "Dashboard", route: "dashboard", icon: "grid" },
       { type: "Go to", label: "Orders", route: "orders", icon: "cart" },
       { type: "Go to", label: "Inventory", route: "inventory", icon: "boxes" },
@@ -178,7 +180,7 @@ function CommandPaletteDialog({ onClose, businesses = [], products = [], orders 
     const prod = products.map(p => ({ type: "Product", label: p.name, sub: `${p.sku} · €${Number(p.price).toFixed(2)}`, route: "inventory", icon: "box" }));
     const ord = orders.map(o => ({ type: "Order", label: `#${o.id}`, sub: `${o.business || o.client || "—"} · ${o.stage}`, route: "orders", icon: "invoice" }));
     const emp = employees.map(e => ({ type: "Employee", label: e.name, sub: `${e.role} · ${e.email || ""}`, route: "employees", icon: "user" }));
-    let all = [...nav, ...biz, ...prod, ...ord, ...emp];
+    let all: PaletteItem[] = [...nav, ...biz, ...prod, ...ord, ...emp];
     if (term) {
       all = all.filter(x => (x.label + " " + (x.sub || "") + " " + x.type).toLowerCase().includes(term));
     }

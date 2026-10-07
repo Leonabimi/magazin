@@ -1,0 +1,23 @@
+{
+  // Frontend type check (tsc 7, no emit); Vite transpiles .ts/.tsx itself.
+  //
+  // Migration stage: the screens were plain JSX until now, so this baseline
+  // runs with `strict` off (component props are still implicitly `any`).
+  // tsconfig.strict.json holds the modules that already pass full strict mode;
+  // move files into it as their props get typed, then flip `strict` here.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "strict": false
+  },
+  "include": ["src"]
+}

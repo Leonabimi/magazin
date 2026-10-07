@@ -1,11 +1,11 @@
 // screens/deliveries.jsx — Dispatch screen
 
 import * as React from 'react'
-import api from '../../api.js'
-import { OrderDetail } from './order-detail.jsx'
-import { EmptyState, PageHead } from './shared.jsx'
-import { Avatar, Icon, Pill } from '../ui.jsx'
-import { current, mzApp, toast } from '../runtime.js'
+import api from '../../api.ts'
+import { OrderDetail } from './order-detail.tsx'
+import { EmptyState, PageHead } from './shared.tsx'
+import { Avatar, Icon, Pill } from '../ui.tsx'
+import { current, mzApp, toast } from '../runtime.ts'
 
 function DeliveriesScreen({ orders, setOrders, employees }) {
   const drivers = employees.filter(e => e.role === "driver");

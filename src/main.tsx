@@ -17,7 +17,7 @@ import './styles/styles-client-v3.css'
 import './styles/styles-improvements.css'
 import './styles/styles-brand.css'
 
-import { App } from './prototype/app.jsx'
-import { ToastHost } from './prototype/improvements.jsx'
+import { App } from './prototype/app.tsx'
+import { ToastHost } from './prototype/improvements.tsx'
 
 createRoot(document.getElementById('root')).render(<><App /><ToastHost /></>)

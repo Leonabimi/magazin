@@ -1,8 +1,9 @@
-// screens/shared.jsx — reusable bits for the new flow
+// screens/shared.tsx — reusable bits for the new flow
 
-import { Icon } from '../ui.jsx'
+import type { ReactNode } from 'react'
+import { Icon } from '../ui.tsx'
 
-function PageHead({ title, sub, actions }) {
+function PageHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="page-hd">
       <div>
@@ -14,7 +15,8 @@ function PageHead({ title, sub, actions }) {
   );
 }
 
-function EmptyState({ icon, title, body, cta, onCta }) {
+interface EmptyStateProps { icon: string; title: ReactNode; body?: ReactNode; cta?: ReactNode; onCta?: () => void }
+function EmptyState({ icon, title, body, cta, onCta }: EmptyStateProps) {
   return (
     <div className="empty-hero">
       <div className="empty-glow" />
@@ -26,7 +28,7 @@ function EmptyState({ icon, title, body, cta, onCta }) {
   );
 }
 
-function Modal({ title, sub, onClose, children }) {
+function Modal({ title, sub, onClose, children }: { title: ReactNode; sub?: ReactNode; onClose: () => void; children?: ReactNode }) {
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
@@ -79,7 +81,7 @@ function BrandMark({ size = 32 }) {
   );
 }
 
-function FormField({ label, children }) {
+function FormField({ label, children }: { label: ReactNode; children?: ReactNode }) {
   return (
     <label className="form-field">
       <span className="form-lbl">{label}</span>

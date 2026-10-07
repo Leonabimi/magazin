@@ -1,11 +1,11 @@
 // screens/employees.jsx — owner-only
 
 import * as React from 'react'
-import api from '../../api.js'
-import { ROLE_OPTIONS } from '../data.jsx'
-import { EmptyState, FormField, Modal, PageHead } from './shared.jsx'
-import { Icon, Pill } from '../ui.jsx'
-import { mzApp, toast } from '../runtime.js'
+import api from '../../api.ts'
+import { ROLE_OPTIONS } from '../data.tsx'
+import { EmptyState, FormField, Modal, PageHead } from './shared.tsx'
+import { Icon, Pill } from '../ui.tsx'
+import { mzApp, toast } from '../runtime.ts'
 
 function EmployeesScreen({ employees, setEmployees }) {
   const [open, setOpen] = React.useState(false);

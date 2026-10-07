@@ -2,11 +2,11 @@
 // from GET /activity. Filter by area and search by text or person.
 
 import * as React from 'react'
-import api from '../../api.js'
-import { EmptyState, FilterChips, PageHead, SearchBox } from './shared.jsx'
-import { Icon } from '../ui.jsx'
-import { mzApp } from '../runtime.js'
-import { fmtDate } from '../format.js'
+import api from '../../api.ts'
+import { EmptyState, FilterChips, PageHead, SearchBox } from './shared.tsx'
+import { Icon } from '../ui.tsx'
+import { mzApp } from '../runtime.ts'
+import { fmtDate } from '../format.ts'
 
 const AREAS = [
   { id: "all", label: "Everything" },
