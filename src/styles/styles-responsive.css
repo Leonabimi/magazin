@@ -273,3 +273,47 @@ img, svg, video { max-width: 100%; }
   .setup-progress svg { width: 64px; height: 64px; }
   .setup-progress { margin-right: -4px; }
 }
+
+/* ── Bottom tab bar (phones) ─────────────────────────────────────────── */
+.tabbar { display: none; }
+@media (max-width: 640px) {
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    display: flex; align-items: stretch;
+    padding: 6px 4px calc(env(safe-area-inset-bottom, 0px) + 6px);
+    background: color-mix(in srgb, var(--panel, #fff) 88%, transparent);
+    -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
+    border-top: 1px solid var(--line);
+  }
+  .tab {
+    flex: 1 1 0; min-width: 0;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    padding: 4px 2px; border: 0; background: none; cursor: pointer;
+    color: var(--ink-3); font: inherit; font-size: 10.5px; font-weight: 550; letter-spacing: .01em;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tab-ic {
+    position: relative; display: grid; place-items: center;
+    width: 52px; height: 30px; border-radius: 999px;
+    transition: background .18s ease, color .18s ease;
+  }
+  .tab[aria-current="page"] { color: var(--accent); }
+  .tab[aria-current="page"] .tab-ic { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+  .tab:active .tab-ic { transform: scale(.94); }
+  .tab-lbl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab-badge {
+    position: absolute; top: -2px; right: 6px;
+    min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; line-height: 1;
+    box-shadow: 0 0 0 2px var(--panel, #fff);
+  }
+
+  /* Room for the bar under the scrolling content and floating buttons. */
+  .main, .port-main { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 76px) !important; }
+  .ai-fab { bottom: calc(env(safe-area-inset-bottom, 0px) + 84px) !important; }
+  .toast-host, .cp-toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 150px) !important; }
+
+  /* Typing: the keyboard takes the space, the bar steps aside. */
+  [data-keyboard] .tabbar { display: none; }
+}

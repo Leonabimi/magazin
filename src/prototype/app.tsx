@@ -19,7 +19,7 @@ import { PermissionsScreen } from './screens/permissions.tsx'
 import { ProductsScreen } from './screens/products.tsx'
 import { AuditLogScreen } from './screens/audit.tsx'
 import { delta, displayName, eur, eur0, fmtDate, int } from './format.ts'
-import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox } from './screens/shared.tsx'
+import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox, TabBar } from './screens/shared.tsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
 import { useTweaks } from './use-tweaks.ts'
 import { Avatar, Icon, Pill } from './ui.tsx'
@@ -338,6 +338,9 @@ function App() {
         </div>
       </main>
       <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
+      <TabBar
+        items={["dashboard", "orders", "deliveries", "inventory", "businesses"].map(id => NAV.find(n => n.id === id)).map(n => ({ ...n, short: n.id === "dashboard" ? "Home" : n.label, badge: n.id === "orders" ? orders.filter(o => o.stage === "pending").length || null : null }))}
+        badges={["orders"]} active={route} onSelect={go} onMore={() => setNavOpen(true)} max={4} />
 
       {t.showAI && <AIAssistant open={aiOpen} setOpen={setAiOpen} ctx={{ employees, businesses, products, orders, company: user.company }} />}
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} businesses={businesses} products={products} orders={orders} employees={employees} onNavigate={setRoute} />

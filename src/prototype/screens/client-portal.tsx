@@ -9,7 +9,7 @@ import { OrderDetail } from './order-detail.tsx'
 import { Avatar, Icon, Pill, Pipeline } from '../ui.tsx'
 import { mzApp, toast as notify } from '../runtime.ts'
 import { printInvoice } from '../invoice-print.ts'
-import { BrandMark, MobileBar, NavScrim } from './shared.tsx'
+import { BrandMark, MobileBar, NavScrim, TabBar } from './shared.tsx'
 import { eur, fmtDate } from '../format.ts'
 
 function ClientPortal({ user, businesses, setBusinesses, products, setProducts, orders, setOrders, onSignOut }) {
@@ -125,10 +125,10 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   };
 
   const NAV = [
-    { id: "dashboard",label: "Dashboard",    icon: "chart" },
+    { id: "dashboard",label: "Dashboard",    short: "Home", icon: "chart" },
     { id: "catalog",  label: "Catalog",      icon: "boxes",   badge: products.length },
-    { id: "orders",   label: "My orders",    icon: "cart",    badge: myOrders.length || null },
-    { id: "tracking", label: "Live tracking",icon: "truck",   badge: active.length || null },
+    { id: "orders",   label: "My orders",    short: "Orders", icon: "cart",    badge: myOrders.length || null },
+    { id: "tracking", label: "Live tracking", short: "Tracking", icon: "truck",   badge: active.length || null },
     { id: "invoices", label: "Invoices",     icon: "invoice", badge: delivered.length || null },
     { id: "account",  label: "Account",      icon: "user" },
   ];
@@ -174,6 +174,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
       </aside>
 
       <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
+      <TabBar items={NAV} badges={["tracking"]} active={route} onSelect={id => { setRoute(id); setNavOpen(false); }} onMore={() => setNavOpen(true)} />
       <main className="port-main port-main-hubfit">
         <MobileBar title={NAV.find(n => n.id === route)?.label} onMenu={() => setNavOpen(true)} right={<button type="button" className="iconbtn mbar-cart" onClick={() => setCartOpen(true)} aria-label={`Cart, ${cartCount} items`}><Icon name="cart" size={16} />{cartCount > 0 && <span className="port-badge">{cartCount}</span>}</button>} />
         {route === "dashboard" && <ClientDashboard biz={biz} products={products} orders={orders} addToCart={addToCart} cart={cart} onNavigate={setRoute} onOpenProduct={setOpenProduct} />}

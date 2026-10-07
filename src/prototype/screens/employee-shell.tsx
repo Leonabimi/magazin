@@ -8,7 +8,7 @@ import { STAGES, applyOrderTransition } from '../data.tsx'
 import { OrderDetail } from './order-detail.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
-import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox } from './shared.tsx'
+import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox, TabBar } from './shared.tsx'
 import { CatIcon } from './products.tsx'
 import { AuditLogScreen } from './audit.tsx'
 import { RouteMap } from './route-map.tsx'
@@ -65,13 +65,13 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
     { id: "tasks",     label: "My tasks",       icon: tabIcon(me.role), badge: myQueue.length || null },
     { id: "done",      label: "Completed",      icon: "check", badge: myDone.length || null },
     ...(me.role === "manager"   ? [
-      { id: "team",    label: "Team load",      icon: "users" },
-      { id: "catalog", label: "Product catalog",icon: "boxes", badge: products.length },
+      { id: "team",    label: "Team load",      short: "Team", icon: "users" },
+      { id: "catalog", label: "Product catalog", short: "Catalog", icon: "boxes", badge: products.length },
       { id: "alerts",  label: "Alerts",         icon: "alert", badge: 1 },
     ] : []),
     ...(me.role === "warehouse" ? [{ id: "inventory", label: "Inventory",     icon: "boxes", badge: products.length }] : []),
-    ...(me.role === "finance"   ? [{ id: "ar",        label: "Receivables",   icon: "invoice" }] : []),
-    ...(me.role === "driver"    ? [{ id: "route",     label: "Today's route", icon: "truck" }] : []),
+    ...(me.role === "finance"   ? [{ id: "ar",        label: "Receivables",   short: "Receivable", icon: "invoice" }] : []),
+    ...(me.role === "driver"    ? [{ id: "route",     label: "Today's route", short: "Route", icon: "truck" }] : []),
     { id: "history", label: "Activity", icon: "history" },
   ];
 
@@ -118,6 +118,7 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
       </aside>
 
       <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
+      <TabBar items={NAV} badges={["tasks"]} active={route} onSelect={id => { setRoute(id); setNavOpen(false); }} onMore={() => setNavOpen(true)} />
       <main className="port-main emp-main-x">
         <MobileBar title={routeLabel} onMenu={() => setNavOpen(true)} />
         <header className="port-hd">
