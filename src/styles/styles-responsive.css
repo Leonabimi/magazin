@@ -278,7 +278,7 @@ img, svg, video { max-width: 100%; }
 .tabbar { display: none; }
 @media (max-width: 640px) {
   .tabbar {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; /* under the drawer (60) and its scrim (55) */
     display: flex; align-items: stretch;
     padding: 6px 4px calc(env(safe-area-inset-bottom, 0px) + 6px);
     background: color-mix(in srgb, var(--panel, #fff) 88%, transparent);
