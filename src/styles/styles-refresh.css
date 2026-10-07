@@ -1,0 +1,297 @@
+/* styles-refresh.css — "Calm Signal" refresh (2026).
+   Quieter chrome, soft layered surfaces instead of hard borders, the blue used
+   sparingly, larger radii, and focus/hover states that feel deliberate.
+   Loaded after styles-brand.css and before styles-responsive.css. */
+
+/* ─────────── Tokens ─────────── */
+:root {
+  --bg: #F3F4F8;
+  --panel: #FAFBFD;
+  --surface: #FFFFFF;
+  --surface-2: #F7F8FB;
+  --surface-3: #EEF0F5;
+  --line: rgba(16, 24, 40, .085);
+  --line-2: rgba(16, 24, 40, .055);
+  --line-strong: rgba(16, 24, 40, .15);
+
+  --ink: #0F1424;
+  --ink-2: #344054;
+  --ink-3: #667085;
+  --ink-4: #98A2B3;
+
+  --accent: #2F5BF0 !important;
+  --accent-ink: #2347C9 !important;
+  --accent-soft: #EEF2FF !important;
+  --accent-ring: color-mix(in srgb, var(--accent) 22%, transparent);
+
+  --ok: #0E8A5F;   --ok-soft: #E8F7F0;
+  --warn: #B25E09; --warn-soft: #FEF4E6;
+  --danger: #D1362A; --danger-soft: #FDECEA;
+
+  --radius: 10px;
+  --radius-lg: 16px;
+  --sh-xs: 0 1px 2px rgba(16, 24, 40, .05);
+  --sh-sm: 0 1px 2px rgba(16, 24, 40, .04), 0 2px 8px -2px rgba(16, 24, 40, .06);
+  --sh-md: 0 2px 4px -1px rgba(16, 24, 40, .05), 0 10px 24px -6px rgba(16, 24, 40, .10);
+  --sh-lg: 0 24px 64px -16px rgba(16, 24, 40, .28);
+  --shadow-2: var(--sh-md);
+  --shadow-pop: var(--sh-lg);
+}
+[data-theme="dark"] {
+  --bg: #090C14;
+  --panel: #0E121D;
+  --surface: #131826;
+  --surface-2: #171D2D;
+  --surface-3: #1E2537;
+  --line: rgba(255, 255, 255, .08);
+  --line-2: rgba(255, 255, 255, .05);
+  --line-strong: rgba(255, 255, 255, .16);
+  --ink: #EEF1F6; --ink-2: #C3C9D5; --ink-3: #8E96A8; --ink-4: #636B7D;
+  --accent: #7095FF !important; --accent-ink: #A9BFFF !important;
+  --accent-soft: rgba(112, 149, 255, .14) !important;
+  --sh-xs: 0 1px 2px rgba(0, 0, 0, .4);
+  --sh-sm: 0 1px 2px rgba(0, 0, 0, .35), 0 2px 8px -2px rgba(0, 0, 0, .4);
+  --sh-md: 0 10px 24px -6px rgba(0, 0, 0, .55);
+}
+
+html, body {
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "ss01", "cv11";
+}
+::selection { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent; }
+
+/* ─────────── Shell: sidebar on the canvas, content on a floating panel ─────────── */
+.shell, .port-shell { background: var(--bg) !important; }
+.sidebar, .port-side {
+  background: transparent !important;
+  border-right: 0 !important;
+}
+.sb-org, .port-biz, .emp-side-me, .emp-side-stat {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--sh-xs) !important;
+  border-radius: 12px !important;
+}
+/* No hard rules inside the sidebar — spacing does the separating. */
+.sb-brand, .sb-foot { border: 0 !important; }
+
+/* A faint wash of brand colour at the top of the content panel. */
+.shell .main, .port-main {
+  background:
+    radial-gradient(900px 260px at 50% -140px, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%),
+    var(--panel) !important;
+}
+
+@media (min-width: 981px) {
+  .shell .main {
+    margin: 8px 8px 8px 0;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--line);
+    box-shadow: var(--sh-xs);
+    height: calc(100vh - 16px);
+  }
+  .port-main {
+    margin: 8px 8px 8px 0;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--line);
+    box-shadow: var(--sh-xs);
+    min-height: calc(100vh - 16px);
+    max-width: none !important;
+    padding-left: max(32px, calc((100% - 1320px) / 2)) !important;
+    padding-right: max(32px, calc((100% - 1320px) / 2)) !important;
+  }
+}
+.topbar {
+  background: color-mix(in srgb, var(--panel) 82%, transparent) !important;
+  border-bottom: 1px solid var(--line-2) !important;
+}
+
+/* Nav items: quiet by default, a raised white pill when active. */
+.sb-item, .port-nav-item {
+  border-radius: 9px !important;
+  color: var(--ink-2) !important;
+  font-weight: 500 !important;
+  transition: background .15s, color .15s, box-shadow .15s !important;
+}
+.sb-item .ic, .port-nav-item .ic { color: var(--ink-4); transition: color .15s; }
+.sb-item:hover, .port-nav-item:hover { background: color-mix(in srgb, var(--ink) 4.5%, transparent) !important; color: var(--ink) !important; }
+.sb-item[aria-current="page"], .port-nav-item[aria-current="page"] {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  box-shadow: var(--sh-sm), 0 0 0 1px var(--line) !important;
+  font-weight: 600 !important;
+}
+.sb-item[aria-current="page"] .ic, .port-nav-item[aria-current="page"] .ic { color: var(--accent) !important; }
+.sb-item[aria-current="page"]::before { display: none !important; }
+.sb-item .badge, .port-badge {
+  background: color-mix(in srgb, var(--ink) 6%, transparent) !important;
+  color: var(--ink-3) !important;
+  border: 0 !important; font-weight: 600 !important;
+  min-width: 22px; height: 20px; border-radius: 999px !important;
+  font-size: 11.5px !important; font-variant-numeric: tabular-nums;
+  display: inline-grid; place-items: center; padding: 0 7px !important;
+}
+.sb-item[aria-current="page"] .badge, .port-nav-item[aria-current="page"] .port-badge {
+  background: var(--accent-soft) !important; color: var(--accent-ink) !important;
+}
+.sb-section { color: var(--ink-4) !important; font-weight: 600 !important; font-size: 11px !important; letter-spacing: .06em !important; text-transform: uppercase !important; }
+.port-foot-btn { border-radius: 10px !important; }
+
+/* ─────────── Type ─────────── */
+.page-hd h1, .port-hd h1 { font-size: 30px !important; font-weight: 680 !important; letter-spacing: -0.035em !important; text-wrap: balance; }
+.page-hd .sub, .port-hd .sub { font-size: 14px !important; color: var(--ink-3) !important; }
+.card-hd h3, .card-hd h2, .card-title { font-weight: 620 !important; letter-spacing: -0.015em !important; }
+
+/* ─────────── Surfaces ─────────── */
+.card, .card-x, .kpi, .emp-kpi, .port-stat, .attn-tile, .prod-tile, .port-track, .biz-card, .emp-card,
+.cat-card, .od-section, .cdash-card, .port-main-hubfit .card {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--sh-sm) !important;
+}
+.prod-tile, .attn-tile, .port-track, .biz-card, .emp-card, .cat-card, .kpi[role="button"], .kpi.clickable, .emp-kpi {
+  transition: box-shadow .2s ease, transform .2s ease, border-color .2s ease !important;
+}
+.prod-tile:hover, .attn-tile:hover, .port-track:hover, .biz-card:hover, .emp-card:hover, .cat-card:hover {
+  box-shadow: var(--sh-md) !important;
+  border-color: var(--line-strong) !important;
+  transform: translateY(-1px);
+}
+.attn-tile.warn { background: linear-gradient(180deg, var(--warn-soft), var(--surface) 70%) !important; border-color: color-mix(in srgb, var(--warn) 28%, var(--line)) !important; }
+.attn-tile.danger { background: linear-gradient(180deg, var(--danger-soft), var(--surface) 70%) !important; border-color: color-mix(in srgb, var(--danger) 28%, var(--line)) !important; }
+
+/* KPI numbers and icon tiles. */
+.kpi-lbl, .emp-kpi-hd, .attn-hd, .port-stat .lbl { color: var(--ink-3) !important; font-weight: 500 !important; }
+.kpi-val, .emp-kpi-val, .attn-val, .port-stat .val {
+  font-weight: 680 !important; letter-spacing: -0.035em !important;
+  font-variant-numeric: tabular-nums;
+}
+.kpi-ic, .emp-kpi-ic {
+  border-radius: 10px !important;
+  background: var(--accent-soft) !important; color: var(--accent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent) !important;
+}
+
+/* ─────────── Controls ─────────── */
+.btn {
+  border-radius: var(--radius) !important;
+  font-weight: 550 !important;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--sh-xs);
+  transition: background .15s, box-shadow .15s, border-color .15s, transform .08s !important;
+}
+.btn:hover { background: var(--surface-2); }
+.btn:active { transform: translateY(.5px); }
+.btn-accent, .btn.btn-accent {
+  background: var(--accent) !important;
+  border-color: color-mix(in srgb, var(--accent-ink) 70%, var(--accent)) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 2px rgba(16, 24, 40, .12), 0 2px 6px -2px color-mix(in srgb, var(--accent) 45%, transparent) !important;
+}
+.btn-accent:hover, .btn.btn-accent:hover { background: var(--accent-ink) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 1px 2px rgba(16, 24, 40, .14), 0 6px 14px -4px color-mix(in srgb, var(--accent) 45%, transparent) !important; }
+.btn-ghost { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+.btn-ghost:hover { background: color-mix(in srgb, var(--ink) 5%, transparent) !important; }
+.iconbtn { border-radius: 9px !important; border: 1px solid var(--line) !important; background: var(--surface) !important; box-shadow: var(--sh-xs); color: var(--ink-3); transition: color .15s, background .15s; }
+.iconbtn:hover { color: var(--ink) !important; background: var(--surface-2) !important; }
+
+/* Inputs and search fields. */
+.fsearch, .fselect, .search, .cat-search,
+.form-field input, .form-field select, .form-field textarea, .pf-main input, .pf-main select, .pf-main textarea {
+  border-radius: var(--radius) !important;
+  border: 1px solid var(--line-strong) !important;
+  background: var(--surface) !important;
+  box-shadow: var(--sh-xs) !important;
+  transition: border-color .15s, box-shadow .15s !important;
+}
+.fsearch:focus-within, .fselect:focus-within, .search:focus-within, .cat-search:focus-within,
+.form-field input:focus, .form-field select:focus, .form-field textarea:focus,
+.pf-main input:focus, .pf-main select:focus, .pf-main textarea:focus {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong)) !important;
+  box-shadow: 0 0 0 4px var(--accent-ring) !important;
+  outline: none !important;
+}
+:where(button, a, [role="button"], input, select, textarea):focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px color-mix(in srgb, var(--accent) 55%, transparent) !important;
+}
+
+/* Filter chips: soft tint when on, not a solid blue slab. */
+.fchip { border-color: var(--line) !important; box-shadow: var(--sh-xs); font-weight: 500 !important; transition: all .15s; }
+.fchip:hover { border-color: var(--line-strong) !important; }
+.fchip[aria-pressed="true"] {
+  background: var(--accent-soft) !important; color: var(--accent-ink) !important;
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent) !important;
+  box-shadow: none;
+}
+.fchip[aria-pressed="true"] .fchip-n { color: var(--accent) !important; }
+
+/* Segmented controls: a tray with a raised selected segment. */
+.fseg, .seg {
+  background: var(--surface-3) !important; border: 0 !important;
+  border-radius: 10px !important; padding: 3px; gap: 2px; overflow: visible !important;
+}
+.fseg button, .seg button { border: 0 !important; border-radius: 8px !important; height: 30px; color: var(--ink-3) !important; transition: background .15s, color .15s, box-shadow .15s; }
+.fseg button + button { border-left: 0 !important; }
+.fseg button:hover, .seg button:hover { color: var(--ink) !important; }
+.fseg button[aria-pressed="true"], .seg button[aria-pressed="true"] {
+  background: var(--surface) !important; color: var(--ink) !important;
+  box-shadow: var(--sh-sm) !important;
+}
+
+/* ─────────── Tables ─────────── */
+.emp-table thead th, .port-table thead th, .tbl thead th {
+  background: var(--surface-2) !important;
+  color: var(--ink-3) !important; font-weight: 550 !important; font-size: 12px !important;
+  border-bottom: 1px solid var(--line) !important;
+}
+.emp-table tbody td, .port-table tbody td, .tbl tbody td { border-bottom: 1px solid var(--line-2) !important; }
+.emp-table tbody tr, .port-table tbody tr { transition: background .12s; }
+.emp-table tbody tr:hover, .port-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 3.5%, var(--surface)) !important; }
+.tbl-scroll, .card:has(> .emp-table) { border-radius: var(--radius-lg); }
+.tbl-scroll > .emp-table, .tbl-scroll > .port-table {
+  border: 1px solid var(--line) !important; border-radius: var(--radius-lg) !important;
+  box-shadow: var(--sh-sm) !important; overflow: hidden; background: var(--surface);
+}
+
+/* ─────────── Pills, badges, progress ─────────── */
+.pill {
+  border-radius: 999px !important; font-weight: 550 !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent);
+  border: 0 !important;
+}
+.pill.ok { background: var(--ok-soft) !important; color: var(--ok) !important; }
+.pill.warn { background: var(--warn-soft) !important; color: var(--warn) !important; }
+.pill.danger, .pill.bad { background: var(--danger-soft) !important; color: var(--danger) !important; }
+.pbar, .stockbar { border-radius: 999px !important; background: var(--surface-3) !important; }
+.pbar > *, .pbar-fill, .rank-bar > * { border-radius: 999px !important; }
+.pbar i:not(.is-warn):not(.is-bad), .credit-bar i:not(.is-warn):not(.is-bad) {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, #fff), var(--accent)) !important;
+}
+
+/* ─────────── Overlays ─────────── */
+.modal-bg, .drawer { background: rgba(15, 20, 36, .32) !important; backdrop-filter: blur(6px) saturate(120%) !important; }
+.modal, .od-drawer, .drawer-pnl, .cmd, .cmdk {
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--sh-lg) !important;
+}
+.modal, .od-drawer { border-radius: 20px !important; }
+.modal-hd, .od-hd { border-bottom-color: var(--line-2) !important; }
+.modal-foot { background: var(--surface-2) !important; border-top: 1px solid var(--line-2) !important; }
+
+/* Assistant button: lighter and on-brand instead of a black disc. */
+.ai-fab {
+  background: linear-gradient(140deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #7C5CFF)) !important;
+  color: #fff !important; border: 0 !important;
+  box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--accent) 60%, transparent), inset 0 1px 0 rgba(255, 255, 255, .25) !important;
+  transition: transform .2s ease, box-shadow .2s ease !important;
+}
+.ai-fab:hover { transform: translateY(-2px) scale(1.03); }
+
+/* Soft entrance for page content. */
+@media (prefers-reduced-motion: no-preference) {
+  .page > *, .port-main > :not(.mbar) { animation: mz-rise .32s cubic-bezier(.2, .8, .2, 1) both; }
+  @keyframes mz-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+}
