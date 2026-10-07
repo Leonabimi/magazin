@@ -1,5 +1,7 @@
 // ui.jsx — shared UI primitives (icons, badges, atoms)
 
+import { STAGES } from './data.jsx'
+
 const Icon = ({ name, size = 16, stroke = 1.5, className = "" }) => {
   const s = size;
   const props = { width: s, height: s, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: stroke, strokeLinecap: "round", strokeLinejoin: "round", className: `ic ${className}` };
@@ -68,10 +70,10 @@ const Pill = ({ kind, children, dot }) => (
 );
 
 const Pipeline = ({ stage }) => {
-  const idx = window.STAGES.findIndex(s => s.id === stage);
+  const idx = STAGES.findIndex(s => s.id === stage);
   return (
     <div className="pipe">
-      {window.STAGES.map((s, i) => (
+      {STAGES.map((s, i) => (
         <div key={s.id} className={`pipe-step ${i < idx ? "done" : ""} ${i === idx ? "active" : ""}`}>
           {s.label.split(" ")[0]}
         </div>
@@ -83,4 +85,4 @@ const Pipeline = ({ stage }) => {
 const fmtMoney = (n) => "€" + n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtInt = (n) => n.toLocaleString("en-GB");
 
-Object.assign(window, { Icon, Avatar, StockBar, Pill, Pipeline, fmtMoney, fmtInt });
+export { Icon, Avatar, StockBar, Pill, Pipeline, fmtMoney, fmtInt };

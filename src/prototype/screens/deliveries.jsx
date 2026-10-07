@@ -1,5 +1,12 @@
 // screens/deliveries.jsx — Dispatch screen
 
+import * as React from 'react'
+import api from '../../api.js'
+import { OrderDetail } from './order-detail.jsx'
+import { EmptyState, PageHead } from './shared.jsx'
+import { Avatar, Icon, Pill } from '../ui.jsx'
+import { current, mzApp, toast } from '../runtime.js'
+
 function DeliveriesScreen({ orders, setOrders, employees }) {
   const drivers = employees.filter(e => e.role === "driver");
   // "Ready to dispatch" = picked (stage=delivery) but no driver assigned yet.
@@ -13,12 +20,12 @@ function DeliveriesScreen({ orders, setOrders, employees }) {
   // Dispatch only assigns a driver; stage stays at `delivery`. Stock decrement
   // already happened when the warehouse marked the order picked.
   const dispatch = async (id, driverName) => {
-    if (window.__mzApp?.live) {
+    if (mzApp.current?.live) {
       const order = orders.find(o => o.id === id);
       const drv = drivers.find(d => d.name === driverName);
       if (order && drv?.userId) {
-        try { await window.api.assignDriver(order.apiId, drv.userId); await window.__mzApp.reload(); }
-        catch (ex) { window.toast?.(ex.message || "Assign failed", { kind: "danger" }); }
+        try { await api.assignDriver(order.apiId, drv.userId); await mzApp.current.reload(); }
+        catch (ex) { toast(ex.message || "Assign failed", { kind: "danger" }); }
       }
       return;
     }
@@ -127,8 +134,8 @@ function DeliveriesScreen({ orders, setOrders, employees }) {
       )}
     </div>
 
-    {openOrder && <OrderDetail order={openOrder} role="manager" products={window.PRODUCTS} onClose={() => setOpenOrder(null)} />}
+    {openOrder && <OrderDetail order={openOrder} role="manager" products={current.PRODUCTS} onClose={() => setOpenOrder(null)} />}
   </>);
 }
 
-window.DeliveriesScreen = DeliveriesScreen;
+export { DeliveriesScreen };

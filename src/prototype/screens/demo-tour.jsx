@@ -4,6 +4,8 @@
 // login screen, which signs in as the demo owner). Drives the owner shell route
 // and spotlights key UI, auto-advancing with play/pause/prev/next/skip controls.
 
+import * as React from 'react'
+
 const DEMO_STEPS = [
   {
     center: true,
@@ -201,5 +203,4 @@ function DemoTour({ route, setRoute, onExit, onEnter }) {
   );
 }
 
-window.DemoTour = DemoTour;
-window.DEMO_STEPS = DEMO_STEPS;
+export { DemoTour, DEMO_STEPS };

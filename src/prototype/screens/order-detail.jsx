@@ -1,8 +1,13 @@
 // screens/order-detail.jsx — shared order drawer, used by every role
 
+import * as React from 'react'
+import { STAGES, computeOrderTotals } from '../data.jsx'
+import { FormField } from './shared.jsx'
+import { Avatar, Icon, Pill, Pipeline } from '../ui.jsx'
+
 function OrderDetail({ order, role = "manager", onClose, onAdvance, onAction, onCancel, products = [] }) {
   if (!order) return null;
-  const stageIdx = window.STAGES.findIndex(s => s.id === order.stage);
+  const stageIdx = STAGES.findIndex(s => s.id === order.stage);
   const slaMinutes = 45;
   const placedHM = order.placed || "—";
   const stockOk = order.lines.every(l => {
@@ -101,7 +106,7 @@ function actionLabel(role, stage) {
 }
 
 function OverviewTab({ order, products, stockOk, overCredit, creditUsed }) {
-  const totals = window.computeOrderTotals(order, products);
+  const totals = computeOrderTotals(order, products);
   return (
     <div className="od-grid-2">
       <div className="od-section">
@@ -199,7 +204,7 @@ function NotesTab({ order }) {
 }
 
 function InvoiceTab({ order, products }) {
-  const totals = window.computeOrderTotals(order, products);
+  const totals = computeOrderTotals(order, products);
   // Group VAT by rate so a multi-rate order shows the breakdown correctly.
   const byRate = {};
   for (const l of order.lines) {
@@ -328,4 +333,4 @@ function ProofTab({ order }) {
   );
 }
 
-window.OrderDetail = OrderDetail;
+export { OrderDetail };

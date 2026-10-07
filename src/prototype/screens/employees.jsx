@@ -1,40 +1,47 @@
 // screens/employees.jsx — owner-only
 
+import * as React from 'react'
+import api from '../../api.js'
+import { ROLE_OPTIONS } from '../data.jsx'
+import { EmptyState, FormField, Modal, PageHead } from './shared.jsx'
+import { Icon, Pill } from '../ui.jsx'
+import { mzApp, toast } from '../runtime.js'
+
 function EmployeesScreen({ employees, setEmployees }) {
   const [open, setOpen] = React.useState(false);
   const [edit, setEdit] = React.useState(null);
 
   const addEmp = async (e) => {
-    if (window.__mzApp?.live) {
+    if (mzApp.current?.live) {
       try {
-        const r = await window.api.inviteEmployee(e);
-        await window.__mzApp.reload();
-        window.toast?.(
+        const r = await api.inviteEmployee(e);
+        await mzApp.current.reload();
+        toast(
           r?.tempPassword
             ? `${e.name} invited · temp password ${r.tempPassword}`
             : `${e.name} invited`,
           { kind: "ok", ttl: 9000 }
         );
       } catch (ex) {
-        window.toast?.(ex.message || "Invite failed", { kind: "danger" });
+        toast(ex.message || "Invite failed", { kind: "danger" });
       }
       setOpen(false);
       return;
     }
     // Use the same EMP-NN scheme as the seed data, with `joined` (not `added`)
     // to match the seed field name.
-    setEmployees(prev => [...prev, { ...e, id: `EMP-${String(prev.length + 1).padStart(2, "0")}`, joined: "Just now", color: window.ROLE_OPTIONS.find(r => r.id === e.role).color }]);
+    setEmployees(prev => [...prev, { ...e, id: `EMP-${String(prev.length + 1).padStart(2, "0")}`, joined: "Just now", color: ROLE_OPTIONS.find(r => r.id === e.role).color }]);
     setOpen(false);
   };
   const remove = async (id) => {
-    if (window.__mzApp?.live) {
+    if (mzApp.current?.live) {
       const emp = employees.find(e => e.id === id);
       try {
-        await window.api.removeMember(id);
-        await window.__mzApp.reload();
-        window.toast?.(`${emp?.name || "Member"} removed`, { kind: "warn" });
+        await api.removeMember(id);
+        await mzApp.current.reload();
+        toast(`${emp?.name || "Member"} removed`, { kind: "warn" });
       } catch (ex) {
-        window.toast?.(ex.message || "Remove failed", { kind: "danger" });
+        toast(ex.message || "Remove failed", { kind: "danger" });
       }
       return;
     }
@@ -68,7 +75,7 @@ function EmployeesScreen({ employees, setEmployees }) {
       <div className="page-body">
         <div className="emp-grid">
           {employees.map(e => {
-            const r = window.ROLE_OPTIONS.find(o => o.id === e.role);
+            const r = ROLE_OPTIONS.find(o => o.id === e.role);
             return (
               <div className="emp-card" key={e.id}>
                 <div className="emp-card-hd">
@@ -113,7 +120,7 @@ function EmployeeForm({ onSubmit, onClose }) {
       <FormField label="Phone (optional)"><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+34 600 000 000" /></FormField>
       <FormField label="Role">
         <div className="role-pick">
-          {window.ROLE_OPTIONS.map(r => (
+          {ROLE_OPTIONS.map(r => (
             <button key={r.id} type="button" className={`role-tile ${role === r.id ? "sel" : ""}`} onClick={() => setRole(r.id)}>
               <div className="role-av" style={{ background: r.color, width: 28, height: 28, borderRadius: 8, fontSize: 11 }}>{r.name[0]}</div>
               <div style={{ flex: 1 }}>
@@ -132,4 +139,4 @@ function EmployeeForm({ onSubmit, onClose }) {
   );
 }
 
-window.EmployeesScreen = EmployeesScreen;
+export { EmployeesScreen };

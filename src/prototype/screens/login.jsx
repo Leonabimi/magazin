@@ -1,5 +1,9 @@
 // screens/login.jsx
 
+import * as React from 'react'
+import api from '../../api.js'
+import { Icon } from '../ui.jsx'
+
 function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   const [portal, setPortal] = React.useState("owner"); // owner | client | staff
   const [email, setEmail] = React.useState("owner@northwind.test");
@@ -24,16 +28,16 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   // Build the prototype user object from a live /auth/login + /me response.
   async function liveUser() {
     if (portal === "owner" && mode === "signup") {
-      const r = await window.api.signup(email, password, name || "Owner", company || "My Distribution Co.");
+      const r = await api.signup(email, password, name || "Owner", company || "My Distribution Co.");
       return { type: "owner", live: true, email, name: r.user.name, company: r.workspace.name, role: "owner", permissions: [] };
     }
-    await window.api.login(email, password, portal);
-    const me = await window.api.me();
+    await api.login(email, password, portal);
+    const me = await api.me();
     const base = { live: true, email, role: me.role, permissions: me.permissions || [] };
     if (me.memberType === "client_user") {
       let biz = me.business ? { ...me.business } : null;
       try {
-        const all = await window.api.businesses();
+        const all = await api.businesses();
         const full = all.find(b => b.id === me.business?.id);
         if (full) biz = full;
       } catch {}
@@ -236,4 +240,4 @@ function Field({ label, icon, children }) {
   );
 }
 
-window.LoginScreen = LoginScreen;
+export { LoginScreen };

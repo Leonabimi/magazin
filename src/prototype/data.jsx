@@ -164,9 +164,4 @@ function applyOrderTransition({ order, toStage, products, setProducts, actorName
   return updates;
 }
 
-Object.assign(window, {
-  SEED_CLIENTS, SEED_PRODUCTS, SEED_ORDERS, SEED_DRIVERS, SEED_EMPLOYEES, SEED_ACTIVITY,
-  STAGES, ROLE_OPTIONS, pickColor, applyOrderTransition, computeOrderTotals,
-  CLIENTS: SEED_CLIENTS, PRODUCTS: SEED_PRODUCTS, ORDERS: SEED_ORDERS,
-  DRIVERS: SEED_DRIVERS, ACTIVITY: SEED_ACTIVITY,
-});
+export { SEED_CLIENTS, SEED_PRODUCTS, SEED_ORDERS, SEED_DRIVERS, SEED_EMPLOYEES, SEED_ACTIVITY, STAGES, ROLE_OPTIONS, pickColor, applyOrderTransition, computeOrderTotals };

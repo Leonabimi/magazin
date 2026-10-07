@@ -1,5 +1,13 @@
 // screens/employee-shell.jsx — sidebar workspace with Tasks / Done / role-specific tools
 
+import * as React from 'react'
+import api from '../../api.js'
+import { ProductsScreen } from '../app.jsx'
+import { STAGES, applyOrderTransition } from '../data.jsx'
+import { OrderDetail } from './order-detail.jsx'
+import { Avatar, Icon, Pill } from '../ui.jsx'
+import { mzApp, toast } from '../runtime.js'
+
 const ROLE_THEME = {
   manager:   { name: "General Manager", glyph: "★", color: "linear-gradient(135deg,#3B82F6,#1E3A8A)", action: "Approve",        from: "pending",   to: "approved" },
   finance:   { name: "Finance",         glyph: "€", color: "linear-gradient(135deg,#10B981,#065F46)", action: "Generate invoice", from: "approved",  to: "picking"  },
@@ -11,7 +19,7 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
   const me = user.emp;
   const theme = ROLE_THEME[me.role] || ROLE_THEME.manager;
   const myQueue = orders.filter(o => o.stage === theme.from);
-  const myDone  = orders.filter(o => window.STAGES.findIndex(s => s.id === o.stage) > window.STAGES.findIndex(s => s.id === theme.from));
+  const myDone  = orders.filter(o => STAGES.findIndex(s => s.id === o.stage) > STAGES.findIndex(s => s.id === theme.from));
   const [route, setRoute] = React.useState("tasks");
   const [open, setOpen] = React.useState(null);
 
@@ -22,14 +30,14 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
   const advance = async (id) => {
     const order = orders.find(o => o.id === id);
     if (!order) return;
-    if (window.__mzApp?.live) {
-      try { await window.api.advanceOrder(order); await window.__mzApp.reload(); }
-      catch (ex) { window.toast?.(ex.code === "FORBIDDEN" ? "Your role can't perform this step" : (ex.message || "Action failed"), { kind: "danger" }); }
+    if (mzApp.current?.live) {
+      try { await api.advanceOrder(order); await mzApp.current.reload(); }
+      catch (ex) { toast(ex.code === "FORBIDDEN" ? "Your role can't perform this step" : (ex.message || "Action failed"), { kind: "danger" }); }
       setOpen(null); setSel(new Set());
       return;
     }
     const actorName = me.role === "driver" ? me.name : null;
-    const updates = window.applyOrderTransition({ order, toStage: theme.to, products, setProducts, actorName });
+    const updates = applyOrderTransition({ order, toStage: theme.to, products, setProducts, actorName });
     setOrders(prev => prev.map(o => o.id === id ? { ...o, ...updates } : o));
     setOpen(null);
     setSel(new Set());
@@ -166,7 +174,7 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
                     <td className="mono"><b>{o.id}</b></td>
                     <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={24} /><span>{o.client.name}</span></div></td>
                     <td className="mono"><b>€{o.total.toFixed(2)}</b></td>
-                    <td><Pill kind="ok" dot>{window.STAGES.find(s => s.id === o.stage)?.label}</Pill></td>
+                    <td><Pill kind="ok" dot>{STAGES.find(s => s.id === o.stage)?.label}</Pill></td>
                     <td className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{o.placed}</td>
                     <td style={{ textAlign: "right" }}><button className="btn btn-sm" onClick={e => { e.stopPropagation(); setOpen(o); }}><Icon name="eye" size={11} />Open</button></td>
                   </tr>
@@ -265,7 +273,7 @@ function ManagerAttention({ orders, products, businesses, onJump }) {
 }
 
 function ManagerTeamLoad({ orders }) {
-  const byStage = window.STAGES.map(s => ({ ...s, count: orders.filter(o => o.stage === s.id).length, value: orders.filter(o => o.stage === s.id).reduce((a,o)=>a+o.total,0) }));
+  const byStage = STAGES.map(s => ({ ...s, count: orders.filter(o => o.stage === s.id).length, value: orders.filter(o => o.stage === s.id).reduce((a,o)=>a+o.total,0) }));
   return (
     <div className="emp-load-grid">
       {byStage.map(s => (
@@ -364,4 +372,4 @@ function ProgressRing({ pct, small }) {
 
 function PortEmpty({ icon, title, body }) { return <div className="empty-hero" style={{ marginTop: 8 }}><div className="empty-glow" /><div className="empty-ic"><Icon name={icon} size={28} /></div><h3>{title}</h3><p>{body}</p></div>; }
 
-window.EmployeeShell = EmployeeShell;
+export { EmployeeShell };

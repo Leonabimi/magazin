@@ -1,5 +1,14 @@
 // screens/client-portal.jsx — sidebar layout with Products / Orders / Invoices / Tracking
 
+import * as React from 'react'
+import api from '../../api.js'
+import { STAGES } from '../data.jsx'
+import { ClientCatalog, ProductDrawer } from './client-catalog.jsx'
+import { ClientDashboard } from './client-dashboard.jsx'
+import { OrderDetail } from './order-detail.jsx'
+import { Avatar, Icon, Pill, Pipeline } from '../ui.jsx'
+import { mzApp } from '../runtime.js'
+
 function ClientPortal({ user, businesses, setBusinesses, products, setProducts, orders, setOrders, onSignOut }) {
   const biz = user.biz || businesses[0];
   const [route, setRoute] = React.useState("dashboard");
@@ -62,7 +71,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
       setTimeout(() => setToast(null), 2600);
       return;
     }
-    if (window.__mzApp?.live) {
+    if (mzApp.current?.live) {
       placingRef.current = true;
       setPlacing(true);
       try {
@@ -78,9 +87,9 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         if (!idemKeyRef.current) {
           idemKeyRef.current = window.crypto?.randomUUID?.() || `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         }
-        const r = await window.api.placeOrder(biz.id, apiLines, idemKeyRef.current);
+        const r = await api.placeOrder(biz.id, apiLines, idemKeyRef.current);
         idemKeyRef.current = null;
-        await window.__mzApp.reload();
+        await mzApp.current.reload();
         setCart([]); setCartOpen(false); setRoute("orders");
         setToast(`Order ${r.order?.code || ""} placed — stock reserved`); setTimeout(() => setToast(null), 2600);
       } catch (ex) {
@@ -270,7 +279,7 @@ function MyOrdersView({ orders, onOpen }) {
               <td>{o.placed}</td>
               <td>{o.items}</td>
               <td className="mono"><b>€{o.total.toFixed(2)}</b></td>
-              <td><Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : "accent"} dot>{window.STAGES.find(s => s.id === o.stage)?.label}</Pill></td>
+              <td><Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : "accent"} dot>{STAGES.find(s => s.id === o.stage)?.label}</Pill></td>
               <td style={{ textAlign: "right" }}><button className="btn btn-sm" onClick={e => { e.stopPropagation(); onOpen(o); }}><Icon name="eye" size={11} />Details</button></td>
             </tr>
           ))}
@@ -372,4 +381,4 @@ function PortEmpty({ icon, title, body }) {
   return <div className="empty-hero" style={{ marginTop: 8 }}><div className="empty-glow" /><div className="empty-ic"><Icon name={icon} size={28} /></div><h3>{title}</h3><p>{body}</p></div>;
 }
 
-window.ClientPortal = ClientPortal;
+export { ClientPortal };

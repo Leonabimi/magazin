@@ -1,5 +1,8 @@
 // screens/analytics.jsx — business analytics
 
+import { PageHead } from './shared.jsx'
+import { Avatar, Icon } from '../ui.jsx'
+
 function AnalyticsScreen({ orders, products, businesses, employees }) {
   const totalRev = orders.reduce((s,o)=>s+o.total,0);
   const delivered = orders.filter(o => o.stage === "delivered");
@@ -136,4 +139,4 @@ function AnalyticsScreen({ orders, products, businesses, employees }) {
   </>);
 }
 
-window.AnalyticsScreen = AnalyticsScreen;
+export { AnalyticsScreen };

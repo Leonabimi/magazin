@@ -4,6 +4,13 @@
 // `invoice` pipeline step) and supports recording payments / voiding.
 // Offline mode: synthesises invoices from orders so the demo still populates.
 
+import * as React from 'react'
+import api from '../../api.js'
+import { computeOrderTotals } from '../data.jsx'
+import { EmptyState, FormField, Modal, PageHead } from './shared.jsx'
+import { Avatar, Icon, Pill } from '../ui.jsx'
+import { current, toast } from '../runtime.js'
+
 function InvoicesScreen({ orders, setOrders, invoices: liveInvoices = [], live = false, onRefresh }) {
   if (live) return <LiveInvoices invoices={liveInvoices} onRefresh={onRefresh} />;
   return <MockInvoices orders={orders} setOrders={setOrders} />;
@@ -93,16 +100,16 @@ function LiveInvoices({ invoices, onRefresh }) {
     </div>
 
     {openInv && <LiveInvoiceDoc inv={openInv} onClose={() => setOpenInv(null)} onPay={() => { setPayFor(openInv); setOpenInv(null); }} onVoid={async () => {
-      try { await window.api.voidInvoice(openInv.id); window.toast?.(`${openInv.code} voided`, { kind: "warn" }); setOpenInv(null); onRefresh?.(); }
-      catch (ex) { window.toast?.(ex.message || "Void failed", { kind: "danger" }); }
+      try { await api.voidInvoice(openInv.id); toast(`${openInv.code} voided`, { kind: "warn" }); setOpenInv(null); onRefresh?.(); }
+      catch (ex) { toast(ex.message || "Void failed", { kind: "danger" }); }
     }} />}
 
     {payFor && <PaymentModal inv={payFor} onClose={() => setPayFor(null)} onDone={async (amount, method, reference) => {
       try {
-        await window.api.payInvoice(payFor.id, amount, method, reference);
-        window.toast?.(`Payment of €${Number(amount).toFixed(2)} recorded`, { kind: "ok" });
+        await api.payInvoice(payFor.id, amount, method, reference);
+        toast(`Payment of €${Number(amount).toFixed(2)} recorded`, { kind: "ok" });
         setPayFor(null); onRefresh?.();
-      } catch (ex) { window.toast?.(ex.message || "Payment failed", { kind: "danger" }); }
+      } catch (ex) { toast(ex.message || "Payment failed", { kind: "danger" }); }
     }} />}
   </>);
 }
@@ -220,7 +227,7 @@ function MockInvoices({ orders, setOrders }) {
       <table className="emp-table">
         <thead><tr><th>Invoice</th><th>Customer</th><th>Order</th><th>Issued</th><th>Due</th><th>Subtotal</th><th>VAT</th><th>Total</th><th>Status</th><th></th></tr></thead>
         <tbody>{filtered.map(inv => {
-          const totals = window.computeOrderTotals(inv.order, window.PRODUCTS);
+          const totals = computeOrderTotals(inv.order, current.PRODUCTS);
           const sub = totals.subtotal;
           const vat = totals.vatTotal;
           return (
@@ -249,11 +256,11 @@ function MockInvoices({ orders, setOrders }) {
 
 function InvoicePreview({ inv, onClose }) {
   const o = inv.order;
-  const totals = window.computeOrderTotals(o, window.PRODUCTS);
+  const totals = computeOrderTotals(o, current.PRODUCTS);
   // Group VAT by rate so multi-rate orders show the correct breakdown.
   const byRate = {};
   for (const l of o.lines) {
-    const p = (window.PRODUCTS || []).find(p => p.sku === l.sku);
+    const p = (current.PRODUCTS || []).find(p => p.sku === l.sku);
     const rate = p?.vat ?? 21;
     const lineTotal = l.price * l.qty;
     const sub = lineTotal / (1 + rate / 100);
@@ -310,4 +317,4 @@ function InvoicePreview({ inv, onClose }) {
   );
 }
 
-window.InvoicesScreen = InvoicesScreen;
+export { InvoicesScreen };
