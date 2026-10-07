@@ -26,7 +26,7 @@ RUN npm ci --omit=dev
 
 # ── 3. Runtime ────────────────────────────────────────────────────────────
 FROM node:24-bookworm-slim
-ENV NODE_ENV=production PORT=3001 HOST=0.0.0.0 DATABASE_PATH=/data/magazin.db DB_VIEWER=off
+ENV NODE_ENV=production PORT=3001 HOST=0.0.0.0 DATABASE_PATH=/data/magazin.db BACKUP_DIR=/data/backups DB_VIEWER=off
 WORKDIR /app/backend
 COPY --from=api-deps /app/backend/node_modules ./node_modules
 COPY backend/package.json ./

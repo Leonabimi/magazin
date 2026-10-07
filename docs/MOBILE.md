@@ -31,7 +31,10 @@ docker run -d --name magazin -p 3001:3001 \
 
 - Put it behind HTTPS, for example Caddy, nginx or a host such as Fly.io, Render or Railway.
   The installable web app needs HTTPS, and app stores expect it.
-- Data lives in the `/data` volume (SQLite). Back that volume up.
+- Data lives in the `/data` volume (SQLite). The image writes a consistent
+  backup to `/data/backups` at start-up and every 24 hours, keeping the last 14
+  (`BACKUP_KEEP`). Copy that folder off the server too, for example with a
+  nightly `rsync`. To take one by hand: `docker exec magazin npm run backup`.
 - The image builds a **client** version with `VITE_DEMO=0`: no demo accounts,
   no guided tour, and no fallback to sample data when the server is down. For
   a demo server, build with `--build-arg VITE_DEMO=1`.
