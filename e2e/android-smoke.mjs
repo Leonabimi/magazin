@@ -66,8 +66,10 @@ try {
   await page.locator('.topbar-menu, .mbar button').first().click()
   await page.waitForTimeout(400)
   await shot('owner-drawer')
-  await page.keyboard.press('Escape').catch(() => {})
-  await page.locator('.nav-scrim').click().catch(() => {})
+  // Hardware back closes the drawer (and must not leave the app).
+  await device.shell('input keyevent KEYCODE_BACK')
+  await page.waitForTimeout(600)
+  check(await page.locator('.nav-scrim').count() === 0, 'back button closed the menu drawer')
   await page.locator('.tab:has-text("Orders")').click()
   await page.waitForTimeout(1500)
   await shot('owner-orders')
