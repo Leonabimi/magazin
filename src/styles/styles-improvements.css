@@ -75,7 +75,7 @@
 .act-danger { background: var(--danger); }
 .act-info { background: var(--info); }
 .act-msg { font-size: 13px; color: var(--ink); line-height: 1.4; }
-.act-meta { font-size: 11.5px; color: var(--ink-3); margin-top: 3px; }
+.act-meta { font-size: 12px; color: var(--ink-3); margin-top: 3px; }
 
 /* ===== Command palette ===== */
 .cmd-back {
@@ -116,7 +116,7 @@
   outline: 0;
   background: transparent;
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
   color: var(--ink);
 }
 .cmd-list {
@@ -146,14 +146,14 @@
   flex-shrink: 0;
 }
 .cmd-row[aria-selected="true"] .cmd-ic { background: var(--accent-soft); color: var(--accent-ink); }
-.cmd-lbl { font-size: 13.5px; font-weight: 500; }
-.cmd-sub { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; }
+.cmd-lbl { font-size: 14px; font-weight: 500; }
+.cmd-sub { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
 .cmd-type {
-  font-size: 11px;
-  font-family: var(--mono);
+  font-size: 12px;
+  font-family: var(--font);
   color: var(--ink-3);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  text-transform: none;
+  letter-spacing: 0;
 }
 .cmd-empty { padding: 24px; text-align: center; color: var(--ink-3); }
 .cmd-foot {
@@ -162,7 +162,7 @@
   padding: 10px 14px;
   border-top: 1px solid var(--line);
   background: var(--surface-2);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink-3);
 }
 .cmd-foot .kbd { margin-right: 4px; }
@@ -184,7 +184,7 @@
   flex-direction: column;
   gap: 2px;
 }
-.recap-kpi .lbl { font-size: 10.5px; font-family: var(--mono); color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.recap-kpi .lbl { font-size: 12px; font-family: var(--font); color: var(--ink-3); text-transform: none; letter-spacing: 0; }
 .recap-kpi .val { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .recap-sec { margin-top: 14px; }
 .recap-sec h4 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
@@ -213,8 +213,8 @@
 .attn-tile:hover { border-color: var(--line-strong); transform: translateY(-1px); }
 .attn-tile.warn { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); background: color-mix(in srgb, var(--warn-soft) 30%, var(--surface)); }
 .attn-tile.danger { border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); background: color-mix(in srgb, var(--danger-soft) 30%, var(--surface)); }
-.attn-hd { display: flex; align-items: center; gap: 8px; color: var(--ink-3); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; font-family: var(--mono); }
-.attn-val { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin: 6px 0 4px; }
+.attn-hd { display: flex; align-items: center; gap: 8px; color: var(--ink-3); font-size: 12px; text-transform: none; letter-spacing: 0; font-family: var(--font); }
+.attn-val { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; margin: 6px 0 4px; }
 .attn-sub { font-size: 12px; color: var(--ink-3); }
 .attn-tile.warn .attn-hd { color: var(--warn); }
 .attn-tile.danger .attn-hd { color: var(--danger); }
@@ -272,7 +272,7 @@
   flex-shrink: 0;
 }
 .reorder-card .body { flex: 1; min-width: 0; }
-.reorder-card .title { font-size: 13.5px; font-weight: 600; }
+.reorder-card .title { font-size: 14px; font-weight: 600; }
 .reorder-card .sub { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
 
 /* ===== Stock badges on client catalog ===== */
@@ -284,7 +284,7 @@
   border: 1px solid var(--line);
   padding: 3px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   display: flex;
   align-items: center;

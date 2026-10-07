@@ -36,7 +36,7 @@
   padding: 9px 12px;
   background: transparent; border: 0;
   border-radius: 9px;
-  font: inherit; font-size: 13.5px; font-weight: 500;
+  font: inherit; font-size: 14px; font-weight: 500;
   color: var(--ink-2); cursor: pointer;
   text-align: left; width: 100%;
   transition: background .12s, color .12s;
@@ -50,7 +50,7 @@
 .port-nav-item[aria-current="page"] svg { color: var(--accent); }
 .port-nav-item > span:first-of-type { flex: 1; }
 .port-badge {
-  font-family: var(--mono); font-size: 10.5px; font-weight: 600;
+  font-family: var(--mono); font-size: 12px; font-weight: 600;
   padding: 2px 7px; border-radius: 999px;
   background: var(--surface-3); color: var(--ink-2);
   min-width: 22px; text-align: center;
@@ -76,7 +76,7 @@
   border: 1px solid var(--line);
   border-radius: 12px;
 }
-.emp-side-stat .lbl { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); margin-bottom: 8px; }
+.emp-side-stat .lbl { font-family: var(--font); font-size: 12px; text-transform: none; letter-spacing: 0; color: var(--ink-3); margin-bottom: 8px; }
 .emp-side-ring { display: flex; align-items: center; gap: 10px; }
 
 .port-side-foot { padding: 6px; }
@@ -88,7 +88,7 @@
   background: transparent; border: 1px solid var(--line);
   color: var(--ink-2);
   border-radius: 9px;
-  font: inherit; font-size: 12.5px; font-weight: 500;
+  font: inherit; font-size: 13px; font-weight: 500;
   cursor: pointer;
 }
 .port-foot-btn:hover { background: var(--surface-2); color: var(--ink); }
@@ -98,13 +98,13 @@
   display: flex; justify-content: space-between; align-items: flex-end;
   gap: 16px; flex-wrap: wrap;
 }
-.port-hd h1 { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; margin: 0; color: var(--ink); }
-.port-hd .sub { font-size: 13.5px; color: var(--ink-3); margin-top: 4px; }
+.port-hd h1 { font-size: 32px; font-weight: 800; letter-spacing: -0.03em; margin: 0; color: var(--ink); }
+.port-hd .sub { font-size: 14px; color: var(--ink-3); margin-top: 4px; }
 .port-hd-actions { display: flex; gap: 8px; align-items: center; }
 
 .port-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .port-stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
-.port-stat .lbl { font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.06em; }
+.port-stat .lbl { font-family: var(--font); font-size: 12px; color: var(--ink-3); text-transform: none; letter-spacing: 0; }
 .port-stat .val { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin-top: 4px; font-variant-numeric: tabular-nums; }
 
 .port-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -112,15 +112,15 @@
 .port-table {
   width: 100%; border-collapse: separate; border-spacing: 0;
   background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
-  overflow: hidden; font-size: 13.5px;
+  overflow: hidden; font-size: 14px;
 }
-.port-table thead th { text-align: left; padding: 12px 16px; font-size: 11px; font-family: var(--mono); color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.05em; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.port-table thead th { text-align: left; padding: 12px 16px; font-size: 12px; font-family: var(--font); color: var(--ink-3); text-transform: none; letter-spacing: 0; background: var(--surface-2); border-bottom: 1px solid var(--line); }
 .port-table tbody td { padding: 13px 16px; border-bottom: 1px solid var(--line-2); vertical-align: middle; }
 .port-table tbody tr:last-child td { border-bottom: 0; }
 
 .port-track { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; cursor: pointer; transition: transform .15s, box-shadow .15s, border-color .15s; }
 .port-track:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent) 25%, var(--line)); box-shadow: 0 12px 28px -16px rgba(15,18,36,0.18); }
-.port-track-foot { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--ink-3); }
+.port-track-foot { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-3); }
 .port-track-foot span { display: inline-flex; align-items: center; gap: 5px; }
 
 .emp-main-x .port-hd { margin-bottom: 4px; }

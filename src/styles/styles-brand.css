@@ -1,0 +1,39 @@
+/* styles-brand.css — "Depot" brand layer. Loaded LAST.
+   Tokens live in styles-v3.css; this file holds the shared component rules
+   (buttons, labels, numbers, mark) that every screen should agree on. */
+
+/* ── Type ─────────────────────────────────────────────────────────────── */
+html, body { font-family: var(--font); font-size: 14px; }
+body { font-feature-settings: "tnum"; -webkit-font-smoothing: antialiased; }
+h1 em, h2 em, h3 em { font-family: inherit !important; font-style: normal !important; font-weight: inherit !important; background: none !important; -webkit-text-fill-color: currentColor !important; color: inherit !important; }
+
+/* Numbers line up; IDs/SKUs are the only mono text. */
+.num, .tnum, .kpi-val, .money { font-variant-numeric: tabular-nums; }
+.kpi-lbl, .form-lbl, .login-lbl { font-family: var(--font); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-3); }
+
+/* ── Buttons: 28 / 36 / 44 ───────────────────────────────────────────── */
+.btn { height: 36px; padding: 0 14px; font-size: 13px; border-radius: 8px !important; }
+.btn-sm { height: 28px; padding: 0 10px; font-size: 12px; }
+.btn-lg { height: 44px; padding: 0 18px; font-size: 14px; }
+.btn:hover { transform: none; }
+.btn-primary { background: var(--navy-800); border-color: var(--navy-800); color: #fff; }
+.btn-primary:hover { background: var(--navy-700); }
+[data-theme="dark"] .btn-primary { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.iconbtn { min-width: 32px; min-height: 32px; border-radius: 8px; }
+button:focus-visible, [role="button"]:focus-visible, a:focus-visible, .sb-item:focus-visible, .port-nav-item:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+/* ── Mark ─────────────────────────────────────────────────────────────── */
+.sb-mark, .mz-mark { background: var(--navy-800) !important; color: #fff !important; box-shadow: none !important; }
+.mz-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; flex: none; }
+.mz-mark svg { display: block; }
+
+/* ── Semantic KPI states ─────────────────────────────────────────────── */
+.kpi-val.is-bad, .tone-bad { color: var(--danger) !important; }
+.kpi-val.is-warn, .tone-warn { color: var(--warn) !important; }
+.delta-flat { color: var(--ink-3) !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+}

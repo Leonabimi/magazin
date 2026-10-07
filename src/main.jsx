@@ -15,6 +15,7 @@ import './styles/styles-portal-v2.css'
 import './styles/styles-modules.css'
 import './styles/styles-client-v3.css'
 import './styles/styles-improvements.css'
+import './styles/styles-brand.css'
 
 import { App } from './prototype/app.jsx'
 import { ToastHost } from './prototype/improvements.jsx'
