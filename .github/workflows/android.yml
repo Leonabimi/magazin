@@ -18,6 +18,10 @@ on:
     paths: ['android/**', 'src/**', 'public/**', 'capacitor.config.ts', 'package*.json', '.github/workflows/android.yml']
   workflow_dispatch:
 
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -139,7 +143,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: google_apis
+          target: default
           arch: x86_64
           profile: pixel_6
           cores: 4
