@@ -37,6 +37,9 @@ docker run -d --name magazin -p 3001:3001 \
   a demo server, build with `--build-arg VITE_DEMO=1`.
 - `CORS_ORIGIN` can lock down browser origins. The phone app's own origins
   are always allowed.
+- Behind a reverse proxy, add `-e TRUST_PROXY=1` so the sign-in rate limit
+  (8 failed attempts per 15 minutes) sees real client IPs. Leave it off when
+  the container is exposed directly.
 
 **Testing on your own Wi-Fi.** Run `cd backend && npm run dev` on your
 computer. In the app's sign-in screen, enter `http://<your-computer-ip>:3001`

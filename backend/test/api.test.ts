@@ -262,4 +262,13 @@ describe("API integration", () => {
     eq((await api('POST', '/auth/login', { body: { email: 'andreu@leon.es', password: reset.body.tempPassword } })).status, 200, 'temp password signs in')
     eq((await api('POST', `/members/${ownerMember.id}/reset-password`, { tok: owner })).status, 403, 'owner login cannot be reset this way')
   })
+
+  test("login rate limit", async () => {
+    const tryLogin = (password: string) => api('POST', '/auth/login', { body: { email: 'jordi@leon.es', password } })
+    for (let i = 0; i < 8; i++) eq((await tryLogin('nope')).status, 401, `failed attempt ${i + 1}`)
+    const locked = await tryLogin('demo1234')
+    eq(locked.status, 429, 'locked after repeated failures, even with the right password')
+    eq(locked.body.error.code, 'TOO_MANY_ATTEMPTS', 'clear error code')
+    eq((await api('POST', '/auth/login', { body: { email: 'marta@leon.es', password: 'demo1234' } })).status, 200, 'other accounts unaffected')
+  })
 })

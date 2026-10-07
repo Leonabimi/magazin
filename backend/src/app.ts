@@ -25,6 +25,9 @@ export async function buildApp({
   // at / and the API at /api (what a production build calls by default).
   const app = Fastify({
     logger,
+    // Behind a reverse proxy (Caddy, nginx, a PaaS) set TRUST_PROXY=1 so
+    // req.ip — used by the login rate limit — is the real client address.
+    trustProxy: process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true',
     rewriteUrl: (req) => {
       const url = req.url || '/'
       return url === '/api' || url.startsWith('/api/') || url.startsWith('/api?') ? url.slice(4) || '/' : url
