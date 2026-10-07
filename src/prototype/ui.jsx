@@ -1,6 +1,7 @@
 // ui.jsx — shared UI primitives (icons, badges, atoms)
 
 import { STAGES } from './data.jsx'
+import { initials } from './format.js'
 
 const Icon = ({ name, size = 16, stroke = 1.5, className = "" }) => {
   const s = size;
@@ -55,7 +56,7 @@ const Icon = ({ name, size = 16, stroke = 1.5, className = "" }) => {
 };
 
 const Avatar = ({ name, color, size = 24 }) => {
-  const ini = name.split(" ").map(s => s[0]).slice(0, 2).join("").toUpperCase();
+  const ini = initials(name);
   return <span className="av-c" style={{ width: size, height: size, background: color || "var(--ink-3)", fontSize: size * 0.42 }}>{ini}</span>;
 };
 

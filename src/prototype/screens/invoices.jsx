@@ -7,9 +7,10 @@
 import * as React from 'react'
 import api from '../../api.js'
 import { computeOrderTotals } from '../data.jsx'
-import { EmptyState, FormField, Modal, PageHead } from './shared.jsx'
+import { BrandMark, EmptyState, FormField, Modal, PageHead } from './shared.jsx'
 import { Avatar, Icon, Pill } from '../ui.jsx'
-import { current, toast } from '../runtime.js'
+import { current, mzApp, toast } from '../runtime.js'
+import { daysBetween, eur, eur0, fmtDate } from '../format.js'
 
 function InvoicesScreen({ orders, setOrders, invoices: liveInvoices = [], live = false, onRefresh }) {
   if (live) return <LiveInvoices invoices={liveInvoices} onRefresh={onRefresh} />;
@@ -28,14 +29,21 @@ function LiveInvoices({ invoices, onRefresh }) {
     let status = i.status;
     if (status !== "void" && status !== "paid") status = paid > 0 ? "partial" : (i.overdue ? "overdue" : "open");
     return {
-      id: i.id, code: i.code, orderId: i.order_id,
+      id: i.id, code: i.code, orderId: i.order_id, orderCode: i.order_code,
       customer: i.business_name || "—",
       issued: i.issue_date, due: i.due_date,
       subtotal: Number(i.subtotal) || 0, vat: Number(i.vat_total) || 0,
       total, paid, balance: total - paid, status, raw: i,
     };
   };
-  const rows = invoices.map(norm);
+  // Overdue first (oldest due date first), then open, then paid/void.
+  const rank = { overdue: 0, partial: 1, open: 2, draft: 3, paid: 4, void: 5 };
+  const rows = invoices.map(norm).sort((a, b) => (rank[a.status] - rank[b.status]) || String(a.due).localeCompare(String(b.due)));
+  const late = (r) => (r.status === "overdue" || r.status === "partial") ? Math.max(0, daysBetween(r.due) || 0) : 0;
+  const aging = [["Current & 0–30 days", 0, 30], ["31–60 days", 31, 60], ["61–90 days", 61, 90], ["90+ days", 91, Infinity]].map(([label, lo, hi]) => {
+    const inB = rows.filter(r => r.status !== "paid" && r.status !== "void" && late(r) >= lo && late(r) <= hi && (lo > 0 || r.balance > 0));
+    return { label, n: inB.length, amt: inB.reduce((s, r) => s + r.balance, 0) };
+  });
   const filtered = rows.filter(r => tab === "all" || r.status === tab || (tab === "open" && (r.status === "open" || r.status === "overdue" || r.status === "partial")));
 
   const outstanding = rows.filter(r => r.status !== "paid" && r.status !== "void").reduce((s, r) => s + r.balance, 0);
@@ -56,15 +64,23 @@ function LiveInvoices({ invoices, onRefresh }) {
     : <Pill kind="warn" dot>Open</Pill>;
 
   return (<>
-    <PageHead title={<>Invoices <em>& billing</em></>} sub={`${rows.length} invoice${rows.length === 1 ? "" : "s"} · issued on the finance step of each order`} actions={
+    <PageHead title="Invoices" sub={`${rows.length} invoice${rows.length === 1 ? "" : "s"} · overdue first · one invoice per order`} actions={
       <button className="btn" onClick={() => onRefresh?.()}><Icon name="history" size={13} />Refresh</button>
     } />
     <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div className="kpi-grid">
-        <div className="kpi"><div className="kpi-lbl">Outstanding</div><div className="kpi-val tnum">€{outstanding.toFixed(0)}</div><div className="kpi-foot">awaiting payment</div><div className="kpi-ic"><Icon name="invoice" size={20} /></div></div>
-        <div className="kpi"><div className="kpi-lbl">Overdue</div><div className="kpi-val tnum" style={overdue > 0 ? { color: "var(--danger)" } : null}>€{overdue.toFixed(0)}</div><div className="kpi-foot">past due date</div><div className="kpi-ic"><Icon name="alert" size={20} /></div></div>
-        <div className="kpi"><div className="kpi-lbl">Collected</div><div className="kpi-val tnum">€{collected.toFixed(0)}</div><div className="kpi-foot">lifetime payments</div><div className="kpi-ic"><Icon name="check" size={20} /></div></div>
+        <div className="kpi"><div className="kpi-lbl">Outstanding</div><div className="kpi-val tnum">{eur0(outstanding)}</div><div className="kpi-foot">awaiting payment</div><div className="kpi-ic"><Icon name="invoice" size={20} /></div></div>
+        <div className="kpi"><div className="kpi-lbl">Overdue</div><div className={`kpi-val tnum${overdue > 0 ? " is-bad" : ""}`}>{eur0(overdue)}</div><div className="kpi-foot">past due date</div><div className="kpi-ic"><Icon name="alert" size={20} /></div></div>
+        <div className="kpi"><div className="kpi-lbl">Collected</div><div className="kpi-val tnum">{eur0(collected)}</div><div className="kpi-foot">lifetime payments</div><div className="kpi-ic"><Icon name="check" size={20} /></div></div>
         <div className="kpi"><div className="kpi-lbl">Invoices</div><div className="kpi-val tnum">{rows.length}</div><div className="kpi-foot">total issued</div><div className="kpi-ic"><Icon name="book" size={20} /></div></div>
+      </div>
+
+      <div className="inv-aging" role="list" aria-label="Unpaid balance by days overdue">
+        {aging.map(b => (
+          <div key={b.label} role="listitem" className={`inv-aging-b${b.amt > 0 && !b.label.startsWith("Current") ? " is-late" : ""}`}>
+            <span>{b.label}</span><b className="tnum">{eur0(b.amt)}</b><small>{b.n} invoice{b.n === 1 ? "" : "s"}</small>
+          </div>
+        ))}
       </div>
 
       <div className="seg seg-pill" style={{ width: "fit-content" }}>
@@ -77,20 +93,20 @@ function LiveInvoices({ invoices, onRefresh }) {
         <EmptyState icon="invoice" title="No invoices yet" body="Invoices are created automatically when finance runs the invoice step on an approved order. Advance an order past “Approved” to see one here." />
       ) : (
         <table className="emp-table">
-          <thead><tr><th>Invoice</th><th>Customer</th><th>Order</th><th>Issued</th><th>Due</th><th>Total</th><th>Balance</th><th>Status</th><th></th></tr></thead>
+          <thead><tr><th>Invoice</th><th>Customer</th><th>Order</th><th>Issued</th><th>Due</th><th className="num">Total</th><th className="num">Balance</th><th>Status</th><th></th></tr></thead>
           <tbody>{filtered.map(r => (
             <tr key={r.id} className="emp-row" onClick={() => setOpenInv(r)}>
               <td className="mono"><b>{r.code}</b></td>
               <td>{r.customer}</td>
-              <td className="mono">{r.orderId ? "linked" : "—"}</td>
-              <td>{r.issued}</td>
-              <td>{r.due}</td>
-              <td className="mono"><b>€{r.total.toFixed(2)}</b></td>
-              <td className="mono">€{r.balance.toFixed(2)}</td>
+              <td className="mono">{r.orderCode || (r.orderId ? "—" : "Manual")}</td>
+              <td>{fmtDate(r.issued)}</td>
+              <td>{fmtDate(r.due)}{late(r) > 0 && <div className="inv-late">{late(r)} day{late(r) === 1 ? "" : "s"} late</div>}</td>
+              <td className="num"><b>{eur(r.total)}</b></td>
+              <td className="num">{eur(r.balance)}</td>
               <td>{pill(r.status)}</td>
               <td style={{ textAlign: "right" }} onClick={e => e.stopPropagation()}>
                 {r.status !== "paid" && r.status !== "void" && (
-                  <button className="btn btn-sm btn-accent" onClick={() => setPayFor(r)}><Icon name="check" size={11} />Record payment</button>
+                  <button className={`btn btn-sm${r.status === "overdue" ? " btn-accent" : ""}`} onClick={() => setPayFor(r)}><Icon name="check" size={11} />Record payment</button>
                 )}
               </td>
             </tr>
@@ -146,28 +162,28 @@ function LiveInvoiceDoc({ inv, onClose, onPay, onVoid }) {
       <div className="inv-doc" onClick={e => e.stopPropagation()}>
         <div className="inv-doc-hd">
           <div>
-            <div className="sb-mark" style={{ width: 40, height: 40, fontSize: 17, borderRadius: 10, marginBottom: 8 }}>L</div>
-            <div style={{ fontWeight: 700, fontSize: 16 }}>Leon Distribució SL</div>
-            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>C/ Industria 142, 08025 Barcelona<br/>VAT ESB66123456 · invoice@leon.es</div>
+            <div style={{ marginBottom: 8 }}><BrandMark size={40} /></div>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>{mzApp.current?.user?.company || "Your company"}</div>
+            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>Add your address and VAT number in Workspace settings</div>
           </div>
           <div style={{ textAlign: "right" }}>
-            <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)", letterSpacing: "0.06em", textTransform: "uppercase" }}>Invoice</div>
-            <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-0.025em" }}>{inv.code}</div>
-            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4 }}>Issued {inv.issued} · Due {inv.due}</div>
+            <div style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-3)" }}>Invoice</div>
+            <div className="mono" style={{ fontSize: 24, fontWeight: 600, letterSpacing: "-0.02em" }}>{inv.code}</div>
+            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4 }}>Issued {fmtDate(inv.issued)} · Due {fmtDate(inv.due)}</div>
           </div>
         </div>
         <div className="inv-doc-billto">
-          <div className="mono" style={{ fontSize: 10.5, color: "var(--ink-3)", letterSpacing: "0.07em", textTransform: "uppercase" }}>Bill to</div>
+          <div style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-3)" }}>Bill to</div>
           <div style={{ fontWeight: 600, fontSize: 15, marginTop: 4 }}>{inv.customer}</div>
         </div>
         <div className="inv-doc-totals" style={{ marginTop: 20 }}>
-          <div><span>Subtotal</span><span className="mono">€{inv.subtotal.toFixed(2)}</span></div>
-          <div><span>VAT</span><span className="mono">€{inv.vat.toFixed(2)}</span></div>
-          <div><span>Paid</span><span className="mono">−€{inv.paid.toFixed(2)}</span></div>
-          <div className="grand"><span>Balance due</span><span className="mono">€{inv.balance.toFixed(2)}</span></div>
+          <div><span>Subtotal</span><span className="tnum">{eur(inv.subtotal)}</span></div>
+          <div><span>VAT</span><span className="tnum">{eur(inv.vat)}</span></div>
+          <div><span>Paid</span><span className="tnum">−{eur(inv.paid)}</span></div>
+          <div className="grand"><span>Balance due</span><span className="tnum">{eur(inv.balance)}</span></div>
         </div>
         <div className="inv-doc-foot">
-          <div style={{ fontSize: 11, color: "var(--ink-3)" }}>Payment terms: NET 30 · IBAN ES76 0081 0123 4500 0123 4567 · BIC BSABESBB</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)" }}>Payment terms: NET 30</div>
           <div style={{ display: "flex", gap: 8 }}>
             <button className="btn" onClick={onClose}>Close</button>
             {inv.status !== "paid" && inv.status !== "void" && inv.paid === 0 && (
@@ -203,7 +219,7 @@ function MockInvoices({ orders, setOrders }) {
   const totalDraft = invoices.filter(i => i.status === "draft").reduce((s, i) => s + i.order.total, 0);
 
   return (<>
-    <PageHead title={<>Invoices <em>& billing</em></>} sub={`${invoices.length} invoice${invoices.length === 1 ? "" : "s"} · NET 30 terms`} actions={
+    <PageHead title="Invoices" sub={`${invoices.length} invoice${invoices.length === 1 ? "" : "s"} · NET 30 terms`} actions={
       <>
         <button className="btn"><Icon name="download" />Export CSV</button>
         <button className="btn-accent btn"><Icon name="bolt" />Auto-invoice queue</button>
@@ -271,20 +287,20 @@ function InvoicePreview({ inv, onClose }) {
       <div className="inv-doc" onClick={e => e.stopPropagation()}>
         <div className="inv-doc-hd">
           <div>
-            <div className="sb-mark" style={{ width: 40, height: 40, fontSize: 17, borderRadius: 10, marginBottom: 8 }}>L</div>
-            <div style={{ fontWeight: 700, fontSize: 16 }}>Leon Distribució SL</div>
-            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>C/ Industria 142, 08025 Barcelona<br/>VAT ESB66123456 · invoice@leon.es</div>
+            <div style={{ marginBottom: 8 }}><BrandMark size={40} /></div>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>{mzApp.current?.user?.company || "Your company"}</div>
+            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>Add your address and VAT number in Workspace settings</div>
           </div>
           <div style={{ textAlign: "right" }}>
-            <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)", letterSpacing: "0.06em", textTransform: "uppercase" }}>Invoice</div>
-            <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-0.025em" }}>{inv.id}</div>
-            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4 }}>Issued {inv.issued} · Due {inv.due}</div>
+            <div style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-3)" }}>Invoice</div>
+            <div className="mono" style={{ fontSize: 24, fontWeight: 600, letterSpacing: "-0.02em" }}>{inv.id}</div>
+            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4 }}>Issued {fmtDate(inv.issued)} · Due {fmtDate(inv.due)}</div>
             <div style={{ marginTop: 8 }}>{inv.status === "paid" ? <Pill kind="ok" dot>Paid</Pill> : inv.status === "open" ? <Pill kind="warn" dot>Open</Pill> : <Pill kind="accent" dot>Draft</Pill>}</div>
           </div>
         </div>
 
         <div className="inv-doc-billto">
-          <div className="mono" style={{ fontSize: 10.5, color: "var(--ink-3)", letterSpacing: "0.07em", textTransform: "uppercase" }}>Bill to</div>
+          <div style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-3)" }}>Bill to</div>
           <div style={{ fontWeight: 600, fontSize: 15, marginTop: 4 }}>{o.client.name}</div>
           <div style={{ fontSize: 12.5, color: "var(--ink-3)", marginTop: 2 }}>{o.client.city} · {o.client.contact || "—"} · {o.client.email || "—"}</div>
         </div>
@@ -305,7 +321,7 @@ function InvoicePreview({ inv, onClose }) {
         </div>
 
         <div className="inv-doc-foot">
-          <div style={{ fontSize: 11, color: "var(--ink-3)" }}>Payment terms: NET 30 · IBAN ES76 0081 0123 4500 0123 4567 · BIC BSABESBB</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)" }}>Payment terms: NET 30</div>
           <div style={{ display: "flex", gap: 8 }}>
             <button className="btn" onClick={onClose}>Close</button>
             <button className="btn"><Icon name="download" size={12} />PDF</button>

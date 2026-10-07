@@ -15,10 +15,13 @@ import { InvoicesScreen } from './screens/invoices.jsx'
 import { LoginScreen } from './screens/login.jsx'
 import { OrderDetail } from './screens/order-detail.jsx'
 import { PermissionsScreen } from './screens/permissions.jsx'
-import { EmptyState, FormField, Modal, PageHead } from './screens/shared.jsx'
+import { ProductsScreen } from './screens/products.jsx'
+import { AuditLogScreen } from './screens/audit.jsx'
+import { eur, eur0, int } from './format.js'
+import { BrandMark, EmptyState, FilterChips, PageHead, SearchBox } from './screens/shared.jsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.jsx'
 import { useTweaks } from './use-tweaks.js'
-import { Avatar, Icon, Pill, Pipeline } from './ui.jsx'
+import { Avatar, Icon, Pill } from './ui.jsx'
 import { claude, current, mzApp, registerCommandPalette, toast } from './runtime.js'
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
@@ -176,7 +179,6 @@ function App() {
   const NAV2 = [
     { id: "permissions", label: "Roles & permissions", icon: "settings" },
     { id: "audit",       label: "Audit log",           icon: "history" },
-    { id: "settings",    label: "Workspace settings",  icon: "settings" },
   ];
   const routeLabel = ([...NAV, ...NAV2].find(n => n.id === route))?.label || "Dashboard";
 
@@ -184,15 +186,15 @@ function App() {
     <div className="shell" data-sidebar={t.sidebar}>
       <aside className="sidebar">
         <div className="sb-brand">
-          <div className="sb-mark">M</div>
-          <div className="sb-name">Magazin<small>v3.2</small></div>
+          <BrandMark size={30} />
+          <div className="sb-name">Magazin</div>
         </div>
 
         <div className="sb-org">
           <div className="av">{(user.company[0] + (user.company.split(" ")[1]?.[0] || "")).toUpperCase()}</div>
           <div className="sb-org-meta">
             <b>{user.company}</b>
-            <small>OWNER WORKSPACE</small>
+            <small>Owner workspace</small>
           </div>
           <Icon name="chevDown" size={14} />
         </div>
@@ -221,7 +223,7 @@ function App() {
             <b>{user.name}</b>
             <small>Owner · Super admin</small>
           </div>
-          <button className="iconbtn" style={{ width: 28, height: 28 }} onClick={() => setUser(null)}><Icon name="return" size={13} /></button>
+          <button className="iconbtn" onClick={() => setUser(null)} aria-label="Sign out" title="Sign out"><Icon name="return" size={13} /></button>
         </div>
       </aside>
 
@@ -239,23 +241,22 @@ function App() {
             <input placeholder="Search orders, businesses, SKUs…" readOnly style={{ cursor: "pointer" }} />
             <span className="kbd">⌘K</span>
           </div>
-          <button className="iconbtn" onClick={() => setRecapOpen(true)} title="Weekly recap"><Icon name="chart" size={14} /></button>
-          <button className="iconbtn" onClick={() => setActOpen(true)} title="Activity feed"><Icon name="history" size={14} /></button>
-          <button className="iconbtn" onClick={() => setAiOpen(true)} title="Assistant"><Icon name="sparkle" size={14} /></button>
-          <button className="iconbtn" title="Notifications"><Icon name="bell" size={14} /></button>
+          <button className="iconbtn" onClick={() => setRecapOpen(true)} title="Weekly recap" aria-label="Weekly recap"><Icon name="chart" size={14} /></button>
+          <button className="iconbtn" onClick={() => setActOpen(true)} title="Activity feed" aria-label="Activity feed"><Icon name="history" size={14} /></button>
+          <button className="iconbtn" onClick={() => setAiOpen(true)} title="Assistant" aria-label="Assistant"><Icon name="sparkle" size={14} /></button>
         </div>
 
         <div className="page">
-          {route === "dashboard"  && <OwnerDashboard user={user} businesses={businesses} employees={employees} products={products} orders={orders} onNav={setRoute} />}
+          {route === "dashboard"  && <OwnerDashboard user={user} businesses={businesses} employees={employees} products={products} orders={orders} invoices={invoices} onNav={setRoute} />}
           {route === "businesses" && <BusinessesScreen businesses={businesses} setBusinesses={setBusinesses} />}
           {route === "employees"  && <EmployeesScreen employees={employees} setEmployees={setEmployees} />}
           {route === "inventory"  && <ProductsScreen products={products} setProducts={setProducts} open={addProdOpen} setOpen={setAddProdOpen} />}
           {route === "orders"     && <SupplierOrdersScreen orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} />}
           {route === "deliveries" && <DeliveriesScreen orders={orders} setOrders={setOrders} employees={employees} />}
           {route === "invoices"   && <InvoicesScreen orders={orders} setOrders={setOrders} invoices={invoices} live={live} onRefresh={reload} />}
-          {route === "analytics"  && <AnalyticsScreen orders={orders} products={products} businesses={businesses} employees={employees} />}
+          {route === "analytics"  && <AnalyticsScreen orders={orders} products={products} businesses={businesses} />}
           {route === "permissions" && <PermissionsScreen />}
-          {["audit","settings"].includes(route) && <SoftEmpty title={routeLabel} body="Module placeholder." icon="settings" />}
+          {route === "audit" && <AuditLogScreen />}
         </div>
       </main>
 
@@ -287,248 +288,6 @@ function App() {
   );
 }
 
-function ProductsScreen({ products, setProducts, open, setOpen }) {
-  // open: false | true (new) | product object (edit)
-  const editing = open && typeof open === "object" ? open : null;
-
-  const save = async (p) => {
-    if (mzApp.current?.live) {
-      try {
-        if (editing) await api.updateProduct(editing.id, p);
-        else await api.createProduct(p);
-        await mzApp.current.reload();
-      } catch (ex) { toast(ex.message || "Save failed", { kind: "danger" }); }
-      setOpen(false);
-      return;
-    }
-    if (editing) {
-      // preserve original sku + reserved
-      setProducts(prev => prev.map(x => x.sku === editing.sku ? { ...x, ...p, sku: editing.sku, reserved: x.reserved || 0 } : x));
-    } else {
-      const sku = p.sku || `SKU-${String(1000 + products.length + 1)}`;
-      setProducts(prev => [...prev, { ...p, sku, stock: +p.stock || 0, reserved: 0, par: +p.par || 100 }]);
-    }
-    setOpen(false);
-  };
-  const remove = async (sku, e) => {
-    e?.stopPropagation();
-    if (mzApp.current?.live) {
-      const prod = products.find(p => p.sku === sku);
-      if (prod) { try { await api.deleteProduct(prod.id); await mzApp.current.reload(); } catch (ex) { toast(ex.message, { kind: "danger" }); } }
-      return;
-    }
-    setProducts(prev => prev.filter(p => p.sku !== sku));
-  };
-
-  if (products.length === 0) {
-    return (<>
-      <PageHead title={<>Product <em>catalog</em></>} sub="No products yet" actions={<button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Add product</button>} />
-      <div className="page-body">
-        <EmptyState icon="boxes" title="Build your catalog" body="Add the SKUs you stock. They'll appear in your clients' portal so they can browse and order." cta="Add first product" onCta={() => setOpen(true)} />
-      </div>
-      {open && <ProductForm initial={editing} onSubmit={save} onClose={() => setOpen(false)} />}
-    </>);
-  }
-
-  return (<>
-    <PageHead title={<>Product <em>catalog</em></>} sub={`${products.length} SKU${products.length === 1 ? "" : "s"} · click a card to edit`} actions={<>
-      <button className="btn"><Icon name="download" />Export</button>
-      <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Add product</button>
-    </>} />
-    <div className="page-body">
-      <div className="biz-grid">
-        {products.map(p => {
-          const low = p.par && p.stock <= p.par;
-          return (
-            <div className="biz-card prod-card" key={p.sku} onClick={() => setOpen(p)} role="button" tabIndex={0} title="Click to edit">
-              <div className="biz-card-hd">
-                <div className="prod-thumb" style={p.image ? { backgroundImage: `url(${p.image})` } : {}}>
-                  {!p.image && <span>{p.cat?.[0] || "·"}</span>}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 500, fontSize: 14, display: "flex", alignItems: "center", gap: 6 }}>
-                    {p.name}
-                    {p.featured && <span title="Featured" style={{ color: "var(--accent)", fontSize: 12 }}>★</span>}
-                  </div>
-                  <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{p.sku} · {p.cat}{p.volume ? ` · ${p.volume}` : ""}</div>
-                </div>
-                <div style={{ display: "flex", gap: 4 }}>
-                  <button className="iconbtn" style={{ width: 26, height: 26 }} onClick={(e) => { e.stopPropagation(); setOpen(p); }} title="Edit"><Icon name="edit" size={12} /></button>
-                  <button className="iconbtn" style={{ width: 26, height: 26 }} onClick={(e) => remove(p.sku, e)} title="Remove"><Icon name="x" size={12} /></button>
-                </div>
-              </div>
-              <div className="biz-stats">
-                <div><div className="lbl">PRICE</div><div className="val">€{Number(p.price).toFixed(2)}</div></div>
-                <div><div className="lbl">STOCK</div><div className="val" style={low ? { color: "var(--danger)" } : null}>{p.stock}{low ? " ⚠" : ""}</div></div>
-                <div><div className="lbl">RESERVED</div><div className="val">{p.reserved || 0}</div></div>
-              </div>
-              {p.active === false && <div className="prod-inactive">Inactive — hidden from clients</div>}
-            </div>
-          );
-        })}
-        <div className="biz-card emp-add" onClick={() => setOpen(true)}>
-          <Icon name="plus" size={22} />
-          <div style={{ marginTop: 6, fontSize: 13, fontWeight: 500 }}>Add product</div>
-        </div>
-      </div>
-    </div>
-    {open && <ProductForm initial={editing} onSubmit={save} onClose={() => setOpen(false)} />}
-  </>);
-}
-
-const PROD_CATS = ["Beer", "Wine", "Spirits", "Soft drinks", "Water", "Juice", "Coffee & Tea", "Mixers", "Snacks", "Other"];
-const PROD_UNITS = ["bottle", "can", "case", "keg", "carton", "pallet", "box", "kg", "L"];
-const PROD_VATS = [
-  { v: 0, label: "0% — Zero-rated" },
-  { v: 4, label: "4% — Super-reduced" },
-  { v: 10, label: "10% — Reduced" },
-  { v: 21, label: "21% — Standard" },
-];
-
-function ProductForm({ initial, onSubmit, onClose }) {
-  const isEdit = !!initial;
-  const [f, setF] = React.useState(() => ({
-    name: "", brand: "", sku: "", barcode: "",
-    cat: "Beer", unit: "bottle", unitsPerCase: 24, volume: "33cl",
-    abv: "", supplier: "",
-    cost: "", price: "", vat: 21,
-    stock: 100, par: 50, minOrder: 1, reorderQty: 50,
-    weight: "", width: "", height: "", depth: "",
-    description: "", image: "",
-    active: true, featured: false, perishable: false, requiresAge: false,
-    ...(initial || {}),
-  }));
-  const set = (k, v) => setF(s => ({ ...s, [k]: v }));
-  const margin = +f.price && +f.cost ? (((+f.price - +f.cost) / +f.price) * 100) : 0;
-  const priceIncVat = +f.price ? (+f.price * (1 + (+f.vat / 100))) : 0;
-
-  const ok = f.name.trim() && +f.price > 0 && f.cat;
-
-  return (
-    <Modal onClose={onClose} title={isEdit ? `Edit ${initial.name}` : "Add product"} sub={isEdit ? `${initial.sku} · changes apply immediately across the platform.` : "Catalog entry will be visible to your clients immediately after saving."}>
-      <div className="pf-grid">
-        {/* LEFT — image + preview */}
-        <aside className="pf-aside">
-          <div className="pf-image" style={f.image ? { backgroundImage: `url(${f.image})` } : {}}>
-            {!f.image && <div className="pf-img-empty"><Icon name="image" size={24} /><span>Product image</span></div>}
-          </div>
-          <FormField label="Image URL"><input value={f.image} onChange={e => set("image", e.target.value)} placeholder="https://…" /></FormField>
-          <div className="pf-prev">
-            <div className="pf-prev-row"><span>Margin</span><b className="mono">{margin ? `${margin.toFixed(1)}%` : "—"}</b></div>
-            <div className="pf-prev-row"><span>Price inc. VAT</span><b className="mono">{priceIncVat ? `€${priceIncVat.toFixed(2)}` : "—"}</b></div>
-            <div className="pf-prev-row"><span>Case price</span><b className="mono">{(+f.price && +f.unitsPerCase) ? `€${(+f.price * +f.unitsPerCase).toFixed(2)}` : "—"}</b></div>
-            <div className="pf-prev-row"><span>Stock value</span><b className="mono">{(+f.cost && +f.stock) ? `€${(+f.cost * +f.stock).toFixed(0)}` : "—"}</b></div>
-          </div>
-        </aside>
-
-        {/* RIGHT — sectioned fields */}
-        <div className="pf-main">
-          <div className="pf-sec">
-            <div className="pf-sec-hd">Basic info</div>
-            <FormField label="Product name *"><input autoFocus value={f.name} onChange={e => set("name", e.target.value)} placeholder="Estrella Damm 33cl × 24" /></FormField>
-            <div className="pf-row-2">
-              <FormField label="Brand"><input value={f.brand} onChange={e => set("brand", e.target.value)} placeholder="Estrella Damm" /></FormField>
-              <FormField label="Supplier"><input value={f.supplier} onChange={e => set("supplier", e.target.value)} placeholder="Distribuciones Iberia" /></FormField>
-            </div>
-            <div className="pf-row-2">
-              <FormField label="Category *">
-                <select value={f.cat} onChange={e => set("cat", e.target.value)}>
-                  {PROD_CATS.map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </FormField>
-              <FormField label="Volume / size"><input value={f.volume} onChange={e => set("volume", e.target.value)} placeholder="33cl, 75cl, 5L keg" /></FormField>
-            </div>
-            <FormField label="Description"><textarea rows={2} value={f.description} onChange={e => set("description", e.target.value)} placeholder="Optional — appears in product drawer on the client portal." /></FormField>
-          </div>
-
-          <div className="pf-sec">
-            <div className="pf-sec-hd">Identifiers & packaging</div>
-            <div className="pf-row-3">
-              <FormField label="SKU"><input value={f.sku} onChange={e => set("sku", e.target.value)} placeholder="Auto" /></FormField>
-              <FormField label="Barcode (EAN/UPC)"><input value={f.barcode} onChange={e => set("barcode", e.target.value)} placeholder="8410793000216" /></FormField>
-              <FormField label="ABV %"><input type="number" min="0" max="100" step="0.1" value={f.abv} onChange={e => set("abv", e.target.value)} placeholder="5.4" /></FormField>
-            </div>
-            <div className="pf-row-3">
-              <FormField label="Unit">
-                <select value={f.unit} onChange={e => set("unit", e.target.value)}>
-                  {PROD_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
-                </select>
-              </FormField>
-              <FormField label="Units per case"><input type="number" min="1" value={f.unitsPerCase} onChange={e => set("unitsPerCase", e.target.value)} /></FormField>
-              <FormField label="Min. order qty"><input type="number" min="1" value={f.minOrder} onChange={e => set("minOrder", e.target.value)} /></FormField>
-            </div>
-          </div>
-
-          <div className="pf-sec">
-            <div className="pf-sec-hd">Pricing</div>
-            <div className="pf-row-3">
-              <FormField label="Cost price (€)"><input type="number" min="0" step="0.01" value={f.cost} onChange={e => set("cost", e.target.value)} placeholder="11.20" /></FormField>
-              <FormField label="Sale price (€) *"><input type="number" min="0" step="0.01" value={f.price} onChange={e => set("price", e.target.value)} placeholder="18.40" /></FormField>
-              <FormField label="VAT rate">
-                <select value={f.vat} onChange={e => set("vat", +e.target.value)}>
-                  {PROD_VATS.map(v => <option key={v.v} value={v.v}>{v.label}</option>)}
-                </select>
-              </FormField>
-            </div>
-          </div>
-
-          <div className="pf-sec">
-            <div className="pf-sec-hd">Inventory</div>
-            <div className="pf-row-3">
-              <FormField label="Stock on hand"><input type="number" min="0" value={f.stock} onChange={e => set("stock", e.target.value)} /></FormField>
-              <FormField label="Par (low-stock alert)"><input type="number" min="0" value={f.par} onChange={e => set("par", e.target.value)} /></FormField>
-              <FormField label="Reorder qty"><input type="number" min="0" value={f.reorderQty} onChange={e => set("reorderQty", e.target.value)} /></FormField>
-            </div>
-          </div>
-
-          <div className="pf-sec">
-            <div className="pf-sec-hd">Dimensions & logistics</div>
-            <div className="pf-row-4">
-              <FormField label="Weight (kg)"><input type="number" min="0" step="0.01" value={f.weight} onChange={e => set("weight", e.target.value)} placeholder="0.5" /></FormField>
-              <FormField label="W (cm)"><input type="number" min="0" value={f.width} onChange={e => set("width", e.target.value)} /></FormField>
-              <FormField label="H (cm)"><input type="number" min="0" value={f.height} onChange={e => set("height", e.target.value)} /></FormField>
-              <FormField label="D (cm)"><input type="number" min="0" value={f.depth} onChange={e => set("depth", e.target.value)} /></FormField>
-            </div>
-          </div>
-
-          <div className="pf-sec">
-            <div className="pf-sec-hd">Flags</div>
-            <div className="pf-flags">
-              <PfToggle on={f.active}      onChange={v => set("active", v)}      label="Active in catalog"   sub="Visible to clients" />
-              <PfToggle on={f.featured}    onChange={v => set("featured", v)}    label="Feature on dashboard" sub="Promotes on client homepage" />
-              <PfToggle on={f.perishable}  onChange={v => set("perishable", v)}  label="Perishable"          sub="Flag for FEFO picking" />
-              <PfToggle on={f.requiresAge} onChange={v => set("requiresAge", v)} label="Age restricted (18+)" sub="Driver verifies ID on delivery" />
-            </div>
-          </div>
-        </div>
-      </div>
-      <div className="modal-foot">
-        <span style={{ marginRight: "auto", fontSize: 12, color: "var(--ink-3)" }}>{ok ? "Ready to save" : "Name, sale price and category are required"}</span>
-        <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({
-          ...f,
-          price: +f.price, cost: +f.cost || 0, stock: +f.stock || 0, par: +f.par || 0,
-          minOrder: +f.minOrder || 1, reorderQty: +f.reorderQty || 0,
-          unitsPerCase: +f.unitsPerCase || 1, abv: +f.abv || 0, vat: +f.vat || 0,
-          weight: +f.weight || 0, width: +f.width || 0, height: +f.height || 0, depth: +f.depth || 0,
-        })}><Icon name="check" size={13} />{isEdit ? "Save changes" : "Save product"}</button>
-      </div>
-    </Modal>
-  );
-}
-
-function PfToggle({ on, onChange, label, sub }) {
-  return (
-    <button type="button" className={"pf-tog" + (on ? " on" : "")} onClick={() => onChange(!on)}>
-      <span className={"toggle" + (on ? " on" : "")} aria-hidden="true"><span className="thumb" /></span>
-      <span style={{ display: "flex", flexDirection: "column", textAlign: "left", gap: 1 }}>
-        <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>{label}</span>
-        <span style={{ fontSize: 11, color: "var(--ink-3)" }}>{sub}</span>
-      </span>
-    </button>
-  );
-}
-
 const SAVED_VIEWS = [
   { id: "all", label: "All", fn: () => true },
   { id: "pending", label: "Awaiting approval", fn: o => o.stage === "pending" },
@@ -537,8 +296,24 @@ const SAVED_VIEWS = [
   { id: "delivered", label: "Delivered", fn: o => o.stage === "delivered" },
 ];
 
+const NEXT_ACTION = { pending: "Approve", approved: "Generate invoice", picking: "Mark picked", delivery: "Confirm delivery" };
+const STAGE_ORDER = ["pending", "approved", "picking", "delivery", "delivered"];
+const STAGE_NAME = { pending: "Pending", approved: "Approved", picking: "Picking", delivery: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled" };
+function StageDots({ stage }) {
+  if (stage === "cancelled") return <Pill kind="danger">Cancelled</Pill>;
+  const idx = STAGE_ORDER.indexOf(stage);
+  return (
+    <span className="stage-dots" title={STAGE_NAME[stage]}>
+      <span className="stage-dots-row" aria-hidden="true">{STAGE_ORDER.map((s, i) => <i key={s} className={i < idx ? "done" : i === idx ? "now" : ""} />)}</span>
+      <span className="stage-dots-lbl">{STAGE_NAME[stage]}</span>
+    </span>
+  );
+}
+
 function SupplierOrdersScreen({ orders, setOrders, products, setProducts }) {
   const [view, setView] = React.useState("all");
+  const [q, setQ] = React.useState("");
+  const [biz, setBiz] = React.useState("all");
   const [sel, setSel] = React.useState(new Set());
   const [openOrder, setOpenOrder] = React.useState(null);
   const fn = SAVED_VIEWS.find(v => v.id === view)?.fn || (() => true);
@@ -588,55 +363,64 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts }) {
     );
     setSel(new Set());
   };
-  const bulkExport = () => toast(`Exporting ${sel.size} orders…`, { kind: "info" });
 
   if (orders.length === 0) return <SoftEmpty title="Orders" body="When a client places an order from the portal it'll appear here." icon="cart" />;
 
+  const ql = q.trim().toLowerCase();
+  const bizNames = [...new Set(orders.map(o => o.client.name))].sort((x, y) => x.localeCompare(y));
+  const rows = visible
+    .filter(o => biz === "all" || o.client.name === biz)
+    .filter(o => !ql || o.id.toLowerCase().includes(ql) || o.client.name.toLowerCase().includes(ql) || String(o.client.city || "").toLowerCase().includes(ql))
+    .slice().reverse();
+  const openRows = rows.filter(o => o.stage !== "delivered" && o.stage !== "cancelled");
+  const pendingCount = orders.filter(o => o.stage === "pending").length;
+
   return (<>
-    <PageHead title={<>Incoming <em>orders</em></>} sub={`${orders.length} total · ${orders.filter(o => o.stage === "pending").length} pending`} actions={null} />
+    <PageHead title="Orders" sub={`${orders.length} total · ${pendingCount} awaiting approval`} actions={null} />
     <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <div className="saved-views" style={{ marginBottom: 4 }}>
-        {SAVED_VIEWS.map(v => (
-          <button key={v.id} className="chip" aria-selected={view === v.id} onClick={() => { setView(v.id); setSel(new Set()); }}>
-            {v.label} <span className="count">{orders.filter(v.fn).length}</span>
-          </button>
-        ))}
+      <div className="fbar" style={{ marginBottom: 0 }}>
+        <SearchBox value={q} onChange={setQ} placeholder="Search order, business or city" width={260} />
+        <label className="fselect"><span>Business</span>
+          <select value={biz} onChange={e => setBiz(e.target.value)}>
+            <option value="all">All businesses</option>
+            {bizNames.map(n => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
       </div>
-      {visible.length === 0 ? (
-        <div className="empty-hero" style={{ marginTop: 8 }}><div className="empty-glow" /><div className="empty-ic"><Icon name="search" size={28} /></div><h3>No orders in this view</h3><p>Try "All" to see everything, or pick another saved view.</p><button className="btn btn-sm" style={{ marginTop: 12 }} onClick={() => setView("all")}>Clear view</button></div>
-      ) : visible.slice().reverse().map(o => (
-        <div key={o.id} className="cp-order" role="button" tabIndex={0} style={{ cursor: "pointer" }}
-             onClick={() => setOpenOrder(o)}
-             onKeyDown={e => { if (e.key === "Enter") setOpenOrder(o); }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
-            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-              {o.stage !== "delivered" && o.stage !== "cancelled"
-                ? <input type="checkbox" checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); e.target.checked ? n.add(o.id) : n.delete(o.id); setSel(n); }} onClick={e => e.stopPropagation()} />
-                : <span style={{ width: 13, display: "inline-block" }} />}
-              <Avatar name={o.client.name} color={o.client.color} size={36} />
-              <div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span className="mono" style={{ fontWeight: 600, fontSize: 14 }}>{o.id}</span>
-                  <Pill kind="accent">{o.channel}</Pill>
-                  {o.stage === "cancelled" && <Pill kind="danger">Cancelled</Pill>}
-                </div>
-                <div style={{ fontSize: 13, fontWeight: 500, marginTop: 2 }}>{o.client.name}</div>
-                <div style={{ fontSize: 11.5, color: "var(--ink-3)" }}>{o.client.city} · {o.items} items · placed {o.placed}</div>
-              </div>
-            </div>
-            <div style={{ textAlign: "right" }}>
-              <div className="mono" style={{ fontSize: 20, fontWeight: 600 }}>€{o.total.toFixed(2)}</div>
-              {o.stage !== "delivered" && o.stage !== "cancelled" && <button className="btn btn-sm btn-accent" style={{ marginTop: 6 }} onClick={e => { e.stopPropagation(); advance(o.id); }}>Advance →</button>}
-            </div>
-          </div>
-          <Pipeline stage={o.stage} />
+      <FilterChips label="Order views" options={SAVED_VIEWS.map(v => ({ id: v.id, label: v.label, count: orders.filter(v.fn).length }))} value={view} onChange={(v) => { setView(v); setSel(new Set()); }} />
+      {rows.length === 0 ? (
+        <div className="fempty">No orders match. <button type="button" className="linkbtn" onClick={() => { setView("all"); setQ(""); setBiz("all"); }}>Clear filters</button></div>
+      ) : (
+        <div className="card" style={{ overflow: "hidden" }}>
+          <table className="emp-table ord-table">
+            <thead><tr>
+              <th style={{ width: 36 }}><input type="checkbox" aria-label="Select all open orders" checked={openRows.length > 0 && openRows.every(o => sel.has(o.id))} onChange={e => setSel(e.target.checked ? new Set(openRows.map(o => o.id)) : new Set())} /></th>
+              <th>Order</th><th>Business</th><th>Placed</th><th className="num">Items</th><th className="num">Total</th><th>Stage</th><th style={{ width: 170 }}></th>
+            </tr></thead>
+            <tbody>{rows.map(o => {
+              const closed = o.stage === "delivered" || o.stage === "cancelled";
+              return (
+                <tr key={o.id} className="emp-row" onClick={() => setOpenOrder(o)}>
+                  <td onClick={e => e.stopPropagation()}>{!closed && <input type="checkbox" aria-label={`Select ${o.id}`} checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} />}</td>
+                  <td><b className="mono">{o.id}</b><div className="prod-sub">{o.channel}{o.priority === "High" ? " · High priority" : ""}</div></td>
+                  <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={28} /><div><div style={{ fontWeight: 500 }}>{o.client.name}</div><div className="prod-sub">{o.client.city}</div></div></div></td>
+                  <td style={{ color: "var(--ink-2)" }}>{o.placed}</td>
+                  <td className="num">{o.items}</td>
+                  <td className="num"><b>{eur(o.total)}</b></td>
+                  <td><StageDots stage={o.stage} /></td>
+                  <td style={{ textAlign: "right" }} onClick={e => e.stopPropagation()}>
+                    {!closed && <button className={`btn btn-sm${o.stage === "pending" ? " btn-accent" : ""}`} onClick={() => advance(o.id)}><Icon name="check" size={11} />{NEXT_ACTION[o.stage]}</button>}
+                  </td>
+                </tr>
+              );
+            })}</tbody>
+          </table>
         </div>
-      ))}
+      )}
       {sel.size > 0 && (
         <div className="bulk-bar">
           <span className="count">{sel.size} selected</span>
-          <button className="btn btn-sm" onClick={bulkExport}><Icon name="download" size={11} />Export</button>
-          <button className="btn btn-sm" onClick={bulkAdvance}><Icon name="check" size={11} />Advance all</button>
+          <button className="btn btn-sm" onClick={bulkAdvance}><Icon name="check" size={11} />Move to next step</button>
           <button className="btn btn-sm" onClick={() => setSel(new Set())}>Clear</button>
         </div>
       )}
@@ -654,32 +438,38 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts }) {
   </>);
 }
 
-function OwnerDashboard({ user, businesses, employees, products, orders, onNav }) {
+function OwnerDashboard({ user, businesses, employees, products, orders, invoices = [], onNav }) {
+  // Every tile is computed from live data; tone turns amber/red when it needs action.
   const revenue = orders.reduce((s, o) => s + o.total, 0);
-  // cost basis: sum of (product.cost × qty) across all order lines
+  const missingCost = orders.some(o => o.lines.some(l => !products.find(p => p.sku === l.sku)?.cost));
   const cogs = orders.reduce((s, o) => s + o.lines.reduce((a, l) => {
     const p = products.find(p => p.sku === l.sku);
     return a + (p?.cost || l.price * 0.6) * l.qty;
   }, 0), 0);
   const margin = revenue > 0 ? ((revenue - cogs) / revenue) * 100 : 0;
+  const pending = orders.filter(o => o.stage === "pending").length;
+  const inFlight = orders.filter(o => ["approved", "picking", "delivery"].includes(o.stage)).length;
   const delivered = orders.filter(o => o.stage === "delivered").length;
-  const onTime = orders.length > 0 ? Math.round((delivered / orders.length) * 92 + 5) : 0;
-  const fillRate = 96;
-  const dso = 22;
+  const overdueInv = invoices.filter(i => i.overdue && i.status !== "paid" && i.status !== "void");
+  const overdueAmt = overdueInv.reduce((s, i) => s + (Number(i.total) - Number(i.amount_paid || 0)), 0);
+  const low = products.filter(p => p.par && p.stock <= p.par);
   const stats = [
-    { lbl: "Revenue", v: `€${revenue.toFixed(0)}`, sub: `${orders.length} orders`, route: "orders", icon: "chart" },
-    { lbl: "Gross margin", v: `${margin.toFixed(1)}%`, sub: margin > 30 ? "healthy" : "review pricing", route: "analytics", icon: "chart" },
-    { lbl: "On-time delivery", v: `${onTime}%`, sub: "last 30 days", route: "deliveries", icon: "truck" },
-    { lbl: "Fill rate", v: `${fillRate}%`, sub: "lines shipped", route: "orders", icon: "check" },
-    { lbl: "DSO", v: `${dso}d`, sub: "below 30d target", route: "invoices", icon: "invoice" },
-    { lbl: "Businesses", v: businesses.length, sub: "active clients", route: "businesses", icon: "company" },
+    { lbl: "Order value", v: eur0(revenue), sub: `${orders.length} orders`, route: "orders", icon: "chart" },
+    { lbl: missingCost ? "Gross margin (est.)" : "Gross margin", v: `${margin.toFixed(1)}%`, sub: missingCost ? "some products have no cost price" : margin > 30 ? "healthy" : "review pricing", route: "analytics", icon: "chart", tone: margin < 20 ? "warn" : "" },
+    { lbl: "Awaiting approval", v: int(pending), sub: pending ? "orders to approve" : "nothing waiting", route: "orders", icon: "cart", tone: pending ? "warn" : "" },
+    { lbl: "In progress", v: int(inFlight), sub: "approved, picking or out", route: "deliveries", icon: "truck" },
+    { lbl: "Delivered", v: int(delivered), sub: orders.length ? `${Math.round((delivered / orders.length) * 100)}% of all orders` : "no orders yet", route: "orders", icon: "check" },
+    { lbl: "Overdue invoices", v: eur0(overdueAmt), sub: overdueInv.length ? `${overdueInv.length} invoice${overdueInv.length === 1 ? "" : "s"} past due` : "none overdue", route: "invoices", icon: "invoice", tone: overdueInv.length ? "bad" : "" },
+    { lbl: "Low stock", v: int(low.length), sub: low.length ? `SKUs at or below par` : "all at or above par", route: "inventory", icon: "alert", tone: low.length ? "warn" : "" },
+    { lbl: "Businesses", v: int(businesses.length), sub: "clients you supply", route: "businesses", icon: "company" },
   ];
+  const setupPct = 20 + (employees.length > 0 ? 20 : 0) + (businesses.length > 0 ? 20 : 0) + (products.length > 0 ? 20 : 0) + (orders.length > 0 ? 20 : 0);
 
   return (<>
     <div className="page-hd">
       <div>
-        <h1>Welcome, <em>{user.name.split(" ")[0]}</em>.</h1>
-        <div className="sub">{user.company} · Your workspace is ready. Add team, clients & products to get started.</div>
+        <h1>Welcome, {user.name.split(" ")[0]}</h1>
+        <div className="sub">{user.company} · {setupPct < 100 ? "Finish setting up to start taking orders." : `${pending} order${pending === 1 ? "" : "s"} awaiting approval · ${inFlight} in progress`}</div>
       </div>
       <div className="actions">
         <button className="btn" onClick={() => onNav("employees")}><Icon name="users" size={13} />Invite team</button>
@@ -687,25 +477,26 @@ function OwnerDashboard({ user, businesses, employees, products, orders, onNav }
       </div>
     </div>
     <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div className="kpi-grid">
+      <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(4, 1fr)" }}>
         {stats.map(s => (
-          <div key={s.lbl} className="kpi kpi-clickable" onClick={() => onNav(s.route)}>
+          <button type="button" key={s.lbl} className="kpi kpi-clickable" onClick={() => onNav(s.route)}>
             <div className="kpi-lbl">{s.lbl}</div>
-            <div className="kpi-val tnum">{s.v}</div>
+            <div className={`kpi-val tnum${s.tone ? ` is-${s.tone}` : ""}`}>{s.v}</div>
             <div className="kpi-foot">{s.sub}<Icon name="chevron" size={11} /></div>
             <div className="kpi-ic"><Icon name={s.icon} size={20} /></div>
-          </div>
+          </button>
         ))}
       </div>
 
+      {setupPct < 100 && (
       <div className="setup-card">
         <div className="setup-hd">
           <div>
             <div className="setup-eyebrow"><span className="dot" /> Getting started</div>
-            <h2>Set up your distribution OS</h2>
-            <p>Five quick steps to get from empty workspace to running operations.</p>
+            <h2>Set up your workspace</h2>
+            <p>Five steps from an empty workspace to taking orders.</p>
           </div>
-          <div className="setup-progress"><ProgressRing pct={20 + (employees.length>0?20:0) + (businesses.length>0?20:0) + (products.length>0?20:0) + (orders.length>0?20:0)} /></div>
+          <div className="setup-progress"><ProgressRing pct={setupPct} /></div>
         </div>
         <div className="setup-steps">
           <SetupStep n="1" done={true} title="Create owner account" body="You're signed in as the Owner." />
@@ -715,6 +506,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, onNav }
           <SetupStep n="5" done={orders.length > 0} title="Receive your first order" body={businesses.length > 0 ? "Sign in as a client to test ordering." : "Add a business first, then test ordering."} />
         </div>
       </div>
+      )}
     </div>
   </>);
 }
@@ -788,4 +580,4 @@ function AIAssistant({ open, setOpen, ctx }) {
 
 
 
-export { App, ProductsScreen };
+export { App };

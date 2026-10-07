@@ -13,7 +13,7 @@
     linear-gradient(180deg, var(--navy-900) 0%, var(--navy-800) 55%, var(--navy-700) 100%);
   color: #fff;
   isolation: isolate;
-  box-shadow: 0 24px 60px -28px rgba(27,34,48, 0.55), 0 2px 4px rgba(0,0,0,0.04);
+  box-shadow: 0 24px 60px -28px rgba(19,26,53, 0.55), 0 2px 4px rgba(0,0,0,0.04);
 }
 .cp-hero-x-grid {
   position: absolute; inset: 0; opacity: 0.18; pointer-events: none;
@@ -26,14 +26,14 @@
 }
 .cp-hero-x-orb {
   position: absolute; width: 420px; height: 420px; border-radius: 50%;
-  background: radial-gradient(circle at 30% 30%, rgba(217,84,30,0.55), rgba(217,84,30,0) 70%);
+  background: radial-gradient(circle at 30% 30%, rgba(79,123,255,0.55), rgba(79,123,255,0) 70%);
   filter: blur(20px);
   top: -120px; right: -80px;
   pointer-events: none;
 }
 .cp-hero-x-orb-2 {
   width: 320px; height: 320px;
-  background: radial-gradient(circle, rgba(246,195,168,0.35), transparent 70%);
+  background: radial-gradient(circle, rgba(185,203,255,0.35), transparent 70%);
   bottom: -120px; left: 30%; top: auto; right: auto;
 }
 .cp-hero-x-content { position: relative; z-index: 2; display: flex; flex-direction: column; justify-content: center; }
@@ -106,7 +106,7 @@
   width: 26px; height: 26px; border-radius: 7px;
   background: linear-gradient(135deg, var(--accent-300), var(--accent));
   display: grid; place-items: center; color: #fff;
-  box-shadow: 0 4px 10px -2px rgba(196,73,26,0.5);
+  box-shadow: 0 4px 10px -2px rgba(32,81,241,0.5);
 }
 .cp-mini-ic-2 { background: linear-gradient(135deg, #FBBF24, #F59E0B); box-shadow: 0 4px 10px -2px rgba(245,158,11,0.5); }
 .cp-mini-ic-3 { background: linear-gradient(135deg, #34D399, #10B981); box-shadow: 0 4px 10px -2px rgba(16,185,129,0.45); }
@@ -228,7 +228,7 @@
 /* Hide previous .cp-prod styles by being more specific. Keep them as fallback. */
 
 /* Dark mode tweaks */
-[data-theme="dark"] .cp-hero-x { background: linear-gradient(180deg, #0B0E14 0%, var(--navy-900) 60%, var(--navy-800) 100%); }
+[data-theme="dark"] .cp-hero-x { background: linear-gradient(180deg, #060A1E 0%, var(--navy-900) 60%, var(--navy-800) 100%); }
 [data-theme="dark"] .cp-prod-x { background: var(--surface); }
 
 @media (max-width: 960px) {

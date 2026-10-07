@@ -8,6 +8,7 @@ import { ClientDashboard } from './client-dashboard.jsx'
 import { OrderDetail } from './order-detail.jsx'
 import { Avatar, Icon, Pill, Pipeline } from '../ui.jsx'
 import { mzApp } from '../runtime.js'
+import { BrandMark } from './shared.jsx'
 
 function ClientPortal({ user, businesses, setBusinesses, products, setProducts, orders, setOrders, onSignOut }) {
   const biz = user.biz || businesses[0];
@@ -133,8 +134,8 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
     <div className="port-shell">
       <aside className="port-side">
         <div className="port-brand">
-          <div className="sb-mark" style={{ width: 34, height: 34, fontSize: 16, borderRadius: 9 }}>L</div>
-          <div><div style={{ fontWeight: 700, fontSize: 14.5 }}>Leon</div><div className="mono" style={{ fontSize: 10, color: "var(--ink-3)", letterSpacing: "0.07em" }}>CLIENT PORTAL</div></div>
+          <BrandMark size={34} />
+          <div style={{ minWidth: 0 }}><div style={{ fontWeight: 650, fontSize: 15 }}>Magazin</div><div style={{ fontSize: 12, color: "var(--ink-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{user.company ? `Ordering from ${user.company}` : "Client portal"}</div></div>
         </div>
 
         <div className="port-biz">

@@ -3,7 +3,8 @@
 import * as React from 'react'
 import api from '../../api.js'
 import { pickColor } from '../data.jsx'
-import { EmptyState, FormField, Modal, PageHead } from './shared.jsx'
+import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.jsx'
+import { eur0 } from '../format.js'
 import { Avatar, Icon, Pill } from '../ui.jsx'
 import { activity, mzApp, toast } from '../runtime.js'
 
@@ -11,6 +12,10 @@ function BusinessesScreen({ businesses, setBusinesses }) {
   // open: false | true (new) | business object (edit)
   const [open, setOpen] = React.useState(false);
   const editing = open && typeof open === "object" ? open : null;
+  const [q, setQ] = React.useState("");
+  const [tier, setTier] = React.useState("all");
+  const [sort, setSort] = React.useState("name");
+  const [confirmId, setConfirmId] = React.useState(null);
 
   const save = async (b) => {
     if (mzApp.current?.live) {
@@ -52,7 +57,7 @@ function BusinessesScreen({ businesses, setBusinesses }) {
   if (businesses.length === 0) {
     return (
       <>
-        <PageHead title={<>Businesses you <em>supply</em></>} sub="No clients yet" actions={<button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Add business</button>} />
+        <PageHead title="Businesses" sub="No clients yet" actions={<button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Add business</button>} />
         <div className="page-body">
           <EmptyState icon="company" title="Add your first client" body="These are the bars, restaurants, hotels, supermarkets, or businesses you deliver to. You set their tier, price list, and credit limit." cta="Add first business" onCta={() => setOpen(true)} />
         </div>
@@ -61,39 +66,62 @@ function BusinessesScreen({ businesses, setBusinesses }) {
     );
   }
 
+  const TIERS = ["Platinum", "Gold", "Silver", "Bronze"];
+  const tierOpts = [{ id: "all", label: "All tiers", count: businesses.length },
+    ...TIERS.filter(t => businesses.some(b => b.tier === t)).map(t => ({ id: t, label: t, count: businesses.filter(b => b.tier === t).length }))];
+  const used = (b) => Number(b.balance || 0);
+  const pct = (b) => Number(b.limit) > 0 ? Math.min(100, (used(b) / Number(b.limit)) * 100) : 0;
+  const ql = q.trim().toLowerCase();
+  const list = businesses
+    .filter(b => tier === "all" || b.tier === tier)
+    .filter(b => !ql || [b.name, b.city, b.contact, b.email].some(v => String(v || "").toLowerCase().includes(ql)))
+    .sort(SORTS[sort].fn);
+
   return (
     <>
-      <PageHead title={<>Businesses you <em>supply</em></>} sub={`${businesses.length} active client${businesses.length === 1 ? "" : "s"} · click a card to edit`} actions={<>
-        <button className="btn"><Icon name="download" />Export</button>
+      <PageHead title="Businesses" sub={`${businesses.length} client${businesses.length === 1 ? "" : "s"} you supply · click a card to edit`} actions={<>
         <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Add business</button>
       </>} />
       <div className="page-body">
+        <div className="fbar">
+          <SearchBox value={q} onChange={setQ} placeholder="Search name, city or contact" />
+          <FilterChips label="Tier" options={tierOpts} value={tier} onChange={setTier} />
+          <span style={{ flex: 1 }} />
+          <label className="fselect"><span>Sort</span>
+            <select value={sort} onChange={e => setSort(e.target.value)}>
+              {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="fmeta">{list.length === businesses.length ? `${list.length} businesses` : `${list.length} of ${businesses.length} businesses`}</div>
         <div className="biz-grid">
-          {businesses.map(b => (
-            <div className="biz-card prod-card" key={b.id} onClick={() => setOpen(b)} role="button" tabIndex={0} title="Click to edit">
+          {list.map(b => (
+            <div className="biz-card prod-card" key={b.id} onClick={() => setOpen(b)} onKeyDown={e => e.key === "Enter" && setOpen(b)} role="button" tabIndex={0} title="Click to edit">
               <div className="biz-card-hd">
                 <Avatar name={b.name} color={b.color} size={40} />
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 500, fontSize: 14 }}>{b.name}</div>
-                  <div style={{ fontSize: 11.5, color: "var(--ink-3)" }}>{b.city} · {b.contact || "—"}</div>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{b.name}</div>
+                  <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{b.city}{b.contact ? ` · ${b.contact}` : ""}</div>
                 </div>
                 <Pill kind={b.tier === "Platinum" ? "accent" : b.tier === "Gold" ? "warn" : ""}>{b.tier}</Pill>
               </div>
-              <div className="biz-stats">
-                <div><div className="lbl">CREDIT LIMIT</div><div className="val">€{Number(b.limit || 0).toLocaleString()}</div></div>
-                <div><div className="lbl">BALANCE</div><div className="val">€{Number(b.balance || 0).toLocaleString()}</div></div>
+              <div className="credit">
+                <div className="credit-row"><span>Credit used</span><b className="tnum">{eur0(used(b))} <small>of {eur0(b.limit)}</small></b></div>
+                <div className="credit-bar"><i className={pct(b) >= 90 ? "is-bad" : pct(b) >= 70 ? "is-warn" : ""} style={{ width: `${Math.max(pct(b), used(b) > 0 ? 2 : 0)}%` }} /></div>
               </div>
-              <div style={{ display: "flex", gap: 6, paddingTop: 10, borderTop: "1px dashed var(--line)" }} onClick={e => e.stopPropagation()}>
-                <button className="btn btn-sm" style={{ flex: 1 }} onClick={e => { e.stopPropagation(); setOpen(b); }}><Icon name="edit" size={12} />Edit</button>
-                <button className="btn btn-sm" style={{ flex: 1 }}><Icon name="cart" size={12} />New order</button>
-                <button className="iconbtn" style={{ width: 28, height: 28 }} onClick={(e) => remove(b, e)}><Icon name="x" size={12} /></button>
+              <div className="biz-actions" onClick={e => e.stopPropagation()}>
+                <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setOpen(b)}><Icon name="edit" size={12} />Edit</button>
+                {confirmId === b.id
+                  ? <><button className="btn btn-sm" onClick={() => setConfirmId(null)}>Keep</button><button className="btn btn-sm btn-danger" onClick={(e) => { setConfirmId(null); remove(b, e); }}>Remove</button></>
+                  : <button className="iconbtn" onClick={() => setConfirmId(b.id)} aria-label={`Remove ${b.name}`} title="Remove"><Icon name="x" size={12} /></button>}
               </div>
             </div>
           ))}
-          <div className="biz-card emp-add" onClick={() => setOpen(true)}>
+          {list.length === 0 && <div className="fempty">No businesses match these filters. <button type="button" className="linkbtn" onClick={() => { setQ(""); setTier("all"); }}>Clear filters</button></div>}
+          <div className="biz-card emp-add" onClick={() => setOpen(true)} role="button" tabIndex={0}>
             <Icon name="plus" size={22} />
             <div style={{ marginTop: 6, fontSize: 13, fontWeight: 500 }}>Add business</div>
-            <div style={{ fontSize: 11.5, color: "var(--ink-3)" }}>Bar, restaurant, hotel, market…</div>
+            <div style={{ fontSize: 12, color: "var(--ink-3)" }}>Bar, restaurant, hotel, market…</div>
           </div>
         </div>
       </div>
@@ -101,6 +129,13 @@ function BusinessesScreen({ businesses, setBusinesses }) {
     </>
   );
 }
+
+const SORTS = {
+  name:    { label: "Name A–Z",        fn: (a, b) => String(a.name).localeCompare(String(b.name)) },
+  balance: { label: "Highest balance", fn: (a, b) => (Number(b.balance) || 0) - (Number(a.balance) || 0) },
+  credit:  { label: "Most credit used", fn: (a, b) => ((Number(b.balance) || 0) / (Number(b.limit) || 1)) - ((Number(a.balance) || 0) / (Number(a.limit) || 1)) },
+  limit:   { label: "Credit limit",    fn: (a, b) => (Number(b.limit) || 0) - (Number(a.limit) || 0) },
+};
 
 function BusinessForm({ initial, onSubmit, onClose }) {
   const isEdit = !!initial;
