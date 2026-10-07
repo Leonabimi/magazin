@@ -27,7 +27,8 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   const placingRef = React.useRef(false);   // synchronous double-submit guard
   const idemKeyRef = React.useRef(null);     // stable across retries of one checkout
   const myOrders = orders.filter(o => o.clientId === biz.id);
-  const active = myOrders.filter(o => o.stage !== "delivered");
+  const active = myOrders.filter(o => o.stage !== "delivered" && o.stage !== "cancelled");
+  const onTheWay = active.filter(o => o.stage === "delivery").length;
   const delivered = myOrders.filter(o => o.stage === "delivered");
 
   // Available = stock - reserved. Block cart additions past available.
@@ -130,7 +131,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
     { id: "dashboard",label: "Dashboard",    short: "Home", icon: "chart" },
     { id: "catalog",  label: "Catalog",      icon: "boxes",   badge: products.length },
     { id: "orders",   label: "My orders",    short: "Orders", icon: "cart",    badge: myOrders.length || null },
-    { id: "tracking", label: "Live tracking", short: "Tracking", icon: "truck",   badge: active.length || null },
+    { id: "tracking", label: "Live tracking", short: "Tracking", icon: "truck",   badge: onTheWay || null },
     { id: "invoices", label: "Invoices",     icon: "invoice", badge: delivered.length || null },
     { id: "account",  label: "Account",      icon: "user" },
   ];
@@ -228,7 +229,7 @@ function MyOrdersView({ orders, onOpen }) {
   if (orders.length === 0) return <PortEmpty icon="cart" title="No orders yet" body="Your orders will appear here. Add products from the catalog and place your first order." />;
   return (
     <>
-      <PortHeader title="My orders" sub={`${orders.length} order${orders.length === 1 ? "" : "s"} · ${orders.filter(o=>o.stage!=='delivered').length} active`} />
+      <PortHeader title="My orders" sub={`${orders.length} order${orders.length === 1 ? "" : "s"} · ${orders.filter(o => o.stage !== 'delivered' && o.stage !== 'cancelled').length} active`} />
       <div className="ocards only-phone">
         {orders.slice().reverse().map(o => (
           <div key={o.id} className="ocard" role="button" tabIndex={0} onClick={() => onOpen(o)} onKeyDown={e => { if (e.key === "Enter") onOpen(o); }}>
