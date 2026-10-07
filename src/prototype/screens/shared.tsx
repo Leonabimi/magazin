@@ -81,6 +81,22 @@ function BrandMark({ size = 32 }) {
   );
 }
 
+// Phone/tablet top bar for the portal shells — the sidebar becomes a drawer below 980px.
+function MobileBar({ title, onMenu, right }: { title: ReactNode; onMenu: () => void; right?: ReactNode }) {
+  return (
+    <div className="mbar">
+      <button type="button" className="iconbtn mbar-menu" onClick={onMenu} aria-label="Open menu"><Icon name="menu" size={18} /></button>
+      <BrandMark size={26} />
+      <b className="mbar-title">{title}</b>
+      {right && <div className="mbar-right">{right}</div>}
+    </div>
+  );
+}
+
+function NavScrim({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return open ? <div className="nav-scrim" onClick={onClose} aria-hidden="true" /> : null;
+}
+
 function FormField({ label, children }: { label: ReactNode; children?: ReactNode }) {
   return (
     <label className="form-field">
@@ -90,4 +106,4 @@ function FormField({ label, children }: { label: ReactNode; children?: ReactNode
   );
 }
 
-export { PageHead, EmptyState, Modal, FormField, BrandMark, FilterChips, SearchBox };
+export { PageHead, EmptyState, Modal, FormField, BrandMark, FilterChips, SearchBox, MobileBar, NavScrim };

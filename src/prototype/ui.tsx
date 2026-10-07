@@ -24,6 +24,7 @@ const Icon = ({ name, size = 16, stroke = 1.5, className = "" }: IconProps) => {
     plus:     <><path d="M12 5v14M5 12h14"/></>,
     check:    <><path d="M5 12l5 5L20 7"/></>,
     x:        <><path d="M6 6l12 12M18 6L6 18"/></>,
+    menu:     <><path d="M4 7h16M4 12h16M4 17h16"/></>,
     chevron:  <><path d="M9 6l6 6-6 6"/></>,
     chevDown: <><path d="M6 9l6 6 6-6"/></>,
     filter:   <><path d="M3 5h18l-7 9v6l-4-2v-4z"/></>,

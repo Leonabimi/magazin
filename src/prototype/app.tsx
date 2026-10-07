@@ -19,7 +19,7 @@ import { PermissionsScreen } from './screens/permissions.tsx'
 import { ProductsScreen } from './screens/products.tsx'
 import { AuditLogScreen } from './screens/audit.tsx'
 import { eur, eur0, int } from './format.ts'
-import { BrandMark, EmptyState, FilterChips, PageHead, SearchBox } from './screens/shared.tsx'
+import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox } from './screens/shared.tsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
 import { useTweaks } from './use-tweaks.ts'
 import { Avatar, Icon, Pill } from './ui.tsx'
@@ -37,6 +37,8 @@ function App() {
   const [t, setTweak] = useTweaks(TWEAK_DEFAULTS);
   const [user, setUser] = React.useState(null);
   const [route, setRoute] = React.useState("dashboard");
+  const [navOpen, setNavOpen] = React.useState(false);
+  const go = (id: string) => { setRoute(id); setNavOpen(false); };
   const [employees, setEmployees] = React.useState(SEED_EMPLOYEES || []);
   const [businesses, setBusinesses] = React.useState(SEED_CLIENTS || []);
   const [products, setProducts] = React.useState(SEED_PRODUCTS || []);
@@ -188,7 +190,7 @@ function App() {
   const routeLabel = ([...NAV, ...NAV2].find(n => n.id === route))?.label || "Dashboard";
 
   return (
-    <div className="shell" data-sidebar={t.sidebar}>
+    <div className="shell" data-sidebar={t.sidebar} data-nav={navOpen ? "open" : undefined}>
       <aside className="sidebar">
         <div className="sb-brand">
           <BrandMark size={30} />
@@ -206,7 +208,7 @@ function App() {
 
         <nav className="sb-nav">
           {NAV.map(n => (
-            <div key={n.id} className="sb-item" aria-current={route === n.id ? "page" : undefined} onClick={() => setRoute(n.id)}>
+            <div key={n.id} className="sb-item" aria-current={route === n.id ? "page" : undefined} onClick={() => go(n.id)}>
               <Icon name={n.icon} size={15} />
               <span className="lbl">{n.label}</span>
               {n.badge ? <span className="badge">{n.badge}</span> : null}
@@ -214,7 +216,7 @@ function App() {
           ))}
           <div className="sb-section">Owner</div>
           {NAV2.map(n => (
-            <div key={n.id} className="sb-item owner-item" aria-current={route === n.id ? "page" : undefined} onClick={() => setRoute(n.id)}>
+            <div key={n.id} className="sb-item owner-item" aria-current={route === n.id ? "page" : undefined} onClick={() => go(n.id)}>
               <Icon name={n.icon} size={15} />
               <span className="lbl">{n.label}</span>
               <span className="badge owner-badge">★</span>
@@ -234,6 +236,7 @@ function App() {
 
       <main className="main">
         <div className="topbar">
+          <button className="iconbtn topbar-menu" onClick={() => setNavOpen(true)} aria-label="Open menu"><Icon name="menu" size={18} /></button>
           <div className="crumb">
             <Icon name="company" size={13} />
             <span>{user.company}</span>
@@ -264,6 +267,7 @@ function App() {
           {route === "audit" && <AuditLogScreen />}
         </div>
       </main>
+      <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
 
       {t.showAI && <AIAssistant open={aiOpen} setOpen={setAiOpen} ctx={{ employees, businesses, products, orders, company: user.company }} />}
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} businesses={businesses} products={products} orders={orders} employees={employees} onNavigate={setRoute} />

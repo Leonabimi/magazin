@@ -8,10 +8,11 @@ import { ClientDashboard } from './client-dashboard.tsx'
 import { OrderDetail } from './order-detail.tsx'
 import { Avatar, Icon, Pill, Pipeline } from '../ui.tsx'
 import { mzApp } from '../runtime.ts'
-import { BrandMark } from './shared.tsx'
+import { BrandMark, MobileBar, NavScrim } from './shared.tsx'
 
 function ClientPortal({ user, businesses, setBusinesses, products, setProducts, orders, setOrders, onSignOut }) {
   const biz = user.biz || businesses[0];
+  const [navOpen, setNavOpen] = React.useState(false);
   const [route, setRoute] = React.useState("dashboard");
   const [cart, setCart] = React.useState([]);
   const [cartOpen, setCartOpen] = React.useState(false);
@@ -131,7 +132,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   ];
 
   return (
-    <div className="port-shell">
+    <div className="port-shell" data-nav={navOpen ? "open" : undefined}>
       <aside className="port-side">
         <div className="port-brand">
           <BrandMark size={34} />
@@ -148,7 +149,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
 
         <nav className="port-nav">
           {NAV.map(n => (
-            <button key={n.id} className="port-nav-item" aria-current={route === n.id ? "page" : undefined} onClick={() => setRoute(n.id)}>
+            <button key={n.id} className="port-nav-item" aria-current={route === n.id ? "page" : undefined} onClick={() => { setRoute(n.id); setNavOpen(false); }}>
               <Icon name={n.icon} size={15} />
               <span>{n.label}</span>
               {n.badge ? <span className="port-badge">{n.badge}</span> : null}
@@ -170,7 +171,9 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         </div>
       </aside>
 
+      <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
       <main className="port-main port-main-hubfit">
+        <MobileBar title={NAV.find(n => n.id === route)?.label} onMenu={() => setNavOpen(true)} right={<button type="button" className="iconbtn mbar-cart" onClick={() => setCartOpen(true)} aria-label={`Cart, ${cartCount} items`}><Icon name="cart" size={16} />{cartCount > 0 && <span className="port-badge">{cartCount}</span>}</button>} />
         {route === "dashboard" && <ClientDashboard biz={biz} products={products} orders={orders} addToCart={addToCart} cart={cart} onNavigate={setRoute} onOpenProduct={setOpenProduct} />}
         {route === "catalog" && <ClientCatalog products={products} addToCart={addToCart} cart={cart} biz={biz} onOpenProduct={setOpenProduct} />}
         {route === "orders" && <MyOrdersView orders={myOrders} onOpen={setOpenOrder} />}
@@ -219,7 +222,7 @@ function MyOrdersView({ orders, onOpen }) {
   return (
     <>
       <PortHeader title="My orders" sub={`${orders.length} order${orders.length === 1 ? "" : "s"} · ${orders.filter(o=>o.stage!=='delivered').length} active`} />
-      <table className="port-table">
+      <div className="tbl-scroll"><table className="port-table">
         <thead><tr><th>Order</th><th>Placed</th><th>Items</th><th>Total</th><th>Stage</th><th></th></tr></thead>
         <tbody>
           {orders.slice().reverse().map(o => (
@@ -233,7 +236,7 @@ function MyOrdersView({ orders, onOpen }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </>
   );
 }
@@ -274,7 +277,7 @@ function ClientInvoicesView({ orders, biz }) {
   return (
     <>
       <PortHeader title="Invoices" sub={`${orders.length} invoice${orders.length === 1 ? "" : "s"} · NET 30 terms`} />
-      <table className="port-table">
+      <div className="tbl-scroll"><table className="port-table">
         <thead><tr><th>Invoice</th><th>Order</th><th>Issued</th><th>Due</th><th>Amount</th><th>Status</th><th></th></tr></thead>
         <tbody>
           {orders.map((o, i) => (
@@ -289,7 +292,7 @@ function ClientInvoicesView({ orders, biz }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </>
   );
 }

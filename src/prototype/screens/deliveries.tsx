@@ -94,7 +94,7 @@ function DeliveriesScreen({ orders, setOrders, employees }) {
 
       {tab === "dispatch" && (
         readyToDispatch.length === 0 ? <EmptyState icon="pkg" title="No orders awaiting" body="Warehouse-picked orders will appear here ready for driver assignment." /> :
-        <table className="emp-table">
+        <div className="tbl-scroll"><table className="emp-table">
           <thead><tr><th>Order</th><th>Business</th><th>Items</th><th>Total</th><th>Priority</th><th>Assign driver</th></tr></thead>
           <tbody>
             {readyToDispatch.map(o => (
@@ -113,12 +113,12 @@ function DeliveriesScreen({ orders, setOrders, employees }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
 
       {tab === "done" && (
         delivered.length === 0 ? <EmptyState icon="check" title="No deliveries yet" body="Completed deliveries will appear here." /> :
-        <table className="emp-table">
+        <div className="tbl-scroll"><table className="emp-table">
           <thead><tr><th>Order</th><th>Business</th><th>Driver</th><th>Total</th><th>When</th><th></th></tr></thead>
           <tbody>{delivered.slice().reverse().map(o => (
             <tr key={o.id} className="emp-row" onClick={() => setOpenOrder(o)}>
@@ -130,7 +130,7 @@ function DeliveriesScreen({ orders, setOrders, employees }) {
               <td style={{ textAlign: "right" }}><Pill kind="ok" dot>Delivered</Pill></td>
             </tr>
           ))}</tbody>
-        </table>
+        </table></div>
       )}
     </div>
 
