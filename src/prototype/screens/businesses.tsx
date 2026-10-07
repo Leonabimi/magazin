@@ -17,6 +17,7 @@ function BusinessesScreen({ businesses, setBusinesses }) {
   const [tier, setTier] = React.useState("all");
   const [sort, setSort] = React.useState("name");
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
+  const [loginsFor, setLoginsFor] = React.useState<Business | null>(null);
 
   const save = async (b) => {
     if (mzApp.current?.live) {
@@ -112,6 +113,7 @@ function BusinessesScreen({ businesses, setBusinesses }) {
               </div>
               <div className="biz-actions" onClick={e => e.stopPropagation()}>
                 <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setOpen(b)}><Icon name="edit" size={12} />Edit</button>
+                {mzApp.current?.live && <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setLoginsFor(b)}><Icon name="user" size={12} />Portal logins</button>}
                 {confirmId === b.id
                   ? <><button className="btn btn-sm" onClick={() => setConfirmId(null)}>Keep</button><button className="btn btn-sm btn-danger" onClick={(e) => { setConfirmId(null); remove(b, e); }}>Remove</button></>
                   : <button className="iconbtn" onClick={() => setConfirmId(b.id)} aria-label={`Remove ${b.name}`} title="Remove"><Icon name="x" size={12} /></button>}
@@ -127,7 +129,68 @@ function BusinessesScreen({ businesses, setBusinesses }) {
         </div>
       </div>
       {open && <BusinessForm initial={editing} onSubmit={save} onClose={() => setOpen(false)} />}
+      {loginsFor && <PortalLogins biz={loginsFor} onClose={() => setLoginsFor(null)} />}
     </>
+  );
+}
+
+// Client-portal logins for one business: list + create (POST /businesses/:id/contacts).
+function PortalLogins({ biz, onClose }) {
+  const [rows, setRows] = React.useState(null);
+  const [name, setName] = React.useState(biz.contact || "");
+  const [email, setEmail] = React.useState(biz.email || "");
+  const [password, setPassword] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [created, setCreated] = React.useState(null);
+  const [err, setErr] = React.useState(null);
+  const load = React.useCallback(() => api.contacts(biz.id).then(setRows).catch(ex => setErr(ex.message || "Could not load logins")), [biz.id]);
+  React.useEffect(() => { load(); }, [load]);
+
+  const create = async (e) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try {
+      const r = await api.addContact(biz.id, { name: name.trim() || undefined, email: email.trim(), password: password || undefined });
+      setCreated({ email: r.contact.email, password: password || r.tempPassword });
+      setPassword(""); setEmail(""); setName("");
+      toast(`Login created for ${biz.name}`, { kind: "ok" });
+      load();
+    } catch (ex) { setErr(ex.message || "Could not create login"); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <Modal title="Portal logins" sub={`${biz.name} · people who can order from the client portal`} onClose={onClose}>
+      {rows === null && !err ? <div className="fmeta">Loading…</div> : (
+        <div className="rank-list" style={{ marginBottom: 14 }}>
+          {(rows || []).length === 0 && <div className="fempty">No logins yet — create one below so this business can order.</div>}
+          {(rows || []).map(c => (
+            <div key={c.id} className="rank-item">
+              <Avatar name={c.name} color={biz.color} size={30} />
+              <span className="rank-txt"><b>{c.name}</b><small>{c.email}</small></span>
+              <Pill kind={c.status === "active" ? "ok" : ""}>{c.status}</Pill>
+            </div>
+          ))}
+        </div>
+      )}
+      {created && (
+        <div className="hint-box" style={{ marginBottom: 14 }}>
+          <Icon name="check" size={14} />
+          <div style={{ fontSize: 13 }}>Share these with the client — they sign in through the <b>Client</b> door.<div className="mono" style={{ marginTop: 6 }}>{created.email}{created.password ? <> · {created.password}</> : " · (existing password)"}</div></div>
+        </div>
+      )}
+      <form onSubmit={create} style={{ display: "grid", gap: 10 }}>
+        <div className="pf-row-2">
+          <FormField label="Name"><input value={name} onChange={e => setName(e.target.value)} placeholder="Júlia Pons" /></FormField>
+          <FormField label="Email"><input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="orders@bar.com" /></FormField>
+        </div>
+        <FormField label="Password (optional)"><input type="text" minLength={6} value={password} onChange={e => setPassword(e.target.value)} placeholder="Leave empty to generate one" /></FormField>
+        {err && <div className="hint-box" style={{ borderColor: "var(--danger)" }}><Icon name="alert" size={14} /><div style={{ fontSize: 13 }}>{err}</div></div>}
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          <button type="button" className="btn" onClick={onClose}>Done</button>
+          <button type="submit" className="btn-accent btn" disabled={busy || !email.includes("@")}><Icon name="plus" size={13} />{busy ? "Creating…" : "Create login"}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

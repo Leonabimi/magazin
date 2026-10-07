@@ -4,7 +4,8 @@ import type { IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
   uid, money, today, badRequest, notFound, unprocessable, oneOf } from '../util.ts'
-import { requirePerm } from '../auth.ts'
+import type { FastifyRequest } from 'fastify'
+import { authenticate, requirePerm } from '../auth.ts'
 import { logActivity } from '../events.ts'
 
 const METHODS = ['transfer', 'cash', 'card', 'cheque', 'direct_debit', 'other']
@@ -41,9 +42,18 @@ const JOINED = `
   WHERE i.workspace_id = ?
 `
 
+// Staff need fin.view; a client login may read its own business's invoices
+// (the handlers below scope client_user to req.auth.businessId).
+const finView = requirePerm('fin.view')
+async function finViewOrOwn(req: FastifyRequest) {
+  authenticate(req)
+  if (req.auth.memberType === 'client_user') return
+  return finView(req)
+}
+
 export default async function invoiceRoutes(app: FastifyInstance) {
   // ── GET /invoices ──
-  app.get('/invoices', { preHandler: requirePerm('fin.view') }, async (req) => {
+  app.get('/invoices', { preHandler: finViewOrOwn }, async (req) => {
     let rows
     if (req.auth.memberType === 'client_user') {
       rows = db.prepare(`${JOINED} AND i.business_id = ? ORDER BY i.created_at DESC`)
@@ -55,7 +65,7 @@ export default async function invoiceRoutes(app: FastifyInstance) {
   })
 
   // ── GET /invoices/:id ──
-  app.get<{ Params: IdParams }>('/invoices/:id', { preHandler: requirePerm('fin.view') }, async (req) => {
+  app.get<{ Params: IdParams }>('/invoices/:id', { preHandler: finViewOrOwn }, async (req) => {
     const row = db.prepare(`${JOINED} AND i.id = ?`).get(req.auth.workspaceId, req.params.id)
     if (!row) throw notFound('invoice not found')
     if (req.auth.memberType === 'client_user' && row.business_id !== req.auth.businessId) throw notFound('invoice not found')

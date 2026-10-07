@@ -133,17 +133,17 @@ const api = {
   approve(id: string) { return this.post(`/orders/${id}/approve`) },
   invoiceOrder(id: string) { return this.post(`/orders/${id}/invoice`) },
   pick(id: string) { return this.post(`/orders/${id}/pick`) },
-  deliver(id: string, signedByName?: string) { return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery' }) },
+  deliver(id: string, signedByName?: string, notes?: string) { return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery', notes: notes || undefined }) },
   cancel(id: string, reason?: string) { return this.post(`/orders/${id}/cancel`, { reason: reason || 'cancelled' }) },
   assignDriver(id: string, driverUserId: string) { return this.post(`/orders/${id}/assign-driver`, { driverUserId }) },
 
   // Advance one stage based on current stage. Returns the API response.
-  advanceOrder(order: Pick<Order, 'stage' | 'apiId'> & { client?: { contact?: string } }): Promise<Json> {
+  advanceOrder(order: Pick<Order, 'stage' | 'apiId'> & { client?: { contact?: string } }, proof?: { signedByName?: string; notes?: string }): Promise<Json> {
     switch (order.stage) {
       case 'pending':  return this.approve(order.apiId)
       case 'approved': return this.invoiceOrder(order.apiId)
       case 'picking':  return this.pick(order.apiId)
-      case 'delivery': return this.deliver(order.apiId, order.client?.contact)
+      case 'delivery': return this.deliver(order.apiId, proof?.signedByName || order.client?.contact, proof?.notes)
       default: return Promise.reject(new ApiError(422, 'WRONG_STAGE', `cannot advance from ${order.stage}`))
     }
   },
@@ -240,6 +240,8 @@ const api = {
     return this.patch(`/businesses/${id}`, body)
   },
   deleteBusiness(id: string) { return this.del(`/businesses/${id}`) },
+  async contacts(businessId: string) { return (await this.get(`/businesses/${businessId}/contacts`)).contacts },
+  addContact(businessId: string, c: { name?: string; email: string; password?: string }) { return this.post(`/businesses/${businessId}/contacts`, c) },
 
   // ── Team writes ──
   invite(m: Body) { return this.post('/team', m) },
@@ -295,6 +297,7 @@ function adaptBusiness(r: Json) {
   return {
     id: r.id, code: r.code, name: r.name, city: r.city,
     tier: r.tier, contact: r.contactName || r.contact_name || '',
+    address: r.address || '', terms: Number(r.paymentTermsDays ?? r.payment_terms_days ?? 30),
     email: r.email || '', phone: r.phone || '',
     limit: Number(r.creditLimit ?? r.credit_limit ?? 0),
     balance: Number(r.balance ?? 0),
@@ -310,12 +313,17 @@ function adaptOrder(r: Json) {
     id: r.code,            // human code for display + matching in the UI
     apiId: r.id,           // real uuid for API calls
     clientId: r.business_id,
-    client: { id: r.business_id, name: r.business_name, city: r.city, color: r.color || colorFor(r.business_id) },
+    client: { id: r.business_id, name: r.business_name, city: r.city, tier: r.tier || '', color: r.color || colorFor(r.business_id) },
     total: Number(r.total),
     items: Number(r.item_count) || lines.reduce((s, l) => s + l.qty, 0),
     placed: fmtTime(r.placed_at),
     placedAt: r.placed_at || null,
-    channel: r.channel, priority: r.priority, stage: r.stage,
+    approvedAt: r.approved_at || null,
+    invoicedAt: r.invoiced_at || null,
+    pickedAt: r.picked_at || null,
+    deliveredAt: r.delivered_at || null,
+    driverId: r.driver_user_id || null,
+    channel: r.channel, priority: r.priority, stage: r.stage, notes: r.notes || '',
     driver: r.driver_name || null,
     lines,
   }

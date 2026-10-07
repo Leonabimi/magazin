@@ -5,6 +5,29 @@ import api from '../../api.ts'
 import { Icon } from '../ui.tsx'
 import { BrandMark } from './shared.tsx'
 
+// Real accounts in the seeded "Northwind Drinks" workspace (see e2e/report/SUMMARY.md).
+// One click signs in, so every role can be tested without copying passwords.
+const DEMO_ACCOUNTS = {
+  owner: [
+    { name: "Olivia Marín", role: "Owner · Northwind Drinks", email: "owner@northwind.test", password: "NW-pass-2026" },
+  ],
+  staff: [
+    { name: "Marc Talló", role: "General Manager", email: "marc@northwind.test", password: "grove-4299" },
+    { name: "Pau Ferrer", role: "Finance", email: "pau@northwind.test", password: "cedar-1220" },
+    { name: "Nadia Gómez", role: "Warehouse", email: "nadia@northwind.test", password: "grove-6198" },
+    { name: "Ismael Ruiz", role: "Driver", email: "ismael@northwind.test", password: "amber-3830" },
+    { name: "Berta Lloret", role: "Driver", email: "berta@northwind.test", password: "amber-6689" },
+  ],
+  client: [
+    { name: "Brew & Co", role: "Terrassa · Silver", email: "client+c-005@nw.test", password: "NWclient-2026" },
+    { name: "Hotel Miramar", role: "Sitges · Platinum", email: "client+c-003@nw.test", password: "NWclient-2026" },
+    { name: "Club Nàutic", role: "Mataró · Gold", email: "client+c-008@nw.test", password: "NWclient-2026" },
+    { name: "Cafè Diagonal", role: "Barcelona · Silver", email: "client+c-002@nw.test", password: "NWclient-2026" },
+    { name: "Taverna del Port", role: "Badalona · Silver", email: "client+c-004@nw.test", password: "NWclient-2026" },
+    { name: "Vermuteria Nord", role: "Girona · Silver", email: "client+c-007@nw.test", password: "NWclient-2026" },
+  ],
+};
+
 function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   const [portal, setPortal] = React.useState("owner"); // owner | client | staff
   const [email, setEmail] = React.useState("owner@northwind.test");
@@ -28,7 +51,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   };
 
   // Build the prototype user object from a live /auth/login + /me response.
-  async function liveUser() {
+  async function liveUser(email, password) {
     if (portal === "owner" && mode === "signup") {
       const r = await api.signup(email, password, name || "Owner", company || "My Distribution Co.");
       return { type: "owner", live: true, email, name: r.user.name, company: r.workspace.name, role: "owner", permissions: [] };
@@ -51,11 +74,13 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
     return { ...base, type: "owner", name: me.user.name, company: me.workspace?.name || "Workspace" };
   }
 
-  const submit = async (e) => {
-    e.preventDefault();
+  const submit = (e) => { e.preventDefault(); signIn(email, password); };
+  const pickDemo = (a) => { setEmail(a.email); setPassword(a.password); signIn(a.email, a.password); };
+
+  const signIn = async (email, password) => {
     setBusy(true); setErr(null);
     try {
-      const u = await liveUser();
+      const u = await liveUser(email, password);
       onLogin(u);
     } catch (ex) {
       // Network unreachable → fall back to the offline demo (seed data).
@@ -212,6 +237,21 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
                 </button>
 
               </form>
+
+              {!(portal === "owner" && mode === "signup") && (
+                <div className="login-demo-accts">
+                  <div className="login-demo-hd"><span>Demo accounts</span><small>one click to sign in</small></div>
+                  <div className="login-demo-list">
+                    {DEMO_ACCOUNTS[portal].map(a => (
+                      <button key={a.email} type="button" className="login-acct" disabled={busy} onClick={() => pickDemo(a)} aria-current={a.email === email || undefined}>
+                        <span className="login-acct-av">{a.name.split(" ").map(w => w[0]).filter(c => /[A-Za-zÀ-ÿ]/.test(c)).slice(0, 2).join("")}</span>
+                        <span className="login-acct-meta"><b>{a.name}</b><small>{a.role}</small></span>
+                        <Icon name="chevron" size={12} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
           </div>
         </div>

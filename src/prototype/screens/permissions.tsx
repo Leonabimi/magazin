@@ -1,295 +1,192 @@
-// screens/permissions.jsx — Owner-only role & permission editor
+// screens/permissions.tsx — Owner view of roles & permissions.
+// Reads GET /roles, i.e. exactly the grants the server enforces
+// (backend/src/permissions.ts), plus real member counts from GET /team.
 
 import * as React from 'react'
-import { Icon } from '../ui.tsx'
-import { activity, toast } from '../runtime.ts'
+import api from '../../api.ts'
+import { EmptyState, PageHead } from './shared.tsx'
+import { Avatar, Icon } from '../ui.tsx'
+import { mzApp, toast } from '../runtime.ts'
+import { AuditLogScreen } from './audit.tsx'
 
-const PERM_GROUPS = [
-  {
-    g: "Inventory",
-    perms: [
-      { id: "inv.view",   name: "View inventory" },
-      { id: "inv.edit",   name: "Edit products & SKUs" },
-      { id: "inv.receive",name: "Receive stock" },
-      { id: "inv.adjust", name: "Adjust counts / write-off" },
-      { id: "inv.move",   name: "Warehouse transfers" },
-    ],
-  },
-  {
-    g: "Orders",
-    perms: [
-      { id: "ord.view",    name: "View orders" },
-      { id: "ord.create",  name: "Create orders" },
-      { id: "ord.approve", name: "Approve orders" },
-      { id: "ord.refund",  name: "Refund / credit note" },
-      { id: "ord.discount",name: "Apply discounts" },
-    ],
-  },
-  {
-    g: "Finance",
-    perms: [
-      { id: "fin.view",   name: "View finance dashboard" },
-      { id: "fin.invoice",name: "Issue invoices" },
-      { id: "fin.payment",name: "Record payments" },
-      { id: "fin.vat",    name: "Export VAT reports" },
-      { id: "fin.credit", name: "Edit credit limits" },
-    ],
-  },
-  {
-    g: "Logistics",
-    perms: [
-      { id: "log.view",  name: "View dispatch board" },
-      { id: "log.assign",name: "Assign drivers" },
-      { id: "log.route", name: "Edit routes" },
-      { id: "log.fleet", name: "Manage vehicles" },
-    ],
-  },
-  {
-    g: "People & Admin",
-    perms: [
-      { id: "adm.users",   name: "Create / disable users" },
-      { id: "adm.roles",   name: "Edit roles & permissions" },
-      { id: "adm.audit",   name: "View audit log" },
-      { id: "adm.billing", name: "Manage billing & plan" },
-      { id: "adm.api",     name: "Manage API keys" },
-    ],
-  },
-];
-
-const ROLE_DEFS = [
-  { id: "owner",     name: "Owner",            sub: "Super admin",          color: "linear-gradient(135deg,#2E3B6B,#6B7AB8)", count: 1,  builtin: true },
-  { id: "manager",   name: "General Manager",  sub: "Operations lead",      color: "linear-gradient(135deg,#B8541C,#6E3110)", count: 3,  builtin: true },
-  { id: "finance",   name: "Finance",          sub: "Accountant",           color: "linear-gradient(135deg,#2F7A3D,#1A4422)", count: 2,  builtin: true },
-  { id: "warehouse", name: "Warehouse",        sub: "Picker / packer",      color: "linear-gradient(135deg,#7A4A6E,#3F2538)", count: 12, builtin: true },
-  { id: "driver",    name: "Driver",           sub: "Delivery staff",       color: "linear-gradient(135deg,#3F5A8C,#1A2A4A)", count: 8,  builtin: true },
-  { id: "client",    name: "Client portal",    sub: "External customer",    color: "linear-gradient(135deg,#A8552B,#56291A)", count: 142,builtin: true },
-];
-
-const DEFAULTS = {
-  owner:     "*",
-  manager:   ["inv.view","inv.edit","inv.receive","inv.adjust","inv.move","ord.view","ord.create","ord.approve","ord.discount","fin.view","log.view","log.assign","log.route","adm.audit"],
-  finance:   ["inv.view","ord.view","ord.refund","fin.view","fin.invoice","fin.payment","fin.vat","fin.credit","adm.audit"],
-  warehouse: ["inv.view","inv.receive","inv.adjust","ord.view","log.view"],
-  driver:    ["ord.view","log.view"],
-  client:    ["ord.view","ord.create"],
+const ROLE_META = {
+  owner:     { sub: "Runs the workspace",   color: "linear-gradient(135deg,#2E3B6B,#6B7AB8)" },
+  manager:   { sub: "Approves orders",      color: "linear-gradient(135deg,#3B82F6,#1E3A8A)" },
+  finance:   { sub: "Invoices & payments",  color: "linear-gradient(135deg,#10B981,#065F46)" },
+  warehouse: { sub: "Picks & stock",        color: "linear-gradient(135deg,#A855F7,#581C87)" },
+  driver:    { sub: "Delivers orders",      color: "linear-gradient(135deg,#F59E0B,#92400E)" },
+  client:    { sub: "Shop / bar login",     color: "linear-gradient(135deg,#A8552B,#56291A)" },
 };
+const initials2 = (name) => name.split(" ").map(s => s[0]).slice(0, 2).join("");
 
-function PermissionsScreen() {
-  const allPerms = PERM_GROUPS.flatMap(g => g.perms.map(p => p.id));
-  const [matrix, setMatrix] = React.useState(() => {
-    const m = {};
-    ROLE_DEFS.forEach(r => {
-      m[r.id] = {};
-      const d = DEFAULTS[r.id];
-      allPerms.forEach(p => { m[r.id][p] = d === "*" || d.includes(p); });
-    });
-    return m;
-  });
-  const [selectedRole, setSelectedRole] = React.useState("manager");
+function PermissionsScreen({ onNav }: { onNav?: (route: string) => void } = {}) {
+  const live = !!mzApp.current?.live;
+  const [data, setData] = React.useState(null);
+  const [err, setErr] = React.useState(null);
+  const [selected, setSelected] = React.useState("manager");
   const [query, setQuery] = React.useState("");
-  const [dirty, setDirty] = React.useState(false);
+  const [view, setView] = React.useState("perms");
 
-  const toggle = (role, perm) => {
-    setMatrix(prev => ({ ...prev, [role]: { ...prev[role], [perm]: !prev[role][perm] } }));
-    setDirty(true);
+  React.useEffect(() => {
+    if (!live) return;
+    let alive = true;
+    // Client logins live per business, so gather them for the Client role's member list.
+    const clientLogins = api.businesses()
+      .then(bs => Promise.all(bs.map(b => api.contacts(b.id).then(cs => cs.map(c => ({ ...c, email: `${c.email} · ${b.name}` }))).catch(() => []))))
+      .then(lists => lists.flat());
+    Promise.all([api.roles(), api.get('/roles').then(r => r.permissions), api.team(), clientLogins])
+      .then(([roles, permissions, team, clients]) => { if (alive) setData({ roles, permissions, team, clients }); })
+      .catch(ex => { if (alive) setErr(ex.message || "Could not load roles"); });
+    return () => { alive = false; };
+  }, [live]);
+
+  const head = (actions = null) => <PageHead title={<>Roles <em>&amp;</em> permissions</>} sub="What each role can do — enforced by the server on every request" actions={actions} />;
+  if (!live) return (<>{head()}<div className="page-body"><EmptyState icon="settings" title="Roles need the live backend" body="Sign in against the server to see the enforced permission set." /></div></>);
+  if (err) return (<>{head()}<div className="page-body"><EmptyState icon="alert" title="Couldn't load roles" body={err} /></div></>);
+  if (!data) return (<>{head()}<div className="page-body"><div className="fmeta">Loading…</div></div></>);
+
+  const { roles, permissions, team, clients } = data;
+  const groups: { g: string; perms: { id: string; name: string; group: string }[] }[] =
+    [...new Set<string>(permissions.map(p => p.group))].map(g => ({ g, perms: permissions.filter(p => p.group === g) }));
+  const members = (key) => key === "owner"
+    ? team.filter(m => m.member_type === "owner" || m.role_key === "owner")
+    : key === "client" ? clients
+    : team.filter(m => m.role_key === key && m.status !== "disabled");
+  const role = roles.find(r => r.key === selected) || roles[0];
+  const granted = new Set(role.permissions);
+  const q = query.trim().toLowerCase();
+  const shownGroups = groups.map(g => ({ ...g, perms: g.perms.filter(p => !q || p.name.toLowerCase().includes(q) || p.id.includes(q)) })).filter(g => g.perms.length);
+  const meta = ROLE_META[role.key] || { sub: "", color: "var(--accent)" };
+  const roleMembers = members(role.key);
+
+  const exportPolicy = () => {
+    const policy = Object.fromEntries(roles.map(r => [r.key, { name: r.name, permissions: r.permissions }]));
+    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), permissions, roles: policy }, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "magazin-roles-policy.json"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast("Policy exported as JSON", { kind: "ok" });
   };
-  const toggleGroup = (role, group, on) => {
-    setMatrix(prev => {
-      const next = { ...prev[role] };
-      group.perms.forEach(p => { next[p.id] = on; });
-      return { ...prev, [role]: next };
-    });
-    setDirty(true);
-  };
 
-  const role = ROLE_DEFS.find(r => r.id === selectedRole);
-  const filteredGroups = PERM_GROUPS.map(g => ({ ...g, perms: g.perms.filter(p => query === "" || p.name.toLowerCase().includes(query.toLowerCase())) })).filter(g => g.perms.length);
-  const grantedCount = allPerms.filter(p => matrix[selectedRole][p]).length;
-
-  return (
-    <>
-      <div className="page-hd">
-        <div>
-          <h1>
-            Roles <span style={{ fontFamily: "var(--serif)", fontStyle: "italic", fontWeight: 400, color: "var(--ink-3)" }}>&amp;</span> permissions
-          </h1>
-          <div className="sub">Owner-only · {ROLE_DEFS.length} roles · {allPerms.length} capabilities · Last saved 2h ago</div>
-        </div>
-        <div className="actions">
-          <button className="btn"><Icon name="history" size={13} />Audit history</button>
-          <button className="btn"><Icon name="download" />Export policy</button>
-          {dirty && (
-            <button className="btn-accent btn" onClick={() => {
-              // In production this would PUT the matrix to
-              // /workspace/roles/:id/permissions. Here we just clear the dirty
-              // flag and emit a toast + activity event so the UI signals success.
-              setDirty(false);
-              toast("Permission changes saved", { kind: "ok" });
-              activity("Role permissions updated", "info");
-            }}><Icon name="check" size={13} />Save changes</button>
-          )}
-        </div>
-      </div>
-
-      <div className="page-body">
-        <div className="perm-layout" style={{ display: "grid", gridTemplateColumns: "280px minmax(0, 1fr)", gap: 16 }}>
-
-          {/* Role list */}
-          <div className="card" style={{ display: "flex", flexDirection: "column" }}>
-            <div className="card-hd">
-              <h3>Roles</h3>
-              <span className="meta">{ROLE_DEFS.length}</span>
-              <div className="actions">
-                <button className="btn btn-sm btn-ghost"><Icon name="plus" size={12} /></button>
-              </div>
-            </div>
-            <div style={{ padding: 6 }}>
-              {ROLE_DEFS.map(r => {
-                const cnt = allPerms.filter(p => matrix[r.id][p]).length;
-                const isSel = r.id === selectedRole;
-                return (
-                  <div key={r.id} onClick={() => setSelectedRole(r.id)} className="role-item" data-sel={isSel}>
-                    <div className="role-av" style={{ background: r.color }}>{r.name.split(" ").map(s => s[0]).slice(0,2).join("")}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                        <span style={{ fontWeight: 500, fontSize: 13 }}>{r.name}</span>
-                        {r.builtin && <span className="pill" style={{ height: 16, fontSize: 9.5, padding: "0 5px" }}>system</span>}
-                      </div>
-                      <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{r.sub} · {r.count} user{r.count === 1 ? "" : "s"}</div>
-                    </div>
-                    <div className="mono" style={{ fontSize: 10.5, color: "var(--ink-3)", textAlign: "right" }}>
-                      {r.id === "owner" ? "ALL" : `${cnt}/${allPerms.length}`}
-                    </div>
+  return (<>
+    {head(<>
+      {onNav && <button className="btn" onClick={() => onNav("audit")}><Icon name="history" size={13} />Audit log</button>}
+      <button className="btn" onClick={exportPolicy}><Icon name="download" />Export policy</button>
+    </>)}
+    <div className="page-body">
+      <div className="perm-layout" style={{ display: "grid", gridTemplateColumns: "280px minmax(0, 1fr)", gap: 16 }}>
+        <div className="card" style={{ display: "flex", flexDirection: "column" }}>
+          <div className="card-hd"><h3>Roles</h3><span className="meta">{roles.length}</span></div>
+          <div style={{ padding: 6 }}>
+            {roles.map(r => {
+              const n = members(r.key).length;
+              return (
+                <div key={r.key} onClick={() => { setSelected(r.key); setView("perms"); }} className="role-item" data-sel={r.key === role.key}>
+                  <div className="role-av" style={{ background: ROLE_META[r.key]?.color }}>{initials2(r.name)}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 550, fontSize: 13.5 }}>{r.name}</div>
+                    <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{ROLE_META[r.key]?.sub} · {n} {r.key === "client" ? "login" : "member"}{n === 1 ? "" : "s"}</div>
                   </div>
-                );
-              })}
+                  <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{r.permissions.length}/{permissions.length}</div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="fmeta" style={{ padding: "10px 14px", borderTop: "1px solid var(--line-2)", margin: 0 }}>
+            <span>Assign roles from <b>Team</b> when inviting or editing someone.</span>
+          </div>
+        </div>
+
+        <div className="card" style={{ overflow: "hidden" }}>
+          <div className="role-hero">
+            <div className="role-hero-av" style={{ background: meta.color }}>{initials2(role.name)}</div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 650, letterSpacing: "-0.02em" }}>{role.name}</h2>
+              <div style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 2 }}>{meta.sub} · {roleMembers.length} {role.key === "client" ? "login" : "member"}{roleMembers.length === 1 ? "" : "s"}</div>
             </div>
-            <div style={{ padding: 10, borderTop: "1px solid var(--line)" }}>
-              <button className="btn" style={{ width: "100%" }}><Icon name="plus" />New custom role</button>
+            <div className="role-hero-stats">
+              <div><div className="lbl">Granted</div><div className="val">{role.permissions.length}<small>/{permissions.length}</small></div></div>
+              <div><div className="lbl">Coverage</div><div className="val">{Math.round(role.permissions.length / permissions.length * 100)}<small>%</small></div></div>
             </div>
           </div>
 
-          {/* Permission editor */}
-          <div className="card" style={{ overflow: "hidden" }}>
-            <div className="role-hero">
-              <div className="role-hero-av" style={{ background: role.color }}>{role.name.split(" ").map(s => s[0]).slice(0,2).join("")}</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <h2 style={{ margin: 0, fontSize: 22, fontWeight: 600, letterSpacing: "-0.02em" }}>{role.name}</h2>
-                  {role.builtin && <span className="pill">System role</span>}
-                </div>
-                <div style={{ color: "var(--ink-3)", fontSize: 13, marginTop: 2 }}>{role.sub} · {role.count} active user{role.count === 1 ? "" : "s"}</div>
-              </div>
-              <div className="role-hero-stats">
-                <div><div className="lbl">Granted</div><div className="val">{role.id === "owner" ? allPerms.length : grantedCount}<small>/{allPerms.length}</small></div></div>
-                <div><div className="lbl">Coverage</div><div className="val">{Math.round((role.id === "owner" ? 100 : grantedCount / allPerms.length * 100))}<small>%</small></div></div>
-              </div>
+          <div style={{ padding: "12px 20px", borderBottom: "1px solid var(--line)", display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            {view === "perms" && <div className="search" style={{ width: 280, maxWidth: "100%" }}><Icon name="search" size={13} /><input placeholder="Search permissions…" value={query} onChange={e => setQuery(e.target.value)} /></div>}
+            <span style={{ flex: 1 }} />
+            <div className="seg">
+              <button aria-pressed={view === "perms"} onClick={() => setView("perms")}>Permissions</button>
+              <button aria-pressed={view === "users"} onClick={() => setView("users")}>Members ({roleMembers.length})</button>
+              <button aria-pressed={view === "activity"} onClick={() => setView("activity")}>Team activity</button>
             </div>
+          </div>
 
-            <div style={{ padding: "12px 20px", borderBottom: "1px solid var(--line)", display: "flex", gap: 10, alignItems: "center" }}>
-              <div className="search" style={{ width: 280 }}>
-                <Icon name="search" size={13} />
-                <input placeholder="Search permissions…" value={query} onChange={e => setQuery(e.target.value)} />
-              </div>
-              <span style={{ flex: 1 }} />
-              <div className="seg">
-                <button aria-pressed>Permissions</button>
-                <button>Users</button>
-                <button>Activity</button>
-              </div>
-            </div>
-
-            <div style={{ padding: "8px 20px 24px" }}>
-              {role.id === "owner" && (
-                <div className="banner-ok">
-                  <Icon name="check" size={14} />
-                  <div>
-                    <b>Owner has unrestricted access.</b> This role bypasses all permission checks and cannot be edited — only transferred. <a>Transfer ownership →</a>
-                  </div>
-                </div>
-              )}
-
-              {filteredGroups.map(group => {
-                const groupPerms = group.perms;
-                const granted = groupPerms.filter(p => matrix[selectedRole][p.id]).length;
-                const allOn = granted === groupPerms.length;
+          <div style={{ padding: "8px 20px 24px" }}>
+            {view === "perms" && (<>
+              {role.key === "owner" && <div className="banner-ok"><Icon name="check" size={14} /><div><b>Owner has every permission.</b> The owner role can't be restricted.</div></div>}
+              {shownGroups.map(group => {
+                const n = group.perms.filter(p => granted.has(p.id)).length;
                 return (
                   <div key={group.g} className="perm-group">
                     <div className="perm-group-hd">
                       <div>
                         <div style={{ fontWeight: 600, fontSize: 13.5 }}>{group.g}</div>
-                        <div style={{ fontSize: 11.5, color: "var(--ink-3)", fontFamily: "var(--mono)" }}>{granted}/{groupPerms.length} granted</div>
+                        <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{n} of {group.perms.length} granted</div>
                       </div>
-                      <button className="btn btn-sm btn-ghost" onClick={() => toggleGroup(selectedRole, group, !allOn)} disabled={role.id === "owner"}>
-                        {allOn ? "Clear all" : "Grant all"}
-                      </button>
                     </div>
                     <div className="perm-grid">
-                      {groupPerms.map(p => {
-                        const on = role.id === "owner" || matrix[selectedRole][p.id];
+                      {group.perms.map(p => {
+                        const on = granted.has(p.id);
                         return (
-                          <label key={p.id} className={`perm-row ${on ? "on" : ""}`} data-locked={role.id === "owner" ? "true" : "false"}>
-                            <div className={`toggle ${on ? "on" : ""}`}>
-                              <div className="knob" />
-                            </div>
+                          <div key={p.id} className={`perm-row ${on ? "on" : ""}`} data-locked="true" title={on ? "Granted" : "Not granted"}>
+                            <div className={`toggle ${on ? "on" : ""}`}><div className="knob" /></div>
                             <div style={{ flex: 1 }}>
                               <div style={{ fontSize: 13, fontWeight: 500 }}>{p.name}</div>
-                              <div className="mono" style={{ fontSize: 10.5, color: "var(--ink-4)" }}>{p.id}</div>
+                              <div className="mono" style={{ fontSize: 11, color: "var(--ink-4)" }}>{p.id}</div>
                             </div>
-                            <input type="checkbox" checked={on} onChange={() => toggle(selectedRole, p.id)} disabled={role.id === "owner"} style={{ display: "none" }} />
-                          </label>
+                          </div>
                         );
                       })}
                     </div>
                   </div>
                 );
               })}
-            </div>
-          </div>
-        </div>
+            </>)}
 
-        {/* Compare matrix */}
-        <div className="card" style={{ marginTop: 16, overflow: "hidden" }}>
-          <div className="card-hd">
-            <h3>Compare roles</h3>
-            <span className="meta">Read-only · Quick overview</span>
-          </div>
-          <div style={{ overflow: "auto" }}>
-            <table className="tbl matrix">
-              <thead>
-                <tr>
-                  <th style={{ minWidth: 240 }}>Capability</th>
-                  {ROLE_DEFS.map(r => (
-                    <th key={r.id} style={{ textAlign: "center", minWidth: 90 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "center" }}>
-                        <span className="role-av" style={{ background: r.color, width: 18, height: 18, fontSize: 9 }}>{r.name[0]}</span>
-                        {r.name.split(" ")[0]}
-                      </div>
-                    </th>
+            {view === "users" && (roleMembers.length === 0
+              ? <div className="fempty">Nobody has this role yet.{role.key !== "client" && role.key !== "owner" && onNav ? <> <button className="btn btn-sm" style={{ marginLeft: 8 }} onClick={() => onNav("employees")}>Invite someone</button></> : null}</div>
+              : <div className="rank-list" style={{ marginTop: 8 }}>
+                  {roleMembers.map(m => (
+                    <div key={m.id} className="rank-item">
+                      <Avatar name={m.name} size={30} />
+                      <span className="rank-txt"><b>{m.name}</b><small>{m.email}</small></span>
+                      <span className="pill">{m.status || "active"}</span>
+                    </div>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
-                {PERM_GROUPS.flatMap(g => [
-                  <tr key={`h-${g.g}`} className="mx-group"><td colSpan={ROLE_DEFS.length + 1}>{g.g}</td></tr>,
-                  ...g.perms.map(p => (
-                    <tr key={p.id}>
-                      <td>{p.name} <span className="mono" style={{ color: "var(--ink-4)", fontSize: 10.5, marginLeft: 6 }}>{p.id}</span></td>
-                      {ROLE_DEFS.map(r => (
-                        <td key={r.id} style={{ textAlign: "center" }}>
-                          {(r.id === "owner" || matrix[r.id][p.id]) ? <Icon name="check" size={14} className="mx-on" /> : <span style={{ color: "var(--ink-4)" }}>—</span>}
-                        </td>
-                      ))}
-                    </tr>
-                  ))
-                ])}
-              </tbody>
-            </table>
+                </div>)}
+
+            {view === "activity" && <div style={{ marginTop: 8 }}><AuditLogScreen embedded /></div>}
           </div>
         </div>
       </div>
-    </>
-  );
+
+      <div className="card" style={{ marginTop: 16, overflow: "hidden" }}>
+        <div className="card-hd"><h3>Compare roles</h3><span className="meta">All permissions × all roles</span></div>
+        <div style={{ overflow: "auto" }}>
+          <table className="tbl matrix">
+            <thead><tr><th>Permission</th>{roles.map(r => <th key={r.key} style={{ textAlign: "center" }}>{r.name}</th>)}</tr></thead>
+            <tbody>
+              {permissions.map(p => (
+                <tr key={p.id}>
+                  <td><div style={{ fontSize: 13 }}>{p.name}</div><div className="mono" style={{ fontSize: 11, color: "var(--ink-4)" }}>{p.id}</div></td>
+                  {roles.map(r => <td key={r.key} style={{ textAlign: "center" }}>{r.permissions.includes(p.id) ? <span className="mx-on"><Icon name="check" size={12} /></span> : <span className="mx-off">—</span>}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </>);
 }
 
 export { PermissionsScreen };

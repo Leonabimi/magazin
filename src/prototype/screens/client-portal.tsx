@@ -7,8 +7,10 @@ import { ClientCatalog, ProductDrawer } from './client-catalog.tsx'
 import { ClientDashboard } from './client-dashboard.tsx'
 import { OrderDetail } from './order-detail.tsx'
 import { Avatar, Icon, Pill, Pipeline } from '../ui.tsx'
-import { mzApp } from '../runtime.ts'
+import { mzApp, toast as notify } from '../runtime.ts'
+import { printInvoice } from '../invoice-print.ts'
 import { BrandMark, MobileBar, NavScrim } from './shared.tsx'
+import { eur, fmtDate } from '../format.ts'
 
 function ClientPortal({ user, businesses, setBusinesses, products, setProducts, orders, setOrders, onSignOut }) {
   const biz = user.biz || businesses[0];
@@ -178,7 +180,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         {route === "catalog" && <ClientCatalog products={products} addToCart={addToCart} cart={cart} biz={biz} onOpenProduct={setOpenProduct} />}
         {route === "orders" && <MyOrdersView orders={myOrders} onOpen={setOpenOrder} />}
         {route === "tracking" && <TrackingView orders={active} onOpen={setOpenOrder} />}
-        {route === "invoices" && <ClientInvoicesView orders={delivered} biz={biz} />}
+        {route === "invoices" && <ClientInvoicesView biz={biz} supplier={user.company} />}
         {route === "account" && <ClientAccountView biz={biz} orders={myOrders} />}
       </main>
 
@@ -210,7 +212,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         </div>
       )}
 
-      {openOrder && <OrderDetail order={openOrder} role="client" products={products} onClose={() => setOpenOrder(null)} />}
+      {openOrder && <OrderDetail order={openOrder} role="client" products={products} businesses={[biz]} onClose={() => setOpenOrder(null)} />}
       {openProduct && <ProductDrawer product={openProduct} onClose={() => setOpenProduct(null)} addToCart={addToCart} cart={cart} products={products} orders={orders} biz={biz} onOpenProduct={setOpenProduct} />}
       {toast && <div className="cp-toast"><Icon name="check" size={13} />{toast}</div>}
     </div>
@@ -241,6 +243,14 @@ function MyOrdersView({ orders, onOpen }) {
   );
 }
 
+const hm = (iso) => iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
+function trackLine(o) {
+  if (o.stage === "delivery") return `On the way${o.driver ? ` with ${o.driver}` : ""}${o.pickedAt ? ` · left the warehouse ${fmtDate(o.pickedAt, { year: false })} ${hm(o.pickedAt)}` : ""}`;
+  if (o.stage === "picking") return `Invoiced${o.invoicedAt ? ` ${fmtDate(o.invoicedAt, { year: false })}` : ""} · being picked in the warehouse`;
+  if (o.stage === "approved") return `Approved${o.approvedAt ? ` ${fmtDate(o.approvedAt, { year: false })} ${hm(o.approvedAt)}` : ""} · invoicing next`;
+  return "Waiting for your supplier to approve";
+}
+
 function TrackingView({ orders, onOpen }) {
   if (orders.length === 0) return <PortEmpty icon="truck" title="Nothing in transit" body="When orders are out for delivery you'll see live progress here." />;
   return (
@@ -262,7 +272,7 @@ function TrackingView({ orders, onOpen }) {
             </div>
             <Pipeline stage={o.stage} />
             <div className="port-track-foot">
-              <span><Icon name="clock" size={11} />{o.stage === "delivery" ? "ETA 23 min" : o.stage === "picking" ? "Picking now" : o.stage === "approved" ? "Approved · dispatch shortly" : "Waiting for approval"}</span>
+              <span><Icon name="clock" size={11} />{trackLine(o)}</span>
               <span>View details<Icon name="chevron" size={11} /></span>
             </div>
           </div>
@@ -272,23 +282,37 @@ function TrackingView({ orders, onOpen }) {
   );
 }
 
-function ClientInvoicesView({ orders, biz }) {
-  if (orders.length === 0) return <PortEmpty icon="invoice" title="No invoices yet" body="Invoices appear after delivery is confirmed." />;
+function ClientInvoicesView({ biz, supplier }) {
+  const [rows, setRows] = React.useState(null);
+  const [err, setErr] = React.useState(null);
+  React.useEffect(() => {
+    let alive = true;
+    api.invoices().then(r => { if (alive) setRows(r.filter(i => i.status !== "void")); }).catch(ex => { if (alive) setErr(ex.message || "Could not load invoices"); });
+    return () => { alive = false; };
+  }, []);
+  const pdf = async (inv) => { try { await printInvoice(inv.id, supplier || "Your supplier"); } catch (ex) { notify(ex.message || "Could not open invoice", { kind: "danger" }); } };
+  if (err) return <PortEmpty icon="alert" title="Couldn't load invoices" body={err} />;
+  if (!rows) return <PortHeader title="Invoices" sub="Loading…" />;
+  if (rows.length === 0) return <PortEmpty icon="invoice" title="No invoices yet" body="An invoice is issued when your supplier's finance team processes an approved order." />;
+  const open = rows.filter(i => i.status !== "paid");
+  const due = open.reduce((s, i) => s + Number(i.balance || 0), 0);
+  const overdue = open.filter(i => i.overdue);
   return (
     <>
-      <PortHeader title="Invoices" sub={`${orders.length} invoice${orders.length === 1 ? "" : "s"} · NET 30 terms`} />
+      <PortHeader title="Invoices" sub={`${rows.length} invoice${rows.length === 1 ? "" : "s"} · ${eur(due)} outstanding${overdue.length ? ` · ${overdue.length} overdue` : ""} · NET ${biz.terms || 30}`} />
       <div className="tbl-scroll"><table className="port-table">
-        <thead><tr><th>Invoice</th><th>Order</th><th>Issued</th><th>Due</th><th>Amount</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Invoice</th><th>Order</th><th>Issued</th><th>Due</th><th>Total</th><th>Balance</th><th>Status</th><th></th></tr></thead>
         <tbody>
-          {orders.map((o, i) => (
-            <tr key={o.id} className="emp-row">
-              <td className="mono"><b>INV-{o.id.replace("ORD-","")}</b></td>
-              <td className="mono">{o.id}</td>
-              <td>{["Today","Today","Yesterday","Yesterday","2 days ago"][i % 5]}</td>
-              <td>{["+30d","+29d","+28d","+28d","+27d"][i % 5]}</td>
-              <td className="mono"><b>€{o.total.toFixed(2)}</b></td>
-              <td>{i === 0 ? <Pill kind="warn" dot>Open</Pill> : <Pill kind="ok" dot>Paid</Pill>}</td>
-              <td style={{ textAlign: "right" }}><button className="btn btn-sm"><Icon name="download" size={11} />PDF</button></td>
+          {rows.map(i => (
+            <tr key={i.id} className="emp-row">
+              <td className="mono"><b>{i.code}</b></td>
+              <td className="mono">{i.order_code || "—"}</td>
+              <td>{fmtDate(i.issue_date)}</td>
+              <td style={i.overdue ? { color: "var(--danger)", fontWeight: 600 } : undefined}>{fmtDate(i.due_date)}</td>
+              <td className="mono"><b>{eur(i.total)}</b></td>
+              <td className="mono">{eur(i.balance)}</td>
+              <td>{i.status === "paid" ? <Pill kind="ok" dot>Paid</Pill> : i.overdue ? <Pill kind="danger" dot>Overdue</Pill> : Number(i.amount_paid) > 0 ? <Pill kind="warn" dot>Part paid</Pill> : <Pill kind="warn" dot>Open</Pill>}</td>
+              <td style={{ textAlign: "right" }}><button className="btn btn-sm" onClick={() => pdf(i)}><Icon name="download" size={11} />PDF</button></td>
             </tr>
           ))}
         </tbody>
