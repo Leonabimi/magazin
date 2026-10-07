@@ -3,7 +3,10 @@
 import Fastify from 'fastify'
 import type { FastifyError, FastifyServerOptions } from 'fastify'
 import cors from '@fastify/cors'
-import { DB_PATH } from './db.ts'
+import fastifyStatic from '@fastify/static'
+import { existsSync } from 'node:fs'
+import { resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { ApiError } from './util.ts'
 
 import authRoutes from './routes/auth.ts'
@@ -18,7 +21,15 @@ import dbViewerRoutes from './routes/db-viewer.ts'
 export async function buildApp({
   logger = { level: process.env.LOG_LEVEL || 'info' },
 }: { logger?: FastifyServerOptions['logger'] } = {}) {
-  const app = Fastify({ logger })
+  // Every route also answers under /api/…, so one server can host the web app
+  // at / and the API at /api (what a production build calls by default).
+  const app = Fastify({
+    logger,
+    rewriteUrl: (req) => {
+      const url = req.url || '/'
+      return url === '/api' || url.startsWith('/api/') || url.startsWith('/api?') ? url.slice(4) || '/' : url
+    },
+  })
 
   // CORS_ORIGIN="https://app.example.com,https://admin.example.com" locks the
   // browser origins that may call the API. Unset -> reflect any origin (dev).
@@ -70,14 +81,38 @@ export async function buildApp({
     })
   })
 
+  // The built web app (../dist) is served at / when it exists, unless
+  // SERVE_WEB=0. WEB_DIST points elsewhere if the bundle lives somewhere else.
+  const here = dirname(fileURLToPath(import.meta.url))
+  const webDist = resolve(process.env.WEB_DIST || resolve(here, '../../dist'))
+  const serveWeb = process.env.SERVE_WEB !== '0' && existsSync(resolve(webDist, 'index.html'))
+  if (serveWeb) {
+    await app.register(fastifyStatic, {
+      root: webDist, index: false, cacheControl: false,
+      // Hashed bundles never change; the shell and service worker must revalidate.
+      setHeaders: (res, path) => {
+        res.setHeader('cache-control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache')
+      },
+    })
+  }
+
   app.setNotFoundHandler((req, reply) => {
+    // Browser navigations to an unknown path get the app shell.
+    if (serveWeb && req.method === 'GET' && (req.headers.accept || '').includes('text/html')) {
+      return reply.header('cache-control', 'no-cache').sendFile('index.html')
+    }
     reply.code(404).send({
       error: { code: 'NOT_FOUND', message: `no route for ${req.method} ${req.url}` },
     })
   })
 
-  app.get('/', async () => ({ name: 'magazin-api', status: 'ok', db: DB_PATH }))
-  app.get('/health', async () => ({ ok: true, ts: new Date().toISOString() }))
+  app.get('/', async (req, reply) => {
+    if (serveWeb && (req.headers.accept || '').includes('text/html')) {
+      return reply.header('cache-control', 'no-cache').sendFile('index.html')
+    }
+    return { name: 'magazin-api', status: 'ok' }
+  })
+  app.get('/health', async () => ({ ok: true, name: 'magazin-api', ts: new Date().toISOString() }))
 
   await app.register(authRoutes)
   await app.register(productRoutes)
