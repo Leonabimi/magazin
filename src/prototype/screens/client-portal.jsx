@@ -213,58 +213,6 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   );
 }
 
-function CatalogView({ products, addToCart, cart, biz, onOpenCart, cartTotal, active, myOrders }) {
-  const [q, setQ] = React.useState("");
-  const [cat, setCat] = React.useState("All");
-  const cats = ["All", ...Array.from(new Set(products.map(p => p.cat)))];
-  const filtered = products.filter(p => (cat === "All" || p.cat === cat) && (!q || p.name.toLowerCase().includes(q.toLowerCase()) || p.sku.toLowerCase().includes(q.toLowerCase())));
-
-  return (
-    <>
-      <PortHeader title="Catalog" sub={`${products.length} products available · Tier ${biz.tier} pricing`} />
-
-      <div className="port-stats">
-        <div className="port-stat"><div className="lbl">Active orders</div><div className="val">{active.length}</div></div>
-        <div className="port-stat"><div className="lbl">Cart total</div><div className="val mono">€{cartTotal.toFixed(0)}</div></div>
-        <div className="port-stat"><div className="lbl">Lifetime orders</div><div className="val">{myOrders.length}</div></div>
-        <div className="port-stat"><div className="lbl">Credit available</div><div className="val mono">€{(biz.limit||0).toLocaleString()}</div></div>
-      </div>
-
-      <div className="port-toolbar">
-        <div className="search" style={{ minWidth: 260 }}><Icon name="search" size={13} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search products, SKUs…" /></div>
-        <div className="seg seg-pill" style={{ flexWrap: "wrap" }}>
-          {cats.map(c => <button key={c} aria-pressed={cat === c} onClick={() => setCat(c)}>{c}</button>)}
-        </div>
-      </div>
-
-      <div className="cp-cat-grid">
-        {filtered.map((p, i) => {
-          const inCart = cart.find(l => l.sku === p.sku);
-          const hue = (i * 53 + 200) % 360;
-          return (
-            <div key={p.sku} className="cp-prod cp-prod-x">
-              <div className="cp-prod-x-img" style={{ background: `radial-gradient(120% 90% at 20% 20%, hsl(${hue}deg 70% 70% / 0.95), hsl(${hue}deg 55% 45%) 60%, hsl(${(hue+30)%360}deg 60% 30%))` }}>
-                <div className="cp-prod-x-grain" />
-                <div className="cp-prod-x-cat">{p.cat}</div>
-                <div className="cp-prod-x-glyph">{p.name[0]}</div>
-                {inCart && <div className="cp-prod-x-incart"><Icon name="check" size={10} />{inCart.qty} in cart</div>}
-              </div>
-              <div className="cp-prod-x-body">
-                <div className="cp-prod-x-name">{p.name}</div>
-                <div className="cp-prod-x-sku mono">{p.sku}</div>
-                <div className="cp-prod-x-foot">
-                  <div><div className="cp-prod-x-price">€{p.price.toFixed(2)}</div><div className="cp-prod-x-unit">per unit</div></div>
-                  <button className="cp-prod-x-add" onClick={() => addToCart(p.sku, 1)} aria-label="Add"><Icon name="plus" size={14} /></button>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </>
-  );
-}
-
 function MyOrdersView({ orders, onOpen }) {
   if (orders.length === 0) return <PortEmpty icon="cart" title="No orders yet" body="Your orders will appear here. Add products from the catalog and place your first order." />;
   return (

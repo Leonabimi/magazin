@@ -33,4 +33,13 @@ export default defineConfig([
     files: ['e2e/**/*.js'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
+
+  // Unused function parameters / destructured props and empty catch blocks are
+  // idiomatic here (handlers with fixed signatures, best-effort fallbacks).
+  {
+    rules: {
+      'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }],
+      'no-empty': ['error', { allowEmptyCatch: true }],
+    },
+  },
 ])

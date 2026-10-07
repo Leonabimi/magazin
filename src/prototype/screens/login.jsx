@@ -14,16 +14,17 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState(null);
 
-  React.useEffect(() => {
-    setErr(null);
-    if (portal === "client") {
+  // Picking a door pre-fills that door's demo account.
+  const choosePortal = (p) => {
+    setPortal(p); setErr(null);
+    if (p === "client") {
       setEmail("client+c-005@nw.test"); setPassword("NWclient-2026");
-    } else if (portal === "staff") {
+    } else if (p === "staff") {
       setEmail("marc@northwind.test"); setPassword("grove-4299");
     } else {
       setEmail("owner@northwind.test"); setPassword("NW-pass-2026");
     }
-  }, [portal]);
+  };
 
   // Build the prototype user object from a live /auth/login + /me response.
   async function liveUser() {
@@ -107,7 +108,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
           </p>
 
           <div className="login-portals login-portals-3">
-            <button type="button" className={`portal-card ${portal === "owner" ? "sel" : ""}`} onClick={() => setPortal("owner")}>
+            <button type="button" className={`portal-card ${portal === "owner" ? "sel" : ""}`} onClick={() => choosePortal("owner")}>
               <div className="portal-ic"><Icon name="company" size={18} /></div>
               <div>
                 <div className="portal-t">Owner</div>
@@ -115,7 +116,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
               </div>
               {portal === "owner" && <div className="portal-check"><Icon name="check" size={11} /></div>}
             </button>
-            <button type="button" className={`portal-card ${portal === "staff" ? "sel" : ""}`} onClick={() => setPortal("staff")}>
+            <button type="button" className={`portal-card ${portal === "staff" ? "sel" : ""}`} onClick={() => choosePortal("staff")}>
               <div className="portal-ic"><Icon name="users" size={18} /></div>
               <div>
                 <div className="portal-t">Staff</div>
@@ -123,7 +124,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
               </div>
               {portal === "staff" && <div className="portal-check"><Icon name="check" size={11} /></div>}
             </button>
-            <button type="button" className={`portal-card ${portal === "client" ? "sel" : ""}`} onClick={() => setPortal("client")}>
+            <button type="button" className={`portal-card ${portal === "client" ? "sel" : ""}`} onClick={() => choosePortal("client")}>
               <div className="portal-ic"><Icon name="cart" size={18} /></div>
               <div>
                 <div className="portal-t">Client</div>

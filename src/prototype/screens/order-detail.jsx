@@ -5,8 +5,12 @@ import { STAGES, computeOrderTotals } from '../data.jsx'
 import { FormField } from './shared.jsx'
 import { Avatar, Icon, Pill, Pipeline } from '../ui.jsx'
 
-function OrderDetail({ order, role = "manager", onClose, onAdvance, onAction, onCancel, products = [] }) {
-  if (!order) return null;
+function OrderDetail(props) {
+  return props.order ? <OrderDrawer {...props} /> : null;
+}
+
+// Split from OrderDetail so the hooks below always run in the same order.
+function OrderDrawer({ order, role = "manager", onClose, onAdvance, onAction, onCancel, products = [] }) {
   const stageIdx = STAGES.findIndex(s => s.id === order.stage);
   const slaMinutes = 45;
   const placedHM = order.placed || "—";
@@ -204,6 +208,7 @@ function NotesTab({ order }) {
 }
 
 function InvoiceTab({ order, products }) {
+  const [now] = React.useState(() => Date.now());
   const totals = computeOrderTotals(order, products);
   // Group VAT by rate so a multi-rate order shows the breakdown correctly.
   const byRate = {};
@@ -224,7 +229,7 @@ function InvoiceTab({ order, products }) {
         </div>
         <div style={{ textAlign: "right" }}>
           <div className="mono" style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>€{totals.total.toFixed(2)}</div>
-          <div style={{ fontSize: 12, color: "var(--ink-3)" }}>Due {new Date(Date.now() + 30 * 86400000).toLocaleDateString()}</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)" }}>Due {new Date(now + 30 * 86400000).toLocaleDateString()}</div>
         </div>
       </div>
       <div className="inv-lines">

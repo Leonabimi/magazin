@@ -11,11 +11,12 @@ export default async function globalSetup() {
     try {
       const r = await fetch(url)
       if (!r.ok) throw new Error(String(r.status))
-    } catch (e) {
+    } catch (cause) {
       throw new Error(
         `${label} not reachable at ${url}. Start it first:\n` +
         `  API:  cd backend && npm run dev\n` +
         `  web:  npm run dev   (repo root)\n`,
+        { cause },
       )
     }
   }

@@ -1,10 +1,12 @@
 import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react-swc'
+import react, { reactCompilerPreset } from '@vitejs/plugin-react'
+import babel from '@rolldown/plugin-babel'
 
 // VITE_API_URL points the client at the backend (default http://localhost:3001).
 // A /api proxy is also provided for same-origin setups.
 export default defineConfig({
-  plugins: [react()],
+  // React Compiler (stable Babel build): automatic memoization at build time.
+  plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
   server: {
     proxy: {
       '/api': {

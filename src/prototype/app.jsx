@@ -3,7 +3,7 @@
 import * as React from 'react'
 import api from '../api.js'
 import { ROLE_OPTIONS, SEED_CLIENTS, SEED_EMPLOYEES, SEED_ORDERS, SEED_PRODUCTS, applyOrderTransition } from './data.jsx'
-import { ActivityFeedDrawer, CommandPalette, ToastHost, WeeklyRecap } from './improvements.jsx'
+import { ActivityFeedDrawer, CommandPalette, WeeklyRecap } from './improvements.jsx'
 import { AnalyticsScreen } from './screens/analytics.jsx'
 import { BusinessesScreen } from './screens/businesses.jsx'
 import { ClientPortal } from './screens/client-portal.jsx'
@@ -16,7 +16,8 @@ import { LoginScreen } from './screens/login.jsx'
 import { OrderDetail } from './screens/order-detail.jsx'
 import { PermissionsScreen } from './screens/permissions.jsx'
 import { EmptyState, FormField, Modal, PageHead } from './screens/shared.jsx'
-import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel, useTweaks } from './tweaks-panel.jsx'
+import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.jsx'
+import { useTweaks } from './use-tweaks.js'
 import { Avatar, Icon, Pill, Pipeline } from './ui.jsx'
 import { claude, current, mzApp, registerCommandPalette, toast } from './runtime.js'
 
@@ -82,7 +83,7 @@ function App() {
     mzApp.current = { get live() { return live; }, reload, user };
     if (live) reload();
     return () => { if (mzApp.current && mzApp.current.reload === reload) delete mzApp.current; };
-  }, [live, reload]);
+  }, [live, reload, user]);
 
   React.useEffect(() => {
     document.documentElement.setAttribute("data-theme", t.dark ? "dark" : "light");
@@ -655,7 +656,6 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts }) {
 
 function OwnerDashboard({ user, businesses, employees, products, orders, onNav }) {
   const revenue = orders.reduce((s, o) => s + o.total, 0);
-  const pending = orders.filter(o => o.stage === "pending").length;
   // cost basis: sum of (product.cost × qty) across all order lines
   const cogs = orders.reduce((s, o) => s + o.lines.reduce((a, l) => {
     const p = products.find(p => p.sku === l.sku);

@@ -64,8 +64,10 @@ const STEP_MS = 6500;
 function DemoTour({ route, setRoute, onExit, onEnter }) {
   const [i, setI] = React.useState(0);
   const [playing, setPlaying] = React.useState(true);
-  const [rect, setRect] = React.useState(null);
+  const [measured, setMeasured] = React.useState(null); // { i, rect }
   const step = DEMO_STEPS[i];
+  const rect = measured && measured.i === i ? measured.rect : null;
+  const setRect = (r) => setMeasured({ i, rect: r });
   const last = i === DEMO_STEPS.length - 1;
 
   // Drive the app route for the current step.
@@ -74,9 +76,8 @@ function DemoTour({ route, setRoute, onExit, onEnter }) {
   }, [i]); // eslint-disable-line
 
   // Measure the spotlight target once the route has rendered and any scroll
-  // has settled. Clear the old rect immediately so a stale box never lingers.
+  // has settled. A box measured for an earlier step is ignored (see `rect`).
   React.useEffect(() => {
-    setRect(null);
     if (step.center || !step.sel) return;
     const timers = [];
     const measure = () => {
@@ -203,4 +204,4 @@ function DemoTour({ route, setRoute, onExit, onEnter }) {
   );
 }
 
-export { DemoTour, DEMO_STEPS };
+export { DemoTour };

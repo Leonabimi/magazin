@@ -55,19 +55,32 @@ function ToastHost() {
 // ============================================================
 function ActivityFeedDrawer({ open, onClose }) {
   const [events, setEvents] = React.useState([]);
-  const [loading, setLoading] = React.useState(false);
-  const seededRef = React.useRef(false);
 
   React.useEffect(() => registerActivity((msg, kind = "info", who = null) => {
       setEvents(prev => [{ id: Date.now() + Math.random(), msg, kind, who, t: new Date() }, ...prev].slice(0, 80));
     }), []);
 
-  // When live, pull the real workspace activity log each time the drawer opens.
+  return open ? <ActivityFeedPanel events={events} setEvents={setEvents} onClose={onClose} /> : null;
+}
+
+// Offline demo — a few baseline events so the drawer isn't empty.
+const OFFLINE_ACTIVITY = [
+  { msg: "Order #4231 picked", kind: "ok", who: "Maria Vidal" },
+  { msg: "Invoice INV-2024-118 issued to Vinoteca Mar", kind: "info", who: "Jordi Llopis" },
+  { msg: "Low stock alert: Estrella Damm 33cl × 24", kind: "warn", who: "System" },
+  { msg: "Delivery POD signed — El Quinze", kind: "ok", who: "Joan Soler" },
+  { msg: "New business added: Restaurant Brisa", kind: "info", who: "Marc Puig" },
+];
+
+// Mounted each time the drawer opens; when live, pulls the real workspace activity log.
+function ActivityFeedPanel({ events, setEvents, onClose }) {
+  const [live] = React.useState(() => !!mzApp.current?.live);
+  const [loading, setLoading] = React.useState(live);
+  const [now] = React.useState(() => Date.now());
+
   React.useEffect(() => {
-    if (!open) return;
-    if (mzApp.current?.live && api) {
-      setLoading(true);
-      api.activity(60).then(rows => {
+    if (!live) return;
+    api.activity(60).then(rows => {
         const sev = { warning: "warn", error: "danger", critical: "danger" };
         setEvents(rows.map(r => ({
           id: r.id,
@@ -77,26 +90,15 @@ function ActivityFeedDrawer({ open, onClose }) {
           t: new Date(r.at),
         })));
       }).catch(() => {}).finally(() => setLoading(false));
-      return;
-    }
-    // Offline demo — seed a few baseline events once so the drawer isn't empty.
-    if (!seededRef.current) {
-      seededRef.current = true;
-      const seed = [
-        { msg: "Order #4231 picked", kind: "ok", who: "Maria Vidal" },
-        { msg: "Invoice INV-2024-118 issued to Vinoteca Mar", kind: "info", who: "Jordi Llopis" },
-        { msg: "Low stock alert: Estrella Damm 33cl × 24", kind: "warn", who: "System" },
-        { msg: "Delivery POD signed — El Quinze", kind: "ok", who: "Joan Soler" },
-        { msg: "New business added: Restaurant Brisa", kind: "info", who: "Marc Puig" },
-      ];
-      setEvents(seed.map((s, i) => ({ id: i, ...s, t: new Date(Date.now() - i * 1000 * 60 * 17) })));
-    }
-  }, [open]);
+  }, [live, setEvents]);
 
-  if (!open) return null;
+  const shown = live ? events : [
+    ...events,
+    ...OFFLINE_ACTIVITY.map((s, i) => ({ id: `seed-${i}`, ...s, t: new Date(now - i * 1000 * 60 * 17) })),
+  ].slice(0, 80);
 
   const fmt = (d) => {
-    const mins = Math.floor((Date.now() - d.getTime()) / 60000);
+    const mins = Math.floor((now - d.getTime()) / 60000);
     if (mins < 1) return "just now";
     if (mins < 60) return `${mins}m ago`;
     const hrs = Math.floor(mins / 60);
@@ -112,11 +114,11 @@ function ActivityFeedDrawer({ open, onClose }) {
           <button className="iconbtn" onClick={onClose}><Icon name="x" size={13} /></button>
         </div>
         <div className="drw-body" style={{ padding: 0 }}>
-          {events.length === 0 ? (
+          {shown.length === 0 ? (
             <div style={{ padding: 32, textAlign: "center", color: "var(--ink-3)" }}>{loading ? "Loading activity…" : "No activity yet"}</div>
           ) : (
             <div className="act-list">
-              {events.map(e => (
+              {shown.map(e => (
                 <div className="act-item" key={e.id}>
                   <div className={`act-dot act-${e.kind}`} />
                   <div style={{ flex: 1, minWidth: 0 }}>
@@ -136,21 +138,27 @@ function ActivityFeedDrawer({ open, onClose }) {
 // ============================================================
 // Command Palette (⌘K)
 // ============================================================
-function CommandPalette({ open, onClose, businesses = [], products = [], orders = [], employees = [], onNavigate }) {
-  const [q, setQ] = React.useState("");
-  const [idx, setIdx] = React.useState(0);
-  const inputRef = React.useRef();
-
-  React.useEffect(() => {
-    if (open) { setQ(""); setIdx(0); setTimeout(() => inputRef.current?.focus(), 10); }
-  }, [open]);
-
+function CommandPalette({ open, ...props }) {
   React.useEffect(() => {
     const fn = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openCommandPalette(); }
     };
     window.addEventListener("keydown", fn);
     return () => window.removeEventListener("keydown", fn);
+  }, []);
+
+  return open ? <CommandPaletteDialog {...props} /> : null;
+}
+
+// Mounted only while open, so the query and selection start fresh every time.
+function CommandPaletteDialog({ onClose, businesses = [], products = [], orders = [], employees = [], onNavigate }) {
+  const [q, setQ] = React.useState("");
+  const [idx, setIdx] = React.useState(0);
+  const inputRef = React.useRef();
+
+  React.useEffect(() => {
+    const t = setTimeout(() => inputRef.current?.focus(), 10);
+    return () => clearTimeout(t);
   }, []);
 
   const items = React.useMemo(() => {
@@ -176,8 +184,6 @@ function CommandPalette({ open, onClose, businesses = [], products = [], orders 
     }
     return all.slice(0, 16);
   }, [q, businesses, products, orders, employees]);
-
-  if (!open) return null;
 
   const go = (it) => {
     if (it?.route && onNavigate) onNavigate(it.route);

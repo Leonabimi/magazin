@@ -74,16 +74,11 @@ function AnalyticsScreen({ orders, products, businesses, employees }) {
           <div className="card-x-hd"><h3>Category mix</h3></div>
           <div className="cat-mix">
             <svg viewBox="0 0 36 36" width="140" height="140">
-              {(() => {
-                let acc = 0;
-                return catEntries.map(([cat, val], i) => {
-                  const pct = (val / catTotal) * 100;
-                  const dash = `${pct} ${100 - pct}`;
-                  const offset = 25 - acc;
-                  acc += pct;
-                  return <circle key={cat} cx="18" cy="18" r="15.9" fill="none" stroke={catColors[i % catColors.length]} strokeWidth="6" strokeDasharray={dash} strokeDashoffset={offset} transform="rotate(-90 18 18)" />;
-                });
-              })()}
+              {catEntries.map(([cat, val], i) => {
+                const pct = (val / catTotal) * 100;
+                const before = catEntries.slice(0, i).reduce((a, [, v]) => a + (v / catTotal) * 100, 0);
+                return <circle key={cat} cx="18" cy="18" r="15.9" fill="none" stroke={catColors[i % catColors.length]} strokeWidth="6" strokeDasharray={`${pct} ${100 - pct}`} strokeDashoffset={25 - before} transform="rotate(-90 18 18)" />;
+              })}
               <text x="18" y="20" textAnchor="middle" fontSize="5" fontWeight="700" fill="var(--ink)">€{(catTotal/1000).toFixed(1)}k</text>
             </svg>
             <div className="cat-list">

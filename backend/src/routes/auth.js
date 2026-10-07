@@ -1,10 +1,10 @@
 // routes/auth.js — signup, login, and the /me identity bundle.
 import { db, tx } from '../db.js'
 import {
-  uid, nowIso, badRequest, unauthorized, jsonBools,
+  uid, nowIso, badRequest, unauthorized,
 } from '../util.js'
 import {
-  hashPassword, verifyPassword, signToken, requireAuth,
+  hashPassword, verifyPassword, needsRehash, signToken, requireAuth,
 } from '../auth.js'
 import { permsFor, ROLE_NAMES } from '../permissions.js'
 import { logActivity } from '../events.js'
@@ -86,7 +86,7 @@ export default async function authRoutes(app) {
 
   // ── POST /auth/login ──
   app.post('/auth/login', async (req) => {
-    const { email, password, portal, businessId, employeeId } = req.body || {}
+    const { email, password, portal, businessId } = req.body || {}
     if (!email || !password) throw badRequest('email and password are required')
     const user = userByEmail.get(String(email).toLowerCase())
     if (!user || !verifyPassword(password, user.password_hash)) throw unauthorized('invalid email or password')
@@ -101,6 +101,9 @@ export default async function authRoutes(app) {
     if (!member) member = members[0]
 
     db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(nowIso(), user.id)
+    if (needsRehash(user.password_hash)) {
+      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), user.id)
+    }
     const bundle = meBundle(member)
     return { token: signToken(member), ...bundle }
   })
