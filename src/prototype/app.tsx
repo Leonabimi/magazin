@@ -24,6 +24,8 @@ import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksP
 import { useTweaks } from './use-tweaks.ts'
 import { Avatar, Icon, Pill } from './ui.tsx'
 import { claude, current, mzApp, registerCommandPalette, toast } from './runtime.ts'
+import { cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
+import type { SessionUser } from './session.ts'
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   "dark": false,
@@ -33,18 +35,61 @@ const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   "showAI": true
 }/*EDITMODE-END*/;
 
+// Shown for the moment it takes to restore a saved session.
+function BootSplash() {
+  return (
+    <div className="boot-splash" role="status" aria-label="Loading Magazin">
+      <BrandMark size={52} />
+      <div className="boot-word">Magazin</div>
+      <div className="boot-bar"><span /></div>
+    </div>
+  );
+}
+
 function App() {
   const [t, setTweak] = useTweaks(TWEAK_DEFAULTS);
-  const [user, setUser] = React.useState(null);
+  // A saved session opens straight into the workspace with the last-synced
+  // data; GET /me then confirms the token in the background.
+  const [restored] = React.useState(loadSession);
+  const [user, setUserState] = React.useState<SessionUser | null>(restored);
+  const [booting, setBooting] = React.useState(() => !restored && !!api.token);
+  const cached = <T,>(kind: string, fallback: T): T => restored ? (cacheGet<T>(restored.email, kind) ?? ([] as T)) : fallback;
   const [route, setRoute] = React.useState("dashboard");
   const [navOpen, setNavOpen] = React.useState(false);
   const go = (id: string) => { setRoute(id); setNavOpen(false); };
-  const [employees, setEmployees] = React.useState(SEED_EMPLOYEES || []);
-  const [businesses, setBusinesses] = React.useState(SEED_CLIENTS || []);
-  const [products, setProducts] = React.useState(SEED_PRODUCTS || []);
+  const [employees, setEmployees] = React.useState(() => cached("employees", SEED_EMPLOYEES || []));
+  const [businesses, setBusinesses] = React.useState(() => cached("businesses", SEED_CLIENTS || []));
+  const [products, setProducts] = React.useState(() => cached("products", SEED_PRODUCTS || []));
   // Seed orders (offline demo) and API orders (live) share the fields the screens read.
-  const [orders, setOrders] = React.useState<Array<Order | (typeof SEED_ORDERS)[number]>>(SEED_ORDERS);
-  const [invoices, setInvoices] = React.useState([]);
+  const [orders, setOrders] = React.useState<Array<Order | (typeof SEED_ORDERS)[number]>>(() => cached("orders", SEED_ORDERS));
+  const [invoices, setInvoices] = React.useState(() => cached("invoices", []));
+
+  // Signing in swaps the demo seed data for this user's cached (or empty) data.
+  const setUser = React.useCallback((u) => {
+    if (u?.live) {
+      setEmployees(cacheGet(u.email, "employees") ?? []);
+      setBusinesses(cacheGet(u.email, "businesses") ?? []);
+      setProducts(cacheGet(u.email, "products") ?? []);
+      setOrders(cacheGet(u.email, "orders") ?? []);
+      setInvoices(cacheGet(u.email, "invoices") ?? []);
+    }
+    saveSession(u);
+    setUserState(u);
+  }, []);
+
+  React.useEffect(() => {
+    if (!api.token) return;
+    let alive = true;
+    sessionUser()
+      .then(u => { if (alive) { saveSession(u); setUserState(u); } })
+      .catch(ex => {
+        if (!alive) return;
+        // Revoked/expired token → back to sign-in. Offline → keep the saved session.
+        if (ex?.status === 401 || ex?.status === 403) { api.logout(); clearSession(); setUserState(null); }
+      })
+      .finally(() => { if (alive) setBooting(false); });
+    return () => { alive = false; };
+  }, []);
   const [aiOpen, setAiOpen] = React.useState(false);
   const [addProdOpen, setAddProdOpen] = React.useState(false);
   const [cmdOpen, setCmdOpen] = React.useState(false);
@@ -66,15 +111,17 @@ function App() {
       const d = new Date(iso);
       return isNaN(d.getTime()) ? "" : d.toLocaleDateString([], { month: "short", year: "numeric" });
     };
+    // Each fresh list is shown and also saved on the device for offline opens.
+    const keep = <T,>(kind: string, set: (v: T) => void) => (v: T) => { cachePut(user.email, kind, v); set(v); };
     await Promise.all([
       // Drivers have no inv.view grant; /products would 403 for them.
       (user.type === "owner" || user.permissions?.includes("inv.view")
-        ? api.products().then(setProducts).catch(() => {})
+        ? api.products().then(keep("products", setProducts)).catch(() => {})
         : Promise.resolve()),
-      api.businesses().then(setBusinesses).catch(() => {}),
-      api.orders().then(setOrders).catch(() => {}),
+      api.businesses().then(keep("businesses", setBusinesses)).catch(() => {}),
+      api.orders().then(keep("orders", setOrders)).catch(() => {}),
       (user.type === "client" ? Promise.resolve() :
-        api.team().then(rows => setEmployees(
+        api.team().then(rows => keep("employees", setEmployees)(
           rows.filter(m => m.member_type === "employee" && m.status !== "disabled").map(m => ({
             id: m.id, userId: m.user_id, name: m.name, email: m.email, role: m.role_key,
             phone: m.phone || "", joined: fmtJoined(m.joined_at || m.invited_at),
@@ -84,7 +131,7 @@ function App() {
       // Only the owner has an Invoices screen + the fin.view grant; staff roles
       // (warehouse/driver) would 403 on /invoices.
       (user.type === "owner"
-        ? api.invoices().then(setInvoices).catch(() => {})
+        ? api.invoices().then(keep("invoices", setInvoices)).catch(() => {})
         : Promise.resolve()),
     ]);
   }, [live, user]);
@@ -127,7 +174,18 @@ function App() {
     } catch {
       setUser({ type: "owner", tour: true, email: "owner@leon.es", name: "Pere Solà", company: "Leon Distribució SL" });
     }
-  }, []);
+  }, [setUser]);
+
+  // Sign-out forgets the token and this user's data, then returns to sign-in.
+  function signOut() {
+    api.logout();
+    clearSession();
+    setEmployees(SEED_EMPLOYEES || []); setBusinesses(SEED_CLIENTS || []); setProducts(SEED_PRODUCTS || []);
+    setOrders(SEED_ORDERS); setInvoices([]); setRoute("dashboard");
+    setUser(null);
+  }
+
+  if (booting && !user) return <BootSplash />;
 
   if (!user) {
     return (<>
@@ -142,12 +200,12 @@ function App() {
 
   if (user.type === "staff") {
     return (<>
-      <EmployeeShell user={user} orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} onSignOut={() => setUser(null)} />
+      <EmployeeShell user={user} orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} onSignOut={signOut} />
       <TweaksPanel>
         <TweakSection label="Appearance" />
         <TweakToggle label="Dark mode" value={t.dark} onChange={v => setTweak("dark", v)} />
         <TweakColor  label="Accent" value={t.accent} options={["#B8541C","#2E5BB8","#2F7A3D","#6E3FB8"]} onChange={v => setTweak("accent", v)} />
-        <TweakButton label="Sign out" onClick={() => setUser(null)} />
+        <TweakButton label="Sign out" onClick={signOut} />
       </TweaksPanel>
     </>);
   }
@@ -162,13 +220,13 @@ function App() {
         setProducts={setProducts}
         orders={orders}
         setOrders={setOrders}
-        onSignOut={() => setUser(null)}
+        onSignOut={signOut}
       />
       <TweaksPanel>
         <TweakSection label="Appearance" />
         <TweakToggle label="Dark mode" value={t.dark} onChange={v => setTweak("dark", v)} />
         <TweakColor  label="Accent" value={t.accent} options={["#B8541C","#2E5BB8","#2F7A3D","#6E3FB8"]} onChange={v => setTweak("accent", v)} />
-        <TweakButton label="Sign out" onClick={() => setUser(null)} />
+        <TweakButton label="Sign out" onClick={signOut} />
       </TweaksPanel>
     </>);
   }
@@ -230,7 +288,7 @@ function App() {
             <b>{user.name}</b>
             <small>Owner · Super admin</small>
           </div>
-          <button className="iconbtn" onClick={() => setUser(null)} aria-label="Sign out" title="Sign out"><Icon name="return" size={13} /></button>
+          <button className="iconbtn" onClick={signOut} aria-label="Sign out" title="Sign out"><Icon name="return" size={13} /></button>
         </div>
       </aside>
 
@@ -278,8 +336,8 @@ function App() {
         <DemoTour
           route={route}
           setRoute={setRoute}
-          onExit={() => { try { api?.logout?.(); } catch { /* noop */ } setUser(null); }}
-          onEnter={() => setUser(u => ({ ...u, tour: false }))}
+          onExit={signOut}
+          onEnter={() => setUserState(u => ({ ...u, tour: false }))}
         />
       )}
 
@@ -291,7 +349,7 @@ function App() {
         <TweakRadio  label="Sidebar" value={t.sidebar} options={["wide","narrow"]} onChange={v => setTweak("sidebar", v)} />
         <TweakSection label="Workspace" />
         <TweakToggle label="AI assistant" value={t.showAI} onChange={v => setTweak("showAI", v)} />
-        <TweakButton label="Sign out" onClick={() => setUser(null)} />
+        <TweakButton label="Sign out" onClick={signOut} />
       </TweaksPanel>
     </div>
   );

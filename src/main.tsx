@@ -21,5 +21,11 @@ import './styles/styles-responsive.css'
 
 import { App } from './prototype/app.tsx'
 import { ToastHost } from './prototype/improvements.tsx'
+import { OfflineBanner } from './prototype/app-chrome.tsx'
+import { registerPWA } from './pwa.ts'
+import { setupNative } from './native.ts'
 
-createRoot(document.getElementById('root')).render(<><App /><ToastHost /></>)
+registerPWA()
+setupNative()
+
+createRoot(document.getElementById('root')).render(<><OfflineBanner /><App /><ToastHost /></>)

@@ -45,6 +45,8 @@ describe("API integration", () => {
     ok((await api('GET', '/health')).body.ok === true, 'GET /health')
     eq((await api('GET', '/nope')).status, 404, 'unknown route -> 404')
     eq((await api('GET', '/products')).status, 401, 'no token -> 401')
+    eq((await api('GET', '/api/health')).body.name, 'magazin-api', 'GET /api/health (same-origin prefix)')
+    eq((await api('GET', '/api/products')).status, 401, '/api prefix reaches the same routes')
   })
 
   test("auth", async () => {

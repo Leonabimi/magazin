@@ -10,8 +10,24 @@ type Json = any
 type Body = Record<string, unknown>
 type Headers = Record<string, string>
 
-const BASE: string = import.meta.env?.VITE_API_URL || 'http://localhost:3001'
 const TOKEN_KEY = 'mz_token'
+const SERVER_KEY = 'mz_server'
+
+// Where the API lives, in order: a server the user picked on the sign-in
+// screen (the phone app needs this), the build-time VITE_API_URL, then the
+// default — localhost in dev, same-origin /api in a production build (the
+// backend serves the web app and the API together).
+const DEFAULT_BASE: string = import.meta.env?.VITE_API_URL || (import.meta.env?.DEV ? 'http://localhost:3001' : '/api')
+function storedServer(): string | null { try { return localStorage.getItem(SERVER_KEY) } catch { return null } }
+let BASE: string = storedServer() || DEFAULT_BASE
+
+/** "shop.example.com" → "https://shop.example.com"; trims trailing slashes. */
+export function normalizeServer(input: string): string {
+  let s = input.trim().replace(/\/+$/, '')
+  if (!s) return ''
+  if (!/^https?:\/\//i.test(s) && !s.startsWith('/')) s = (/^(localhost|\d+\.\d+\.\d+\.\d+)(:|$)/.test(s) ? 'http://' : 'https://') + s
+  return s
+}
 
 const VAT_RATES = [0, 4, 10, 21]
 
@@ -61,7 +77,23 @@ export interface OrderLineInput { productId: string; qty: number }
 export interface EmployeeInput { name: string; email: string; phone?: string; role?: string }
 
 const api = {
-  base: BASE,
+  get base(): string { return BASE },
+  defaultBase: DEFAULT_BASE,
+  /** Point the client at another server (empty → back to the default). */
+  setServer(url: string) {
+    const v = normalizeServer(url)
+    BASE = v || DEFAULT_BASE
+    try { if (v && v !== DEFAULT_BASE) localStorage.setItem(SERVER_KEY, v); else localStorage.removeItem(SERVER_KEY) } catch { /* localStorage unavailable */ }
+  },
+  /** True when `url` answers like a Magazin API. */
+  async ping(url: string = BASE): Promise<boolean> {
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000)
+      const r = await fetch(`${normalizeServer(url) || url}/health`, { signal: ctl.signal }); clearTimeout(t)
+      const j = await r.json().catch(() => ({}))
+      return r.ok && j.name === 'magazin-api'
+    } catch { return false }
+  },
   _t: null as string | null,
   ApiError,
   colorFor,

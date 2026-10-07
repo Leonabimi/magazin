@@ -4,6 +4,9 @@ import * as React from 'react'
 import api from '../../api.ts'
 import { Icon } from '../ui.tsx'
 import { BrandMark } from './shared.tsx'
+import { DEMO_MODE, sessionUser } from '../session.ts'
+import { isNative } from '../../platform.ts'
+import { InstallButton } from '../app-chrome.tsx'
 
 // Real accounts in the seeded "Northwind Drinks" workspace (see e2e/report/SUMMARY.md).
 // One click signs in, so every role can be tested without copying passwords.
@@ -30,17 +33,21 @@ const DEMO_ACCOUNTS = {
 
 function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   const [portal, setPortal] = React.useState("owner"); // owner | client | staff
-  const [email, setEmail] = React.useState("owner@northwind.test");
-  const [password, setPassword] = React.useState("NW-pass-2026");
+  const [email, setEmail] = React.useState(DEMO_MODE ? "owner@northwind.test" : "");
+  const [password, setPassword] = React.useState(DEMO_MODE ? "NW-pass-2026" : "");
   const [mode, setMode] = React.useState("signin");
   const [name, setName] = React.useState("");
   const [company, setCompany] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState(null);
+  const [offline, setOffline] = React.useState(false);
+  // The phone app has no same-origin server, so it asks where the API lives.
+  const [serverOpen, setServerOpen] = React.useState(() => isNative() && api.base.startsWith("/"));
 
   // Picking a door pre-fills that door's demo account.
   const choosePortal = (p) => {
     setPortal(p); setErr(null);
+    if (!DEMO_MODE) return;
     if (p === "client") {
       setEmail("client+c-005@nw.test"); setPassword("NWclient-2026");
     } else if (p === "staff") {
@@ -57,33 +64,25 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
       return { type: "owner", live: true, email, name: r.user.name, company: r.workspace.name, role: "owner", permissions: [] };
     }
     await api.login(email, password, portal);
-    const me = await api.me();
-    const base = { live: true, email, role: me.role, permissions: me.permissions || [], company: me.workspace?.name || "" };
-    if (me.memberType === "client_user") {
-      let biz = me.business ? { ...me.business } : null;
-      try {
-        const all = await api.businesses();
-        const full = all.find(b => b.id === me.business?.id);
-        if (full) biz = full;
-      } catch {}
-      return { ...base, type: "client", biz: biz || { id: me.business?.id, name: me.business?.name || "Client", color: "#A8552B" } };
-    }
-    if (me.memberType === "employee") {
-      return { ...base, type: "staff", emp: { name: me.user.name, email: me.user.email, role: me.role } };
-    }
-    return { ...base, type: "owner", name: me.user.name, company: me.workspace?.name || "Workspace" };
+    return sessionUser();
   }
 
   const submit = (e) => { e.preventDefault(); signIn(email, password); };
   const pickDemo = (a) => { setEmail(a.email); setPassword(a.password); signIn(a.email, a.password); };
 
   const signIn = async (email, password) => {
-    setBusy(true); setErr(null);
+    setBusy(true); setErr(null); setOffline(false);
     try {
       const u = await liveUser(email, password);
       onLogin(u);
     } catch (ex) {
-      // Network unreachable → fall back to the offline demo (seed data).
+      // Network unreachable → the demo build falls back to offline seed data;
+      // a real deployment says so and offers to check the server address.
+      if (ex && ex.status === 0 && !DEMO_MODE) {
+        setOffline(true);
+        setErr(navigator.onLine === false ? "You're offline. Connect to the internet and try again." : "Can't reach the Magazin server. Check your connection or the server address.");
+        return;
+      }
       if (ex && ex.status === 0) {
         if (portal === "client") {
           const biz = businesses.find(b => b.email === email.toLowerCase()) || businesses[0];
@@ -159,7 +158,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
             </button>
           </div>
 
-          {onDemo && (
+          {onDemo && DEMO_MODE && (
             <button type="button" className="login-demo-btn" onClick={onDemo}>
               <span className="login-demo-play"><Icon name="play" size={12} /></span>
               Watch the 60-second demo
@@ -238,7 +237,10 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
 
               </form>
 
-              {!(portal === "owner" && mode === "signup") && (
+              {(serverOpen || offline || isNative()) && <ServerSetting open={serverOpen || offline} setOpen={setServerOpen} />}
+              <InstallButton />
+
+              {DEMO_MODE && !(portal === "owner" && mode === "signup") && (
                 <div className="login-demo-accts">
                   <div className="login-demo-hd"><span>Demo accounts</span><small>one click to sign in</small></div>
                   <div className="login-demo-list">
@@ -257,6 +259,37 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
         </div>
       </div>
     </div>
+  );
+}
+
+// Which Magazin server this app talks to — set once on a phone, then remembered.
+function ServerSetting({ open, setOpen }) {
+  const [value, setValue] = React.useState(api.base.startsWith("/") ? "" : api.base);
+  const [state, setState] = React.useState<"idle" | "checking" | "ok" | "bad">("idle");
+  const host = api.base.startsWith("/") ? "this site" : api.base.replace(/^https?:\/\//, "");
+  const save = async (e) => {
+    e.preventDefault();
+    setState("checking");
+    const good = await api.ping(value);
+    setState(good ? "ok" : "bad");
+    if (good) { api.setServer(value); setTimeout(() => setOpen(false), 600); }
+  };
+  if (!open) return (
+    <div className="login-server">
+      <Icon name="globe" size={12} /><span>Server: <b>{host}</b></span>
+      <button type="button" className="login-link" onClick={() => setOpen(true)}>Change</button>
+    </div>
+  );
+  return (
+    <form className="login-server login-server-open" onSubmit={save}>
+      <div className="login-server-hd"><Icon name="globe" size={13} /><b>Server address</b><small>from your supplier or IT</small></div>
+      <div className="login-server-row">
+        <input value={value} onChange={e => { setValue(e.target.value); setState("idle"); }} placeholder="magazin.yourcompany.com" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} required />
+        <button type="submit" className="btn" disabled={state === "checking"}>{state === "checking" ? "Checking…" : "Connect"}</button>
+      </div>
+      {state === "bad" && <div className="login-server-msg bad">No Magazin server answered at that address.</div>}
+      {state === "ok" && <div className="login-server-msg ok"><Icon name="check" size={11} /> Connected</div>}
+    </form>
   );
 }
 
