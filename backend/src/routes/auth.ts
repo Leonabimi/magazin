@@ -10,6 +10,7 @@ import {
 import { permsFor, ROLE_NAMES, isRoleKey } from '../permissions.ts'
 import type { MemberRow, UserRow } from '../types.ts'
 import { logActivity } from '../events.ts'
+import { assertNotLocked, clearFailures, recordFailure } from '../ratelimit.ts'
 
 const AVATAR_COLORS = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C']
 
@@ -98,8 +99,13 @@ export default async function authRoutes(app: FastifyInstance) {
   app.post<{ Body: LoginBody }>('/auth/login', async (req) => {
     const { email, password, portal, businessId } = req.body || {}
     if (!email || !password) throw badRequest('email and password are required')
+    assertNotLocked(req.ip, `login:${email}`)
     const user = userByEmail.get(String(email).toLowerCase())
-    if (!user || !verifyPassword(password, user.password_hash)) throw unauthorized('invalid email or password')
+    if (!user || !verifyPassword(password, user.password_hash)) {
+      recordFailure(req.ip, `login:${email}`)
+      throw unauthorized('invalid email or password')
+    }
+    clearFailures(req.ip, `login:${email}`)
 
     const members = membersForUser.all(user.id)
     if (!members.length) throw unauthorized('this account has no workspace access')
@@ -116,6 +122,24 @@ export default async function authRoutes(app: FastifyInstance) {
     }
     const bundle = meBundle(member)
     return { token: signToken(member), ...bundle }
+  })
+
+  // ── POST /auth/password ── change your own password (needs the current one)
+  app.post<{ Body: { currentPassword?: string; newPassword?: string } }>('/auth/password', { preHandler: requireAuth }, async (req) => {
+    const { currentPassword, newPassword } = req.body || {}
+    if (!currentPassword || !newPassword) throw badRequest('current and new password are required')
+    if (String(newPassword).length < 8) throw badRequest('the new password must be at least 8 characters')
+    if (newPassword === currentPassword) throw badRequest('the new password must be different')
+    assertNotLocked(req.ip, `pw:${req.auth.userId}`)
+    const user = db.prepare<[string], UserRow>('SELECT * FROM users WHERE id = ?').get(req.auth.userId)
+    if (!user || !verifyPassword(currentPassword, user.password_hash)) {
+      recordFailure(req.ip, `pw:${req.auth.userId}`)
+      throw badRequest('current password is incorrect')
+    }
+    clearFailures(req.ip, `pw:${req.auth.userId}`)
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), user.id)
+    logActivity(req.auth, { kind: 'account.password_changed', message: `${user.name} changed their password` })
+    return { ok: true }
   })
 
   // ── POST /auth/logout ── (stateless JWT; client just drops the token)

@@ -18,6 +18,7 @@
     "db:dump": "node src/db-view.ts dump",
     "db:query": "node src/db-view.ts query",
     "db:watch": "node src/db-view.ts watch",
+    "backup": "node src/backup.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc"

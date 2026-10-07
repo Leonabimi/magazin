@@ -1,5 +1,6 @@
 // server.js — start the Magazin API on PORT (default 3001).
 import { buildApp } from './app.ts'
+import { scheduleBackups } from './backup.ts'
 
 const PORT = Number(process.env.PORT) || 3001
 const HOST = process.env.HOST || '0.0.0.0'
@@ -7,6 +8,7 @@ const HOST = process.env.HOST || '0.0.0.0'
 const app = await buildApp()
 try {
   await app.listen({ port: PORT, host: HOST })
+  if (process.env.BACKUP_DIR) scheduleBackups((m) => app.log.info(m))
 } catch (err) {
   app.log.error(err)
   process.exit(1)

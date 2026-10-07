@@ -7,6 +7,7 @@
 // Mounted once in <App>. Other code calls toast(...) / activity(...) from runtime.js.
 
 import * as React from 'react'
+import { haptic } from '../native.ts'
 import api from '../api.ts'
 import { Modal } from './screens/shared.tsx'
 import { Icon } from './ui.tsx'
@@ -22,6 +23,7 @@ function ToastHost() {
 
   React.useEffect(() => registerToast((msg, opts = {}) => {
       const id = idRef.current++;
+      if (opts.kind && opts.kind !== "info") haptic(opts.kind);
       const t = { id, msg, kind: opts.kind || "info", undo: opts.undo || null, action: opts.action || null };
       setToasts(prev => [...prev, t]);
       const ttl = opts.ttl ?? 5000;

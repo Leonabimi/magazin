@@ -1,0 +1,37 @@
+# iOS app — compiles the Capacitor iOS project for the simulator to prove it
+# builds. Run on demand (macOS minutes cost more). Shipping to iPhones needs
+# an Apple Developer account and signing — see docs/MOBILE.md.
+name: iOS app
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  simulator-build:
+    runs-on: macos-15
+    env:
+      VITE_API_URL: ${{ vars.MZ_API_URL }}
+      VITE_DEMO: ${{ vars.MZ_DEMO || '1' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build web app and copy it into the iOS project
+        run: npm run build && npx cap sync ios
+      - name: Compile for the iOS simulator (unsigned)
+        working-directory: ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
+      - name: Zip the simulator app
+        run: cd ios/App/build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/magazin-ios-simulator.zip" App.app
+      - uses: actions/upload-artifact@v5
+        with:
+          name: magazin-ios-simulator
+          path: magazin-ios-simulator.zip

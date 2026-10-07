@@ -6,15 +6,17 @@ import { STAGES } from '../data.tsx'
 import { ClientCatalog, ProductDrawer } from './client-catalog.tsx'
 import { ClientDashboard } from './client-dashboard.tsx'
 import { OrderDetail } from './order-detail.tsx'
+import { ChangePasswordModal } from './account.tsx'
 import { Avatar, Icon, Pill, Pipeline } from '../ui.tsx'
 import { mzApp, toast as notify } from '../runtime.ts'
 import { printInvoice } from '../invoice-print.ts'
-import { BrandMark, MobileBar, NavScrim } from './shared.tsx'
+import { BrandMark, MobileBar, NavScrim, TabBar } from './shared.tsx'
 import { eur, fmtDate } from '../format.ts'
 
 function ClientPortal({ user, businesses, setBusinesses, products, setProducts, orders, setOrders, onSignOut }) {
   const biz = user.biz || businesses[0];
   const [navOpen, setNavOpen] = React.useState(false);
+  const [pwOpen, setPwOpen] = React.useState(false);
   const [route, setRoute] = React.useState("dashboard");
   const [cart, setCart] = React.useState([]);
   const [cartOpen, setCartOpen] = React.useState(false);
@@ -25,7 +27,8 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   const placingRef = React.useRef(false);   // synchronous double-submit guard
   const idemKeyRef = React.useRef(null);     // stable across retries of one checkout
   const myOrders = orders.filter(o => o.clientId === biz.id);
-  const active = myOrders.filter(o => o.stage !== "delivered");
+  const active = myOrders.filter(o => o.stage !== "delivered" && o.stage !== "cancelled");
+  const onTheWay = active.filter(o => o.stage === "delivery").length;
   const delivered = myOrders.filter(o => o.stage === "delivered");
 
   // Available = stock - reserved. Block cart additions past available.
@@ -125,10 +128,10 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   };
 
   const NAV = [
-    { id: "dashboard",label: "Dashboard",    icon: "chart" },
+    { id: "dashboard",label: "Dashboard",    short: "Home", icon: "chart" },
     { id: "catalog",  label: "Catalog",      icon: "boxes",   badge: products.length },
-    { id: "orders",   label: "My orders",    icon: "cart",    badge: myOrders.length || null },
-    { id: "tracking", label: "Live tracking",icon: "truck",   badge: active.length || null },
+    { id: "orders",   label: "My orders",    short: "Orders", icon: "cart",    badge: myOrders.length || null },
+    { id: "tracking", label: "Live tracking", short: "Tracking", icon: "truck",   badge: onTheWay || null },
     { id: "invoices", label: "Invoices",     icon: "invoice", badge: delivered.length || null },
     { id: "account",  label: "Account",      icon: "user" },
   ];
@@ -169,11 +172,14 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         </div>
 
         <div className="port-side-foot">
+          {user.live && <button className="port-foot-btn" onClick={() => { setPwOpen(true); setNavOpen(false); }}><Icon name="lock" size={13} />Change password</button>}
           <button className="port-foot-btn" onClick={onSignOut}><Icon name="return" size={13} />Sign out</button>
         </div>
       </aside>
 
+      {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
       <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
+      <TabBar items={NAV} badges={["tracking"]} active={route} onSelect={id => { setRoute(id); setNavOpen(false); }} onMore={() => setNavOpen(true)} />
       <main className="port-main port-main-hubfit">
         <MobileBar title={NAV.find(n => n.id === route)?.label} onMenu={() => setNavOpen(true)} right={<button type="button" className="iconbtn mbar-cart" onClick={() => setCartOpen(true)} aria-label={`Cart, ${cartCount} items`}><Icon name="cart" size={16} />{cartCount > 0 && <span className="port-badge">{cartCount}</span>}</button>} />
         {route === "dashboard" && <ClientDashboard biz={biz} products={products} orders={orders} addToCart={addToCart} cart={cart} onNavigate={setRoute} onOpenProduct={setOpenProduct} />}
@@ -181,7 +187,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         {route === "orders" && <MyOrdersView orders={myOrders} onOpen={setOpenOrder} />}
         {route === "tracking" && <TrackingView orders={active} onOpen={setOpenOrder} />}
         {route === "invoices" && <ClientInvoicesView biz={biz} supplier={user.company} />}
-        {route === "account" && <ClientAccountView biz={biz} orders={myOrders} />}
+        {route === "account" && <ClientAccountView biz={biz} orders={myOrders} user={user} onChangePassword={() => setPwOpen(true)} />}
       </main>
 
       {cartOpen && (
@@ -223,8 +229,22 @@ function MyOrdersView({ orders, onOpen }) {
   if (orders.length === 0) return <PortEmpty icon="cart" title="No orders yet" body="Your orders will appear here. Add products from the catalog and place your first order." />;
   return (
     <>
-      <PortHeader title="My orders" sub={`${orders.length} order${orders.length === 1 ? "" : "s"} · ${orders.filter(o=>o.stage!=='delivered').length} active`} />
-      <div className="tbl-scroll"><table className="port-table">
+      <PortHeader title="My orders" sub={`${orders.length} order${orders.length === 1 ? "" : "s"} · ${orders.filter(o => o.stage !== 'delivered' && o.stage !== 'cancelled').length} active`} />
+      <div className="ocards only-phone">
+        {orders.slice().reverse().map(o => (
+          <div key={o.id} className="ocard" role="button" tabIndex={0} onClick={() => onOpen(o)} onKeyDown={e => { if (e.key === "Enter") onOpen(o); }}>
+            <div className="ocard-top">
+              <div className="ocard-who"><b className="mono">{o.id}</b><small>{o.placed} · {o.items} item{o.items === 1 ? "" : "s"}</small></div>
+              <div className="ocard-total tnum">€{o.total.toFixed(2)}</div>
+            </div>
+            <div className="ocard-meta">
+              <span>{o.stage === "delivered" ? "Delivered" : trackLine(o)}</span>
+              <Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : "accent"} dot>{STAGES.find(s => s.id === o.stage)?.label}</Pill>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="tbl-scroll only-wide"><table className="port-table">
         <thead><tr><th>Order</th><th>Placed</th><th>Items</th><th>Total</th><th>Stage</th><th></th></tr></thead>
         <tbody>
           {orders.slice().reverse().map(o => (
@@ -321,10 +341,11 @@ function ClientInvoicesView({ biz, supplier }) {
   );
 }
 
-function ClientAccountView({ biz, orders }) {
+function ClientAccountView({ biz, orders, user, onChangePassword }) {
   return (
     <>
-      <PortHeader title="Account" sub={biz.name} />
+      <PortHeader title="Account" sub={biz.name} actions={user?.live ? <button className="btn" onClick={onChangePassword}><Icon name="lock" size={13} />Change password</button> : null} />
+      {user?.email && <div className="fmeta" style={{ margin: "0 0 12px" }}>Signed in as <b>{user.email}</b></div>}
       <div className="od-grid-2">
         <div className="od-section"><h3>Business</h3><div className="od-kv">
           <div><div className="lbl">Name</div><div className="val">{biz.name}</div></div>

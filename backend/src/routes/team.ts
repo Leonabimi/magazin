@@ -102,6 +102,27 @@ export default async function teamRoutes(app: FastifyInstance) {
     return out
   })
 
+  // ── POST /members/:id/reset-password ── new temporary password for a staff or
+  // client login. Refused when that person also belongs to another workspace:
+  // one workspace's admin must never be able to take over a login elsewhere.
+  app.post<{ Params: IdParams }>('/members/:id/reset-password', { preHandler: requirePerm('adm.users') }, async (req) => {
+    const m = db.prepare('SELECT * FROM workspace_members WHERE id = ? AND workspace_id = ?').get(req.params.id, req.auth.workspaceId)
+    if (!m) throw notFound('member not found')
+    if (m.member_type === 'owner') throw forbidden('the owner changes their own password from their account')
+    const elsewhere = db.prepare('SELECT COUNT(*) c FROM workspace_members WHERE user_id = ? AND workspace_id != ?')
+      .get(m.user_id, req.auth.workspaceId)!.c
+    if (elsewhere > 0) throw forbidden('this login also belongs to another workspace — ask them to change it themselves')
+    const temp = tempPassword()
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(temp), m.user_id)
+    const u = db.prepare('SELECT name, email FROM users WHERE id = ?').get(m.user_id)
+    logActivity(req.auth, {
+      kind: 'team.password_reset', severity: 'warning',
+      message: `Password reset for ${u?.name || u?.email}`,
+      ref: { type: 'member', id: m.id },
+    })
+    return { ok: true, email: u?.email, tempPassword: temp }
+  })
+
   // ── PATCH /team/:id ──
   app.patch<{ Params: IdParams; Body: JsonBody }>('/team/:id', { preHandler: requirePerm('adm.users') }, async (req) => {
     const m = db.prepare('SELECT * FROM workspace_members WHERE id = ? AND workspace_id = ?')

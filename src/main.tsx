@@ -21,11 +21,13 @@ import './styles/styles-responsive.css'
 
 import { App } from './prototype/app.tsx'
 import { ToastHost } from './prototype/improvements.tsx'
-import { OfflineBanner } from './prototype/app-chrome.tsx'
+import { ErrorBoundary, OfflineBanner, PullToRefresh } from './prototype/app-chrome.tsx'
 import { registerPWA } from './pwa.ts'
 import { setupNative } from './native.ts'
+import { startOutbox } from './prototype/outbox.ts'
 
 registerPWA()
 setupNative()
+startOutbox()
 
-createRoot(document.getElementById('root')).render(<><OfflineBanner /><App /><ToastHost /></>)
+createRoot(document.getElementById('root')).render(<><OfflineBanner /><PullToRefresh /><ErrorBoundary><App /></ErrorBoundary><ToastHost /></>)

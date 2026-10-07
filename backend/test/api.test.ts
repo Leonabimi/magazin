@@ -243,4 +243,44 @@ describe("API integration", () => {
     dash = await api('GET', '/analytics/dashboard', { tok: owner })
     ok('revenue' in dash.body && 'gross_margin' in dash.body && 'ar_outstanding' in dash.body, 'analytics dashboard shape')
   })
+
+  test("passwords", async () => {
+    const change = (tok: string, currentPassword: string, newPassword: string) =>
+      api('POST', '/auth/password', { tok, body: { currentPassword, newPassword } })
+    eq((await change(finance, 'wrong-one', 'longer-pass-1')).status, 400, 'wrong current password -> 400')
+    eq((await change(finance, 'demo1234', 'short')).status, 400, 'too-short new password -> 400')
+    eq((await change(finance, 'demo1234', 'nuria-new-pass')).status, 200, 'change own password')
+    eq((await api('POST', '/auth/login', { body: { email: 'nuria@leon.es', password: 'demo1234' } })).status, 401, 'old password stops working')
+    eq((await api('POST', '/auth/login', { body: { email: 'nuria@leon.es', password: 'nuria-new-pass' } })).status, 200, 'new password works')
+
+    const members = (await api('GET', '/team', { tok: owner })).body.members
+    const andreu = members.find((m: Json) => m.email === 'andreu@leon.es')
+    const ownerMember = members.find((m: Json) => m.member_type === 'owner')
+    eq((await api('POST', `/members/${andreu.id}/reset-password`, { tok: finance })).status, 403, 'staff without adm.users cannot reset')
+    const reset = await api('POST', `/members/${andreu.id}/reset-password`, { tok: owner })
+    ok(reset.status === 200 && reset.body.tempPassword, 'owner resets a driver password')
+    eq((await api('POST', '/auth/login', { body: { email: 'andreu@leon.es', password: reset.body.tempPassword } })).status, 200, 'temp password signs in')
+    eq((await api('POST', `/members/${ownerMember.id}/reset-password`, { tok: owner })).status, 403, 'owner login cannot be reset this way')
+  })
+
+  test("login rate limit", async () => {
+    const tryLogin = (password: string) => api('POST', '/auth/login', { body: { email: 'jordi@leon.es', password } })
+    for (let i = 0; i < 8; i++) eq((await tryLogin('nope')).status, 401, `failed attempt ${i + 1}`)
+    const locked = await tryLogin('demo1234')
+    eq(locked.status, 429, 'locked after repeated failures, even with the right password')
+    eq(locked.body.error.code, 'TOO_MANY_ATTEMPTS', 'clear error code')
+    eq((await api('POST', '/auth/login', { body: { email: 'marta@leon.es', password: 'demo1234' } })).status, 200, 'other accounts unaffected')
+  })
+
+  test("offline delivery syncs with its real time, and a replay is harmless", async () => {
+    const all = (await api('GET', '/orders', { tok: owner })).body.orders
+    const o = all.find((x: Json) => x.stage === 'delivery')
+    ok(o, 'fixture has an order out for delivery')
+    const when = new Date(Date.now() - 2 * 3600_000).toISOString()
+    const r = await api('POST', `/orders/${o.id}/deliver`, { tok: owner, body: { signedByName: 'Offline sig', deliveredAt: when } })
+    eq(r.status, 200, 'queued delivery accepted')
+    ok(Math.abs(Date.parse(r.body.order.delivered_at) - Date.parse(when)) < 2000, 'delivered_at is the offline time, not the sync time')
+    const again = await api('POST', `/orders/${o.id}/deliver`, { tok: owner, body: { deliveredAt: when } })
+    eq(again.status, 422, 'replaying the same delivery is rejected as WRONG_STAGE (no duplicate)')
+  })
 })

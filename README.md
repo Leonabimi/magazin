@@ -47,6 +47,25 @@ Wholesale), each with ~6 employees, ~8 client companies, ~12 products, client
 logins and orders across every pipeline stage. Every account + password is
 listed in `e2e/report/SUMMARY.md`. See `e2e/README.md`.
 
+## Deploy (one server)
+
+```sh
+docker build -t magazin .
+docker run -d -p 3001:3001 -v magazin-data:/data -e JWT_SECRET="$(openssl rand -base64 48)" magazin
+```
+
+The API serves the built web app at `/` and itself at `/api`. Put it behind
+HTTPS. The image is a client build (`VITE_DEMO=0`), so it has no demo
+accounts and never falls back to sample data. See `docs/MOBILE.md`.
+
+## Phone app
+
+- **Installable web app:** open the site on a phone → **Install the app** (or Add to Home Screen on iPhone).
+- **Native Android / iOS (Capacitor):** `android/` and `ios/`. GitHub Actions builds an installable **APK** on every push to `main`.
+  Locally: `npm run app:android` / `npm run app:ios`.
+
+Full guide: [`docs/MOBILE.md`](docs/MOBILE.md).
+
 ## Sign in
 
 After `npm run seed:data`, use any account from `e2e/report/SUMMARY.md`, e.g.

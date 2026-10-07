@@ -1,0 +1,11 @@
+**/node_modules
+dist
+android
+ios
+e2e
+docs
+backend/data
+**/*.db*
+.git
+.github
+resources

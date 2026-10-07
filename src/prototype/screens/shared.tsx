@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { Icon } from '../ui.tsx'
+import { haptic } from '../../native.ts'
 
 function PageHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   return (
@@ -93,6 +94,34 @@ function MobileBar({ title, onMenu, right }: { title: ReactNode; onMenu: () => v
   );
 }
 
+// Phone-only bottom tab bar (hidden above 640px by CSS). Shows the first
+// destinations; anything else lives behind "More", which opens the side menu.
+interface TabItem { id: string; label: string; short?: string; icon: string; badge?: number | null }
+// `badges` names the tabs whose count means "needs action"; other counts stay in the side menu.
+function TabBar({ items, active, onSelect, onMore, max = 4, badges = [] }: { items: TabItem[]; active: string; onSelect: (id: string) => void; onMore: () => void; max?: number; badges?: string[] }) {
+  items = items.map(i => badges.includes(i.id) ? i : { ...i, badge: null });
+  const fits = items.length <= max + 1;
+  const shown = fits ? items : items.slice(0, max);
+  const moreActive = !fits && !shown.some(i => i.id === active);
+  const tap = (fn: () => void) => () => { haptic("tap"); fn(); };
+  return (
+    <nav className="tabbar" aria-label="Main">
+      {shown.map(i => (
+        <button key={i.id} type="button" className="tab" aria-current={i.id === active ? "page" : undefined} onClick={tap(() => onSelect(i.id))}>
+          <span className="tab-ic"><Icon name={i.icon} size={20} />{i.badge ? <span className="tab-badge">{i.badge > 99 ? "99+" : i.badge}</span> : null}</span>
+          <span className="tab-lbl">{i.short || i.label}</span>
+        </button>
+      ))}
+      {!fits && (
+        <button type="button" className="tab" aria-current={moreActive ? "page" : undefined} onClick={tap(onMore)}>
+          <span className="tab-ic"><Icon name="menu" size={20} /></span>
+          <span className="tab-lbl">More</span>
+        </button>
+      )}
+    </nav>
+  );
+}
+
 function NavScrim({ open, onClose }: { open: boolean; onClose: () => void }) {
   return open ? <div className="nav-scrim" onClick={onClose} aria-hidden="true" /> : null;
 }
@@ -106,4 +135,4 @@ function FormField({ label, children }: { label: ReactNode; children?: ReactNode
   );
 }
 
-export { PageHead, EmptyState, Modal, FormField, BrandMark, FilterChips, SearchBox, MobileBar, NavScrim };
+export { PageHead, EmptyState, Modal, FormField, BrandMark, FilterChips, SearchBox, MobileBar, NavScrim, TabBar };

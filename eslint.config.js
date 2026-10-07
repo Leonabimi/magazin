@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', '**/node_modules', 'e2e/report', 'e2e/test-results']),
+  globalIgnores(['dist', '**/node_modules', 'e2e/report', 'e2e/test-results', 'android', 'ios']),
 
   // Frontend (browser) — full strictness, including the react-hooks rule set
   // (which carries the React Compiler's rules-of-react checks).

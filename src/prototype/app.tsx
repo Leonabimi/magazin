@@ -18,13 +18,15 @@ import { OrderDetail } from './screens/order-detail.tsx'
 import { PermissionsScreen } from './screens/permissions.tsx'
 import { ProductsScreen } from './screens/products.tsx'
 import { AuditLogScreen } from './screens/audit.tsx'
+import { ChangePasswordModal } from './screens/account.tsx'
+import { OrderCards } from './screens/order-cards.tsx'
 import { delta, displayName, eur, eur0, fmtDate, int } from './format.ts'
-import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox } from './screens/shared.tsx'
+import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox, TabBar } from './screens/shared.tsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
 import { useTweaks } from './use-tweaks.ts'
 import { Avatar, Icon, Pill } from './ui.tsx'
 import { claude, current, mzApp, registerCommandPalette, toast } from './runtime.ts'
-import { cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
+import { DEMO_MODE, cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
 import type { SessionUser } from './session.ts'
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
@@ -56,6 +58,7 @@ function App() {
   const cached = <T,>(kind: string, fallback: T): T => restored ? (cacheGet<T>(restored.email, kind) ?? ([] as T)) : fallback;
   const [route, setRoute] = React.useState("dashboard");
   const [navOpen, setNavOpen] = React.useState(false);
+  const [pwOpen, setPwOpen] = React.useState(false);
   const go = (id: string) => { setRoute(id); setNavOpen(false); };
   const [employees, setEmployees] = React.useState(() => cached("employees", SEED_EMPLOYEES || []));
   const [businesses, setBusinesses] = React.useState(() => cached("businesses", SEED_CLIENTS || []));
@@ -135,6 +138,18 @@ function App() {
         : Promise.resolve()),
     ]);
   }, [live, user]);
+
+  // Back from the background (phone app or a long-hidden tab) → pull fresh data.
+  React.useEffect(() => {
+    if (!live) return;
+    let hiddenAt = 0;
+    const onVis = () => {
+      if (document.hidden) hiddenAt = Date.now();
+      else if (hiddenAt && Date.now() - hiddenAt > 60000) reload();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [live, reload]);
 
   React.useEffect(() => {
     mzApp.current = { get live() { return live; }, reload, user };
@@ -288,6 +303,7 @@ function App() {
             <b>{user.name}</b>
             <small>Owner · Super admin</small>
           </div>
+          {live && <button className="iconbtn" onClick={() => { setPwOpen(true); setNavOpen(false); }} aria-label="Change password" title="Change password"><Icon name="lock" size={13} /></button>}
           <button className="iconbtn" onClick={signOut} aria-label="Sign out" title="Sign out"><Icon name="return" size={13} /></button>
         </div>
       </aside>
@@ -325,9 +341,14 @@ function App() {
           {route === "audit" && <AuditLogScreen />}
         </div>
       </main>
+      {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
       <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
+      <TabBar
+        items={["dashboard", "orders", "deliveries", "inventory", "businesses"].map(id => NAV.find(n => n.id === id)).map(n => ({ ...n, short: n.id === "dashboard" ? "Home" : n.label, badge: n.id === "orders" ? orders.filter(o => o.stage === "pending").length || null : null }))}
+        badges={["orders"]} active={route} onSelect={go} onMore={() => setNavOpen(true)} max={4} />
 
-      {t.showAI && <AIAssistant open={aiOpen} setOpen={setAiOpen} ctx={{ employees, businesses, products, orders, company: user.company }} />}
+      {/* Canned replies unless the host provides window.claude — demo builds only. */}
+      {t.showAI && (DEMO_MODE || window.claude) && <AIAssistant open={aiOpen} setOpen={setAiOpen} ctx={{ employees, businesses, products, orders, company: user.company }} />}
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} businesses={businesses} products={products} orders={orders} employees={employees} onNavigate={setRoute} />
       <ActivityFeedDrawer open={actOpen} onClose={() => setActOpen(false)} />
       <WeeklyRecap open={recapOpen} onClose={() => setRecapOpen(false)} businesses={businesses} products={products} orders={orders} />
@@ -458,7 +479,11 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
       {rows.length === 0 ? (
         <div className="fempty">No orders match. <button type="button" className="linkbtn" onClick={() => { setView("all"); setQ(""); setBiz("all"); }}>Clear filters</button></div>
       ) : (
-        <div className="card" style={{ overflow: "hidden" }}>
+        <>
+        <OrderCards orders={rows} onOpen={setOpenOrder} showStage
+          actionLabel={o => o.stage === "delivered" || o.stage === "cancelled" ? "" : NEXT_ACTION[o.stage]}
+          onAction={o => advance(o.id)} />
+        <div className="card only-wide" style={{ overflow: "hidden" }}>
           <table className="emp-table ord-table">
             <thead><tr>
               <th style={{ width: 36 }}><input type="checkbox" aria-label="Select all open orders" checked={openRows.length > 0 && openRows.every(o => sel.has(o.id))} onChange={e => setSel(e.target.checked ? new Set(openRows.map(o => o.id)) : new Set())} /></th>
@@ -483,6 +508,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
             })}</tbody>
           </table>
         </div>
+        </>
       )}
       {sel.size > 0 && (
         <div className="bulk-bar">
@@ -535,7 +561,9 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
 
   const stats = [
     { lbl: "Revenue · 30 days", v: eur0(rev30), sub: d ? `${d.label} vs previous 30 days` : `${last30.length} order${last30.length === 1 ? "" : "s"}`, route: "analytics", icon: "chart", tone: d && !d.flat && !d.up ? "warn" : "" },
-    { lbl: missingCost ? "Gross margin (est.)" : "Gross margin", v: `${margin.toFixed(1)}%`, sub: missingCost ? "some products have no cost price" : margin > 30 ? "healthy" : "review pricing", route: "analytics", icon: "chart", tone: margin < 20 ? "warn" : "" },
+    revenue > 0
+      ? { lbl: missingCost ? "Gross margin (est.)" : "Gross margin", v: `${margin.toFixed(1)}%`, sub: missingCost ? "some products have no cost price" : margin > 30 ? "healthy" : "review pricing", route: "analytics", icon: "chart", tone: margin < 20 ? "warn" : "" }
+      : { lbl: "Gross margin", v: "—", sub: "shows after the first order", route: "analytics", icon: "chart", tone: "" },
     { lbl: "Awaiting approval", v: int(pendingOrders.length), sub: pendingOrders.length ? `${eur0(pendingOrders.reduce((s, o) => s + o.total, 0))} waiting` : "nothing waiting", route: "orders", icon: "cart", tone: pendingOrders.length ? "warn" : "" },
     { lbl: "Receivables", v: eur0(openAR), sub: overdueInv.length ? `${eur0(overdueAmt)} overdue` : "nothing overdue", route: "invoices", icon: "invoice", tone: overdueInv.length ? "bad" : "" },
   ];
@@ -748,7 +776,7 @@ function RecentActivity({ live }) {
 function ProgressRing({ pct }) {
   const r = 32, c = 2 * Math.PI * r;
   return (
-    <svg width="80" height="80">
+    <svg width="80" height="80" viewBox="0 0 80 80">
       <circle cx="40" cy="40" r={r} fill="none" stroke="var(--line)" strokeWidth="6" />
       <circle cx="40" cy="40" r={r} fill="none" stroke="var(--accent)" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(pct/100)*c} ${c}`} transform="rotate(-90 40 40)" />
       <text x="40" y="46" textAnchor="middle" fontSize="18" fontWeight="600" fill="var(--ink)">{pct}%</text>

@@ -264,3 +264,149 @@ img, svg, video { max-width: 100%; }
 .login-server-msg { font-size: 12px; display: flex; align-items: center; gap: 4px; }
 .login-server-msg.bad { color: var(--danger, #c0392b); }
 .login-server-msg.ok { color: var(--ok, #1f8a4c); }
+
+/* Setup card: the progress ring keeps its size next to a long heading. */
+.setup-progress { flex-shrink: 0; }
+.setup-hd > div:first-child { min-width: 0; }
+@media (max-width: 640px) {
+  .setup-hd h2 { font-size: 20px !important; }
+  .setup-progress svg { width: 64px; height: 64px; }
+  .setup-progress { margin-right: -4px; }
+}
+
+/* ── Bottom tab bar (phones) ─────────────────────────────────────────── */
+.tabbar { display: none; }
+@media (max-width: 640px) {
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; /* under the drawer (60) and its scrim (55) */
+    display: flex; align-items: stretch;
+    padding: 6px 4px calc(env(safe-area-inset-bottom, 0px) + 6px);
+    background: color-mix(in srgb, var(--panel, #fff) 88%, transparent);
+    -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
+    border-top: 1px solid var(--line);
+  }
+  .tab {
+    flex: 1 1 0; min-width: 0;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    padding: 4px 2px; border: 0; background: none; cursor: pointer;
+    color: var(--ink-3); font: inherit; font-size: 10.5px; font-weight: 550; letter-spacing: .01em;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tab-ic {
+    position: relative; display: grid; place-items: center;
+    width: 52px; height: 30px; border-radius: 999px;
+    transition: background .18s ease, color .18s ease;
+  }
+  .tab[aria-current="page"] { color: var(--accent); }
+  .tab[aria-current="page"] .tab-ic { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+  .tab:active .tab-ic { transform: scale(.94); }
+  .tab-lbl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab-badge {
+    position: absolute; top: -2px; right: 6px;
+    min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; line-height: 1;
+    box-shadow: 0 0 0 2px var(--panel, #fff);
+  }
+
+  /* Room for the bar under the scrolling content and floating buttons. */
+  .main, .port-main { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 76px) !important; }
+  /* Lift the whole AI wrapper above the bar (moving only the button left
+     its invisible box over the last tab). */
+  .ai { right: 14px !important; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px) !important; }
+  .ai-fab { bottom: auto !important; right: auto !important; }
+  .toast-host, .cp-toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 150px) !important; }
+
+  /* Typing: the keyboard takes the space, the bar steps aside. */
+  [data-keyboard] .tabbar { display: none; }
+}
+
+/* ── Phone-only / wide-only blocks + order cards ───────────────────── */
+.only-phone { display: none !important; }
+@media (max-width: 640px) {
+  .only-phone { display: flex !important; }
+  .only-wide { display: none !important; }
+}
+.ocards { flex-direction: column; gap: 10px; }
+.ocard {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; border-radius: 16px;
+  background: var(--panel, #fff); border: 1px solid var(--line);
+  box-shadow: var(--sh-xs, 0 1px 2px rgba(16,24,40,.05));
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.ocard:active { transform: scale(.99); }
+.ocard-top { display: flex; align-items: center; gap: 10px; }
+.ocard-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ocard-who b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ocard-who small { font-size: 12.5px; color: var(--ink-3); }
+.ocard-total { font-size: 16px; font-weight: 700; }
+.ocard-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12.5px; color: var(--ink-3); }
+.ocard-meta .mono { color: var(--ink-2); font-weight: 600; }
+.ocard-meta .pill { margin-left: auto; }
+.ocard-cta { width: 100%; justify-content: center; height: 44px; font-size: 14.5px; border-radius: 12px; }
+@media (max-width: 640px) {
+  /* An odd last KPI tile takes the full row instead of leaving a gap. */
+  .emp-kpi-grid > :last-child:nth-child(odd),
+  .cdash-kpis > :last-child:nth-child(odd),
+  .kpi-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+/* Error boundary */
+.crash { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg, #F3F4F8); }
+.crash-card { width: min(440px, 100%); padding: 28px 24px; border-radius: 18px; background: var(--panel, #fff); border: 1px solid var(--line); box-shadow: var(--sh-md); text-align: center; }
+.crash-ic { width: 48px; height: 48px; margin: 0 auto 12px; border-radius: 14px; display: grid; place-items: center; color: var(--danger, #E5484D); background: color-mix(in srgb, var(--danger, #E5484D) 12%, transparent); }
+.crash-card h2 { margin: 0 0 6px; font-size: 20px; }
+.crash-card p { margin: 0 0 14px; color: var(--ink-3); font-size: 14px; line-height: 1.5; }
+.crash-card details { text-align: left; font-size: 12px; color: var(--ink-3); margin-bottom: 16px; }
+.crash-card pre { white-space: pre-wrap; word-break: break-word; background: var(--bg); padding: 8px; border-radius: 8px; }
+.crash-actions { display: flex; gap: 8px; justify-content: center; }
+
+/* Swipeable strips: never squeezed vertically by their flex parent
+   (overflow makes min-height 0), and no scrollbar track on touch screens. */
+.od-tabs, .od-pipe-wrap { flex-shrink: 0; }
+@media (max-width: 980px), (pointer: coarse) {
+  .od-tabs, .od-pipe-wrap, .fchips, .cat-tabs, .cat-filter-chips {
+    scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  }
+  .od-tabs::-webkit-scrollbar, .od-pipe-wrap::-webkit-scrollbar,
+  .fchips::-webkit-scrollbar, .cat-tabs::-webkit-scrollbar, .cat-filter-chips::-webkit-scrollbar { display: none; }
+}
+
+/* Pull to refresh */
+.ptr {
+  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 4px); z-index: 130;
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 12px 7px 8px; border-radius: 999px;
+  background: var(--panel, #fff); color: var(--accent); border: 1px solid var(--line);
+  box-shadow: var(--sh-md, 0 8px 24px rgba(0,0,0,.14));
+  font-size: 12.5px; font-weight: 600; pointer-events: none;
+  transition: transform .18s ease-out;
+}
+.ptr-ic { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.ptr-ic.spin { animation: ptr-spin .8s linear infinite; }
+.ptr-lbl { color: var(--ink-2); }
+@keyframes ptr-spin { to { transform: rotate(360deg); } }
+/* Installed app / native: no browser rubber-band reload fighting ours. */
+[data-standalone] body { overscroll-behavior-y: none; }
+
+/* iOS zooms the page when a focused field's text is under 16px. */
+@media (max-width: 640px), (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px !important; }
+}
+
+@media (max-width: 640px) {
+  /* The floating AI button would cover list content above the tab bar. */
+  .ai:not(:has(.ai-pnl)) { display: none; }
+  /* Segmented controls scroll sideways instead of wrapping their counts. */
+  .seg { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .seg::-webkit-scrollbar { display: none; }
+  .seg > button { white-space: nowrap; flex-shrink: 0; }
+}
+
+/* The desktop "sidebar on the canvas" look makes the sidebar transparent;
+   as a slide-over drawer it needs a solid sheet under its items. */
+@media (max-width: 980px) {
+  .sidebar, .port-side { background: var(--bg, #F3F4F8) !important; }
+  .shell[data-nav="open"] .sidebar, .port-shell[data-nav="open"] .port-side { box-shadow: var(--sh-lg, 0 20px 60px rgba(0,0,0,.25)) !important; }
+}

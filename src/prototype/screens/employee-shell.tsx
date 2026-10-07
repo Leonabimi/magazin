@@ -6,9 +6,12 @@ import type { Order } from '../../api.ts'
 import { ProductsScreen } from './products.tsx'
 import { STAGES, applyOrderTransition } from '../data.tsx'
 import { OrderDetail } from './order-detail.tsx'
+import { OrderCards } from './order-cards.tsx'
+import { ChangePasswordModal } from './account.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
-import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox } from './shared.tsx'
+import { onOutboxChange, queueDelivery, withOutbox } from '../outbox.ts'
+import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox, TabBar } from './shared.tsx'
 import { CatIcon } from './products.tsx'
 import { AuditLogScreen } from './audit.tsx'
 import { RouteMap } from './route-map.tsx'
@@ -22,14 +25,19 @@ const ROLE_THEME = {
   driver:    { name: "Driver",          glyph: "↗", color: "linear-gradient(135deg,#F59E0B,#92400E)", action: "Confirm delivery", from: "delivery",  to: "delivered"},
 };
 
-function EmployeeShell({ user, orders, setOrders, products, setProducts, businesses, onSignOut }) {
+function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProducts, businesses, onSignOut }) {
   const me = user.emp;
+  // Deliveries saved offline count as delivered here until they sync.
+  const [outboxVer, setOutboxVer] = React.useState(0);
+  React.useEffect(() => onOutboxChange(() => setOutboxVer(v => v + 1)), []);
+  const orders = withOutbox<typeof rawOrders[number]>(rawOrders, outboxVer);
   const theme = ROLE_THEME[me.role] || ROLE_THEME.manager;
   // Drivers see their own stops plus ones dispatch hasn't assigned yet.
   const mine = (o) => me.role !== "driver" || !o.driver || o.driver === me.name;
   const myQueue = orders.filter(o => o.stage === theme.from && mine(o));
   const myDone  = orders.filter(o => STAGES.findIndex(s => s.id === o.stage) > STAGES.findIndex(s => s.id === theme.from) && (me.role !== "driver" || o.driver === me.name));
   const [navOpen, setNavOpen] = React.useState(false);
+  const [pwOpen, setPwOpen] = React.useState(false);
   const [route, setRoute] = React.useState("tasks");
   const [open, setOpen] = React.useState(null);
 
@@ -42,7 +50,17 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
     if (!order) return;
     if (mzApp.current?.live) {
       try { await api.advanceOrder(order, proof); await mzApp.current.reload(); toast(`${order.id} · ${theme.action.toLowerCase()} done`, { kind: "ok" }); }
-      catch (ex) { toast(ex.code === "FORBIDDEN" ? "Your role can't perform this step" : (ex.message || "Action failed"), { kind: "danger" }); }
+      catch (ex) {
+        if (ex?.status === 0 && order.stage === "delivery") {
+          // No signal at the door: keep the delivery on the phone and sync it later.
+          queueDelivery({ apiId: order.apiId, code: order.id, signedByName: proof?.signedByName || order.client?.contact, notes: proof?.notes, at: new Date().toISOString() });
+          toast(`${order.id} saved on this phone — it will sync when you're back online`, { kind: "ok", ttl: 7000 });
+        } else if (ex?.status === 0) {
+          toast("You're offline — try again when you have a connection", { kind: "warn" });
+        } else {
+          toast(ex.code === "FORBIDDEN" ? "Your role can't perform this step" : (ex.message || "Action failed"), { kind: "danger" });
+        }
+      }
       setOpen(null); setSel(new Set());
       return;
     }
@@ -65,13 +83,13 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
     { id: "tasks",     label: "My tasks",       icon: tabIcon(me.role), badge: myQueue.length || null },
     { id: "done",      label: "Completed",      icon: "check", badge: myDone.length || null },
     ...(me.role === "manager"   ? [
-      { id: "team",    label: "Team load",      icon: "users" },
-      { id: "catalog", label: "Product catalog",icon: "boxes", badge: products.length },
+      { id: "team",    label: "Team load",      short: "Team", icon: "users" },
+      { id: "catalog", label: "Product catalog", short: "Catalog", icon: "boxes", badge: products.length },
       { id: "alerts",  label: "Alerts",         icon: "alert", badge: 1 },
     ] : []),
     ...(me.role === "warehouse" ? [{ id: "inventory", label: "Inventory",     icon: "boxes", badge: products.length }] : []),
-    ...(me.role === "finance"   ? [{ id: "ar",        label: "Receivables",   icon: "invoice" }] : []),
-    ...(me.role === "driver"    ? [{ id: "route",     label: "Today's route", icon: "truck" }] : []),
+    ...(me.role === "finance"   ? [{ id: "ar",        label: "Receivables",   short: "Receivable", icon: "invoice" }] : []),
+    ...(me.role === "driver"    ? [{ id: "route",     label: "Today's route", short: "Route", icon: "truck" }] : []),
     { id: "history", label: "Activity", icon: "history" },
   ];
 
@@ -113,11 +131,14 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
         </div>
 
         <div className="port-side-foot">
+          {user.live && <button className="port-foot-btn" onClick={() => { setPwOpen(true); setNavOpen(false); }}><Icon name="lock" size={13} />Change password</button>}
           <button className="port-foot-btn" onClick={onSignOut}><Icon name="return" size={13} />Sign out</button>
         </div>
       </aside>
 
+      {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
       <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
+      <TabBar items={NAV} badges={["tasks"]} active={route} onSelect={id => { setRoute(id); setNavOpen(false); }} onMore={() => setNavOpen(true)} />
       <main className="port-main emp-main-x">
         <MobileBar title={routeLabel} onMenu={() => setNavOpen(true)} />
         <header className="port-hd">
@@ -151,7 +172,9 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
             {filteredQueue.length === 0 ? (
               <PortEmpty icon="check" title="Inbox zero" body="No items waiting on you right now." />
             ) : (
-              <div className="tbl-scroll"><table className="emp-table">
+              <>
+              <OrderCards orders={filteredQueue} onOpen={setOpen} actionLabel={theme.action} onAction={o => advance(o.id)} />
+              <div className="tbl-scroll only-wide"><table className="emp-table">
                 <thead><tr>
                   <th style={{ width: 36 }}><input type="checkbox" onChange={e => setSel(e.target.checked ? new Set(filteredQueue.map(o => o.id)) : new Set())} /></th>
                   <th>Order</th><th>Business</th><th className="num">Items</th><th className="num">Total</th><th>Priority</th><th style={{ width: 170 }}></th>
@@ -170,13 +193,16 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
                   ))}
                 </tbody>
               </table></div>
+              </>
             )}
           </>
         )}
 
         {route === "done" && (
           myDone.length === 0 ? <PortEmpty icon="check" title="Nothing completed yet" body="Items you action will show here." /> : (
-            <div className="tbl-scroll"><table className="emp-table">
+            <>
+            <OrderCards orders={myDone.slice().reverse()} onOpen={setOpen} />
+            <div className="tbl-scroll only-wide"><table className="emp-table">
               <thead><tr><th>Order</th><th>Business</th><th>Total</th><th>Stage</th><th>When</th><th></th></tr></thead>
               <tbody>
                 {myDone.slice().reverse().map(o => (
@@ -191,6 +217,7 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
                 ))}
               </tbody>
             </table></div>
+            </>
           )
         )}
 
@@ -434,6 +461,7 @@ function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
         {(route ? route.stops : stops).map((s, i) => {
           const o = byId.get(s.id);
           if (!o) return null;
+          const phone = businesses?.find(b => b.id === o.clientId || b.name === o.client.name)?.phone;
           return (
             <li key={s.id} className="drv-stop">
               <span className="route-stop-n">{i + 1}</span>
@@ -443,6 +471,7 @@ function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
                 {!o.driver && <Pill kind="warn">Unassigned</Pill>}
               </div>
               <div className="drv-actions">
+                {phone && <a className="btn btn-sm" href={`tel:${phone.replace(/[^\d+]/g, "")}`} aria-label={`Call ${o.client.name}`}><Icon name="phone" size={11} />Call</a>}
                 {"at" in s && <a className="btn btn-sm" href={googleMapsStopUrl(s.at)} target="_blank" rel="noreferrer"><Icon name="chevron" size={11} />Directions</a>}
                 <button className="btn-accent btn btn-sm" onClick={() => onDeliver(o.id)}><Icon name="check" size={11} />Delivered</button>
               </div>
