@@ -46,7 +46,8 @@ function Modal({ title, sub, onClose, children }: { title: ReactNode; sub?: Reac
 }
 
 // Filter chips with counts. options: [{ id, label, count }]
-function FilterChips({ options, value, onChange, label }) {
+interface ChipOption { id: string; label: ReactNode; count?: number }
+function FilterChips({ options, value, onChange, label }: { options: ChipOption[]; value: string; onChange: (id: string) => void; label: string }) {
   return (
     <div className="fchips" role="group" aria-label={label}>
       {options.map(o => (
@@ -58,7 +59,7 @@ function FilterChips({ options, value, onChange, label }) {
   );
 }
 
-function SearchBox({ value, onChange, placeholder, width = 280 }) {
+function SearchBox({ value, onChange, placeholder, width = 280 }: { value: string; onChange: (v: string) => void; placeholder?: string; width?: number }) {
   return (
     <label className="fsearch" style={{ width }}>
       <Icon name="search" size={14} />
@@ -69,7 +70,7 @@ function SearchBox({ value, onChange, placeholder, width = 280 }) {
 }
 
 // Magazin mark — three stacked crates. Colour comes from the brand tokens.
-function BrandMark({ size = 32 }) {
+function BrandMark({ size = 32 }: { size?: number }) {
   return (
     <span className="mz-mark" style={{ width: size, height: size, borderRadius: size / 4 }} aria-hidden="true">
       <svg width={size * 0.72} height={size * 0.72} viewBox="5 5 24 24">

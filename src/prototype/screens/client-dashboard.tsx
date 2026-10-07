@@ -6,20 +6,31 @@ import { Icon, Pill } from '../ui.tsx'
 import { toast } from '../runtime.ts'
 import { CatIcon } from './products.tsx'
 import { delta, displayName, eur0, fmtDate, productArt } from '../format.ts'
+import type { CartLine, SessionUser, UIOrder, UIProduct } from '../types.ts'
 
-function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, onOpenProduct }) {
+interface ClientDashboardProps {
+  biz: NonNullable<SessionUser['biz']>
+  products: UIProduct[]
+  orders: UIOrder[]
+  addToCart: (sku: string, qty?: number) => void
+  cart: CartLine[]
+  onNavigate: (route: string) => void
+  onOpenProduct: (p: UIProduct) => void
+}
+
+function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, onOpenProduct }: ClientDashboardProps) {
   const [now] = React.useState(() => Date.now());
   const myOrders = orders.filter(o => o.clientId === biz.id);
   const active = myOrders.filter(o => o.stage !== "delivered");
   const delivered = myOrders.filter(o => o.stage === "delivered");
   const totalSpend = myOrders.reduce((s, o) => s + o.total, 0);
   const avgBasket = myOrders.length ? totalSpend / myOrders.length : 0;
-  const tierSavings = { Silver: 0.04, Gold: 0.08, Platinum: 0.12 }[biz.tier] || 0.04;
+  const tierSavings = ({ Silver: 0.04, Gold: 0.08, Platinum: 0.12 } as Record<string, number>)[biz.tier ?? ""] || 0.04;
   const savings = totalSpend * tierSavings;
 
   // 12-week spend trend from real order dates (oldest → newest week).
   const WEEK = 7 * 86400000;
-  const placedTs = (o) => o.placedAt ? Date.parse(String(o.placedAt).replace(" ", "T") + (String(o.placedAt).endsWith("Z") ? "" : "Z")) : null;
+  const placedTs = (o: UIOrder): number | null => o.placedAt ? Date.parse(String(o.placedAt).replace(" ", "T") + (String(o.placedAt).endsWith("Z") ? "" : "Z")) : null;
   const weeks = Array.from({ length: 12 }, (_, i) => ({ w: i, val: 0, n: 0, start: now - (12 - i) * WEEK }));
   myOrders.forEach(o => {
     const t = placedTs(o); if (t == null) return;
@@ -63,7 +74,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
       if (!product) return null;
       return { sku, product, avgGap: Math.round(avgGap), daysSince, avgQty, due: daysSince >= avgGap * 0.85 };
     })
-    .filter(p => p && p.due)
+    .filter((p): p is NonNullable<typeof p> => !!p && p.due)
     .sort((a, b) => b.daysSince / b.avgGap - a.daysSince / a.avgGap)
     .slice(0, 3);
 
@@ -74,7 +85,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
   }));
   const topSkus = Object.entries(skuTotals).sort((a,b)=>b[1].count-a[1].count).slice(0, 6)
     .map(([sku, d]) => ({ ...d, sku, product: products.find(p => p.sku === sku) }))
-    .filter(x => x.product);
+    .filter((x): x is typeof x & { product: UIProduct } => !!x.product);
 
   // if no order history yet, suggest popular products
   const suggestions = topSkus.length === 0 ? products.slice(0, 6).map(p => ({ sku: p.sku, count: 0, product: p })) : topSkus;
@@ -107,8 +118,8 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
             <div className="cdash-hero-side-eyebrow">Next delivery</div>
             <div className="cdash-hero-side-id mono">{nextDelivery.id}</div>
             <div className="cdash-hero-side-eta">
-              <div className="big">{{ delivery: "On the way", picking: "Picking", approved: "Approved", pending: "Received" }[nextDelivery.stage] || "Soon"}</div>
-              <div className="lbl">{{ delivery: "The driver is on the way", picking: "Being picked at the warehouse", approved: "Approved, waiting for invoice", pending: "Waiting for approval" }[nextDelivery.stage] || ""}</div>
+              <div className="big">{({ delivery: "On the way", picking: "Picking", approved: "Approved", pending: "Received" } as Record<string, string>)[nextDelivery.stage] || "Soon"}</div>
+              <div className="lbl">{({ delivery: "The driver is on the way", picking: "Being picked at the warehouse", approved: "Approved, waiting for invoice", pending: "Waiting for approval" } as Record<string, string>)[nextDelivery.stage] || ""}</div>
             </div>
             <div className="cdash-hero-side-bar"><div className="seg" style={{ width: `${["pending","approved","picking","delivery","delivered"].indexOf(nextDelivery.stage) * 25 + 25}%` }} /></div>
             <button className="btn btn-sm btn-glass" onClick={() => onNavigate("tracking")}>Track live<Icon name="chevron" size={11} /></button>
@@ -144,7 +155,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
         <div className="cdash-kpi">
           <div className="hd"><div className="ic"><Icon name="cart" size={14} /></div><span>Spend · last 4 weeks</span></div>
           <div className="val">{eur0(last4)}</div>
-          <div className={`foot${trend.flat ? " delta-flat" : ""}`} style={trend.flat ? null : { color: trend.up ? "var(--ok)" : "var(--ink-2)" }}>{trend.label === "—" ? "no earlier orders to compare" : `${trend.label} vs previous 4 weeks`}</div>
+          <div className={`foot${trend.flat ? " delta-flat" : ""}`} style={trend.flat ? undefined : { color: trend.up ? "var(--ok)" : "var(--ink-2)" }}>{trend.label === "—" ? "no earlier orders to compare" : `${trend.label} vs previous 4 weeks`}</div>
           <Sparkline data={weeks.map(w => w.val)} color="var(--accent)" />
         </div>
         <div className="cdash-kpi">
@@ -261,7 +272,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
   );
 }
 
-function Sparkline({ data, color }) {
+function Sparkline({ data, color }: { data: number[]; color: string }) {
   const max = Math.max(...data, 1);
   const min = Math.min(...data, 0);
   const range = max - min || 1;

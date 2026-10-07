@@ -6,7 +6,10 @@
 
 import * as React from 'react'
 
-const DEMO_STEPS = [
+interface DemoStep { title: string; body: string; route?: string; sel?: string; center?: boolean; finish?: boolean }
+interface Box { top: number; left: number; width: number; height: number }
+
+const DEMO_STEPS: DemoStep[] = [
   {
     center: true,
     title: "Welcome to Magazin",
@@ -61,13 +64,14 @@ const DEMO_STEPS = [
 
 const STEP_MS = 6500;
 
-function DemoTour({ route, setRoute, onExit, onEnter }) {
+interface DemoTourProps { route: string; setRoute: (r: string) => void; onExit: () => void; onEnter: () => void }
+function DemoTour({ route, setRoute, onExit, onEnter }: DemoTourProps) {
   const [i, setI] = React.useState(0);
   const [playing, setPlaying] = React.useState(true);
-  const [measured, setMeasured] = React.useState(null); // { i, rect }
+  const [measured, setMeasured] = React.useState<{ i: number; rect: Box | null } | null>(null);
   const step = DEMO_STEPS[i];
   const rect = measured && measured.i === i ? measured.rect : null;
-  const setRect = (r) => setMeasured({ i, rect: r });
+  const setRect = (r: Box | null) => setMeasured({ i, rect: r });
   const last = i === DEMO_STEPS.length - 1;
 
   // Drive the app route for the current step.
@@ -78,10 +82,11 @@ function DemoTour({ route, setRoute, onExit, onEnter }) {
   // Measure the spotlight target once the route has rendered and any scroll
   // has settled. A box measured for an earlier step is ignored (see `rect`).
   React.useEffect(() => {
-    if (step.center || !step.sel) return;
-    const timers = [];
+    const sel = step.sel;
+    if (step.center || !sel) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
     const measure = () => {
-      const el = document.querySelector(step.sel);
+      const el = document.querySelector(sel);
       if (!el) { setRect(null); return; }
       const r = el.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) { setRect(null); return; }
@@ -94,7 +99,7 @@ function DemoTour({ route, setRoute, onExit, onEnter }) {
       });
     };
     const scroll = () => {
-      const el = document.querySelector(step.sel);
+      const el = document.querySelector(sel);
       if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
     };
     timers.push(setTimeout(scroll, 350));
@@ -119,7 +124,7 @@ function DemoTour({ route, setRoute, onExit, onEnter }) {
 
   // Keyboard: ← → space esc
   React.useEffect(() => {
-    const onKey = (e) => {
+    const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight") setI(n => Math.min(DEMO_STEPS.length - 1, n + 1));
       else if (e.key === "ArrowLeft") setI(n => Math.max(0, n - 1));
       else if (e.key === " ") { e.preventDefault(); setPlaying(p => !p); }
@@ -133,7 +138,7 @@ function DemoTour({ route, setRoute, onExit, onEnter }) {
   const prev = () => setI(n => Math.max(0, n - 1));
 
   // Caption position: under the spotlight if room, else above; centered when no rect.
-  let capStyle;
+  let capStyle: React.CSSProperties;
   if (rect) {
     const below = rect.top + rect.height + 20;
     const roomBelow = window.innerHeight - below > 220;

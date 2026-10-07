@@ -1,7 +1,7 @@
 // screens/client-portal.jsx — sidebar layout with Products / Orders / Invoices / Tracking
 
 import * as React from 'react'
-import api from '../../api.ts'
+import api, { ApiError } from '../../api.ts'
 import { STAGES } from '../data.tsx'
 import { ClientCatalog, ProductDrawer } from './client-catalog.tsx'
 import { ClientDashboard } from './client-dashboard.tsx'
@@ -9,32 +9,48 @@ import { OrderDetail } from './order-detail.tsx'
 import { Avatar, Icon, Pill, Pipeline } from '../ui.tsx'
 import { mzApp } from '../runtime.ts'
 import { BrandMark, MobileBar, NavScrim } from './shared.tsx'
+import type { CartLine, SessionUser, Setter, UIBusiness, UIOrder, UIProduct } from '../types.ts'
+import { errorMessage } from '../types.ts'
 
-function ClientPortal({ user, businesses, setBusinesses, products, setProducts, orders, setOrders, onSignOut }) {
-  const biz = user.biz || businesses[0];
+type ClientBiz = NonNullable<SessionUser['biz']>
+
+interface ClientPortalProps {
+  user: SessionUser
+  businesses: UIBusiness[]
+  setBusinesses: Setter<UIBusiness[]>
+  products: UIProduct[]
+  setProducts: Setter<UIProduct[]>
+  orders: UIOrder[]
+  setOrders: Setter<UIOrder[]>
+  onSignOut: () => void
+}
+
+function ClientPortal({ user, businesses, setBusinesses, products, setProducts, orders, setOrders, onSignOut }: ClientPortalProps) {
+  // A client session always carries its business (see login); the seed list is the offline fallback.
+  const biz = (user.biz ?? businesses[0])!;
   const [navOpen, setNavOpen] = React.useState(false);
   const [route, setRoute] = React.useState("dashboard");
-  const [cart, setCart] = React.useState([]);
+  const [cart, setCart] = React.useState<CartLine[]>([]);
   const [cartOpen, setCartOpen] = React.useState(false);
-  const [toast, setToast] = React.useState(null);
-  const [openOrder, setOpenOrder] = React.useState(null);
-  const [openProduct, setOpenProduct] = React.useState(null);
+  const [toast, setToast] = React.useState<string | null>(null);
+  const [openOrder, setOpenOrder] = React.useState<UIOrder | null>(null);
+  const [openProduct, setOpenProduct] = React.useState<UIProduct | null>(null);
   const [placing, setPlacing] = React.useState(false);
   const placingRef = React.useRef(false);   // synchronous double-submit guard
-  const idemKeyRef = React.useRef(null);     // stable across retries of one checkout
+  const idemKeyRef = React.useRef<string | null>(null);     // stable across retries of one checkout
   const myOrders = orders.filter(o => o.clientId === biz.id);
   const active = myOrders.filter(o => o.stage !== "delivered");
   const delivered = myOrders.filter(o => o.stage === "delivered");
 
   // Available = stock - reserved. Block cart additions past available.
-  const availableOf = (sku) => {
+  const availableOf = (sku: string) => {
     const p = products.find(p => p.sku === sku);
     if (!p) return 0;
     const inCart = cart.find(l => l.sku === sku)?.qty || 0;
     return Math.max(0, (p.stock || 0) - (p.reserved || 0) - inCart);
   };
 
-  const addToCart = (sku, qty = 1) => {
+  const addToCart = (sku: string, qty = 1) => {
     if (qty > 0) {
       const avail = availableOf(sku);
       if (avail <= 0) {
@@ -59,7 +75,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
     if (qty > 0) { setToast("Added to cart"); setTimeout(() => setToast(null), 1400); }
   };
 
-  const updateQty = (sku, qty) => setCart(c => qty <= 0 ? c.filter(x => x.sku !== sku) : c.map(x => x.sku === sku ? { ...x, qty } : x));
+  const updateQty = (sku: string, qty: number) => setCart(c => qty <= 0 ? c.filter(x => x.sku !== sku) : c.map(x => x.sku === sku ? { ...x, qty } : x));
   const cartTotal = cart.reduce((s, l) => { const p = products.find(p => p.sku === l.sku); return s + (p ? p.price * l.qty : 0); }, 0);
   const cartCount = cart.reduce((s, l) => s + l.qty, 0);
 
@@ -78,7 +94,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
       setPlacing(true);
       try {
         const apiLines = cart.map(l => ({ productId: products.find(p => p.sku === l.sku)?.id, qty: l.qty }))
-          .filter(l => l.productId);
+          .filter((l): l is { productId: string; qty: number } => !!l.productId);
         if (apiLines.length === 0) {
           setToast("These items aren't available to order right now.");
           setTimeout(() => setToast(null), 2600);
@@ -95,8 +111,8 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         setCart([]); setCartOpen(false); setRoute("orders");
         setToast(`Order ${r.order?.code || ""} placed — stock reserved`); setTimeout(() => setToast(null), 2600);
       } catch (ex) {
-        if (ex.code === "STOCK_SHORTAGE") { setToast("Some items are out of stock — adjust your cart."); idemKeyRef.current = null; }
-        else setToast(ex.message || "Could not place order");
+        if (ex instanceof ApiError && ex.code === "STOCK_SHORTAGE") { setToast("Some items are out of stock — adjust your cart."); idemKeyRef.current = null; }
+        else setToast(errorMessage(ex, "Could not place order"));
         setTimeout(() => setToast(null), 2800);
       } finally {
         placingRef.current = false;
@@ -105,7 +121,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
       return;
     }
     const id = `ORD-${30200 + orders.length + 1}`;
-    const lines = cart.map(l => ({ ...l, name: products.find(p => p.sku === l.sku)?.name, price: products.find(p => p.sku === l.sku)?.price }));
+    const lines = cart.map(l => ({ ...l, name: products.find(p => p.sku === l.sku)?.name, price: products.find(p => p.sku === l.sku)?.price ?? 0 }));
     const total = lines.reduce((s,l)=>s+l.price*l.qty,0);
     setOrders(prev => [...prev, {
       id, clientId: biz.id, client: biz, total: Math.round(total*100)/100, items: lines.reduce((s,l)=>s+l.qty,0),
@@ -196,7 +212,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
                     <div className="cp-cart-sw" style={{ background: `linear-gradient(135deg, ${biz.color}, color-mix(in srgb, ${biz.color} 40%, #000))` }}>{p?.cat?.[0] || "·"}</div>
                     <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 13 }}>{p?.name}</div><div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{l.sku} · €{p?.price?.toFixed(2)}/u</div></div>
                     <div className="qty"><button onClick={() => updateQty(l.sku, l.qty - 1)}>−</button><span>{l.qty}</span><button onClick={() => updateQty(l.sku, l.qty + 1)}>+</button></div>
-                    <div className="mono" style={{ width: 70, textAlign: "right", fontWeight: 600 }}>€{(p?.price * l.qty).toFixed(2)}</div>
+                    <div className="mono" style={{ width: 70, textAlign: "right", fontWeight: 600 }}>€{((p?.price ?? 0) * l.qty).toFixed(2)}</div>
                   </div>
                 );
               })}
@@ -217,7 +233,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   );
 }
 
-function MyOrdersView({ orders, onOpen }) {
+function MyOrdersView({ orders, onOpen }: { orders: UIOrder[]; onOpen: (o: UIOrder) => void }) {
   if (orders.length === 0) return <PortEmpty icon="cart" title="No orders yet" body="Your orders will appear here. Add products from the catalog and place your first order." />;
   return (
     <>
@@ -241,7 +257,7 @@ function MyOrdersView({ orders, onOpen }) {
   );
 }
 
-function TrackingView({ orders, onOpen }) {
+function TrackingView({ orders, onOpen }: { orders: UIOrder[]; onOpen: (o: UIOrder) => void }) {
   if (orders.length === 0) return <PortEmpty icon="truck" title="Nothing in transit" body="When orders are out for delivery you'll see live progress here." />;
   return (
     <>
@@ -272,7 +288,7 @@ function TrackingView({ orders, onOpen }) {
   );
 }
 
-function ClientInvoicesView({ orders, biz }) {
+function ClientInvoicesView({ orders, biz }: { orders: UIOrder[]; biz: ClientBiz }) {
   if (orders.length === 0) return <PortEmpty icon="invoice" title="No invoices yet" body="Invoices appear after delivery is confirmed." />;
   return (
     <>
@@ -297,7 +313,7 @@ function ClientInvoicesView({ orders, biz }) {
   );
 }
 
-function ClientAccountView({ biz, orders }) {
+function ClientAccountView({ biz, orders }: { biz: ClientBiz; orders: UIOrder[] }) {
   return (
     <>
       <PortHeader title="Account" sub={biz.name} />

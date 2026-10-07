@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "typecheck": "node node_modules/typescript-7/bin/tsc -p tsconfig.json && node node_modules/typescript-7/bin/tsc -p tsconfig.strict.json"
+    "typecheck": "node node_modules/typescript-7/bin/tsc -p tsconfig.json"
   },
   "dependencies": {
     "react": "^19.2.6",

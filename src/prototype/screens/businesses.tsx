@@ -2,38 +2,39 @@
 
 import * as React from 'react'
 import api from '../../api.ts'
-import type { Business } from '../../api.ts'
 import { pickColor } from '../data.tsx'
 import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
 import { eur0 } from '../format.ts'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { activity, mzApp, toast } from '../runtime.ts'
+import type { Setter, UIBusiness } from '../types.ts'
+import { errorMessage } from '../types.ts'
 
-function BusinessesScreen({ businesses, setBusinesses }) {
+function BusinessesScreen({ businesses, setBusinesses }: { businesses: UIBusiness[]; setBusinesses: Setter<UIBusiness[]> }) {
   // open: false | true (new) | business object (edit)
-  const [open, setOpen] = React.useState<boolean | Business>(false);
+  const [open, setOpen] = React.useState<boolean | UIBusiness>(false);
   const editing = open && typeof open === "object" ? open : null;
   const [q, setQ] = React.useState("");
   const [tier, setTier] = React.useState("all");
   const [sort, setSort] = React.useState("name");
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
 
-  const save = async (b) => {
+  const save = async (b: BusinessFormValues) => {
     if (mzApp.current?.live) {
       try {
         if (editing) { await api.updateBusiness(editing.id, b); toast(`${b.name} updated`, { kind: "ok" }); }
         else { await api.createBusiness(b); toast(`${b.name} added`, { kind: "ok" }); }
         await mzApp.current.reload();
-      } catch (ex) { toast(ex.message || "Save failed", { kind: "danger" }); }
+      } catch (ex) { toast(errorMessage(ex, "Save failed"), { kind: "danger" }); }
       setOpen(false);
       return;
     }
     if (editing) {
-      setBusinesses(prev => prev.map(x => x.id === editing.id ? { ...x, ...b, id: editing.id, balance: x.balance, color: x.color } : x));
+      setBusinesses(prev => prev.map(x => x.id === editing.id ? { ...x, ...b, limit: Number(b.limit) || 0, paymentTerms: Number(b.paymentTerms), id: editing.id, balance: x.balance, color: x.color } : x));
       toast(`${b.name} updated`, { kind: "ok" });
       activity(`Business updated: ${b.name}`, "info");
     } else {
-      const newBiz = { id: `C-${String(1000 + businesses.length + 1)}`, ...b, balance: 0, color: pickColor(businesses.length) };
+      const newBiz: UIBusiness = { id: `C-${String(1000 + businesses.length + 1)}`, ...b, limit: Number(b.limit) || 0, paymentTerms: Number(b.paymentTerms), balance: 0, color: pickColor(businesses.length) };
       setBusinesses(prev => [...prev, newBiz]);
       toast(`${b.name} added`, { kind: "ok" });
       activity(`New business added: ${b.name}`, "info");
@@ -41,11 +42,11 @@ function BusinessesScreen({ businesses, setBusinesses }) {
     setOpen(false);
   };
 
-  const remove = async (biz, e) => {
+  const remove = async (biz: UIBusiness, e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (mzApp.current?.live) {
       try { await api.deleteBusiness(biz.id); await mzApp.current.reload(); toast(`${biz.name} removed`, { kind: "warn" }); }
-      catch (ex) { toast(ex.message || "Delete failed", { kind: "danger" }); }
+      catch (ex) { toast(errorMessage(ex, "Delete failed"), { kind: "danger" }); }
       return;
     }
     setBusinesses(prev => prev.filter(x => x.id !== biz.id));
@@ -70,13 +71,13 @@ function BusinessesScreen({ businesses, setBusinesses }) {
   const TIERS = ["Platinum", "Gold", "Silver", "Bronze"];
   const tierOpts = [{ id: "all", label: "All tiers", count: businesses.length },
     ...TIERS.filter(t => businesses.some(b => b.tier === t)).map(t => ({ id: t, label: t, count: businesses.filter(b => b.tier === t).length }))];
-  const used = (b) => Number(b.balance || 0);
-  const pct = (b) => Number(b.limit) > 0 ? Math.min(100, (used(b) / Number(b.limit)) * 100) : 0;
+  const used = (b: UIBusiness) => Number(b.balance || 0);
+  const pct = (b: UIBusiness) => Number(b.limit) > 0 ? Math.min(100, (used(b) / Number(b.limit)) * 100) : 0;
   const ql = q.trim().toLowerCase();
   const list = businesses
     .filter(b => tier === "all" || b.tier === tier)
     .filter(b => !ql || [b.name, b.city, b.contact, b.email].some(v => String(v || "").toLowerCase().includes(ql)))
-    .sort(SORTS[sort].fn);
+    .sort(SORTS[sort as SortKey].fn);
 
   return (
     <>
@@ -131,14 +132,21 @@ function BusinessesScreen({ businesses, setBusinesses }) {
   );
 }
 
-const SORTS = {
+type SortKey = 'name' | 'balance' | 'credit' | 'limit'
+type Cmp = (a: UIBusiness, b: UIBusiness) => number
+const SORTS: Record<SortKey, { label: string; fn: Cmp }> = {
   name:    { label: "Name A–Z",        fn: (a, b) => String(a.name).localeCompare(String(b.name)) },
   balance: { label: "Highest balance", fn: (a, b) => (Number(b.balance) || 0) - (Number(a.balance) || 0) },
   credit:  { label: "Most credit used", fn: (a, b) => ((Number(b.balance) || 0) / (Number(b.limit) || 1)) - ((Number(a.balance) || 0) / (Number(a.limit) || 1)) },
   limit:   { label: "Credit limit",    fn: (a, b) => (Number(b.limit) || 0) - (Number(a.limit) || 0) },
 };
 
-function BusinessForm({ initial, onSubmit, onClose }) {
+interface BusinessFormValues {
+  name: string; city: string; contact: string; email: string; phone: string; address: string
+  tier: string; limit: number | string; notes: string; paymentTerms: number | string
+}
+
+function BusinessForm({ initial, onSubmit, onClose }: { initial: UIBusiness | null; onSubmit: (b: BusinessFormValues) => void; onClose: () => void }) {
   const isEdit = !!initial;
   const [name, setName] = React.useState(initial?.name || "");
   const [city, setCity] = React.useState(initial?.city || "");
@@ -147,9 +155,9 @@ function BusinessForm({ initial, onSubmit, onClose }) {
   const [phone, setPhone] = React.useState(initial?.phone || "");
   const [address, setAddress] = React.useState(initial?.address || "");
   const [tier, setTier] = React.useState(initial?.tier || "Silver");
-  const [limit, setLimit] = React.useState(initial?.limit ?? 5000);
+  const [limit, setLimit] = React.useState<number | string>(initial?.limit ?? 5000);
   const [notes, setNotes] = React.useState(initial?.notes || "");
-  const [paymentTerms, setPaymentTerms] = React.useState(initial?.paymentTerms || 30);
+  const [paymentTerms, setPaymentTerms] = React.useState<number | string>(initial?.paymentTerms || 30);
   const ok = name.trim() && city.trim();
 
   return (

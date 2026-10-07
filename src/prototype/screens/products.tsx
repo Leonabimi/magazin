@@ -7,9 +7,11 @@ import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from '
 import { Icon } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
 import { eur, int } from '../format.ts'
+import { errorMessage } from '../types.ts'
+import type { Setter, UIProduct } from '../types.ts'
 
 // Category glyphs (24×24 stroke paths). Unknown categories fall back to a box.
-const CAT_PATHS = {
+const CAT_PATHS: Record<string, string> = {
   "Beer": "M7 4h8v3a4 4 0 0 1 2 3.5V20H5v-9.5A4 4 0 0 1 7 7z",
   "Wine": "M8 3h8l-1 6a3 3 0 0 1-6 0zM12 12v8M8 20h8",
   "Spirits": "M10 3h4v4l2 3v10H8V10l2-3z",
@@ -20,24 +22,26 @@ const CAT_PATHS = {
   "Juice": "M7 7h10l-1 13H8zM9 7l1-4h4",
   "Snacks": "M5 8h14l-2 12H7zM9 8V5h6v3",
 };
-function CatIcon({ cat, size = 18 }) {
+function CatIcon({ cat, size = 18 }: { cat: string; size?: number }) {
   const d = CAT_PATHS[cat] || "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8";
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={d} /></svg>;
 }
 
-const STOCK_FILTERS = [
+type Filter = { id: string; label: string; test: (p: UIProduct, now: number) => boolean }
+const STOCK_FILTERS: Filter[] = [
   { id: "all", label: "All stock", test: () => true },
   { id: "low", label: "Low", test: p => p.par > 0 && p.stock > 0 && p.stock <= p.par },
   { id: "out", label: "Out", test: p => p.stock <= 0 },
   { id: "reserved", label: "Reserved", test: p => (p.reserved || 0) > 0 },
 ];
 const DAY = 86400000;
-const TIME_FILTERS = [
+const TIME_FILTERS: Filter[] = [
   { id: "any", label: "Any time", test: () => true },
-  { id: "new", label: "Added in 30 days", test: (p, now) => p.createdAt && now - Date.parse(p.createdAt.replace(" ", "T") + "Z") <= 30 * DAY },
-  { id: "updated", label: "Updated in 7 days", test: (p, now) => p.updatedAt && now - Date.parse(p.updatedAt.replace(" ", "T") + "Z") <= 7 * DAY },
+  { id: "new", label: "Added in 30 days", test: (p, now) => !!p.createdAt && now - Date.parse(p.createdAt.replace(" ", "T") + "Z") <= 30 * DAY },
+  { id: "updated", label: "Updated in 7 days", test: (p, now) => !!p.updatedAt && now - Date.parse(p.updatedAt.replace(" ", "T") + "Z") <= 7 * DAY },
 ];
-const SORTS = {
+type SortKey = 'name' | 'priceAsc' | 'priceDesc' | 'stockLow' | 'newest'
+const SORTS: Record<SortKey, { label: string; fn: (a: UIProduct, b: UIProduct) => number }> = {
   name:       { label: "Name A–Z",            fn: (a, b) => a.name.localeCompare(b.name) },
   priceAsc:   { label: "Price: low to high",  fn: (a, b) => a.price - b.price },
   priceDesc:  { label: "Price: high to low",  fn: (a, b) => b.price - a.price },
@@ -46,71 +50,82 @@ const SORTS = {
 };
 
 // Filters persist in the URL (?cat=Wine&stock=low…) so a view can be bookmarked.
-function readParams() {
+interface Filters { q: string; cat: string; stock: string; time: string; sort: SortKey; view: 'grid' | 'table' }
+const isSortKey = (k: string | null): k is SortKey => !!k && k in SORTS
+
+function readParams(): Filters {
   const u = new URLSearchParams(window.location.search);
   return {
     q: u.get("q") || "", cat: u.get("cat") || "All", stock: u.get("stock") || "all",
-    time: u.get("time") || "any", sort: SORTS[u.get("sort")] ? u.get("sort") : "name", view: u.get("view") === "table" ? "table" : "grid",
+    time: u.get("time") || "any", sort: isSortKey(u.get("sort")) ? u.get("sort") as SortKey : "name", view: u.get("view") === "table" ? "table" : "grid",
   };
 }
-function writeParams(f) {
+function writeParams(f: Filters) {
   const u = new URLSearchParams(window.location.search);
-  const def = { q: "", cat: "All", stock: "all", time: "any", sort: "name", view: "grid" };
-  for (const k of Object.keys(def)) { if (f[k] && f[k] !== def[k]) u.set(k, f[k]); else u.delete(k); }
+  const def: Filters = { q: "", cat: "All", stock: "all", time: "any", sort: "name", view: "grid" };
+  for (const k of Object.keys(def) as (keyof Filters)[]) { if (f[k] && f[k] !== def[k]) u.set(k, f[k]); else u.delete(k); }
   const qs = u.toString();
   window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : "") + window.location.hash);
 }
 
-function stockTone(p) {
+function stockTone(p: UIProduct) {
   if (p.stock <= 0) return "is-bad";
   if (p.par > 0 && p.stock <= p.par) return "is-warn";
   return "";
 }
 
-function ProductsScreen({ products, setProducts, open, setOpen }) {
+interface ProductsScreenProps {
+  products: UIProduct[]
+  setProducts: Setter<UIProduct[]>
+  /** false: closed · true: new product · a product: editing it */
+  open: boolean | UIProduct
+  setOpen: (v: boolean | UIProduct) => void
+}
+
+function ProductsScreen({ products, setProducts, open, setOpen }: ProductsScreenProps) {
   // open: false | true (new) | product object (edit)
   const editing = open && typeof open === "object" ? open : null;
   const [f, setFilters] = React.useState(readParams);
   const [now] = React.useState(() => Date.now());
-  const [confirmSku, setConfirmSku] = React.useState(null);
+  const [confirmSku, setConfirmSku] = React.useState<string | null>(null);
   const [catsOpen, setCatsOpen] = React.useState(false);
-  const setF = (k, v) => setFilters(prev => { const next = { ...prev, [k]: v }; writeParams(next); return next; });
+  const setF = <K extends keyof Filters>(k: K, v: Filters[K]) => setFilters(prev => { const next = { ...prev, [k]: v }; writeParams(next); return next; });
   const clearAll = () => { const next = { ...readParams(), q: "", cat: "All", stock: "all", time: "any" }; writeParams(next); setFilters(next); };
 
-  const save = async (p) => {
+  const save = async (p: ProductFormValues) => {
     if (mzApp.current?.live) {
       try {
-        if (editing) await api.updateProduct(editing.id, p);
+        if (editing) await api.updateProduct(editing.id!, p);
         else await api.createProduct(p);
         await mzApp.current.reload();
         toast(editing ? `${p.name} updated` : `${p.name} added`, { kind: "ok" });
-      } catch (ex) { toast(ex.message || "Save failed", { kind: "danger" }); }
+      } catch (ex) { toast(errorMessage(ex, "Save failed"), { kind: "danger" }); }
       setOpen(false);
       return;
     }
     if (editing) {
-      setProducts(prev => prev.map(x => x.sku === editing.sku ? { ...x, ...p, sku: editing.sku, reserved: x.reserved || 0 } : x));
+      setProducts(prev => prev.map(x => x.sku === editing.sku ? { ...x, ...offlineFields(p), sku: editing.sku, reserved: x.reserved || 0 } : x));
     } else {
       const sku = p.sku || `SKU-${String(1000 + products.length + 1)}`;
-      setProducts(prev => [...prev, { ...p, sku, stock: +p.stock || 0, reserved: 0, par: +p.par || 100, createdAt: new Date().toISOString() }]);
+      setProducts(prev => [...prev, { ...offlineFields(p), sku, stock: +p.stock || 0, reserved: 0, par: +p.par || 100, createdAt: new Date().toISOString() }]);
     }
     setOpen(false);
   };
-  const remove = async (p) => {
+  const remove = async (p: UIProduct) => {
     setConfirmSku(null);
     if (mzApp.current?.live) {
-      try { await api.deleteProduct(p.id); await mzApp.current.reload(); toast(`${p.name} removed`, { kind: "warn" }); }
-      catch (ex) { toast(ex.message || "Delete failed", { kind: "danger" }); }
+      try { await api.deleteProduct(p.id!); await mzApp.current.reload(); toast(`${p.name} removed`, { kind: "warn" }); }
+      catch (ex) { toast(errorMessage(ex, "Delete failed"), { kind: "danger" }); }
       return;
     }
     setProducts(prev => prev.filter(x => x.sku !== p.sku));
     toast(`${p.name} removed`, { kind: "warn", undo: () => setProducts(prev => [...prev, p]) });
   };
-  const renameCategory = async (from, to) => {
+  const renameCategory = async (from: string, to: string) => {
     const affected = products.filter(p => p.cat === from);
     if (mzApp.current?.live) {
-      try { await Promise.all(affected.map(p => api.updateProduct(p.id, { cat: to }))); await mzApp.current.reload(); }
-      catch (ex) { toast(ex.message || "Rename failed", { kind: "danger" }); return; }
+      try { await Promise.all(affected.map(p => api.updateProduct(p.id!, { cat: to }))); await mzApp.current.reload(); }
+      catch (ex) { toast(errorMessage(ex, "Rename failed"), { kind: "danger" }); return; }
     } else {
       setProducts(prev => prev.map(p => p.cat === from ? { ...p, cat: to } : p));
     }
@@ -135,14 +150,14 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
   const ql = f.q.trim().toLowerCase();
   const inCat = products.filter(p => f.cat === "All" || p.cat === f.cat);
   const list = inCat
-    .filter(p => stockF.test(p))
+    .filter(p => stockF.test(p, now))
     .filter(p => timeF.test(p, now))
     .filter(p => !ql || [p.name, p.sku, p.brand, p.barcode].some(v => String(v || "").toLowerCase().includes(ql)))
     .sort(SORTS[f.sort].fn);
-  const lowCount = products.filter(STOCK_FILTERS[1].test).length + products.filter(STOCK_FILTERS[2].test).length;
+  const lowCount = products.filter(p => STOCK_FILTERS[1].test(p, now)).length + products.filter(p => STOCK_FILTERS[2].test(p, now)).length;
   const filtered = list.length !== products.length;
 
-  const actions = (p) => (
+  const actions = (p: UIProduct) => (
     <div className="prod-acts" onClick={e => e.stopPropagation()}>
       {confirmSku === p.sku
         ? <><button className="btn btn-sm" onClick={() => setConfirmSku(null)}>Keep</button><button className="btn btn-sm btn-danger" onClick={() => remove(p)}>Remove</button></>
@@ -158,7 +173,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
     </>} />
     <div className="page-body">
       <div className="fbar">
-        <SearchBox value={f.q} onChange={v => setF("q", v)} placeholder="Search name, SKU or brand" width={260} />
+        <SearchBox value={f.q} onChange={(v: string) => setF("q", v)} placeholder="Search name, SKU or brand" width={260} />
         <div className="fseg" role="group" aria-label="Stock status">
           {STOCK_FILTERS.map(s => {
             const n = s.id === "all" ? null : inCat.filter(s.test).length;
@@ -172,7 +187,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
         </label>
         <span style={{ flex: 1 }} />
         <label className="fselect"><span>Sort</span>
-          <select value={f.sort} onChange={e => setF("sort", e.target.value)}>
+          <select value={f.sort} onChange={e => setF("sort", e.target.value as SortKey)}>
             {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </select>
         </label>
@@ -181,7 +196,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
           <button type="button" aria-pressed={f.view === "table"} onClick={() => setF("view", "table")} aria-label="Table view"><Icon name="layers" size={14} /></button>
         </div>
       </div>
-      <FilterChips label="Category" options={catOpts} value={f.cat} onChange={v => setF("cat", v)} />
+      <FilterChips label="Category" options={catOpts} value={f.cat} onChange={(v: string) => setF("cat", v)} />
       <div className="fmeta" style={{ marginTop: 12 }}>
         <span>{filtered ? `${list.length} of ${products.length} products` : `${products.length} products`}</span>
         {filtered && <button type="button" className="linkbtn" style={{ fontSize: 13 }} onClick={clearAll}>Clear filters</button>}
@@ -197,7 +212,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
             return (
               <div className="prod-tile" key={p.sku} onClick={() => setOpen(p)} onKeyDown={e => e.key === "Enter" && setOpen(p)} role="button" tabIndex={0}>
                 <div className="prod-tile-hd">
-                  <div className="prod-ic" style={p.image ? { backgroundImage: `url(${p.image})` } : null}>{!p.image && <CatIcon cat={p.cat} />}</div>
+                  <div className="prod-ic" style={p.image ? { backgroundImage: `url(${p.image})` } : undefined}>{!p.image && <CatIcon cat={p.cat} />}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="prod-name">{p.name}{p.featured && <span className="prod-star" title="Featured">★</span>}</div>
                     <div className="prod-sub"><span className="mono">{p.sku}</span> · {p.cat}{p.volume ? ` · ${p.volume}` : ""}</div>
@@ -248,9 +263,9 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
   </>);
 }
 
-function CategoryManager({ products, onRename, onClose }) {
+function CategoryManager({ products, onRename, onClose }: { products: UIProduct[]; onRename: (from: string, to: string) => Promise<void>; onClose: () => void }) {
   const cats = [...new Set<string>(products.map(p => p.cat))].sort((a, b) => a.localeCompare(b));
-  const [names, setNames] = React.useState(() => Object.fromEntries(cats.map(c => [c, c])));
+  const [names, setNames] = React.useState<Record<string, string>>(() => Object.fromEntries(cats.map(c => [c, c])));
   const [busy, setBusy] = React.useState(false);
   const changed = cats.filter(c => names[c]?.trim() && names[c].trim() !== c);
   const apply = async () => {
@@ -279,6 +294,30 @@ function CategoryManager({ products, onRename, onClose }) {
   );
 }
 
+/** Product editor state: inputs hold strings until saved. */
+interface ProductFormValues {
+  name: string; brand: string; sku: string; barcode: string
+  cat: string; unit: string; unitsPerCase: number | string; volume: string
+  abv: number | string; supplier: string
+  cost: number | string; price: number | string; vat: number | string
+  stock: number | string; par: number | string; minOrder: number | string; reorderQty: number | string
+  weight: number | string; width: number | string; height: number | string; depth: number | string
+  description: string; image: string
+  active: boolean; featured: boolean; perishable: boolean; requiresAge: boolean
+}
+
+// Offline demo: store numbers as numbers, so later arithmetic (totals, toFixed) works.
+const num = (v: number | string) => Number(v) || 0
+function offlineFields(p: ProductFormValues) {
+  return {
+    name: p.name, brand: p.brand, barcode: p.barcode, cat: p.cat, unit: p.unit, volume: p.volume,
+    supplier: p.supplier, description: p.description, image: p.image,
+    active: p.active, featured: p.featured, perishable: p.perishable, requiresAge: p.requiresAge,
+    price: num(p.price), cost: num(p.cost), vat: Number(p.vat), abv: num(p.abv),
+    unitsPerCase: num(p.unitsPerCase) || 1, minOrder: num(p.minOrder) || 1, reorderQty: num(p.reorderQty),
+  }
+}
+
 const PROD_CATS = ["Beer", "Wine", "Spirits", "Soft drinks", "Water", "Juice", "Coffee & Tea", "Mixers", "Snacks", "Other"];
 const PROD_UNITS = ["bottle", "can", "case", "keg", "carton", "pallet", "box", "kg", "L"];
 const PROD_VATS = [
@@ -288,9 +327,9 @@ const PROD_VATS = [
   { v: 21, label: "21% — Standard" },
 ];
 
-function ProductForm({ initial, onSubmit, onClose }) {
+function ProductForm({ initial, onSubmit, onClose }: { initial: UIProduct | null; onSubmit: (p: ProductFormValues) => void; onClose: () => void }) {
   const isEdit = !!initial;
-  const [f, setF] = React.useState(() => ({
+  const [f, setF] = React.useState<ProductFormValues>(() => ({
     name: "", brand: "", sku: "", barcode: "",
     cat: "Beer", unit: "bottle", unitsPerCase: 24, volume: "33cl",
     abv: "", supplier: "",
@@ -301,7 +340,7 @@ function ProductForm({ initial, onSubmit, onClose }) {
     active: true, featured: false, perishable: false, requiresAge: false,
     ...(initial || {}),
   }));
-  const set = (k, v) => setF(s => ({ ...s, [k]: v }));
+  const set = <K extends keyof ProductFormValues>(k: K, v: ProductFormValues[K]) => setF(s => ({ ...s, [k]: v }));
   const margin = +f.price && +f.cost ? (((+f.price - +f.cost) / +f.price) * 100) : 0;
   const priceIncVat = +f.price ? (+f.price * (1 + (+f.vat / 100))) : 0;
 
@@ -420,7 +459,7 @@ function ProductForm({ initial, onSubmit, onClose }) {
   );
 }
 
-function PfToggle({ on, onChange, label, sub }) {
+function PfToggle({ on, onChange, label, sub }: { on: boolean; onChange: (v: boolean) => void; label: string; sub: string }) {
   return (
     <button type="button" className={"pf-tog" + (on ? " on" : "")} onClick={() => onChange(!on)}>
       <span className={"toggle" + (on ? " on" : "")} aria-hidden="true"><span className="thumb" /></span>

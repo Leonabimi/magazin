@@ -4,16 +4,17 @@ import * as React from 'react'
 import { PageHead } from './shared.tsx'
 import { Avatar, Icon } from '../ui.tsx'
 import { delta, eur0, fmtDate } from '../format.ts'
+import type { Employee, UIBusiness, UIOrder, UIProduct } from '../types.ts'
 
-const PERIODS = [{ id: "14", label: "14d", days: 14 }, { id: "30", label: "30d", days: 30 }, { id: "90", label: "90d", days: 90 }, { id: "ytd", label: "YTD" }];
+const PERIODS: { id: string; label: string; days?: number }[] = [{ id: "14", label: "14d", days: 14 }, { id: "30", label: "30d", days: 30 }, { id: "90", label: "90d", days: 90 }, { id: "ytd", label: "YTD" }];
 const DAY = 86400000;
-const ts = (o) => o.placedAt ? Date.parse(String(o.placedAt).replace(" ", "T") + (String(o.placedAt).endsWith("Z") ? "" : "Z")) : null;
+const ts = (o: UIOrder): number | null => o.placedAt ? Date.parse(String(o.placedAt).replace(" ", "T") + (String(o.placedAt).endsWith("Z") ? "" : "Z")) : null;
 
-function AnalyticsScreen({ orders: allOrders, products, businesses }) {
+function AnalyticsScreen({ orders: allOrders, products, businesses = [] }: { orders: UIOrder[]; products: UIProduct[]; businesses?: UIBusiness[]; employees?: Employee[] }) {
   const [period, setPeriod] = React.useState("30");
   const [now] = React.useState(() => Date.now());
-  const P = PERIODS.find(x => x.id === period);
-  const start = P.id === "ytd" ? Date.UTC(new Date(now).getUTCFullYear(), 0, 1) : now - P.days * DAY;
+  const P = PERIODS.find(x => x.id === period) ?? PERIODS[1];
+  const start = P.id === "ytd" ? Date.UTC(new Date(now).getUTCFullYear(), 0, 1) : now - (P.days ?? 30) * DAY;
   const span = now - start;
   const dated = allOrders.some(o => ts(o) != null);
   const live = allOrders.filter(o => o.stage !== "cancelled");
@@ -33,8 +34,8 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
   orders.forEach(o => { const t = ts(o); if (t == null) return; const i = Math.min(nB - 1, Math.floor((t - start) / (bucketDays * DAY))); buckets[i].rev += o.total; });
   const maxRev = Math.max(1, ...buckets.map(d => d.rev));
   const niceMax = Math.ceil(maxRev / 50) * 50 || 50;
-  const X = (i) => 40 + (nB === 1 ? 0 : (i / (nB - 1)) * 640);
-  const Y = (v) => 180 - (v / niceMax) * 150;
+  const X = (i: number) => 40 + (nB === 1 ? 0 : (i / (nB - 1)) * 640);
+  const Y = (v: number) => 180 - (v / niceMax) * 150;
   const tickIdx = [0, Math.floor((nB - 1) / 2), nB - 1].filter((v, i, arr) => arr.indexOf(v) === i);
   // top products
   const skuTotals: Record<string, number> = {};
@@ -53,9 +54,9 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
   const catEntries = Object.entries(catTotals).sort((a,b)=>b[1]-a[1]);
   const catTotal = catEntries.reduce((s,[,v])=>s+v,0);
   const catColors = ["var(--accent)", "#10B981", "#A855F7", "#F59E0B", "#EF4444", "#06B6D4", "#EC4899"];
-  const cancelled = allOrders.filter(o => o.stage === "cancelled" && (!dated || (ts(o) >= start && ts(o) <= now))).length;
+  const cancelled = allOrders.filter(o => o.stage === "cancelled" && (!dated || ((ts(o) ?? -1) >= start && (ts(o) ?? Infinity) <= now))).length;
   const avgItems = orders.length ? orders.reduce((s, o) => s + o.items, 0) / orders.length : 0;
-  const ops = [
+  const ops: { lbl: string; val: number; fmt: (v: number) => string; sub: string; bad?: boolean; noBar?: boolean }[] = [
     { lbl: "Delivered", val: orders.length ? (delivered.length / orders.length) * 100 : 0, fmt: v => `${v.toFixed(0)}%`, sub: `${delivered.length} of ${orders.length} orders` },
     { lbl: "Cancelled", val: (orders.length + cancelled) ? (cancelled / (orders.length + cancelled)) * 100 : 0, fmt: v => `${v.toFixed(0)}%`, sub: `${cancelled} order${cancelled === 1 ? "" : "s"}`, bad: true },
     { lbl: "Items per order", val: avgItems, fmt: v => v.toFixed(1), sub: "average", noBar: true },
@@ -68,7 +69,7 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
     } />
     <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div className="kpi-grid">
-        <div className="kpi"><div className="kpi-lbl">Revenue</div><div className="kpi-val tnum">{eur0(totalRev)}</div><div className={`kpi-foot${growth.flat ? " delta-flat" : ""}`} style={growth.flat ? null : { color: growth.up ? "var(--ok)" : "var(--danger)" }}>{growth.label}{dated && !growth.flat ? " vs previous period" : growth.label === "—" ? " no earlier data" : ""}</div><div className="kpi-ic"><Icon name="chart" size={20} /></div></div>
+        <div className="kpi"><div className="kpi-lbl">Revenue</div><div className="kpi-val tnum">{eur0(totalRev)}</div><div className={`kpi-foot${growth.flat ? " delta-flat" : ""}`} style={growth.flat ? undefined : { color: growth.up ? "var(--ok)" : "var(--danger)" }}>{growth.label}{dated && !growth.flat ? " vs previous period" : growth.label === "—" ? " no earlier data" : ""}</div><div className="kpi-ic"><Icon name="chart" size={20} /></div></div>
         <div className="kpi"><div className="kpi-lbl">Orders</div><div className="kpi-val tnum">{orders.length}</div><div className="kpi-foot">{delivered.length} delivered</div><div className="kpi-ic"><Icon name="cart" size={20} /></div></div>
         <div className="kpi"><div className="kpi-lbl">Avg basket</div><div className="kpi-val tnum">{eur0(avgBasket)}</div><div className="kpi-foot">across all customers</div><div className="kpi-ic"><Icon name="boxes" size={20} /></div></div>
         <div className="kpi"><div className="kpi-lbl">Active customers</div><div className="kpi-val tnum">{Object.keys(custTotals).length}</div><div className="kpi-foot">of {businesses.length} total</div><div className="kpi-ic"><Icon name="company" size={20} /></div></div>

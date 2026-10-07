@@ -5,7 +5,9 @@
 // helpers map backend rows onto the prototype's seed shapes so the existing
 // screens render live data without rewrites.
 
-// Loosely-typed JSON straight off the wire; the adapters below give it shape.
+// Loosely-typed JSON straight off the wire — the one deliberate `any`: the
+// adapters and the exported row interfaces below give it shape.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Json = any
 type Body = Record<string, unknown>
 type Headers = Record<string, string>
@@ -58,6 +60,49 @@ export interface BusinessInput {
   address?: string; notes?: string; limit?: number | string; paymentTerms?: number | string
 }
 export interface OrderLineInput { productId: string; qty: number }
+/** One member of GET /team. */
+export interface TeamMember {
+  id: string
+  user_id: string
+  name: string
+  email: string
+  phone: string
+  role_key: string | null
+  member_type: 'owner' | 'employee'
+  status: 'invited' | 'active' | 'disabled'
+  invited_at: string
+  joined_at: string | null
+  color: string | null
+}
+/** One row of GET /invoices. */
+export interface InvoiceApiRow {
+  id: string
+  code: string
+  order_id: string | null
+  order_code: string | null
+  business_id: string
+  business_name: string
+  issue_date: string
+  due_date: string | null
+  subtotal: number
+  vat_total: number
+  total: number
+  amount_paid: number
+  balance: number
+  status: 'draft' | 'open' | 'paid' | 'void'
+  overdue: boolean
+  created_at: string
+}
+/** One entry of GET /activity (the workspace audit trail). */
+export interface ActivityEntry {
+  id: string
+  message: string
+  kind: string
+  severity: 'info' | 'ok' | 'warning' | 'error' | 'critical'
+  actor_name: string
+  ref: unknown
+  at: string
+}
 export interface EmployeeInput { name: string; email: string; phone?: string; role?: string }
 
 const api = {
@@ -117,11 +162,11 @@ const api = {
   async products(): Promise<Product[]> { return (await this.get('/products')).products.map(adaptProduct) },
   async businesses(): Promise<Business[]> { return (await this.get('/businesses')).businesses.map(adaptBusiness) },
   async orders(): Promise<Order[]> { return (await this.get('/orders')).orders.map(adaptOrder) },
-  async team() { return (await this.get('/team')).members },
-  async invoices() { return (await this.get('/invoices')).invoices },
+  async team(): Promise<TeamMember[]> { return (await this.get('/team')).members },
+  async invoices(): Promise<InvoiceApiRow[]> { return (await this.get('/invoices')).invoices },
   async invoice(id: string) { return this.get(`/invoices/${id}`) },
   async dashboard() { return this.get('/analytics/dashboard') },
-  async activity(limit = 50): Promise<Json[]> { return (await this.get(`/activity?limit=${limit}`)).activity },
+  async activity(limit = 50): Promise<ActivityEntry[]> { return (await this.get(`/activity?limit=${limit}`)).activity },
   async deliveries() { return (await this.get('/deliveries')).deliveries },
   async roles() { return (await this.get('/roles')).roles },
 
@@ -138,7 +183,8 @@ const api = {
   assignDriver(id: string, driverUserId: string) { return this.post(`/orders/${id}/assign-driver`, { driverUserId }) },
 
   // Advance one stage based on current stage. Returns the API response.
-  advanceOrder(order: Pick<Order, 'stage' | 'apiId'> & { client?: { contact?: string } }): Promise<Json> {
+  advanceOrder(order: { stage: string; apiId?: string; client?: { contact?: string } }): Promise<Json> {
+    if (!order.apiId) return Promise.reject(new ApiError(422, 'NO_ID', 'order has no server id'))
     switch (order.stage) {
       case 'pending':  return this.approve(order.apiId)
       case 'approved': return this.invoiceOrder(order.apiId)

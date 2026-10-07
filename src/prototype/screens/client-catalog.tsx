@@ -4,8 +4,9 @@ import * as React from 'react'
 import { Icon } from '../ui.tsx'
 import { CatIcon } from './products.tsx'
 import { productArt } from '../format.ts'
+import type { CartLine, SessionUser, UIOrder, UIProduct } from '../types.ts'
 
-const CAT_ICONS = {
+const CAT_ICONS: Record<string, string> = {
   "All": "boxes",
   "Beer": "pkg",
   "Wine": "glass",
@@ -17,12 +18,20 @@ const CAT_ICONS = {
   "Default": "pkg",
 };
 
-function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
+interface CatalogProps {
+  products: UIProduct[]
+  addToCart: (sku: string, qty?: number) => void
+  cart: CartLine[]
+  biz: NonNullable<SessionUser['biz']>
+  onOpenProduct: (p: UIProduct) => void
+}
+
+function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }: CatalogProps) {
   const [q, setQ] = React.useState("");
   const [cat, setCat] = React.useState("All");
   const [sort, setSort] = React.useState("popular");
   const [showFilters, setShowFilters] = React.useState({ inStock: false, fav: false });
-  const [favs, setFavs] = React.useState(new Set());
+  const [favs, setFavs] = React.useState(() => new Set<string>());
 
   const cats = ["All", ...Array.from(new Set<string>(products.map(p => p.cat)))];
   const counts = Object.fromEntries(cats.map(c => [c, c === "All" ? products.length : products.filter(p => p.cat === c).length]));
@@ -36,7 +45,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
   else if (sort === "price-desc") filtered = [...filtered].sort((a,b) => b.price - a.price);
   else if (sort === "name") filtered = [...filtered].sort((a,b) => a.name.localeCompare(b.name));
 
-  const toggleFav = (sku) => setFavs(f => { const n = new Set(f); if (n.has(sku)) n.delete(sku); else n.add(sku); return n; });
+  const toggleFav = (sku: string) => setFavs(f => { const n = new Set(f); if (n.has(sku)) n.delete(sku); else n.add(sku); return n; });
 
   return (
     <>
@@ -147,7 +156,13 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
   );
 }
 
-function ProductDrawer({ product, onClose, addToCart, cart, products, orders, biz, onOpenProduct }) {
+interface ProductDrawerProps extends CatalogProps {
+  product: UIProduct
+  onClose: () => void
+  orders: UIOrder[]
+}
+
+function ProductDrawer({ product, onClose, addToCart, cart, products, orders, biz, onOpenProduct }: ProductDrawerProps) {
   const [qty, setQty] = React.useState(1);
   const myOrders = orders.filter(o => o.clientId === biz.id);
   const orderHistory = myOrders.filter(o => o.lines.some(l => l.sku === product.sku));
@@ -161,7 +176,7 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
   const pairings = products.filter(p => p.cat === product.cat && p.sku !== product.sku).slice(0, 4);
 
   React.useEffect(() => {
-    const esc = (e) => e.key === "Escape" && onClose();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   }, [onClose]);

@@ -65,7 +65,7 @@ const ROLE_DEFS = [
   { id: "client",    name: "Client portal",    sub: "External customer",    color: "linear-gradient(135deg,#A8552B,#56291A)", count: 142,builtin: true },
 ];
 
-const DEFAULTS = {
+const DEFAULTS: Record<string, '*' | string[]> = {
   owner:     "*",
   manager:   ["inv.view","inv.edit","inv.receive","inv.adjust","inv.move","ord.view","ord.create","ord.approve","ord.discount","fin.view","log.view","log.assign","log.route","adm.audit"],
   finance:   ["inv.view","ord.view","ord.refund","fin.view","fin.invoice","fin.payment","fin.vat","fin.credit","adm.audit"],
@@ -74,10 +74,14 @@ const DEFAULTS = {
   client:    ["ord.view","ord.create"],
 };
 
+/** role id → permission id → granted */
+type Matrix = Record<string, Record<string, boolean>>
+type PermGroup = (typeof PERM_GROUPS)[number]
+
 function PermissionsScreen() {
   const allPerms = PERM_GROUPS.flatMap(g => g.perms.map(p => p.id));
-  const [matrix, setMatrix] = React.useState(() => {
-    const m = {};
+  const [matrix, setMatrix] = React.useState<Matrix>(() => {
+    const m: Matrix = {};
     ROLE_DEFS.forEach(r => {
       m[r.id] = {};
       const d = DEFAULTS[r.id];
@@ -89,11 +93,11 @@ function PermissionsScreen() {
   const [query, setQuery] = React.useState("");
   const [dirty, setDirty] = React.useState(false);
 
-  const toggle = (role, perm) => {
+  const toggle = (role: string, perm: string) => {
     setMatrix(prev => ({ ...prev, [role]: { ...prev[role], [perm]: !prev[role][perm] } }));
     setDirty(true);
   };
-  const toggleGroup = (role, group, on) => {
+  const toggleGroup = (role: string, group: PermGroup, on: boolean) => {
     setMatrix(prev => {
       const next = { ...prev[role] };
       group.perms.forEach(p => { next[p.id] = on; });
@@ -102,7 +106,7 @@ function PermissionsScreen() {
     setDirty(true);
   };
 
-  const role = ROLE_DEFS.find(r => r.id === selectedRole);
+  const role = ROLE_DEFS.find(r => r.id === selectedRole) ?? ROLE_DEFS[1];
   const filteredGroups = PERM_GROUPS.map(g => ({ ...g, perms: g.perms.filter(p => query === "" || p.name.toLowerCase().includes(query.toLowerCase())) })).filter(g => g.perms.length);
   const grantedCount = allPerms.filter(p => matrix[selectedRole][p]).length;
 

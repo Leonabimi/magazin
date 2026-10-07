@@ -2,7 +2,6 @@
 
 import * as React from 'react'
 import api from '../api.ts'
-import type { Order } from '../api.ts'
 import { ROLE_OPTIONS, SEED_CLIENTS, SEED_EMPLOYEES, SEED_ORDERS, SEED_PRODUCTS, applyOrderTransition } from './data.tsx'
 import { ActivityFeedDrawer, CommandPalette, WeeklyRecap } from './improvements.tsx'
 import { AnalyticsScreen } from './screens/analytics.tsx'
@@ -24,6 +23,10 @@ import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksP
 import { useTweaks } from './use-tweaks.ts'
 import { Avatar, Icon, Pill } from './ui.tsx'
 import { claude, current, mzApp, registerCommandPalette, toast } from './runtime.ts'
+import type { Employee, SessionUser, Setter, UIBusiness, UIOrder, UIProduct } from './types.ts'
+import { errorMessage } from './types.ts'
+import { initials } from './format.ts'
+import type { InvoiceApiRow } from '../api.ts'
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   "dark": false,
@@ -35,18 +38,18 @@ const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
 
 function App() {
   const [t, setTweak] = useTweaks(TWEAK_DEFAULTS);
-  const [user, setUser] = React.useState(null);
+  const [user, setUser] = React.useState<SessionUser | null>(null);
   const [route, setRoute] = React.useState("dashboard");
   const [navOpen, setNavOpen] = React.useState(false);
   const go = (id: string) => { setRoute(id); setNavOpen(false); };
-  const [employees, setEmployees] = React.useState(SEED_EMPLOYEES || []);
-  const [businesses, setBusinesses] = React.useState(SEED_CLIENTS || []);
-  const [products, setProducts] = React.useState(SEED_PRODUCTS || []);
-  // Seed orders (offline demo) and API orders (live) share the fields the screens read.
-  const [orders, setOrders] = React.useState<Array<Order | (typeof SEED_ORDERS)[number]>>(SEED_ORDERS);
-  const [invoices, setInvoices] = React.useState([]);
+  const [employees, setEmployees] = React.useState<Employee[]>(SEED_EMPLOYEES);
+  const [businesses, setBusinesses] = React.useState<UIBusiness[]>(SEED_CLIENTS);
+  const [products, setProducts] = React.useState<UIProduct[]>(SEED_PRODUCTS);
+  const [orders, setOrders] = React.useState<UIOrder[]>(SEED_ORDERS);
+  const [invoices, setInvoices] = React.useState<InvoiceApiRow[]>([]);
   const [aiOpen, setAiOpen] = React.useState(false);
-  const [addProdOpen, setAddProdOpen] = React.useState(false);
+  // false: closed · true: new product · a product: editing it
+  const [addProdOpen, setAddProdOpen] = React.useState<boolean | UIProduct>(false);
   const [cmdOpen, setCmdOpen] = React.useState(false);
   const [actOpen, setActOpen] = React.useState(false);
   const [recapOpen, setRecapOpen] = React.useState(false);
@@ -60,7 +63,7 @@ function App() {
   const live = !!(user && user.live);
   const reload = React.useCallback(async () => {
     if (!live) return;
-    const ROLE_COLOR = { manager: ROLE_OPTIONS?.[0]?.color, finance: ROLE_OPTIONS?.[1]?.color, warehouse: ROLE_OPTIONS?.[2]?.color, driver: ROLE_OPTIONS?.[3]?.color };
+    const ROLE_COLOR: Record<string, string | undefined> = { manager: ROLE_OPTIONS?.[0]?.color, finance: ROLE_OPTIONS?.[1]?.color, warehouse: ROLE_OPTIONS?.[2]?.color, driver: ROLE_OPTIONS?.[3]?.color };
     const fmtJoined = (iso: string | null | undefined) => {
       if (!iso) return "";
       const d = new Date(iso);
@@ -76,9 +79,9 @@ function App() {
       (user.type === "client" ? Promise.resolve() :
         api.team().then(rows => setEmployees(
           rows.filter(m => m.member_type === "employee" && m.status !== "disabled").map(m => ({
-            id: m.id, userId: m.user_id, name: m.name, email: m.email, role: m.role_key,
+            id: m.id, userId: m.user_id, name: m.name, email: m.email, role: m.role_key ?? "",
             phone: m.phone || "", joined: fmtJoined(m.joined_at || m.invited_at),
-            color: ROLE_COLOR[m.role_key] || ROLE_OPTIONS?.[0]?.color,
+            color: ROLE_COLOR[m.role_key ?? ""] || ROLE_OPTIONS?.[0]?.color,
           }))
         )).catch(() => {})),
       // Only the owner has an Invoices screen + the fin.view grant; staff roles
@@ -92,14 +95,14 @@ function App() {
   React.useEffect(() => {
     mzApp.current = { get live() { return live; }, reload, user };
     if (live) reload();
-    return () => { if (mzApp.current && mzApp.current.reload === reload) delete mzApp.current; };
+    return () => { if (mzApp.current && mzApp.current.reload === reload) mzApp.current = null; };
   }, [live, reload, user]);
 
   React.useEffect(() => {
     document.documentElement.setAttribute("data-theme", t.dark ? "dark" : "light");
     document.documentElement.setAttribute("data-density", t.density);
     document.documentElement.style.setProperty("--accent", t.accent);
-    const map = {
+    const map: Record<string, { ink: string; soft: string }> = {
       "#B8541C": { ink: "#6E3110", soft: "#FBE9D9" },
       "#2E5BB8": { ink: "#143376", soft: "#DCE5F8" },
       "#2F7A3D": { ink: "#16451E", soft: "#DDEFE0" },
@@ -198,7 +201,7 @@ function App() {
         </div>
 
         <div className="sb-org">
-          <div className="av">{(user.company[0] + (user.company.split(" ")[1]?.[0] || "")).toUpperCase()}</div>
+          <div className="av">{initials(user.company)}</div>
           <div className="sb-org-meta">
             <b>{user.company}</b>
             <small>Owner workspace</small>
@@ -225,7 +228,7 @@ function App() {
         </nav>
 
         <div className="sb-foot">
-          <div className="sb-user-av" style={{ background: "linear-gradient(135deg, #2E3B6B, #6B7AB8)" }}>{user.name.split(" ").map(s => s[0]).slice(0,2).join("")}</div>
+          <div className="sb-user-av" style={{ background: "linear-gradient(135deg, #2E3B6B, #6B7AB8)" }}>{initials(user.name)}</div>
           <div className="sb-user-meta">
             <b>{user.name}</b>
             <small>Owner · Super admin</small>
@@ -279,7 +282,7 @@ function App() {
           route={route}
           setRoute={setRoute}
           onExit={() => { try { api?.logout?.(); } catch { /* noop */ } setUser(null); }}
-          onEnter={() => setUser(u => ({ ...u, tour: false }))}
+          onEnter={() => setUser(u => u && { ...u, tour: false })}
         />
       )}
 
@@ -297,7 +300,7 @@ function App() {
   );
 }
 
-const SAVED_VIEWS = [
+const SAVED_VIEWS: { id: string; label: string; fn: (o: UIOrder) => boolean }[] = [
   { id: "all", label: "All", fn: () => true },
   { id: "pending", label: "Awaiting approval", fn: o => o.stage === "pending" },
   { id: "high", label: "High priority", fn: o => o.priority === "High" },
@@ -305,9 +308,9 @@ const SAVED_VIEWS = [
   { id: "delivered", label: "Delivered", fn: o => o.stage === "delivered" },
 ];
 
-const NEXT_ACTION = { pending: "Approve", approved: "Generate invoice", picking: "Mark picked", delivery: "Confirm delivery" };
+const NEXT_ACTION: Record<string, string> = { pending: "Approve", approved: "Generate invoice", picking: "Mark picked", delivery: "Confirm delivery" };
 const STAGE_ORDER = ["pending", "approved", "picking", "delivery", "delivered"];
-const STAGE_NAME = { pending: "Pending", approved: "Approved", picking: "Picking", delivery: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled" };
+const STAGE_NAME: Record<string, string> = { pending: "Pending", approved: "Approved", picking: "Picking", delivery: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled" };
 function StageDots({ stage }: { stage: string }) {
   if (stage === "cancelled") return <Pill kind="danger">Cancelled</Pill>;
   const idx = STAGE_ORDER.indexOf(stage);
@@ -319,24 +322,24 @@ function StageDots({ stage }: { stage: string }) {
   );
 }
 
-function SupplierOrdersScreen({ orders, setOrders, products, setProducts }) {
+function SupplierOrdersScreen({ orders, setOrders, products, setProducts }: { orders: UIOrder[]; setOrders: Setter<UIOrder[]>; products: UIProduct[]; setProducts: Setter<UIProduct[]> }) {
   const [view, setView] = React.useState("all");
   const [q, setQ] = React.useState("");
   const [biz, setBiz] = React.useState("all");
-  const [sel, setSel] = React.useState(new Set());
-  const [openOrder, setOpenOrder] = React.useState(null);
+  const [sel, setSel] = React.useState(() => new Set<string>());
+  const [openOrder, setOpenOrder] = React.useState<UIOrder | null>(null);
   const fn = SAVED_VIEWS.find(v => v.id === view)?.fn || (() => true);
   const visible = orders.filter(fn);
 
   // Keep the open drawer in sync with refreshed order data after a mutation.
   const openLive = openOrder ? (orders.find(o => o.id === openOrder.id) || null) : null;
 
-  const advance = async (id) => {
+  const advance = async (id: string) => {
     if (mzApp.current?.live) {
       const order = orders.find(o => o.id === id);
       if (!order) return;
       try { await api.advanceOrder(order); await mzApp.current.reload(); }
-      catch (ex) { toast(ex.message || "Advance failed", { kind: "danger" }); }
+      catch (ex) { toast(errorMessage(ex, "Advance failed"), { kind: "danger" }); }
       return;
     }
     setOrders(prev => prev.map(o => {
@@ -345,12 +348,12 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts }) {
       return { ...o, ...updates };
     }));
   };
-  const cancel = async (id) => {
+  const cancel = async (id: string) => {
     const order = orders.find(o => o.id === id);
     if (!order) return;
     if (mzApp.current?.live) {
-      try { await api.cancel(order.apiId, "cancelled by owner"); await mzApp.current.reload(); toast(`${order.id} cancelled`, { kind: "warn" }); }
-      catch (ex) { toast(ex.message || "Cancel failed", { kind: "danger" }); }
+      try { await api.cancel(order.apiId!, "cancelled by owner"); await mzApp.current.reload(); toast(`${order.id} cancelled`, { kind: "warn" }); }
+      catch (ex) { toast(errorMessage(ex, "Cancel failed"), { kind: "danger" }); }
       setOpenOrder(null);
       return;
     }
@@ -447,7 +450,8 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts }) {
   </>);
 }
 
-function OwnerDashboard({ user, businesses, employees, products, orders, invoices = [], onNav }) {
+interface OwnerDashboardProps { user: SessionUser; businesses: UIBusiness[]; employees: Employee[]; products: UIProduct[]; orders: UIOrder[]; invoices?: InvoiceApiRow[]; onNav: (route: string) => void }
+function OwnerDashboard({ user, businesses, employees, products, orders, invoices = [], onNav }: OwnerDashboardProps) {
   // Every tile is computed from live data; tone turns amber/red when it needs action.
   const revenue = orders.reduce((s, o) => s + o.total, 0);
   const missingCost = orders.some(o => o.lines.some(l => !products.find(p => p.sku === l.sku)?.cost));
@@ -477,7 +481,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   return (<>
     <div className="page-hd">
       <div>
-        <h1>Welcome, {user.name.split(" ")[0]}</h1>
+        <h1>Welcome, {(user.name ?? "").split(" ")[0] || "there"}</h1>
         <div className="sub">{user.company} · {setupPct < 100 ? "Finish setting up to start taking orders." : `${pending} order${pending === 1 ? "" : "s"} awaiting approval · ${inFlight} in progress`}</div>
       </div>
       <div className="actions">
@@ -520,7 +524,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   </>);
 }
 
-function ProgressRing({ pct }) {
+function ProgressRing({ pct }: { pct: number }) {
   const r = 32, c = 2 * Math.PI * r;
   return (
     <svg width="80" height="80">
@@ -549,11 +553,12 @@ function SoftEmpty({ title, body, icon }: { title: React.ReactNode; body?: React
   </>);
 }
 
-function AIAssistant({ open, setOpen, ctx }) {
+interface AIContext { employees: Employee[]; businesses: UIBusiness[]; products: UIProduct[]; orders: UIOrder[]; company?: string }
+function AIAssistant({ open, setOpen, ctx }: { open: boolean; setOpen: (v: boolean) => void; ctx: AIContext }) {
   const [msgs, setMsgs] = React.useState<{ who: string; text: React.ReactNode }[]>([{ who: "bot", text: <><b>Magazin AI</b> · Setup copilot. Ask what to do next.</> }]);
   const [busy, setBusy] = React.useState(false);
   const SUGG = ["What should I set up first?", "How do clients log in to order?", "What roles do I need on day one?"];
-  const ask = async (q) => {
+  const ask = async (q: string) => {
     setMsgs(prev => [...prev, { who: "user", text: q }, { who: "bot", text: "Thinking…" }]);
     setBusy(true);
     try {

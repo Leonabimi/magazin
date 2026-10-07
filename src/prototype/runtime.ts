@@ -6,13 +6,12 @@
 // function that forwards to it (and is a no-op until something registers).
 
 import { SEED_CLIENTS, SEED_PRODUCTS, SEED_ORDERS } from './data.tsx'
-import type { Business, Order, Product } from '../api.ts'
+import type { SessionUser, UIBusiness, UIOrder, UIProduct } from './types.ts'
 
-// Offline seed rows and live API rows share the fields the screens read.
-type SeedProduct = (typeof SEED_PRODUCTS)[number] & { vat?: number }
-export type AnyProduct = Product | SeedProduct
-export type AnyOrder = Order | (typeof SEED_ORDERS)[number]
-export type AnyBusiness = Business | (typeof SEED_CLIENTS)[number]
+// Offline seed rows and live API rows: see types.ts.
+export type AnyProduct = UIProduct
+export type AnyOrder = UIOrder
+export type AnyBusiness = UIBusiness
 
 // Latest data lists. <App> overwrites these whenever its state changes;
 // screens that aren't handed props read them from here.
@@ -23,7 +22,7 @@ export const current: { CLIENTS: AnyBusiness[]; PRODUCTS: AnyProduct[]; ORDERS: 
 }
 
 // The mounted <App>'s live-backend handle: { live, reload, user }, or null.
-export interface AppHandle { live: boolean; reload: () => Promise<void>; user: { company?: string; [k: string]: unknown } | null }
+export interface AppHandle { live: boolean; reload: () => Promise<void>; user: SessionUser | null }
 export const mzApp: { current: AppHandle | null } = { current: null }
 
 export interface ToastOptions {

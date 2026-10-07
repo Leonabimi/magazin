@@ -104,10 +104,10 @@ e2e/
 
 ## Frontend toolchain
 
-- **TypeScript** (`.ts`/`.tsx`), type-checked with TypeScript 7: `npm run typecheck`.
-  The screens are mid-migration: `tsconfig.json` runs with `strict` off while
-  component props get typed; `tsconfig.strict.json` lists the modules that
-  already pass full strict mode.
+- **TypeScript** (`.ts`/`.tsx`) in full strict mode, type-checked with
+  TypeScript 7: `npm run typecheck`. Shared UI shapes (products, orders,
+  businesses, the signed-in user) live in `src/prototype/types.ts`; API row
+  types are exported from `src/api.ts`.
 - **React 19 + React Compiler** (automatic memoization) via `@vitejs/plugin-react`
   and the Babel compiler preset in `vite.config.js`. `npm run lint` enforces the
   Rules of React the compiler relies on.

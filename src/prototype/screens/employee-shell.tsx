@@ -1,7 +1,8 @@
 // screens/employee-shell.jsx — sidebar workspace with Tasks / Done / role-specific tools
 
 import * as React from 'react'
-import api from '../../api.ts'
+import api, { ApiError } from '../../api.ts'
+import type { InvoiceApiRow } from '../../api.ts'
 import { ProductsScreen } from './products.tsx'
 import { STAGES, applyOrderTransition } from '../data.tsx'
 import { OrderDetail } from './order-detail.tsx'
@@ -10,37 +11,51 @@ import { mzApp, toast } from '../runtime.ts'
 import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox } from './shared.tsx'
 import { CatIcon } from './products.tsx'
 import { displayName, eur, eur0, fmtDate, initials, int } from '../format.ts'
+import type { SessionUser, Setter, UIBusiness, UIOrder, UIProduct } from '../types.ts'
+import { errorMessage } from '../types.ts'
 
-const ROLE_THEME = {
+interface RoleTheme { name: string; glyph: string; color: string; action: string; from: string; to: string }
+const ROLE_THEME: Record<string, RoleTheme> = {
   manager:   { name: "General Manager", glyph: "★", color: "linear-gradient(135deg,#3B82F6,#1E3A8A)", action: "Approve",        from: "pending",   to: "approved" },
   finance:   { name: "Finance",         glyph: "€", color: "linear-gradient(135deg,#10B981,#065F46)", action: "Generate invoice", from: "approved",  to: "picking"  },
   warehouse: { name: "Warehouse",       glyph: "▦", color: "linear-gradient(135deg,#A855F7,#581C87)", action: "Mark picked",      from: "picking",   to: "delivery" },
   driver:    { name: "Driver",          glyph: "↗", color: "linear-gradient(135deg,#F59E0B,#92400E)", action: "Confirm delivery", from: "delivery",  to: "delivered"},
 };
 
-function EmployeeShell({ user, orders, setOrders, products, setProducts, businesses, onSignOut }) {
-  const me = user.emp;
-  const theme = ROLE_THEME[me.role] || ROLE_THEME.manager;
+interface EmployeeShellProps {
+  user: SessionUser
+  orders: UIOrder[]
+  setOrders: Setter<UIOrder[]>
+  products: UIProduct[]
+  setProducts: Setter<UIProduct[]>
+  businesses: UIBusiness[]
+  onSignOut: () => void
+}
+
+function EmployeeShell({ user, orders, setOrders, products, setProducts, businesses, onSignOut }: EmployeeShellProps) {
+  // A staff session always carries its employee record (see login).
+  const me = user.emp!;
+  const theme = ROLE_THEME[me.role ?? ""] || ROLE_THEME.manager;
   const myQueue = orders.filter(o => o.stage === theme.from);
   const myDone  = orders.filter(o => STAGES.findIndex(s => s.id === o.stage) > STAGES.findIndex(s => s.id === theme.from));
   const [navOpen, setNavOpen] = React.useState(false);
   const [route, setRoute] = React.useState("tasks");
-  const [open, setOpen] = React.useState(null);
+  const [open, setOpen] = React.useState<UIOrder | null>(null);
 
-  const [sel, setSel] = React.useState(new Set());
+  const [sel, setSel] = React.useState(() => new Set<string>());
   const [filter, setFilter] = React.useState("all");
   const [q, setQ] = React.useState("");
 
-  const advance = async (id) => {
+  const advance = async (id: string) => {
     const order = orders.find(o => o.id === id);
     if (!order) return;
     if (mzApp.current?.live) {
       try { await api.advanceOrder(order); await mzApp.current.reload(); }
-      catch (ex) { toast(ex.code === "FORBIDDEN" ? "Your role can't perform this step" : (ex.message || "Action failed"), { kind: "danger" }); }
+      catch (ex) { toast(ex instanceof ApiError && ex.code === "FORBIDDEN" ? "Your role can't perform this step" : errorMessage(ex, "Action failed"), { kind: "danger" }); }
       setOpen(null); setSel(new Set());
       return;
     }
-    const actorName = me.role === "driver" ? me.name : null;
+    const actorName = me.role === "driver" ? me.name : undefined;
     const updates = applyOrderTransition({ order, toStage: theme.to, products, setProducts, actorName });
     setOrders(prev => prev.map(o => o.id === id ? { ...o, ...updates } : o));
     setOpen(null);
@@ -54,7 +69,7 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
     return true;
   });
 
-  const [addProdOpen, setAddProdOpen] = React.useState(false);
+  const [addProdOpen, setAddProdOpen] = React.useState<boolean | UIProduct>(false);
   const NAV = [
     { id: "tasks",     label: "My tasks",       icon: tabIcon(me.role), badge: myQueue.length || null },
     { id: "done",      label: "Completed",      icon: "check", badge: myDone.length || null },
@@ -202,7 +217,7 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
   );
 }
 
-function routeSub(r, role, q, d) {
+function routeSub(r: string, role: string | undefined, q: UIOrder[], d: UIOrder[]) {
   if (r === "tasks") return `${q.length} item${q.length === 1 ? "" : "s"} awaiting · ${d.length} completed today`;
   if (r === "done") return `${d.length} task${d.length === 1 ? "" : "s"} completed`;
   if (r === "team") return "Live pipeline distribution";
@@ -214,7 +229,7 @@ function routeSub(r, role, q, d) {
 }
 
 // Every number here is computed from live orders/products. No sample values.
-function roleKpis(role, queue, done, products) {
+function roleKpis(role: string | undefined, queue: UIOrder[], done: UIOrder[], products: UIProduct[]) {
   const totalIn = queue.reduce((s, o) => s + o.total, 0);
   const high = queue.filter(o => o.priority === "High").length;
   if (role === "manager") return [
@@ -242,9 +257,9 @@ function roleKpis(role, queue, done, products) {
   ];
   return [];
 }
-function tabIcon(role) { return role === "driver" ? "truck" : role === "warehouse" ? "boxes" : role === "finance" ? "invoice" : "cart"; }
+function tabIcon(role: string | undefined) { return role === "driver" ? "truck" : role === "warehouse" ? "boxes" : role === "finance" ? "invoice" : "cart"; }
 
-function ManagerAttention({ orders, products, businesses, onJump }) {
+function ManagerAttention({ orders, products, businesses, onJump }: { orders: UIOrder[]; products: UIProduct[]; businesses: UIBusiness[]; onJump: (o: UIOrder) => void }) {
   const pending = orders.filter(o => o.stage === "pending");
   const inFlight = orders.filter(o => o.stage === "delivery");
   const lowStock = products.filter(p => p.par && p.stock <= p.par);
@@ -277,7 +292,7 @@ function ManagerAttention({ orders, products, businesses, onJump }) {
   );
 }
 
-function ManagerTeamLoad({ orders }) {
+function ManagerTeamLoad({ orders }: { orders: UIOrder[] }) {
   const byStage = STAGES.map(s => ({ ...s, count: orders.filter(o => o.stage === s.id).length, value: orders.filter(o => o.stage === s.id).reduce((a,o)=>a+o.total,0) }));
   return (
     <div className="emp-load-grid">
@@ -291,7 +306,7 @@ function ManagerTeamLoad({ orders }) {
     </div>
   );
 }
-function ManagerAlerts({ orders, products, businesses }) {
+function ManagerAlerts({ orders, products, businesses }: { orders: UIOrder[]; products: UIProduct[]; businesses: UIBusiness[] }) {
   const pending = orders.filter(o => o.stage === "pending").length;
   const alerts = [];
   if (pending > 3) alerts.push({ kind: "warn", title: "Approval backlog", body: `${pending} orders awaiting approval — average wait is climbing.` });
@@ -309,11 +324,11 @@ function ManagerAlerts({ orders, products, businesses }) {
     </div>
   );
 }
-function WarehouseInventory({ products }) {
+function WarehouseInventory({ products }: { products: UIProduct[] }) {
   const [q, setQ] = React.useState("");
   const [cat, setCat] = React.useState("All");
   const [status, setStatus] = React.useState("all");
-  const state = (p) => p.stock <= 0 ? "out" : p.par && p.stock <= p.par ? "low" : "ok";
+  const state = (p: UIProduct) => p.stock <= 0 ? "out" : p.par && p.stock <= p.par ? "low" : "ok";
   const cats = [...new Set<string>(products.map(p => p.cat))].sort((x, y) => x.localeCompare(y));
   const inCat = products.filter(p => cat === "All" || p.cat === cat);
   const ql = q.trim().toLowerCase();
@@ -356,13 +371,13 @@ function WarehouseInventory({ products }) {
 }
 // Receivables from real invoices (finance has fin.view). Buckets by days past due.
 function FinanceAR() {
-  const [rows, setRows] = React.useState(null);
-  const [err, setErr] = React.useState(null);
+  const [rows, setRows] = React.useState<InvoiceApiRow[] | null>(null);
+  const [err, setErr] = React.useState<string | null>(null);
   const [now] = React.useState(() => Date.now());
   React.useEffect(() => {
     if (!mzApp.current?.live) return;
     let alive = true;
-    api.invoices().then(r => { if (alive) setRows(r); }).catch(ex => { if (alive) setErr(ex.message || "Could not load invoices"); });
+    api.invoices().then(r => { if (alive) setRows(r); }).catch(ex => { if (alive) setErr(errorMessage(ex, "Could not load invoices")); });
     return () => { alive = false; };
   }, []);
   if (!mzApp.current?.live) return <PortEmpty icon="invoice" title="Receivables need the live backend" body="Sign in against the server to see real invoice ageing." />;
@@ -372,7 +387,8 @@ function FinanceAR() {
     ...i, bal: Number(i.total) - Number(i.amount_paid || 0),
     late: i.due_date ? Math.max(0, Math.floor((now - Date.parse(i.due_date + "T00:00:00")) / 86400000)) : 0,
   }));
-  const buckets = [["Current & 0–30 days", 0, 30], ["31–60 days", 31, 60], ["61–90 days", 61, 90], ["90+ days", 91, Infinity]].map(([label, lo, hi]) => {
+  const BUCKETS: [label: string, lo: number, hi: number][] = [["Current & 0–30 days", 0, 30], ["31–60 days", 31, 60], ["61–90 days", 61, 90], ["90+ days", 91, Infinity]];
+  const buckets = BUCKETS.map(([label, lo, hi]) => {
     const inB = open.filter(i => i.late >= lo && i.late <= hi);
     return { label, amt: inB.reduce((s, i) => s + i.bal, 0), n: inB.length };
   });
@@ -382,7 +398,7 @@ function FinanceAR() {
       {buckets.map((b, i) => (
         <div key={b.label} className="emp-ar-bucket">
           <div className="lbl">{b.label}</div>
-          <div className="val" style={i > 0 && b.amt > 0 ? { color: "var(--danger)" } : null}>{eur0(b.amt)}</div>
+          <div className="val" style={i > 0 && b.amt > 0 ? { color: "var(--danger)" } : undefined}>{eur0(b.amt)}</div>
           <div className="bar"><i style={{ width: `${total ? (b.amt / total) * 100 : 0}%` }} /></div>
           <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 6 }}>{b.n} invoice{b.n === 1 ? "" : "s"}</div>
         </div>
@@ -402,7 +418,7 @@ function FinanceAR() {
     </table></div>
   </>);
 }
-function DriverRoute({ orders }) {
+function DriverRoute({ orders }: { orders: UIOrder[] }) {
   return (
     <>
       <div className="pod-map pod-map-x" style={{ height: 240, marginBottom: 12 }}>
@@ -422,7 +438,7 @@ function DriverRoute({ orders }) {
     </>
   );
 }
-function ActivityFeed({ orders }) {
+function ActivityFeed({ orders }: { orders: UIOrder[] }) {
   const events = orders.slice().reverse().slice(0, 12).map(o => ({ id: o.id, who: o.driver || "System", what: `set to ${o.stage}`, time: o.placed, total: o.total }));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -437,7 +453,7 @@ function ActivityFeed({ orders }) {
   );
 }
 
-function ProgressRing({ pct, small }) {
+function ProgressRing({ pct, small }: { pct: number; small?: boolean }) {
   const sz = small ? 56 : 80, r = small ? 22 : 32, c = 2 * Math.PI * r;
   return (
     <svg width={sz} height={sz}>
@@ -447,6 +463,6 @@ function ProgressRing({ pct, small }) {
   );
 }
 
-function PortEmpty({ icon, title, body }) { return <div className="empty-hero" style={{ marginTop: 8 }}><div className="empty-glow" /><div className="empty-ic"><Icon name={icon} size={28} /></div><h3>{title}</h3><p>{body}</p></div>; }
+function PortEmpty({ icon, title, body }: { icon: string; title: React.ReactNode; body?: React.ReactNode }) { return <div className="empty-hero" style={{ marginTop: 8 }}><div className="empty-glow" /><div className="empty-ic"><Icon name={icon} size={28} /></div><h3>{title}</h3><p>{body}</p></div>; }
 
 export { EmployeeShell };

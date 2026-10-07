@@ -7,6 +7,8 @@ import { EmptyState, FilterChips, PageHead, SearchBox } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp } from '../runtime.ts'
 import { fmtDate } from '../format.ts'
+import type { ActivityEntry } from '../../api.ts'
+import { errorMessage } from '../types.ts'
 
 const AREAS = [
   { id: "all", label: "Everything" },
@@ -17,20 +19,22 @@ const AREAS = [
   { id: "business", label: "Businesses" },
   { id: "team", label: "Team" },
 ];
-const area = (kind) => String(kind || "").split(".")[0];
-const SEV_ICON = { ok: "check", warn: "alert", danger: "alert", info: "history" };
+const area = (kind: string) => String(kind || "").split(".")[0];
+// API severities → the UI tones the styles know (sev-ok / sev-warn / sev-danger / sev-info).
+const TONE: Record<ActivityEntry["severity"], string> = { ok: "ok", info: "info", warning: "warn", error: "danger", critical: "danger" };
+const SEV_ICON: Record<string, string> = { ok: "check", warn: "alert", danger: "alert", info: "history" };
 
 function AuditLogScreen() {
   const live = !!mzApp.current?.live;
-  const [rows, setRows] = React.useState(null);
-  const [err, setErr] = React.useState(null);
+  const [rows, setRows] = React.useState<ActivityEntry[] | null>(null);
+  const [err, setErr] = React.useState<string | null>(null);
   const [q, setQ] = React.useState("");
   const [f, setF] = React.useState("all");
 
   React.useEffect(() => {
     if (!live) return;
     let alive = true;
-    api.activity(200).then(r => { if (alive) setRows(r); }).catch(ex => { if (alive) setErr(ex.message || "Could not load the audit log"); });
+    api.activity(200).then(r => { if (alive) setRows(r); }).catch(ex => { if (alive) setErr(errorMessage(ex, "Could not load the audit log")); });
     return () => { alive = false; };
   }, [live]);
 
@@ -46,7 +50,7 @@ function AuditLogScreen() {
     .filter(r => !ql || r.message.toLowerCase().includes(ql) || String(r.actor_name).toLowerCase().includes(ql));
 
   // group by day
-  const groups = [];
+  const groups: { day: string; items: ActivityEntry[] }[] = [];
   for (const r of list) {
     const day = fmtDate(r.at);
     if (!groups.length || groups[groups.length - 1].day !== day) groups.push({ day, items: [] });
@@ -66,8 +70,8 @@ function AuditLogScreen() {
           <h3>{g.day}</h3>
           <div className="card" style={{ overflow: "hidden" }}>
             {g.items.map(r => (
-              <div key={r.id} className={`audit-row sev-${r.severity || "info"}`}>
-                <span className="audit-ic"><Icon name={SEV_ICON[r.severity] || "history"} size={13} /></span>
+              <div key={r.id} className={`audit-row sev-${TONE[r.severity] || "info"}`}>
+                <span className="audit-ic"><Icon name={SEV_ICON[TONE[r.severity]] || "history"} size={13} /></span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="audit-msg">{r.message}</div>
                   <div className="audit-meta">{r.actor_name} · <span className="mono">{r.kind}</span></div>

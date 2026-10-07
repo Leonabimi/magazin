@@ -22,4 +22,4 @@ import './styles/styles-responsive.css'
 import { App } from './prototype/app.tsx'
 import { ToastHost } from './prototype/improvements.tsx'
 
-createRoot(document.getElementById('root')).render(<><App /><ToastHost /></>)
+createRoot(document.getElementById('root')!).render(<><App /><ToastHost /></>)

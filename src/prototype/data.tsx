@@ -1,5 +1,7 @@
 // data.tsx — rich seed data for demos: Iberia-themed beverage distribution
 
+import type { Setter, UIOrder, UIProduct } from './types.ts'
+
 const STAGES = [
   { id: "pending",   label: "Pending approval",  dot: "var(--warn)" },
   { id: "approved",  label: "Approved",          dot: "var(--info)" },
@@ -139,7 +141,7 @@ function computeOrderTotals(order: { lines?: { sku: string; price?: number; qty?
 // Shared transition logic — used by Owner Advance, role-specific advance, and
 // dispatch. Centralises the picking → delivery stock decrement so no entry
 // point can bypass it.
-interface TransitionArgs { order: any; toStage?: string; products?: unknown; setProducts?: (fn: (prev: any[]) => any[]) => void; actorName?: string }
+interface TransitionArgs { order: UIOrder; toStage?: string; products?: UIProduct[]; setProducts?: Setter<UIProduct[]>; actorName?: string }
 function applyOrderTransition({ order, toStage, products, setProducts, actorName }: TransitionArgs) {
   const fromStage = order.stage;
   const i = STAGES.findIndex(s => s.id === fromStage);

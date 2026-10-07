@@ -6,8 +6,10 @@ import { OrderDetail } from './order-detail.tsx'
 import { EmptyState, PageHead } from './shared.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { current, mzApp, toast } from '../runtime.ts'
+import type { Employee, Setter, UIOrder } from '../types.ts'
+import { errorMessage } from '../types.ts'
 
-function DeliveriesScreen({ orders, setOrders, employees }) {
+function DeliveriesScreen({ orders, setOrders, employees }: { orders: UIOrder[]; setOrders: Setter<UIOrder[]>; employees: Employee[] }) {
   const drivers = employees.filter(e => e.role === "driver");
   // "Ready to dispatch" = picked (stage=delivery) but no driver assigned yet.
   // "In transit" = stage=delivery and driver assigned.
@@ -15,17 +17,17 @@ function DeliveriesScreen({ orders, setOrders, employees }) {
   const inTransit = orders.filter(o => o.stage === "delivery" && o.driver);
   const delivered = orders.filter(o => o.stage === "delivered");
   const [tab, setTab] = React.useState("active");
-  const [openOrder, setOpenOrder] = React.useState(null);
+  const [openOrder, setOpenOrder] = React.useState<UIOrder | null>(null);
 
   // Dispatch only assigns a driver; stage stays at `delivery`. Stock decrement
   // already happened when the warehouse marked the order picked.
-  const dispatch = async (id, driverName) => {
+  const dispatch = async (id: string, driverName: string) => {
     if (mzApp.current?.live) {
       const order = orders.find(o => o.id === id);
       const drv = drivers.find(d => d.name === driverName);
       if (order && drv?.userId) {
-        try { await api.assignDriver(order.apiId, drv.userId); await mzApp.current.reload(); }
-        catch (ex) { toast(ex.message || "Assign failed", { kind: "danger" }); }
+        try { await api.assignDriver(order.apiId!, drv.userId); await mzApp.current.reload(); }
+        catch (ex) { toast(errorMessage(ex, "Assign failed"), { kind: "danger" }); }
       }
       return;
     }

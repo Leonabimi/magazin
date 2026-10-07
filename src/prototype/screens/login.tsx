@@ -1,22 +1,32 @@
-// screens/login.jsx
+// screens/login.tsx
 
 import * as React from 'react'
-import api from '../../api.ts'
+import api, { ApiError } from '../../api.ts'
+import type { Employee, SessionUser, UIBusiness } from '../types.ts'
+import { errorMessage } from '../types.ts'
 import { Icon } from '../ui.tsx'
 import { BrandMark } from './shared.tsx'
 
-function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
-  const [portal, setPortal] = React.useState("owner"); // owner | client | staff
+type Portal = 'owner' | 'staff' | 'client'
+interface LoginProps {
+  onLogin: (u: SessionUser) => void
+  onDemo: () => void
+  businesses?: UIBusiness[]
+  employees?: Employee[]
+}
+
+function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }: LoginProps) {
+  const [portal, setPortal] = React.useState<Portal>("owner");
   const [email, setEmail] = React.useState("owner@northwind.test");
   const [password, setPassword] = React.useState("NW-pass-2026");
   const [mode, setMode] = React.useState("signin");
   const [name, setName] = React.useState("");
   const [company, setCompany] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  const [err, setErr] = React.useState(null);
+  const [err, setErr] = React.useState<string | null>(null);
 
   // Picking a door pre-fills that door's demo account.
-  const choosePortal = (p) => {
+  const choosePortal = (p: Portal) => {
     setPortal(p); setErr(null);
     if (p === "client") {
       setEmail("client+c-005@nw.test"); setPassword("NWclient-2026");
@@ -28,7 +38,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   };
 
   // Build the prototype user object from a live /auth/login + /me response.
-  async function liveUser() {
+  async function liveUser(): Promise<SessionUser> {
     if (portal === "owner" && mode === "signup") {
       const r = await api.signup(email, password, name || "Owner", company || "My Distribution Co.");
       return { type: "owner", live: true, email, name: r.user.name, company: r.workspace.name, role: "owner", permissions: [] };
@@ -51,7 +61,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
     return { ...base, type: "owner", name: me.user.name, company: me.workspace?.name || "Workspace" };
   }
 
-  const submit = async (e) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setErr(null);
     try {
@@ -59,7 +69,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
       onLogin(u);
     } catch (ex) {
       // Network unreachable → fall back to the offline demo (seed data).
-      if (ex && ex.status === 0) {
+      if (ex instanceof ApiError && ex.status === 0) {
         if (portal === "client") {
           const biz = businesses.find(b => b.email === email.toLowerCase()) || businesses[0];
           onLogin({ type: "client", email, biz });
@@ -75,7 +85,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
         }
         return;
       }
-      setErr(ex && ex.code === "UNAUTHORIZED" ? "Invalid email or password." : (ex.message || "Sign-in failed."));
+      setErr(ex instanceof ApiError && ex.code === "UNAUTHORIZED" ? "Invalid email or password." : errorMessage(ex, "Sign-in failed."));
     } finally {
       setBusy(false);
     }
@@ -220,7 +230,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   );
 }
 
-function Field({ label, icon, children }) {
+function Field({ label, icon, children }: { label: React.ReactNode; icon: string; children?: React.ReactNode }) {
   return (
     <label className="login-field">
       <span className="login-lbl">{label}</span>

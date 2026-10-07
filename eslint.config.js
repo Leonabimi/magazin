@@ -22,8 +22,6 @@ export default defineConfig([
     rules: {
       'no-unused-vars': 'off',
       '@typescript-eslint/no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }],
-      // Migration stage (see tsconfig.json): props/rows are still loosely typed.
-      '@typescript-eslint/no-explicit-any': 'off',
     },
   },
 

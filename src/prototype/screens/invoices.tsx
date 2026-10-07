@@ -11,35 +11,49 @@ import { BrandMark, EmptyState, FormField, Modal, PageHead } from './shared.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { current, mzApp, toast } from '../runtime.ts'
 import { daysBetween, eur, eur0, fmtDate } from '../format.ts'
+import type { InvoiceApiRow } from '../../api.ts'
+import type { Setter, UIOrder } from '../types.ts'
+import { errorMessage } from '../types.ts'
 
-function InvoicesScreen({ orders, setOrders, invoices: liveInvoices = [], live = false, onRefresh }) {
+interface InvoicesScreenProps {
+  orders: UIOrder[]
+  setOrders: Setter<UIOrder[]>
+  invoices?: InvoiceApiRow[]
+  live?: boolean
+  onRefresh?: () => void
+}
+
+function InvoicesScreen({ orders, setOrders, invoices: liveInvoices = [], live = false, onRefresh }: InvoicesScreenProps) {
   if (live) return <LiveInvoices invoices={liveInvoices} onRefresh={onRefresh} />;
   return <MockInvoices orders={orders} setOrders={setOrders} />;
 }
 
-// ── Live ────────────────────────────────────────────────────────────────
-function LiveInvoices({ invoices, onRefresh }) {
-  const [tab, setTab] = React.useState("all");
-  const [openInv, setOpenInv] = React.useState(null);
-  const [payFor, setPayFor] = React.useState(null);
-
-  const norm = (i) => {
-    const paid = Number(i.amount_paid) || 0;
-    const total = Number(i.total) || 0;
-    let status = i.status;
-    if (status !== "void" && status !== "paid") status = paid > 0 ? "partial" : (i.overdue ? "overdue" : "open");
-    return {
-      id: i.id, code: i.code, orderId: i.order_id, orderCode: i.order_code,
-      customer: i.business_name || "—",
-      issued: i.issue_date, due: i.due_date,
-      subtotal: Number(i.subtotal) || 0, vat: Number(i.vat_total) || 0,
-      total, paid, balance: total - paid, status, raw: i,
-    };
+function normInvoice(i: InvoiceApiRow) {
+  const paid = Number(i.amount_paid) || 0;
+  const total = Number(i.total) || 0;
+  let status: string = i.status;
+  if (status !== "void" && status !== "paid") status = paid > 0 ? "partial" : (i.overdue ? "overdue" : "open");
+  return {
+    id: i.id, code: i.code, orderId: i.order_id, orderCode: i.order_code,
+    customer: i.business_name || "—",
+    issued: i.issue_date, due: i.due_date,
+    subtotal: Number(i.subtotal) || 0, vat: Number(i.vat_total) || 0,
+    total, paid, balance: total - paid, status, raw: i,
   };
+}
+type LiveInvoice = ReturnType<typeof normInvoice>
+
+// ── Live ────────────────────────────────────────────────────────────────
+function LiveInvoices({ invoices, onRefresh }: { invoices: InvoiceApiRow[]; onRefresh?: () => void }) {
+  const [tab, setTab] = React.useState("all");
+  const [openInv, setOpenInv] = React.useState<LiveInvoice | null>(null);
+  const [payFor, setPayFor] = React.useState<LiveInvoice | null>(null);
+
+  const norm = normInvoice;
   // Overdue first (oldest due date first), then open, then paid/void.
-  const rank = { overdue: 0, partial: 1, open: 2, draft: 3, paid: 4, void: 5 };
+  const rank: Record<string, number> = { overdue: 0, partial: 1, open: 2, draft: 3, paid: 4, void: 5 };
   const rows = invoices.map(norm).sort((a, b) => (rank[a.status] - rank[b.status]) || String(a.due).localeCompare(String(b.due)));
-  const late = (r) => (r.status === "overdue" || r.status === "partial") ? Math.max(0, daysBetween(r.due) || 0) : 0;
+  const late = (r: LiveInvoice) => (r.status === "overdue" || r.status === "partial") ? Math.max(0, (r.due ? daysBetween(r.due) : 0) || 0) : 0;
   const AGING_BUCKETS: [label: string, lo: number, hi: number][] = [["Current & 0–30 days", 0, 30], ["31–60 days", 31, 60], ["61–90 days", 61, 90], ["90+ days", 91, Infinity]];
   const aging = AGING_BUCKETS.map(([label, lo, hi]) => {
     const inB = rows.filter(r => r.status !== "paid" && r.status !== "void" && late(r) >= lo && late(r) <= hi && (lo > 0 || r.balance > 0));
@@ -51,14 +65,14 @@ function LiveInvoices({ invoices, onRefresh }) {
   const overdue = rows.filter(r => r.status === "overdue").reduce((s, r) => s + r.balance, 0);
   const collected = rows.reduce((s, r) => s + r.paid, 0);
 
-  const tabs = [
+  const tabs: [id: string, label: string, n: number][] = [
     ["all", "All", rows.length],
     ["open", "Open", rows.filter(r => ["open", "overdue", "partial"].includes(r.status)).length],
     ["paid", "Paid", rows.filter(r => r.status === "paid").length],
     ["void", "Void", rows.filter(r => r.status === "void").length],
   ];
 
-  const pill = (s) => s === "paid" ? <Pill kind="ok" dot>Paid</Pill>
+  const pill = (s: string) => s === "paid" ? <Pill kind="ok" dot>Paid</Pill>
     : s === "void" ? <Pill dot>Void</Pill>
     : s === "overdue" ? <Pill kind="danger" dot>Overdue</Pill>
     : s === "partial" ? <Pill kind="accent" dot>Part-paid</Pill>
@@ -118,20 +132,20 @@ function LiveInvoices({ invoices, onRefresh }) {
 
     {openInv && <LiveInvoiceDoc inv={openInv} onClose={() => setOpenInv(null)} onPay={() => { setPayFor(openInv); setOpenInv(null); }} onVoid={async () => {
       try { await api.voidInvoice(openInv.id); toast(`${openInv.code} voided`, { kind: "warn" }); setOpenInv(null); onRefresh?.(); }
-      catch (ex) { toast(ex.message || "Void failed", { kind: "danger" }); }
+      catch (ex) { toast(errorMessage(ex, "Void failed"), { kind: "danger" }); }
     }} />}
 
-    {payFor && <PaymentModal inv={payFor} onClose={() => setPayFor(null)} onDone={async (amount, method, reference) => {
+    {payFor && <PaymentModal inv={payFor} onClose={() => setPayFor(null)} onDone={async (amount: string, method: string, reference: string) => {
       try {
         await api.payInvoice(payFor.id, amount, method, reference);
         toast(`Payment of €${Number(amount).toFixed(2)} recorded`, { kind: "ok" });
         setPayFor(null); onRefresh?.();
-      } catch (ex) { toast(ex.message || "Payment failed", { kind: "danger" }); }
+      } catch (ex) { toast(errorMessage(ex, "Payment failed"), { kind: "danger" }); }
     }} />}
   </>);
 }
 
-function PaymentModal({ inv, onClose, onDone }) {
+function PaymentModal({ inv, onClose, onDone }: { inv: LiveInvoice; onClose: () => void; onDone: (amount: string, method: string, reference: string) => void }) {
   const [amount, setAmount] = React.useState(inv.balance.toFixed(2));
   const [method, setMethod] = React.useState("transfer");
   const [reference, setReference] = React.useState("");
@@ -157,7 +171,7 @@ function PaymentModal({ inv, onClose, onDone }) {
   );
 }
 
-function LiveInvoiceDoc({ inv, onClose, onPay, onVoid }) {
+function LiveInvoiceDoc({ inv, onClose, onPay, onVoid }: { inv: LiveInvoice; onClose: () => void; onPay: () => void; onVoid: () => void }) {
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="inv-doc" onClick={e => e.stopPropagation()}>
@@ -201,12 +215,14 @@ function LiveInvoiceDoc({ inv, onClose, onPay, onVoid }) {
 }
 
 // ── Offline / demo (synthetic) ─────────────────────────────────────────
-function MockInvoices({ orders, setOrders }) {
+interface MockInvoice { id: string; order: UIOrder; issued: string; due: string; status: string }
+
+function MockInvoices({ orders, setOrders }: { orders: UIOrder[]; setOrders: Setter<UIOrder[]> }) {
   const invoiceable = orders.filter(o => o.stage === "approved" || o.stage === "picking" || o.stage === "delivery" || o.stage === "delivered");
   const [tab, setTab] = React.useState("all");
-  const [openInv, setOpenInv] = React.useState(null);
+  const [openInv, setOpenInv] = React.useState<MockInvoice | null>(null);
 
-  const invoices = invoiceable.map((o, i) => ({
+  const invoices: MockInvoice[] = invoiceable.map((o, i) => ({
     id: `INV-${o.id.replace("ORD-","")}`,
     order: o,
     issued: i === 0 ? "Today" : i < 3 ? "Today" : i < 8 ? "Yesterday" : i < 12 ? "2 days ago" : "Last week",
@@ -271,7 +287,7 @@ function MockInvoices({ orders, setOrders }) {
   </>);
 }
 
-function InvoicePreview({ inv, onClose }) {
+function InvoicePreview({ inv, onClose }: { inv: MockInvoice; onClose: () => void }) {
   const o = inv.order;
   const totals = computeOrderTotals(o, current.PRODUCTS);
   // Group VAT by rate so multi-rate orders show the correct breakdown.

@@ -9,7 +9,7 @@ interface IconProps { name: string; size?: number; stroke?: number; className?: 
 const Icon = ({ name, size = 16, stroke = 1.5, className = "" }: IconProps) => {
   const s = size;
   const props: React.SVGProps<SVGSVGElement> = { width: s, height: s, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: stroke, strokeLinecap: "round", strokeLinejoin: "round", className: `ic ${className}` };
-  const P = {
+  const P: Record<string, React.ReactNode> = {
     grid:     <><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></>,
     box:      <><path d="M21 8L12 3 3 8l9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></>,
     boxes:    <><path d="M3 7v10l9 5 9-5V7l-9-5-9 5z"/><path d="M3 7l9 5 9-5"/><path d="M12 12v10"/></>,

@@ -1,7 +1,0 @@
-{
-  // Modules that already pass full strict mode (and only import strict-clean code).
-  "extends": "./tsconfig.json",
-  "compilerOptions": { "strict": true },
-  "include": [],
-  "files": ["src/api.ts", "src/prototype/format.ts", "src/prototype/use-tweaks.ts"]
-}

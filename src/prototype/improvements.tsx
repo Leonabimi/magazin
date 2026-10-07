@@ -11,13 +11,18 @@ import api from '../api.ts'
 import { Modal } from './screens/shared.tsx'
 import { Icon } from './ui.tsx'
 import { mzApp, openCommandPalette, registerActivity, registerToast, toast } from './runtime.ts'
+import type { ToastOptions } from './runtime.ts'
+import type { Employee, Setter, UIBusiness, UIOrder, UIProduct } from './types.ts'
 
 // ============================================================
 // Toast + Undo
 // ============================================================
 
+interface Toast { id: number; msg: string; kind: NonNullable<ToastOptions['kind']>; undo: (() => void) | null; action: ToastOptions['action'] | null }
+interface FeedEvent { id: string | number; msg: string; kind: string; who: string | null; t: Date }
+
 function ToastHost() {
-  const [toasts, setToasts] = React.useState([]);
+  const [toasts, setToasts] = React.useState<Toast[]>([]);
   const idRef = React.useRef(1);
 
   React.useEffect(() => registerToast((msg, opts = {}) => {
@@ -29,7 +34,7 @@ function ToastHost() {
       return id;
     }), []);
 
-  const dismiss = (id) => setToasts(prev => prev.filter(x => x.id !== id));
+  const dismiss = (id: number) => setToasts(prev => prev.filter(x => x.id !== id));
 
   return (
     <div className="toast-host" aria-live="polite">
@@ -38,10 +43,10 @@ function ToastHost() {
           <Icon name={t.kind === "ok" ? "check" : t.kind === "warn" ? "alert" : t.kind === "danger" ? "alert" : "bell"} size={14} />
           <span className="toast-msg">{t.msg}</span>
           {t.undo && (
-            <button className="toast-action" onClick={() => { t.undo(); dismiss(t.id); }}>Undo</button>
+            <button className="toast-action" onClick={() => { t.undo?.(); dismiss(t.id); }}>Undo</button>
           )}
           {t.action && (
-            <button className="toast-action" onClick={() => { t.action.fn(); dismiss(t.id); }}>{t.action.label}</button>
+            <button className="toast-action" onClick={() => { t.action?.fn(); dismiss(t.id); }}>{t.action?.label}</button>
           )}
           <button className="toast-x" onClick={() => dismiss(t.id)} aria-label="Dismiss"><Icon name="x" size={12} /></button>
         </div>
@@ -53,8 +58,8 @@ function ToastHost() {
 // ============================================================
 // Activity Feed (live event log)
 // ============================================================
-function ActivityFeedDrawer({ open, onClose }) {
-  const [events, setEvents] = React.useState([]);
+function ActivityFeedDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [events, setEvents] = React.useState<FeedEvent[]>([]);
 
   React.useEffect(() => registerActivity((msg, kind = "info", who = null) => {
       setEvents(prev => [{ id: Date.now() + Math.random(), msg, kind, who, t: new Date() }, ...prev].slice(0, 80));
@@ -73,7 +78,7 @@ const OFFLINE_ACTIVITY = [
 ];
 
 // Mounted each time the drawer opens; when live, pulls the real workspace activity log.
-function ActivityFeedPanel({ events, setEvents, onClose }) {
+function ActivityFeedPanel({ events, setEvents, onClose }: { events: FeedEvent[]; setEvents: Setter<FeedEvent[]>; onClose: () => void }) {
   const [live] = React.useState(() => !!mzApp.current?.live);
   const [loading, setLoading] = React.useState(live);
   const [now] = React.useState(() => Date.now());
@@ -81,7 +86,7 @@ function ActivityFeedPanel({ events, setEvents, onClose }) {
   React.useEffect(() => {
     if (!live) return;
     api.activity(60).then(rows => {
-        const sev = { warning: "warn", error: "danger", critical: "danger" };
+        const sev: Record<string, string> = { warning: "warn", error: "danger", critical: "danger" };
         setEvents(rows.map(r => ({
           id: r.id,
           msg: r.message || r.kind,
@@ -97,7 +102,7 @@ function ActivityFeedPanel({ events, setEvents, onClose }) {
     ...OFFLINE_ACTIVITY.map((s, i) => ({ id: `seed-${i}`, ...s, t: new Date(now - i * 1000 * 60 * 17) })),
   ].slice(0, 80);
 
-  const fmt = (d) => {
+  const fmt = (d: Date) => {
     const mins = Math.floor((now - d.getTime()) / 60000);
     if (mins < 1) return "just now";
     if (mins < 60) return `${mins}m ago`;
@@ -138,10 +143,10 @@ function ActivityFeedPanel({ events, setEvents, onClose }) {
 // ============================================================
 // Command Palette (⌘K)
 // ============================================================
-interface PaletteProps { onClose: () => void; onNavigate?: (route: string) => void; businesses?: any[]; products?: any[]; orders?: any[]; employees?: any[] }
+interface PaletteProps { onClose: () => void; onNavigate?: (route: string) => void; businesses?: UIBusiness[]; products?: UIProduct[]; orders?: UIOrder[]; employees?: Employee[] }
 function CommandPalette({ open, ...props }: PaletteProps & { open: boolean }) {
   React.useEffect(() => {
-    const fn = (e) => {
+    const fn = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openCommandPalette(); }
     };
     window.addEventListener("keydown", fn);
@@ -178,7 +183,7 @@ function CommandPaletteDialog({ onClose, businesses = [], products = [], orders 
     ];
     const biz = businesses.map(b => ({ type: "Business", label: b.name, sub: `${b.city} · ${b.tier}`, route: "businesses", icon: "company" }));
     const prod = products.map(p => ({ type: "Product", label: p.name, sub: `${p.sku} · €${Number(p.price).toFixed(2)}`, route: "inventory", icon: "box" }));
-    const ord = orders.map(o => ({ type: "Order", label: `#${o.id}`, sub: `${o.business || o.client || "—"} · ${o.stage}`, route: "orders", icon: "invoice" }));
+    const ord = orders.map(o => ({ type: "Order", label: `#${o.id}`, sub: `${o.client?.name || "—"} · ${o.stage}`, route: "orders", icon: "invoice" }));
     const emp = employees.map(e => ({ type: "Employee", label: e.name, sub: `${e.role} · ${e.email || ""}`, route: "employees", icon: "user" }));
     let all: PaletteItem[] = [...nav, ...biz, ...prod, ...ord, ...emp];
     if (term) {
@@ -187,12 +192,12 @@ function CommandPaletteDialog({ onClose, businesses = [], products = [], orders 
     return all.slice(0, 16);
   }, [q, businesses, products, orders, employees]);
 
-  const go = (it) => {
+  const go = (it: PaletteItem | undefined) => {
     if (it?.route && onNavigate) onNavigate(it.route);
     onClose();
   };
 
-  const onKey = (e) => {
+  const onKey = (e: React.KeyboardEvent) => {
     if (e.key === "ArrowDown") { e.preventDefault(); setIdx(i => Math.min(items.length - 1, i + 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setIdx(i => Math.max(0, i - 1)); }
     else if (e.key === "Enter") { e.preventDefault(); go(items[idx]); }
@@ -234,7 +239,7 @@ function CommandPaletteDialog({ onClose, businesses = [], products = [], orders 
 // ============================================================
 // Weekly Recap modal — Owner snapshot
 // ============================================================
-function WeeklyRecap({ open, onClose, businesses, products, orders }) {
+function WeeklyRecap({ open, onClose, businesses, products, orders }: { open: boolean; onClose: () => void; businesses: UIBusiness[]; products: UIProduct[]; orders: UIOrder[] }) {
   if (!open) return null;
   const total = orders.reduce((s, o) => s + (o.total || 0), 0);
   const topClient = businesses.slice().sort((a, b) => (b.balance || 0) - (a.balance || 0))[0];

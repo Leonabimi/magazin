@@ -6,11 +6,14 @@ import { ROLE_OPTIONS } from '../data.tsx'
 import { EmptyState, FormField, Modal, PageHead } from './shared.tsx'
 import { Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
+import type { EmployeeInput } from '../../api.ts'
+import type { Employee, Setter } from '../types.ts'
+import { errorMessage } from '../types.ts'
 
-function EmployeesScreen({ employees, setEmployees }) {
+function EmployeesScreen({ employees, setEmployees }: { employees: Employee[]; setEmployees: Setter<Employee[]> }) {
   const [open, setOpen] = React.useState(false);
 
-  const addEmp = async (e) => {
+  const addEmp = async (e: EmployeeInput) => {
     if (mzApp.current?.live) {
       try {
         const r = await api.inviteEmployee(e);
@@ -22,17 +25,17 @@ function EmployeesScreen({ employees, setEmployees }) {
           { kind: "ok", ttl: 9000 }
         );
       } catch (ex) {
-        toast(ex.message || "Invite failed", { kind: "danger" });
+        toast(errorMessage(ex, "Invite failed"), { kind: "danger" });
       }
       setOpen(false);
       return;
     }
     // Use the same EMP-NN scheme as the seed data, with `joined` (not `added`)
     // to match the seed field name.
-    setEmployees(prev => [...prev, { ...e, id: `EMP-${String(prev.length + 1).padStart(2, "0")}`, joined: "Just now", color: ROLE_OPTIONS.find(r => r.id === e.role).color }]);
+    setEmployees(prev => [...prev, { ...e, id: `EMP-${String(prev.length + 1).padStart(2, "0")}`, phone: e.phone || "", role: e.role || "manager", joined: "Just now", color: ROLE_OPTIONS.find(r => r.id === e.role)?.color }]);
     setOpen(false);
   };
-  const remove = async (id) => {
+  const remove = async (id: string) => {
     if (mzApp.current?.live) {
       const emp = employees.find(e => e.id === id);
       try {
@@ -40,7 +43,7 @@ function EmployeesScreen({ employees, setEmployees }) {
         await mzApp.current.reload();
         toast(`${emp?.name || "Member"} removed`, { kind: "warn" });
       } catch (ex) {
-        toast(ex.message || "Remove failed", { kind: "danger" });
+        toast(errorMessage(ex, "Remove failed"), { kind: "danger" });
       }
       return;
     }
@@ -86,7 +89,7 @@ function EmployeesScreen({ employees, setEmployees }) {
                   <button className="iconbtn" style={{ width: 26, height: 26 }} onClick={() => remove(e.id)}><Icon name="x" size={12} /></button>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: 10, borderTop: "1px dashed var(--line)" }}>
-                  <Pill dot kind="accent">{r.name}</Pill>
+                  <Pill dot kind="accent">{r?.name ?? e.role}</Pill>
                   <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-3)" }}>{e.id} · {e.joined}</span>
                 </div>
               </div>
@@ -104,7 +107,7 @@ function EmployeesScreen({ employees, setEmployees }) {
   );
 }
 
-function EmployeeForm({ onSubmit, onClose }) {
+function EmployeeForm({ onSubmit, onClose }: { onSubmit: (e: EmployeeInput) => void; onClose: () => void }) {
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [phone, setPhone] = React.useState("");

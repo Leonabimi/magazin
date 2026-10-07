@@ -1,10 +1,5 @@
 {
-  // Frontend type check (tsc 7, no emit); Vite transpiles .ts/.tsx itself.
-  //
-  // Migration stage: the screens were plain JSX until now, so this baseline
-  // runs with `strict` off (component props are still implicitly `any`).
-  // tsconfig.strict.json holds the modules that already pass full strict mode;
-  // move files into it as their props get typed, then flip `strict` here.
+  // Frontend type check (tsc 7, strict, no emit); Vite transpiles .ts/.tsx itself.
   "compilerOptions": {
     "target": "es2023",
     "lib": ["es2023", "dom", "dom.iterable"],
@@ -17,7 +12,7 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "strict": false
+    "strict": true
   },
   "include": ["src"]
 }

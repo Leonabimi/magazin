@@ -4,13 +4,24 @@ import * as React from 'react'
 import { STAGES, computeOrderTotals } from '../data.tsx'
 import { FormField } from './shared.tsx'
 import { Avatar, Icon, Pill, Pipeline } from '../ui.tsx'
+import type { UIOrder, UIOrderLine, UIProduct } from '../types.ts'
 
-function OrderDetail(props) {
-  return props.order ? <OrderDrawer {...props} /> : null;
+interface OrderDetailProps {
+  order: UIOrder | null
+  role?: string
+  products?: UIProduct[]
+  onClose: () => void
+  onAdvance?: (id: string) => void
+  onAction?: (id: string) => void
+  onCancel?: ((id: string) => void) | null
+}
+
+function OrderDetail(props: OrderDetailProps) {
+  return props.order ? <OrderDrawer {...props} order={props.order} /> : null;
 }
 
 // Split from OrderDetail so the hooks below always run in the same order.
-function OrderDrawer({ order, role = "manager", onClose, onAdvance, onAction, onCancel, products = [] }) {
+function OrderDrawer({ order, role = "manager", onClose, onAdvance, onAction, onCancel, products = [] }: OrderDetailProps & { order: UIOrder }) {
   const stageIdx = STAGES.findIndex(s => s.id === order.stage);
   const slaMinutes = 45;
   const placedHM = order.placed || "—";
@@ -31,7 +42,7 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onAction, on
   const [tab, setTab] = React.useState(RoleTabs[0]);
 
   React.useEffect(() => {
-    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose?.(); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
@@ -101,7 +112,9 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onAction, on
   );
 }
 
-function actionLabel(role, stage) {
+interface TabProps { order: UIOrder; products: UIProduct[] }
+
+function actionLabel(role: string, stage: string) {
   if (role === "manager" && stage === "pending") return "Approve order";
   if (role === "finance" && stage === "approved") return "Generate invoice";
   if (role === "warehouse" && stage === "picking") return "Mark picked";
@@ -109,7 +122,7 @@ function actionLabel(role, stage) {
   return "Advance →";
 }
 
-function OverviewTab({ order, products, stockOk, overCredit, creditUsed }) {
+function OverviewTab({ order, products, stockOk, overCredit, creditUsed }: TabProps & { stockOk: boolean; overCredit: boolean; creditUsed: number }) {
   const totals = computeOrderTotals(order, products);
   return (
     <div className="od-grid-2">
@@ -144,7 +157,7 @@ function OverviewTab({ order, products, stockOk, overCredit, creditUsed }) {
   );
 }
 
-function LinesTab({ order, products }) {
+function LinesTab({ order, products }: TabProps) {
   return (
     <table className="od-table">
       <thead>
@@ -171,7 +184,7 @@ function LinesTab({ order, products }) {
   );
 }
 
-function ChecksTab({ order, stockOk, overCredit }) {
+function ChecksTab({ order, stockOk, overCredit }: { order: UIOrder; stockOk: boolean; overCredit: boolean }) {
   return (
     <div className="od-checks">
       <CheckRow ok={stockOk}     ok_text="Inventory verified — FEFO lots assigned" warn_text="Some lines under requested qty" detail="Reorder triggered automatically for any SKU < par level." />
@@ -194,7 +207,7 @@ function CheckRow({ ok, ok_text, warn_text, detail }: { ok: boolean; ok_text: Re
   );
 }
 
-function NotesTab({ order }) {
+function NotesTab({ order }: { order: UIOrder }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="od-note">
@@ -207,7 +220,7 @@ function NotesTab({ order }) {
   );
 }
 
-function InvoiceTab({ order, products }) {
+function InvoiceTab({ order, products }: TabProps) {
   const [now] = React.useState(() => Date.now());
   const totals = computeOrderTotals(order, products);
   // Group VAT by rate so a multi-rate order shows the breakdown correctly.
@@ -248,7 +261,7 @@ function InvoiceTab({ order, products }) {
   );
 }
 
-function CustomerTab({ order }) {
+function CustomerTab({ order }: { order: UIOrder }) {
   return (
     <div className="od-grid-2">
       <div className="od-section">
@@ -275,7 +288,7 @@ function CustomerTab({ order }) {
   );
 }
 
-function PickTab({ order }) {
+function PickTab({ order }: { order: UIOrder }) {
   return (
     <div className="pick-list">
       <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)", marginBottom: 8 }}>PICK LIST · FEFO order · {order.lines.length} stops</div>
@@ -293,7 +306,7 @@ function PickTab({ order }) {
     </div>
   );
 }
-function LayoutTab({ order }) {
+function LayoutTab({ order }: { order: UIOrder }) {
   return (
     <div className="wh-layout">
       <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)", marginBottom: 8 }}>WAREHOUSE LAYOUT · optimized walk path</div>
@@ -301,7 +314,7 @@ function LayoutTab({ order }) {
         {[..."ABCD"].map(row => (
           <div key={row} className="wh-row"><span className="wh-row-l">{row}</span>
             {[1,2,3,4,5,6,7,8].map(col => {
-              const hit = order.lines.some((_, i) => (`${["A","B","C","D"][i%4]}-${(i%8)+1}` === `${row}-${col}`));
+              const hit = order.lines.some((_: UIOrderLine, i: number) => (`${["A","B","C","D"][i%4]}-${(i%8)+1}` === `${row}-${col}`));
               return <div key={col} className={`wh-bay ${hit ? "hit" : ""}`}>{hit ? <Icon name="pin" size={10} /> : col}</div>;
             })}
           </div>
@@ -311,7 +324,7 @@ function LayoutTab({ order }) {
   );
 }
 
-function RouteTab({ order }) {
+function RouteTab({ order }: { order: UIOrder }) {
   return (
     <div className="pod">
       <div className="pod-map pod-map-x">
@@ -326,7 +339,7 @@ function RouteTab({ order }) {
     </div>
   );
 }
-function ProofTab({ order }) {
+function ProofTab({ order }: { order: UIOrder }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div className="pod-photo"><Icon name="scan" size={28} /><span>Tap to capture delivery photo</span></div>
