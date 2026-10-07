@@ -1,4 +1,4 @@
-// data.jsx — rich seed data for demos: Iberia-themed beverage distribution
+// data.tsx — rich seed data for demos: Iberia-themed beverage distribution
 
 const STAGES = [
   { id: "pending",   label: "Pending approval",  dot: "var(--warn)" },
@@ -16,7 +16,7 @@ const ROLE_OPTIONS = [
 ];
 
 const CLIENT_COLORS = ["#A8552B","#3F5A8C","#5C6B3D","#7A4A6E","#2E6B6B","#B8541C","#465A30","#8B4A4A","#3D6B5A"];
-const pickColor = (i) => CLIENT_COLORS[i % CLIENT_COLORS.length];
+const pickColor = (i: number) => CLIENT_COLORS[i % CLIENT_COLORS.length];
 
 // ── EMPLOYEES ───────────────────────────────────────────────
 const SEED_EMPLOYEES = [
@@ -75,7 +75,7 @@ const SEED_PRODUCTS = [
 ];
 
 // ── ORDERS — varied stages, times, priorities ───────────────
-const ord = (id, ci, lines, stage, channel, priority, placed, driverIdx) => {
+const ord = (id: string, ci: number, lines: [sku: string, qty: number][], stage: string, channel: string, priority: string, placed: string, driverIdx?: number) => {
   const c = SEED_CLIENTS[ci];
   const expanded = lines.map(([sku, qty]) => {
     const p = SEED_PRODUCTS.find(x => x.sku === sku);
@@ -121,7 +121,7 @@ const SEED_ACTIVITY = [
 
 // Compute per-line VAT using each product's actual vat rate. Falls back to 21%
 // (Spanish standard) when the product lookup fails.
-function computeOrderTotals(order, products) {
+function computeOrderTotals(order: { lines?: { sku: string; price?: number; qty?: number }[] }, products?: { sku: string; vat?: number }[]) {
   let subtotal = 0, vatTotal = 0;
   for (const l of order.lines || []) {
     const p = (products || []).find(p => p.sku === l.sku);
@@ -139,7 +139,8 @@ function computeOrderTotals(order, products) {
 // Shared transition logic — used by Owner Advance, role-specific advance, and
 // dispatch. Centralises the picking → delivery stock decrement so no entry
 // point can bypass it.
-function applyOrderTransition({ order, toStage, products, setProducts, actorName }) {
+interface TransitionArgs { order: any; toStage?: string; products?: unknown; setProducts?: (fn: (prev: any[]) => any[]) => void; actorName?: string }
+function applyOrderTransition({ order, toStage, products, setProducts, actorName }: TransitionArgs) {
   const fromStage = order.stage;
   const i = STAGES.findIndex(s => s.id === fromStage);
   const next = toStage || STAGES[Math.min(i + 1, STAGES.length - 1)].id;
@@ -158,7 +159,7 @@ function applyOrderTransition({ order, toStage, products, setProducts, actorName
   }
 
   // delivery → delivered: record driver name if it wasn't set yet
-  const updates = { stage: next };
+  const updates: { stage: string; driver?: string } = { stage: next };
   if (next === "delivery" && actorName && !order.driver) updates.driver = actorName;
 
   return updates;

@@ -1,9 +1,9 @@
 // screens/order-detail.jsx — shared order drawer, used by every role
 
 import * as React from 'react'
-import { STAGES, computeOrderTotals } from '../data.jsx'
-import { FormField } from './shared.jsx'
-import { Avatar, Icon, Pill, Pipeline } from '../ui.jsx'
+import { STAGES, computeOrderTotals } from '../data.tsx'
+import { FormField } from './shared.tsx'
+import { Avatar, Icon, Pill, Pipeline } from '../ui.tsx'
 
 function OrderDetail(props) {
   return props.order ? <OrderDrawer {...props} /> : null;
@@ -182,7 +182,7 @@ function ChecksTab({ order, stockOk, overCredit }) {
     </div>
   );
 }
-function CheckRow({ ok, ok_text, warn_text, detail }) {
+function CheckRow({ ok, ok_text, warn_text, detail }: { ok: boolean; ok_text: React.ReactNode; warn_text?: React.ReactNode; detail?: React.ReactNode }) {
   return (
     <div className={`od-check ${ok ? "ok" : "warn"}`}>
       <div className="od-check-dot"><Icon name={ok ? "check" : "alert"} size={12} /></div>
@@ -211,7 +211,7 @@ function InvoiceTab({ order, products }) {
   const [now] = React.useState(() => Date.now());
   const totals = computeOrderTotals(order, products);
   // Group VAT by rate so a multi-rate order shows the breakdown correctly.
-  const byRate = {};
+  const byRate: Record<string, number> = {};
   for (const l of order.lines) {
     const p = (products || []).find(p => p.sku === l.sku);
     const rate = p?.vat ?? 21;

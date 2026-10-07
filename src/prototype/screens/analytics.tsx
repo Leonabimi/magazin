@@ -1,9 +1,9 @@
 // screens/analytics.jsx — business analytics from real order data
 
 import * as React from 'react'
-import { PageHead } from './shared.jsx'
-import { Avatar, Icon } from '../ui.jsx'
-import { delta, eur0, fmtDate } from '../format.js'
+import { PageHead } from './shared.tsx'
+import { Avatar, Icon } from '../ui.tsx'
+import { delta, eur0, fmtDate } from '../format.ts'
 
 const PERIODS = [{ id: "14", label: "14d", days: 14 }, { id: "30", label: "30d", days: 30 }, { id: "90", label: "90d", days: 90 }, { id: "ytd", label: "YTD" }];
 const DAY = 86400000;
@@ -37,18 +37,18 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
   const Y = (v) => 180 - (v / niceMax) * 150;
   const tickIdx = [0, Math.floor((nB - 1) / 2), nB - 1].filter((v, i, arr) => arr.indexOf(v) === i);
   // top products
-  const skuTotals = {};
+  const skuTotals: Record<string, number> = {};
   orders.forEach(o => o.lines.forEach(l => { skuTotals[l.sku] = (skuTotals[l.sku] || 0) + l.price * l.qty; }));
   const topSkus = Object.entries(skuTotals).sort((a,b)=>b[1]-a[1]).slice(0, 6).map(([sku, val]) => ({ sku, val, p: products.find(p=>p.sku===sku) }));
   const topVal = topSkus[0]?.val || 1;
 
   // top customers
-  const custTotals = {};
+  const custTotals: Record<string, { client: { id: string; name: string; city?: string; color?: string }; total: number; count: number }> = {};
   orders.forEach(o => { custTotals[o.client.id] = { client: o.client, total: (custTotals[o.client.id]?.total || 0) + o.total, count: (custTotals[o.client.id]?.count || 0) + 1 }; });
   const topCust = Object.values(custTotals).sort((a,b)=>b.total-a.total).slice(0, 6);
 
   // category mix
-  const catTotals = {};
+  const catTotals: Record<string, number> = {};
   orders.forEach(o => o.lines.forEach(l => { const p = products.find(p=>p.sku===l.sku); const cat = p?.cat || "Other"; catTotals[cat] = (catTotals[cat] || 0) + l.price * l.qty; }));
   const catEntries = Object.entries(catTotals).sort((a,b)=>b[1]-a[1]);
   const catTotal = catEntries.reduce((s,[,v])=>s+v,0);

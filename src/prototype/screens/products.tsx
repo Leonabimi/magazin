@@ -2,11 +2,11 @@
 // category, stock status and time; grid or table; category rename.
 
 import * as React from 'react'
-import api from '../../api.js'
-import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.jsx'
-import { Icon } from '../ui.jsx'
-import { mzApp, toast } from '../runtime.js'
-import { eur, int } from '../format.js'
+import api from '../../api.ts'
+import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
+import { Icon } from '../ui.tsx'
+import { mzApp, toast } from '../runtime.ts'
+import { eur, int } from '../format.ts'
 
 // Category glyphs (24×24 stroke paths). Unknown categories fall back to a box.
 const CAT_PATHS = {
@@ -128,7 +128,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
     </>);
   }
 
-  const cats = [...new Set(products.map(p => p.cat))].sort((a, b) => a.localeCompare(b));
+  const cats = [...new Set<string>(products.map(p => p.cat))].sort((a, b) => a.localeCompare(b));
   const catOpts = [{ id: "All", label: "All", count: products.length }, ...cats.map(c => ({ id: c, label: c, count: products.filter(p => p.cat === c).length }))];
   const stockF = STOCK_FILTERS.find(s => s.id === f.stock) || STOCK_FILTERS[0];
   const timeF = TIME_FILTERS.find(t => t.id === f.time) || TIME_FILTERS[0];
@@ -249,7 +249,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
 }
 
 function CategoryManager({ products, onRename, onClose }) {
-  const cats = [...new Set(products.map(p => p.cat))].sort((a, b) => a.localeCompare(b));
+  const cats = [...new Set<string>(products.map(p => p.cat))].sort((a, b) => a.localeCompare(b));
   const [names, setNames] = React.useState(() => Object.fromEntries(cats.map(c => [c, c])));
   const [busy, setBusy] = React.useState(false);
   const changed = cats.filter(c => names[c]?.trim() && names[c].trim() !== c);

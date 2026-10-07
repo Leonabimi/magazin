@@ -11,15 +11,19 @@ export default defineConfig([
   // Frontend (browser) — full strictness, including the react-hooks rule set
   // (which carries the React Compiler's rules-of-react checks).
   {
-    files: ['src/**/*.{js,jsx}'],
+    files: ['src/**/*.{ts,tsx}'],
     extends: [
       js.configs.recommended,
+      tseslint.configs.recommended,
       reactHooks.configs.flat.recommended,
       reactRefresh.configs.vite,
     ],
-    languageOptions: {
-      globals: globals.browser,
-      parserOptions: { ecmaFeatures: { jsx: true } },
+    languageOptions: { globals: globals.browser },
+    rules: {
+      'no-unused-vars': 'off',
+      '@typescript-eslint/no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }],
+      // Migration stage (see tsconfig.json): props/rows are still loosely typed.
+      '@typescript-eslint/no-explicit-any': 'off',
     },
   },
 

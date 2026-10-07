@@ -5,18 +5,25 @@
 // helpers map backend rows onto the prototype's seed shapes so the existing
 // screens render live data without rewrites.
 
-const BASE = (import.meta.env && import.meta.env.VITE_API_URL) || 'http://localhost:3001'
+// Loosely-typed JSON straight off the wire; the adapters below give it shape.
+type Json = any
+type Body = Record<string, unknown>
+type Headers = Record<string, string>
+
+const BASE: string = import.meta.env?.VITE_API_URL || 'http://localhost:3001'
 const TOKEN_KEY = 'mz_token'
 
+const VAT_RATES = [0, 4, 10, 21]
+
 const palette = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
-function colorFor(id) {
+function colorFor(id: unknown): string {
   // Stable colour from an id string (businesses may have a null colour column).
   let h = 0
   for (let i = 0; i < String(id).length; i++) h = (h * 31 + String(id).charCodeAt(i)) | 0
   return palette[Math.abs(h) % palette.length]
 }
 
-function fmtTime(iso) {
+function fmtTime(iso: string | null | undefined): string {
   if (!iso) return ''
   const d = new Date(iso)
   const now = new Date()
@@ -28,19 +35,41 @@ function fmtTime(iso) {
 }
 
 class ApiError extends Error {
-  constructor(status, code, message, details) {
+  status: number
+  code: string | undefined
+  details: unknown
+  constructor(status: number, code?: string, message?: string, details?: unknown) {
     super(message || code || `HTTP ${status}`)
     this.status = status; this.code = code; this.details = details
   }
 }
 
+/** Form fields the product editor sends (strings straight from inputs, or numbers). */
+export interface ProductInput {
+  sku?: string; name?: string; price?: number | string; vat?: number | string; par?: number | string
+  stock?: number | string; cat?: string; brand?: string; supplier?: string; volume?: string
+  description?: string; unit?: string; barcode?: string; abv?: number | string; image?: string
+  cost?: number | string; unitsPerCase?: number | string; minOrder?: number | string
+  reorderQty?: number | string; active?: boolean; featured?: boolean; perishable?: boolean; requiresAge?: boolean
+}
+/** Form fields the business editor sends. */
+export interface BusinessInput {
+  name?: string; city?: string; tier?: string; contact?: string; email?: string; phone?: string
+  address?: string; notes?: string; limit?: number | string; paymentTerms?: number | string
+}
+export interface OrderLineInput { productId: string; qty: number }
+export interface EmployeeInput { name: string; email: string; phone?: string; role?: string }
+
 const api = {
   base: BASE,
-  get token() { try { return localStorage.getItem(TOKEN_KEY) } catch { return this._t || null } },
-  set token(v) { this._t = v; try { v ? localStorage.setItem(TOKEN_KEY, v) : localStorage.removeItem(TOKEN_KEY) } catch { /* localStorage unavailable */ } },
+  _t: null as string | null,
+  ApiError,
+  colorFor,
+  get token(): string | null { try { return localStorage.getItem(TOKEN_KEY) } catch { return this._t || null } },
+  set token(v: string | null) { this._t = v; try { if (v) localStorage.setItem(TOKEN_KEY, v); else localStorage.removeItem(TOKEN_KEY) } catch { /* localStorage unavailable */ } },
 
-  async request(method, path, body, extraHeaders) {
-    const headers = { ...(extraHeaders || {}) }
+  async request(method: string, path: string, body?: unknown, extraHeaders?: Headers): Promise<Json> {
+    const headers: Headers = { ...(extraHeaders || {}) }
     // Only advertise a JSON body when we actually send one — some endpoints
     // (approve/pick/invoice/void) take no body and a bare content-type header
     // makes strict servers reject the request.
@@ -64,19 +93,19 @@ const api = {
     }
     return json
   },
-  get(p, h) { return this.request('GET', p, undefined, h) },
-  post(p, b, h) { return this.request('POST', p, b, h) },
-  patch(p, b) { return this.request('PATCH', p, b) },
-  put(p, b) { return this.request('PUT', p, b) },
-  del(p) { return this.request('DELETE', p) },
+  get(p: string, h?: Headers) { return this.request('GET', p, undefined, h) },
+  post(p: string, b?: unknown, h?: Headers) { return this.request('POST', p, b, h) },
+  patch(p: string, b?: unknown) { return this.request('PATCH', p, b) },
+  put(p: string, b?: unknown) { return this.request('PUT', p, b) },
+  del(p: string) { return this.request('DELETE', p) },
 
   // ── Auth ──
-  async login(email, password, portal) {
+  async login(email: string, password: string, portal?: string) {
     const r = await this.post('/auth/login', { email, password, portal })
     this.token = r.token
     return r
   },
-  async signup(email, password, name, company) {
+  async signup(email: string, password: string, name: string, company: string) {
     const r = await this.post('/auth/signup', { email, password, name, company })
     this.token = r.token
     return r
@@ -85,50 +114,50 @@ const api = {
   logout() { this.token = null },
 
   // ── Reads ──
-  async products() { return (await this.get('/products')).products.map(adaptProduct) },
-  async businesses() { return (await this.get('/businesses')).businesses.map(adaptBusiness) },
-  async orders() { return (await this.get('/orders')).orders.map(adaptOrder) },
+  async products(): Promise<Product[]> { return (await this.get('/products')).products.map(adaptProduct) },
+  async businesses(): Promise<Business[]> { return (await this.get('/businesses')).businesses.map(adaptBusiness) },
+  async orders(): Promise<Order[]> { return (await this.get('/orders')).orders.map(adaptOrder) },
   async team() { return (await this.get('/team')).members },
   async invoices() { return (await this.get('/invoices')).invoices },
-  async invoice(id) { return this.get(`/invoices/${id}`) },
+  async invoice(id: string) { return this.get(`/invoices/${id}`) },
   async dashboard() { return this.get('/analytics/dashboard') },
-  async activity(limit = 50) { return (await this.get(`/activity?limit=${limit}`)).activity },
+  async activity(limit = 50): Promise<Json[]> { return (await this.get(`/activity?limit=${limit}`)).activity },
   async deliveries() { return (await this.get('/deliveries')).deliveries },
   async roles() { return (await this.get('/roles')).roles },
 
   // ── Order lifecycle ──
-  placeOrder(businessId, lines, idemKey) {
+  placeOrder(businessId: string, lines: OrderLineInput[], idemKey?: string) {
     return this.post('/orders', { businessId, lines },
       idemKey ? { 'idempotency-key': idemKey } : undefined)
   },
-  approve(id) { return this.post(`/orders/${id}/approve`) },
-  invoiceOrder(id) { return this.post(`/orders/${id}/invoice`) },
-  pick(id) { return this.post(`/orders/${id}/pick`) },
-  deliver(id, signedByName) { return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery' }) },
-  cancel(id, reason) { return this.post(`/orders/${id}/cancel`, { reason: reason || 'cancelled' }) },
-  assignDriver(id, driverUserId) { return this.post(`/orders/${id}/assign-driver`, { driverUserId }) },
+  approve(id: string) { return this.post(`/orders/${id}/approve`) },
+  invoiceOrder(id: string) { return this.post(`/orders/${id}/invoice`) },
+  pick(id: string) { return this.post(`/orders/${id}/pick`) },
+  deliver(id: string, signedByName?: string) { return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery' }) },
+  cancel(id: string, reason?: string) { return this.post(`/orders/${id}/cancel`, { reason: reason || 'cancelled' }) },
+  assignDriver(id: string, driverUserId: string) { return this.post(`/orders/${id}/assign-driver`, { driverUserId }) },
 
   // Advance one stage based on current stage. Returns the API response.
-  advanceOrder(order) {
+  advanceOrder(order: Pick<Order, 'stage' | 'apiId'> & { client?: { contact?: string } }): Promise<Json> {
     switch (order.stage) {
       case 'pending':  return this.approve(order.apiId)
       case 'approved': return this.invoiceOrder(order.apiId)
       case 'picking':  return this.pick(order.apiId)
-      case 'delivery': return this.deliver(order.apiId, order.client && order.client.contact)
+      case 'delivery': return this.deliver(order.apiId, order.client?.contact)
       default: return Promise.reject(new ApiError(422, 'WRONG_STAGE', `cannot advance from ${order.stage}`))
     }
   },
 
   // ── Catalog writes ──
-  createProduct(p) {
+  createProduct(p: ProductInput) {
     // The backend requires a non-empty SKU; the form lets it be blank ("Auto").
     const sku = (p.sku && String(p.sku).trim())
       || `SKU-${Date.now().toString(36).toUpperCase()}`
     const vat = p.vat != null ? Number(p.vat) : 21
-    const body = {
+    const body: Body = {
       sku, name: p.name,
       salePrice: Number(p.price) || 0,
-      vatRate: [0, 4, 10, 21].includes(vat) ? vat : 21,
+      vatRate: VAT_RATES.includes(vat) ? vat : 21,
       parLevel: Math.max(0, Math.round(Number(p.par) || 0)),
       openingStock: Math.max(0, Math.round(Number(p.stock) || 0)),
     }
@@ -151,12 +180,12 @@ const api = {
     if (typeof p.requiresAge === 'boolean') body.ageRestricted = p.requiresAge
     return this.post('/products', body)
   },
-  updateProduct(id, p) {
-    const body = {}
+  updateProduct(id: string, p: ProductInput) {
+    const body: Body = {}
     if (p.name != null) body.name = p.name
     if (p.price != null) body.salePrice = Number(p.price)
     if (p.par != null) body.parLevel = Math.max(0, Math.round(Number(p.par)))
-    if (p.vat != null && [0, 4, 10, 21].includes(Number(p.vat))) body.vatRate = Number(p.vat)
+    if (p.vat != null && VAT_RATES.includes(Number(p.vat))) body.vatRate = Number(p.vat)
     if (p.cat != null) body.category = p.cat
     if (p.brand != null) body.brand = p.brand
     if (p.supplier != null) body.supplier = p.supplier
@@ -173,14 +202,14 @@ const api = {
     if (typeof p.featured === 'boolean') body.featured = p.featured
     return this.patch(`/products/${id}`, body)
   },
-  deleteProduct(id) { return this.del(`/products/${id}`) },
-  receiveStock(id, qty, note) { return this.post(`/products/${id}/receive`, { qty: Number(qty), note }) },
+  deleteProduct(id: string) { return this.del(`/products/${id}`) },
+  receiveStock(id: string, qty: number | string, note?: string) { return this.post(`/products/${id}/receive`, { qty: Number(qty), note }) },
 
   // ── Business writes ──
-  createBusiness(b) {
-    const s = (v) => { const t = (v == null ? '' : String(v)).trim(); return t || undefined }
+  createBusiness(b: BusinessInput) {
+    const s = (v: unknown) => { const t = (v == null ? '' : String(v)).trim(); return t || undefined }
     const terms = Number(b.paymentTerms)
-    const body = {
+    const body: Body = {
       name: b.name, city: s(b.city) || 'Barcelona', tier: b.tier || 'Silver',
       creditLimit: Number(b.limit) || 0,
     }
@@ -192,11 +221,11 @@ const api = {
     if ([0, 7, 14, 30, 60, 90].includes(terms)) body.paymentTermsDays = terms
     return this.post('/businesses', body)
   },
-  updateBusiness(id, b) {
+  updateBusiness(id: string, b: BusinessInput) {
     // Empty strings mean "left blank" — omit them so optional validators
     // (email in particular) don't reject the request.
-    const s = (v) => { const t = (v == null ? '' : String(v)).trim(); return t || undefined }
-    const body = {}
+    const s = (v: unknown) => { const t = (v == null ? '' : String(v)).trim(); return t || undefined }
+    const body: Body = {}
     if (b.name != null) body.name = b.name
     if (s(b.city)) body.city = s(b.city)
     if (b.tier != null) body.tier = b.tier
@@ -210,32 +239,32 @@ const api = {
     if ([0, 7, 14, 30, 60, 90].includes(terms)) body.paymentTermsDays = terms
     return this.patch(`/businesses/${id}`, body)
   },
-  deleteBusiness(id) { return this.del(`/businesses/${id}`) },
+  deleteBusiness(id: string) { return this.del(`/businesses/${id}`) },
 
   // ── Team writes ──
-  invite(m) { return this.post('/team', m) },
-  inviteEmployee({ name, email, phone, role }) {
+  invite(m: Body) { return this.post('/team', m) },
+  inviteEmployee({ name, email, phone, role }: EmployeeInput) {
     return this.post('/team', {
       name, email, phone: phone || undefined,
       memberType: 'employee', roleKey: role || 'manager',
     })
   },
-  updateMember(id, body) { return this.patch(`/team/${id}`, body) },
-  removeMember(id) { return this.del(`/team/${id}`) },
+  updateMember(id: string, body: Body) { return this.patch(`/team/${id}`, body) },
+  removeMember(id: string) { return this.del(`/team/${id}`) },
 
   // ── Finance writes ──
-  payInvoice(id, amount, method, reference) {
+  payInvoice(id: string, amount: number | string, method?: string, reference?: string) {
     return this.post(`/invoices/${id}/payments`, {
       amount: Number(amount), method: method || 'transfer',
       reference: reference || undefined,
     })
   },
-  voidInvoice(id) { return this.post(`/invoices/${id}/void`) },
+  voidInvoice(id: string) { return this.post(`/invoices/${id}/void`) },
 
   adapters: { adaptProduct, adaptBusiness, adaptOrder },
 }
 
-function adaptProduct(r) {
+function adaptProduct(r: Json) {
   return {
     id: r.id, sku: r.sku, name: r.name,
     cat: r.category || 'Other',
@@ -262,7 +291,7 @@ function adaptProduct(r) {
   }
 }
 
-function adaptBusiness(r) {
+function adaptBusiness(r: Json) {
   return {
     id: r.id, code: r.code, name: r.name, city: r.city,
     tier: r.tier, contact: r.contactName || r.contact_name || '',
@@ -273,8 +302,8 @@ function adaptBusiness(r) {
   }
 }
 
-function adaptOrder(r) {
-  const lines = (r.lines || []).map((l) => ({
+function adaptOrder(r: Json) {
+  const lines: OrderLine[] = (r.lines || []).map((l: Json) => ({
     sku: l.sku, name: l.name, qty: Number(l.qty), price: Number(l.price),
   }))
   return {
@@ -292,6 +321,12 @@ function adaptOrder(r) {
   }
 }
 
-api.ApiError = ApiError
-api.colorFor = colorFor
+/** Frontend domain shapes — exactly what the adapters produce. */
+export type Product = ReturnType<typeof adaptProduct>
+export type Business = ReturnType<typeof adaptBusiness>
+export interface OrderLine { sku: string; name: string; qty: number; price: number }
+export type Order = ReturnType<typeof adaptOrder>
+export type Stage = 'pending' | 'approved' | 'picking' | 'delivery' | 'delivered' | 'cancelled'
+
+export { ApiError }
 export default api

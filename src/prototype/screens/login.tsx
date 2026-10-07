@@ -1,9 +1,9 @@
 // screens/login.jsx
 
 import * as React from 'react'
-import api from '../../api.js'
-import { Icon } from '../ui.jsx'
-import { BrandMark } from './shared.jsx'
+import api from '../../api.ts'
+import { Icon } from '../ui.tsx'
+import { BrandMark } from './shared.tsx'
 
 function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   const [portal, setPortal] = React.useState("owner"); // owner | client | staff

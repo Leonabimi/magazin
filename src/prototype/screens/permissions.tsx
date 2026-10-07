@@ -1,8 +1,8 @@
 // screens/permissions.jsx — Owner-only role & permission editor
 
 import * as React from 'react'
-import { Icon } from '../ui.jsx'
-import { activity, toast } from '../runtime.js'
+import { Icon } from '../ui.tsx'
+import { activity, toast } from '../runtime.ts'
 
 const PERM_GROUPS = [
   {

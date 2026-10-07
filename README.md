@@ -2,7 +2,7 @@
 
 Vite + React 19 frontend + Fastify/SQLite backend for a B2B beverage
 distribution platform (Owner / Staff / Client portals). The frontend talks to
-the backend over a small REST client (`src/api.js`, exposed as `window.api`);
+the backend over a small typed REST client (`src/api.ts`);
 when the API is unreachable it falls back to in-memory seed data so the UI
 still renders offline.
 
@@ -75,17 +75,18 @@ cd e2e && npm run seed:data           # rebuild the 3-magazine demo via the UI
 
 ```
 src/
-  api.js               REST client → window.api  (auth, reads, order lifecycle, CRUD)
-  main.jsx             entry — sets up globals, imports CSS + api.js, loads prototype modules
-  setup-globals.js     installs window.React / window.ReactDOM / window.claude shim
-  styles/              13 CSS sheets imported in the original handoff order
+  api.ts               typed REST client (auth, reads, order lifecycle, CRUD) + domain types
+  main.tsx             entry — imports CSS, mounts <App>
+  styles/              CSS sheets, imported in order by main.tsx
   prototype/
-    data.jsx           offline seed data (used only when the API is unreachable)
-    ui.jsx             Icon set, Avatar, Pill, Pipeline, StockBar
-    improvements.jsx   Toast, CommandPalette, ActivityFeed (live), WeeklyRecap
-    app.jsx            root App — live data wiring + reload(), ProductsScreen, Orders, dashboard
-    screens/           login, client-portal, employee-shell, businesses, invoices,
-                       demo-tour (guided product tour), …
+    runtime.ts         shared runtime state: toast(), activity(), live data lists, app handle
+    data.tsx           offline seed data (used only when the API is unreachable)
+    format.ts          money / date / initials formatting
+    ui.tsx             Icon set, Avatar, Pill, Pipeline, StockBar
+    improvements.tsx   Toast, CommandPalette, ActivityFeed (live), WeeklyRecap
+    app.tsx            root App — live data wiring + reload(), Orders, dashboard
+    screens/           login, client-portal, employee-shell, products, businesses,
+                       invoices, audit, demo-tour (guided product tour), …
 backend/
   src/server.ts        start the API (TypeScript, run directly by Node 24)
   src/app.ts           buildApp(): Fastify, CORS, uniform error envelope, routes
@@ -101,19 +102,22 @@ e2e/
   report/SUMMARY.md    every account / company / product / order + passwords (generated)
 ```
 
-## How the frontend bootstrap works
+## Frontend toolchain
 
-The handoff bundle is written for `<script type="text/babel">` + UMD React —
-each file exposes its symbols via `Object.assign(window, { … })` and references
-others as bare identifiers. `src/main.jsx` keeps that model intact: it loads
-`setup-globals.js` (installs `window.React` / `window.ReactDOM`), then `api.js`
-(installs `window.api`), then each prototype module in the original
-`index.html` order so every `Object.assign(window, …)` runs before a later
-module references it.
+- **TypeScript** (`.ts`/`.tsx`), type-checked with TypeScript 7: `npm run typecheck`.
+  The screens are mid-migration: `tsconfig.json` runs with `strict` off while
+  component props get typed; `tsconfig.strict.json` lists the modules that
+  already pass full strict mode.
+- **React 19 + React Compiler** (automatic memoization) via `@vitejs/plugin-react`
+  and the Babel compiler preset in `vite.config.js`. `npm run lint` enforces the
+  Rules of React the compiler relies on.
+- Plain ES modules: every file imports what it uses. State that changes at run
+  time (toasts, activity feed, the live data lists) lives in `src/prototype/runtime.ts`.
 
 ## Live vs. offline
 
-`app.jsx` sets `live = user.live`, which is `true` after a successful
-`/auth/login`. In live mode every screen's mutation handler calls `window.api.*`
-then `window.__mzApp.reload()` to refetch. If `/auth/login` can't reach the API
-the login screen falls back to an offline demo backed by `src/prototype/data.jsx`.
+`app.tsx` sets `live = user.live`, which is `true` after a successful
+`/auth/login`. In live mode every screen's mutation handler calls `api.*`
+then `mzApp.current.reload()` (from `runtime.ts`) to refetch. If `/auth/login`
+can't reach the API the login screen falls back to an offline demo backed by
+`src/prototype/data.tsx`.

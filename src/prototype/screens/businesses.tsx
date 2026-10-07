@@ -1,21 +1,22 @@
 // screens/businesses.jsx — clients (businesses we supply)
 
 import * as React from 'react'
-import api from '../../api.js'
-import { pickColor } from '../data.jsx'
-import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.jsx'
-import { eur0 } from '../format.js'
-import { Avatar, Icon, Pill } from '../ui.jsx'
-import { activity, mzApp, toast } from '../runtime.js'
+import api from '../../api.ts'
+import type { Business } from '../../api.ts'
+import { pickColor } from '../data.tsx'
+import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
+import { eur0 } from '../format.ts'
+import { Avatar, Icon, Pill } from '../ui.tsx'
+import { activity, mzApp, toast } from '../runtime.ts'
 
 function BusinessesScreen({ businesses, setBusinesses }) {
   // open: false | true (new) | business object (edit)
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState<boolean | Business>(false);
   const editing = open && typeof open === "object" ? open : null;
   const [q, setQ] = React.useState("");
   const [tier, setTier] = React.useState("all");
   const [sort, setSort] = React.useState("name");
-  const [confirmId, setConfirmId] = React.useState(null);
+  const [confirmId, setConfirmId] = React.useState<string | null>(null);
 
   const save = async (b) => {
     if (mzApp.current?.live) {

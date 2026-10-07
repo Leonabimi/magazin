@@ -1,28 +1,29 @@
 // app.jsx — Login (Owner or Client) → workspace or client portal
 
 import * as React from 'react'
-import api from '../api.js'
-import { ROLE_OPTIONS, SEED_CLIENTS, SEED_EMPLOYEES, SEED_ORDERS, SEED_PRODUCTS, applyOrderTransition } from './data.jsx'
-import { ActivityFeedDrawer, CommandPalette, WeeklyRecap } from './improvements.jsx'
-import { AnalyticsScreen } from './screens/analytics.jsx'
-import { BusinessesScreen } from './screens/businesses.jsx'
-import { ClientPortal } from './screens/client-portal.jsx'
-import { DeliveriesScreen } from './screens/deliveries.jsx'
-import { DemoTour } from './screens/demo-tour.jsx'
-import { EmployeeShell } from './screens/employee-shell.jsx'
-import { EmployeesScreen } from './screens/employees.jsx'
-import { InvoicesScreen } from './screens/invoices.jsx'
-import { LoginScreen } from './screens/login.jsx'
-import { OrderDetail } from './screens/order-detail.jsx'
-import { PermissionsScreen } from './screens/permissions.jsx'
-import { ProductsScreen } from './screens/products.jsx'
-import { AuditLogScreen } from './screens/audit.jsx'
-import { eur, eur0, int } from './format.js'
-import { BrandMark, EmptyState, FilterChips, PageHead, SearchBox } from './screens/shared.jsx'
-import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.jsx'
-import { useTweaks } from './use-tweaks.js'
-import { Avatar, Icon, Pill } from './ui.jsx'
-import { claude, current, mzApp, registerCommandPalette, toast } from './runtime.js'
+import api from '../api.ts'
+import type { Order } from '../api.ts'
+import { ROLE_OPTIONS, SEED_CLIENTS, SEED_EMPLOYEES, SEED_ORDERS, SEED_PRODUCTS, applyOrderTransition } from './data.tsx'
+import { ActivityFeedDrawer, CommandPalette, WeeklyRecap } from './improvements.tsx'
+import { AnalyticsScreen } from './screens/analytics.tsx'
+import { BusinessesScreen } from './screens/businesses.tsx'
+import { ClientPortal } from './screens/client-portal.tsx'
+import { DeliveriesScreen } from './screens/deliveries.tsx'
+import { DemoTour } from './screens/demo-tour.tsx'
+import { EmployeeShell } from './screens/employee-shell.tsx'
+import { EmployeesScreen } from './screens/employees.tsx'
+import { InvoicesScreen } from './screens/invoices.tsx'
+import { LoginScreen } from './screens/login.tsx'
+import { OrderDetail } from './screens/order-detail.tsx'
+import { PermissionsScreen } from './screens/permissions.tsx'
+import { ProductsScreen } from './screens/products.tsx'
+import { AuditLogScreen } from './screens/audit.tsx'
+import { eur, eur0, int } from './format.ts'
+import { BrandMark, EmptyState, FilterChips, PageHead, SearchBox } from './screens/shared.tsx'
+import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
+import { useTweaks } from './use-tweaks.ts'
+import { Avatar, Icon, Pill } from './ui.tsx'
+import { claude, current, mzApp, registerCommandPalette, toast } from './runtime.ts'
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   "dark": false,
@@ -39,7 +40,8 @@ function App() {
   const [employees, setEmployees] = React.useState(SEED_EMPLOYEES || []);
   const [businesses, setBusinesses] = React.useState(SEED_CLIENTS || []);
   const [products, setProducts] = React.useState(SEED_PRODUCTS || []);
-  const [orders, setOrders] = React.useState(SEED_ORDERS || []);
+  // Seed orders (offline demo) and API orders (live) share the fields the screens read.
+  const [orders, setOrders] = React.useState<Array<Order | (typeof SEED_ORDERS)[number]>>(SEED_ORDERS);
   const [invoices, setInvoices] = React.useState([]);
   const [aiOpen, setAiOpen] = React.useState(false);
   const [addProdOpen, setAddProdOpen] = React.useState(false);
@@ -57,13 +59,16 @@ function App() {
   const reload = React.useCallback(async () => {
     if (!live) return;
     const ROLE_COLOR = { manager: ROLE_OPTIONS?.[0]?.color, finance: ROLE_OPTIONS?.[1]?.color, warehouse: ROLE_OPTIONS?.[2]?.color, driver: ROLE_OPTIONS?.[3]?.color };
-    const fmtJoined = (iso) => {
+    const fmtJoined = (iso: string | null | undefined) => {
       if (!iso) return "";
       const d = new Date(iso);
-      return isNaN(d) ? "" : d.toLocaleDateString([], { month: "short", year: "numeric" });
+      return isNaN(d.getTime()) ? "" : d.toLocaleDateString([], { month: "short", year: "numeric" });
     };
     await Promise.all([
-      api.products().then(setProducts).catch(() => {}),
+      // Drivers have no inv.view grant; /products would 403 for them.
+      (user.type === "owner" || user.permissions?.includes("inv.view")
+        ? api.products().then(setProducts).catch(() => {})
+        : Promise.resolve()),
       api.businesses().then(setBusinesses).catch(() => {}),
       api.orders().then(setOrders).catch(() => {}),
       (user.type === "client" ? Promise.resolve() :
@@ -140,7 +145,7 @@ function App() {
         <TweakSection label="Appearance" />
         <TweakToggle label="Dark mode" value={t.dark} onChange={v => setTweak("dark", v)} />
         <TweakColor  label="Accent" value={t.accent} options={["#B8541C","#2E5BB8","#2F7A3D","#6E3FB8"]} onChange={v => setTweak("accent", v)} />
-        <TweakButton onClick={() => setUser(null)}>Sign out</TweakButton>
+        <TweakButton label="Sign out" onClick={() => setUser(null)} />
       </TweaksPanel>
     </>);
   }
@@ -161,7 +166,7 @@ function App() {
         <TweakSection label="Appearance" />
         <TweakToggle label="Dark mode" value={t.dark} onChange={v => setTweak("dark", v)} />
         <TweakColor  label="Accent" value={t.accent} options={["#B8541C","#2E5BB8","#2F7A3D","#6E3FB8"]} onChange={v => setTweak("accent", v)} />
-        <TweakButton onClick={() => setUser(null)}>Sign out</TweakButton>
+        <TweakButton label="Sign out" onClick={() => setUser(null)} />
       </TweaksPanel>
     </>);
   }
@@ -282,7 +287,7 @@ function App() {
         <TweakRadio  label="Sidebar" value={t.sidebar} options={["wide","narrow"]} onChange={v => setTweak("sidebar", v)} />
         <TweakSection label="Workspace" />
         <TweakToggle label="AI assistant" value={t.showAI} onChange={v => setTweak("showAI", v)} />
-        <TweakButton onClick={() => setUser(null)}>Sign out</TweakButton>
+        <TweakButton label="Sign out" onClick={() => setUser(null)} />
       </TweaksPanel>
     </div>
   );
@@ -299,7 +304,7 @@ const SAVED_VIEWS = [
 const NEXT_ACTION = { pending: "Approve", approved: "Generate invoice", picking: "Mark picked", delivery: "Confirm delivery" };
 const STAGE_ORDER = ["pending", "approved", "picking", "delivery", "delivered"];
 const STAGE_NAME = { pending: "Pending", approved: "Approved", picking: "Picking", delivery: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled" };
-function StageDots({ stage }) {
+function StageDots({ stage }: { stage: string }) {
   if (stage === "cancelled") return <Pill kind="danger">Cancelled</Pill>;
   const idx = STAGE_ORDER.indexOf(stage);
   return (
@@ -367,7 +372,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts }) {
   if (orders.length === 0) return <SoftEmpty title="Orders" body="When a client places an order from the portal it'll appear here." icon="cart" />;
 
   const ql = q.trim().toLowerCase();
-  const bizNames = [...new Set(orders.map(o => o.client.name))].sort((x, y) => x.localeCompare(y));
+  const bizNames = [...new Set<string>(orders.map(o => o.client.name))].sort((x, y) => x.localeCompare(y));
   const rows = visible
     .filter(o => biz === "all" || o.client.name === biz)
     .filter(o => !ql || o.id.toLowerCase().includes(ql) || o.client.name.toLowerCase().includes(ql) || String(o.client.city || "").toLowerCase().includes(ql))
@@ -521,7 +526,7 @@ function ProgressRing({ pct }) {
     </svg>
   );
 }
-function SetupStep({ n, done, title, body, cta, onCta }) {
+function SetupStep({ n, done, title, body, cta, onCta }: { n: string; done: boolean; title: React.ReactNode; body: React.ReactNode; cta?: React.ReactNode; onCta?: () => void }) {
   return (
     <div className={`setup-step ${done ? "done" : ""}`}>
       <div className="step-n">{done ? <Icon name="check" size={14} /> : n}</div>
@@ -533,7 +538,7 @@ function SetupStep({ n, done, title, body, cta, onCta }) {
     </div>
   );
 }
-function SoftEmpty({ title, body, icon }) {
+function SoftEmpty({ title, body, icon }: { title: React.ReactNode; body?: React.ReactNode; icon: string }) {
   return (<>
     <PageHead title={title} sub="" actions={null} />
     <div className="page-body"><EmptyState icon={icon} title="Nothing here yet" body={body} /></div>
@@ -541,7 +546,7 @@ function SoftEmpty({ title, body, icon }) {
 }
 
 function AIAssistant({ open, setOpen, ctx }) {
-  const [msgs, setMsgs] = React.useState([{ who: "bot", text: <><b>Magazin AI</b> · Setup copilot. Ask what to do next.</> }]);
+  const [msgs, setMsgs] = React.useState<{ who: string; text: React.ReactNode }[]>([{ who: "bot", text: <><b>Magazin AI</b> · Setup copilot. Ask what to do next.</> }]);
   const [busy, setBusy] = React.useState(false);
   const SUGG = ["What should I set up first?", "How do clients log in to order?", "What roles do I need on day one?"];
   const ask = async (q) => {

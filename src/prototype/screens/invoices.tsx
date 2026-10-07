@@ -5,12 +5,12 @@
 // Offline mode: synthesises invoices from orders so the demo still populates.
 
 import * as React from 'react'
-import api from '../../api.js'
-import { computeOrderTotals } from '../data.jsx'
-import { BrandMark, EmptyState, FormField, Modal, PageHead } from './shared.jsx'
-import { Avatar, Icon, Pill } from '../ui.jsx'
-import { current, mzApp, toast } from '../runtime.js'
-import { daysBetween, eur, eur0, fmtDate } from '../format.js'
+import api from '../../api.ts'
+import { computeOrderTotals } from '../data.tsx'
+import { BrandMark, EmptyState, FormField, Modal, PageHead } from './shared.tsx'
+import { Avatar, Icon, Pill } from '../ui.tsx'
+import { current, mzApp, toast } from '../runtime.ts'
+import { daysBetween, eur, eur0, fmtDate } from '../format.ts'
 
 function InvoicesScreen({ orders, setOrders, invoices: liveInvoices = [], live = false, onRefresh }) {
   if (live) return <LiveInvoices invoices={liveInvoices} onRefresh={onRefresh} />;
@@ -40,7 +40,8 @@ function LiveInvoices({ invoices, onRefresh }) {
   const rank = { overdue: 0, partial: 1, open: 2, draft: 3, paid: 4, void: 5 };
   const rows = invoices.map(norm).sort((a, b) => (rank[a.status] - rank[b.status]) || String(a.due).localeCompare(String(b.due)));
   const late = (r) => (r.status === "overdue" || r.status === "partial") ? Math.max(0, daysBetween(r.due) || 0) : 0;
-  const aging = [["Current & 0–30 days", 0, 30], ["31–60 days", 31, 60], ["61–90 days", 61, 90], ["90+ days", 91, Infinity]].map(([label, lo, hi]) => {
+  const AGING_BUCKETS: [label: string, lo: number, hi: number][] = [["Current & 0–30 days", 0, 30], ["31–60 days", 31, 60], ["61–90 days", 61, 90], ["90+ days", 91, Infinity]];
+  const aging = AGING_BUCKETS.map(([label, lo, hi]) => {
     const inB = rows.filter(r => r.status !== "paid" && r.status !== "void" && late(r) >= lo && late(r) <= hi && (lo > 0 || r.balance > 0));
     return { label, n: inB.length, amt: inB.reduce((s, r) => s + r.balance, 0) };
   });
@@ -274,7 +275,7 @@ function InvoicePreview({ inv, onClose }) {
   const o = inv.order;
   const totals = computeOrderTotals(o, current.PRODUCTS);
   // Group VAT by rate so multi-rate orders show the correct breakdown.
-  const byRate = {};
+  const byRate: Record<string, number> = {};
   for (const l of o.lines) {
     const p = (current.PRODUCTS || []).find(p => p.sku === l.sku);
     const rate = p?.vat ?? 21;
