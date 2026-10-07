@@ -9,7 +9,6 @@ import { mzApp, toast } from '../runtime.js'
 
 function EmployeesScreen({ employees, setEmployees }) {
   const [open, setOpen] = React.useState(false);
-  const [edit, setEdit] = React.useState(null);
 
   const addEmp = async (e) => {
     if (mzApp.current?.live) {

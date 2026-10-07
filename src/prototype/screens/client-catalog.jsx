@@ -30,8 +30,8 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
   if (showFilters.onOffer) filtered = filtered.filter((_, i) => i % 4 === 0);
   if (showFilters.fav) filtered = filtered.filter(p => favs.has(p.sku));
 
-  if (sort === "popular") {} // default
-  else if (sort === "price-asc") filtered = [...filtered].sort((a,b) => a.price - b.price);
+  // "popular" keeps the default order.
+  if (sort === "price-asc") filtered = [...filtered].sort((a,b) => a.price - b.price);
   else if (sort === "price-desc") filtered = [...filtered].sort((a,b) => b.price - a.price);
   else if (sort === "name") filtered = [...filtered].sort((a,b) => a.name.localeCompare(b.name));
 

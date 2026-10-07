@@ -82,7 +82,5 @@ const Pipeline = ({ stage }) => {
   );
 };
 
-const fmtMoney = (n) => "€" + n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtInt = (n) => n.toLocaleString("en-GB");
 
-export { Icon, Avatar, StockBar, Pill, Pipeline, fmtMoney, fmtInt };
+export { Icon, Avatar, StockBar, Pill, Pipeline };

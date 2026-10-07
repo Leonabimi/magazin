@@ -1,16 +1,17 @@
 // screens/client-dashboard.jsx — business statistics dashboard for clients
 
+import * as React from 'react'
 import { STAGES } from '../data.jsx'
 import { Icon, Pill } from '../ui.jsx'
 import { toast } from '../runtime.js'
 
 function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, onOpenProduct }) {
+  const [now] = React.useState(() => Date.now());
   const myOrders = orders.filter(o => o.clientId === biz.id);
   const active = myOrders.filter(o => o.stage !== "delivered");
   const delivered = myOrders.filter(o => o.stage === "delivered");
   const totalSpend = myOrders.reduce((s, o) => s + o.total, 0);
   const avgBasket = myOrders.length ? totalSpend / myOrders.length : 0;
-  const outstanding = delivered.slice(-3).reduce((s, o) => s + o.total, 0);
   const tierSavings = { Silver: 0.04, Gold: 0.08, Platinum: 0.12 }[biz.tier] || 0.04;
   const savings = totalSpend * tierSavings;
 
@@ -50,7 +51,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
       for (let i = 1; i < sorted.length; i++) gaps.push((sorted[i].date - sorted[i - 1].date) / (1000 * 60 * 60 * 24));
       const avgGap = gaps.reduce((s, g) => s + g, 0) / gaps.length;
       const last = sorted[sorted.length - 1].date;
-      const daysSince = Math.floor((Date.now() - last.getTime()) / (1000 * 60 * 60 * 24));
+      const daysSince = Math.floor((now - last.getTime()) / (1000 * 60 * 60 * 24));
       const avgQty = Math.round(sorted.reduce((s, h) => s + h.qty, 0) / sorted.length);
       const product = products.find(p => p.sku === sku);
       if (!product) return null;

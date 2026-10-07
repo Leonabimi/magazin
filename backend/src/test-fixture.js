@@ -3,7 +3,7 @@
 // This is NOT app data — the app ships with an empty database; real data is
 // created through the UI (see e2e/). Mirrors src/prototype/data.jsx.
 import { db, migrate, tx } from './db.js'
-import { uid, money, today, addDays } from './util.js'
+import { uid, money, addDays } from './util.js'
 import { hashPassword } from './auth.js'
 
 const RESET = true

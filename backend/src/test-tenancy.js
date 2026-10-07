@@ -37,7 +37,7 @@ async function main() {
     const p = (await api('POST', '/products', { tok, body: { name: `${tag} Beer`, sku: `${tag}-1`, salePrice: 10, openingStock: 100 } })).body.product
     const b = (await api('POST', '/businesses', { tok, body: { name: `${tag} Bar`, city: 'BCN', creditLimit: 5000 } })).body.business
     const o = (await api('POST', '/orders', { tok, body: { businessId: b.id, lines: [{ productId: p.id, qty: 2 }] } })).body.order
-    const inv = await api('POST', `/orders/${o.id}/approve`, { tok })
+    await api('POST', `/orders/${o.id}/approve`, { tok })
     return { p, b, o }
   }
   const da = await mk(A.token, 'A')
