@@ -271,4 +271,16 @@ describe("API integration", () => {
     eq(locked.body.error.code, 'TOO_MANY_ATTEMPTS', 'clear error code')
     eq((await api('POST', '/auth/login', { body: { email: 'marta@leon.es', password: 'demo1234' } })).status, 200, 'other accounts unaffected')
   })
+
+  test("offline delivery syncs with its real time, and a replay is harmless", async () => {
+    const all = (await api('GET', '/orders', { tok: owner })).body.orders
+    const o = all.find((x: Json) => x.stage === 'delivery')
+    ok(o, 'fixture has an order out for delivery')
+    const when = new Date(Date.now() - 2 * 3600_000).toISOString()
+    const r = await api('POST', `/orders/${o.id}/deliver`, { tok: owner, body: { signedByName: 'Offline sig', deliveredAt: when } })
+    eq(r.status, 200, 'queued delivery accepted')
+    ok(Math.abs(Date.parse(r.body.order.delivered_at) - Date.parse(when)) < 2000, 'delivered_at is the offline time, not the sync time')
+    const again = await api('POST', `/orders/${o.id}/deliver`, { tok: owner, body: { deliveredAt: when } })
+    eq(again.status, 422, 'replaying the same delivery is rejected as WRONG_STAGE (no duplicate)')
+  })
 })

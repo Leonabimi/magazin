@@ -287,10 +287,16 @@ export default async function orderRoutes(app: FastifyInstance) {
     const o = loadOrder(req)
     assertStage(o, 'delivery')
     const body: JsonBody = req.body ?? {}
+    // A delivery recorded offline on the phone syncs later with the moment it
+    // actually happened; accept that time if it's within the last 3 days.
+    const at = body.deliveredAt ? Date.parse(String(body.deliveredAt)) : NaN
+    const deliveredAt = Number.isFinite(at) && at <= Date.now() + 60_000 && Date.now() - at < 3 * 86400_000
+      ? new Date(at).toISOString().replace('T', ' ').slice(0, 19)
+      : null
     tx(() => {
       const driver = o.driver_user_id || req.auth.userId
-      db.prepare("UPDATE orders SET stage = 'delivered', driver_user_id = ?, delivered_at = datetime('now') WHERE id = ?")
-        .run(driver, o.id)
+      db.prepare("UPDATE orders SET stage = 'delivered', driver_user_id = ?, delivered_at = COALESCE(?, datetime('now')) WHERE id = ?")
+        .run(driver, deliveredAt, o.id)
       db.prepare(`
         INSERT INTO deliveries (order_id, signed_by_name, notes, exception, delivered_by)
         VALUES (?, ?, ?, ?, ?)

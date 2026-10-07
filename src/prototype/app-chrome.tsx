@@ -6,20 +6,24 @@ import { Icon } from './ui.tsx'
 import { installKind, onInstallChange, promptInstall } from '../pwa.ts'
 import { haptic } from '../native.ts'
 import { mzApp } from './runtime.ts'
+import { onOutboxChange, queued } from './outbox.ts'
 
-/** A thin banner while the device has no connection. */
+/** A thin banner while the device has no connection or deliveries wait to sync. */
 export function OfflineBanner() {
   const [online, setOnline] = React.useState(() => navigator.onLine !== false);
+  const [waiting, setWaiting] = React.useState(() => queued().length);
   React.useEffect(() => {
     const up = () => setOnline(true), down = () => setOnline(false);
     window.addEventListener('online', up); window.addEventListener('offline', down);
-    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); };
+    const off = onOutboxChange(() => setWaiting(queued().length));
+    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); off(); };
   }, []);
-  if (online) return null;
+  if (online && !waiting) return null;
+  const pending = waiting ? `${waiting} deliver${waiting === 1 ? 'y' : 'ies'} waiting to sync` : '';
   return (
     <div className="offline-banner" role="status">
-      <Icon name="wifiOff" size={13} />
-      Offline — showing the last synced data
+      <Icon name={online ? "reorder" : "wifiOff"} size={13} />
+      {online ? `Syncing — ${pending}` : `Offline${pending ? ` — ${pending}` : ' — showing the last synced data'}`}
     </div>
   );
 }

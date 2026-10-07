@@ -10,6 +10,7 @@ import { OrderCards } from './order-cards.tsx'
 import { ChangePasswordModal } from './account.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
+import { onOutboxChange, queueDelivery, withOutbox } from '../outbox.ts'
 import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox, TabBar } from './shared.tsx'
 import { CatIcon } from './products.tsx'
 import { AuditLogScreen } from './audit.tsx'
@@ -24,8 +25,12 @@ const ROLE_THEME = {
   driver:    { name: "Driver",          glyph: "↗", color: "linear-gradient(135deg,#F59E0B,#92400E)", action: "Confirm delivery", from: "delivery",  to: "delivered"},
 };
 
-function EmployeeShell({ user, orders, setOrders, products, setProducts, businesses, onSignOut }) {
+function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProducts, businesses, onSignOut }) {
   const me = user.emp;
+  // Deliveries saved offline count as delivered here until they sync.
+  const [outboxVer, setOutboxVer] = React.useState(0);
+  React.useEffect(() => onOutboxChange(() => setOutboxVer(v => v + 1)), []);
+  const orders = withOutbox<typeof rawOrders[number]>(rawOrders, outboxVer);
   const theme = ROLE_THEME[me.role] || ROLE_THEME.manager;
   // Drivers see their own stops plus ones dispatch hasn't assigned yet.
   const mine = (o) => me.role !== "driver" || !o.driver || o.driver === me.name;
@@ -45,7 +50,17 @@ function EmployeeShell({ user, orders, setOrders, products, setProducts, busines
     if (!order) return;
     if (mzApp.current?.live) {
       try { await api.advanceOrder(order, proof); await mzApp.current.reload(); toast(`${order.id} · ${theme.action.toLowerCase()} done`, { kind: "ok" }); }
-      catch (ex) { toast(ex.code === "FORBIDDEN" ? "Your role can't perform this step" : (ex.message || "Action failed"), { kind: "danger" }); }
+      catch (ex) {
+        if (ex?.status === 0 && order.stage === "delivery") {
+          // No signal at the door: keep the delivery on the phone and sync it later.
+          queueDelivery({ apiId: order.apiId, code: order.id, signedByName: proof?.signedByName || order.client?.contact, notes: proof?.notes, at: new Date().toISOString() });
+          toast(`${order.id} saved on this phone — it will sync when you're back online`, { kind: "ok", ttl: 7000 });
+        } else if (ex?.status === 0) {
+          toast("You're offline — try again when you have a connection", { kind: "warn" });
+        } else {
+          toast(ex.code === "FORBIDDEN" ? "Your role can't perform this step" : (ex.message || "Action failed"), { kind: "danger" });
+        }
+      }
       setOpen(null); setSel(new Set());
       return;
     }
