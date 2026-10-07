@@ -4,7 +4,7 @@
 //
 //   node src/seed.js            create the schema if missing (safe to re-run)
 //   node src/seed.js --reset    DROP every table and recreate empty schema
-import { db, migrate, DB_PATH } from './db.js'
+import { db, migrate, DB_PATH } from './db.ts'
 
 const RESET = process.argv.includes('--reset')
 
@@ -19,8 +19,8 @@ if (RESET) {
 
 migrate()
 
-const n = db.prepare(`SELECT COUNT(*) c FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`).get().c
-const ws = db.prepare('SELECT COUNT(*) c FROM workspaces').get().c
+const n = db.prepare(`SELECT COUNT(*) c FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'`).get()!.c
+const ws = db.prepare('SELECT COUNT(*) c FROM workspaces').get()!.c
 console.log(`${RESET ? 'reset' : 'migrated'} ${DB_PATH}`)
 console.log(`  ${n} tables · ${ws} workspace${ws === 1 ? '' : 's'}`)
 if (ws === 0) console.log('  empty database — sign up an owner in the app, or run:  cd ../e2e && npm run seed:data')

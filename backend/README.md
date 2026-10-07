@@ -30,9 +30,9 @@ Scripts:
 | `npm run migrate` | apply `src/schema.sql` |
 | `npm run seed` | seed the demo workspace (idempotent — no-ops if it exists) |
 | `npm run seed:reset` | wipe **all** data, then reseed |
-| `npm test` | functional black-box suite — 94 assertions (server must be running) |
-| `npm run test:tenancy` | tenant-isolation + token-security suite — 40 assertions |
-| `npm run test:all` | both suites |
+| `npm test` | Vitest: API, tenant-isolation and password suites (no server needed) |
+| `npm run test:watch` | Vitest in watch mode |
+| `npm run typecheck` | `tsc` (TypeScript 7) — strict type check, no emit |
 | `npm run db:tables` | list every table + row count |
 | `npm run db:dump <table> [n]` | print the newest n rows of a table |
 | `npm run db:query "SELECT …"` | run any read-only SQL |
@@ -40,18 +40,19 @@ Scripts:
 
 ## Test
 
-With the server running (`npm run dev`), in another shell:
-
 ```sh
-npm run test:all      # 134 assertions; each suite reseeds before + after
+npm test              # Vitest — no running server needed
 ```
 
-**`npm test`** — 94 functional assertions: every endpoint, auth & signup, the
+The suites build the real app in-process (`buildApp()` + `app.inject()`) against
+their own database, `data/magazin-test.db`, so they never touch the dev data.
+
+**`test/api.test.ts`** — 94 functional assertions: every endpoint, auth & signup, the
 full order pipeline (place → approve → invoice → pick → assign → deliver, plus
 cancel), stock reservation / shortage / idempotency, product & business & team
 CRUD, invoice payments & voids, permission denials.
 
-**`npm run test:tenancy`** — 40 assertions on the tenant boundary:
+**`test/tenancy.test.ts`** — 40 assertions on the tenant boundary:
 
 - two workspaces built from scratch; each sees only its own products,
   businesses, orders, invoices, team
@@ -174,7 +175,7 @@ Cross-cutting: `GET /activity`, `GET /deliveries`, `GET /roles`,
   immediately and a tampered token is rejected. The server refuses to start in
   production without a `JWT_SECRET` of 32+ chars (that key *is* the tenant
   boundary); it warns in dev.
-- **Permissions** — 24-permission catalog (`src/permissions.js`), default grants
+- **Permissions** — 24-permission catalog (`src/permissions.ts`), default grants
   per role, checked at the route. Owner bypasses every check. Client-portal
   accounts are scoped to their own business's orders/invoices and are shut out
   of workspace-wide reads (activity feed, dispatch, analytics, team).
@@ -196,23 +197,24 @@ Cross-cutting: `GET /activity`, `GET /deliveries`, `GET /roles`,
 3. **`CORS_ORIGIN`** — set to your web app's origin(s), comma-separated.
 4. **`DATABASE_PATH`** — point at a persistent volume. (SQLite is fine for a single node; move to Postgres before you run the API on more than one process — the schema and queries port directly.)
 5. **TLS + a reverse proxy** in front; keep `HOST` on loopback if the proxy is local.
-6. Run `npm run test:all` against the deployed URL (`BASE=https://… npm run test:all`) as a smoke check — it reseeds, so point it at staging, not production data.
 
 ## Files
 
 ```
-src/
-  server.js        Fastify bootstrap, CORS, error envelope
-  db.js            better-sqlite3 connection + migrate()
+src/                TypeScript, run directly by Node 24 (type stripping — no build step)
+  server.ts        start the API on PORT
+  app.ts           buildApp(): Fastify instance, CORS, error envelope, routes
+  db.ts            better-sqlite3 connection; applies schema.sql on open
   schema.sql       DDL
-  auth.js          hashing, JWT, requireAuth / requirePerm guards
-  permissions.js   permission catalog + role grants
-  events.js        activity_log / order_events writers
-  util.js          ids, money, workspace-scoped code sequences, ApiError
-  migrate.js       apply schema
-  seed.js          demo workspace (mirrors src/prototype/data.jsx)
+  types.ts         Auth / row / request-shape types
+  auth.ts          Argon2id hashing (bcrypt fallback), JWT, requireAuth / requirePerm guards
+  permissions.ts   permission catalog + role grants
+  events.ts        activity_log / order_events writers
+  util.ts          ids, money, workspace-scoped code sequences, ApiError, oneOf()
+  migrate.ts       apply schema
+  seed.ts          schema only (DB starts empty; --reset drops all tables)
   routes/          auth, products, businesses, orders, team, invoices, misc, db-viewer
-  test-api.js      functional suite     test-tenancy.js   isolation + token suite
-  db-view.js       tables / dump / query / watch
+  db-view.ts       tables / dump / query / watch
+test/              Vitest suites (api, tenancy, passwords) + fixture.ts (test-only data)
 data/magazin.db    the database (gitignored)
 ```

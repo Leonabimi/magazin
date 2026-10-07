@@ -22,7 +22,7 @@ export default async function globalSetup() {
   }
 
   if (process.env.KEEP_DB !== '1') {
-    const seed = resolve(process.cwd(), '../backend/src/seed.js')
+    const seed = resolve(process.cwd(), '../backend/src/seed.ts')
     execFileSync('node', [seed, '--reset'], { stdio: 'inherit' })
     console.log('database reset to empty — the run will create everything through the UI.\n')
   }

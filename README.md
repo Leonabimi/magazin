@@ -87,13 +87,14 @@ src/
     screens/           login, client-portal, employee-shell, businesses, invoices,
                        demo-tour (guided product tour), …
 backend/
-  src/server.js        Fastify bootstrap, CORS, uniform error envelope
+  src/server.ts        start the API (TypeScript, run directly by Node 24)
+  src/app.ts           buildApp(): Fastify, CORS, uniform error envelope, routes
   src/routes/          auth, products, businesses, orders, team, invoices, misc, db-viewer
-  src/schema.sql       SQLite DDL       src/db.js  connection + migrate()
-  src/auth.js          bcrypt + JWT + requireAuth / requireStaff / requirePerm guards
-  src/permissions.js   24-permission catalog + per-role grants
-  src/seed.js          schema only (DB starts empty; --reset drops all tables)
-  src/test-*.js        94 functional + 40 tenant-isolation assertions (npm run test:all)
+  src/schema.sql       SQLite DDL       src/db.ts  connection (applies schema on open)
+  src/auth.ts          Argon2id + JWT + requireAuth / requireStaff / requirePerm guards
+  src/permissions.ts   24-permission catalog + per-role grants
+  src/seed.ts          schema only (DB starts empty; --reset drops all tables)
+  test/                Vitest: API, tenant-isolation, password suites (npm test)
 e2e/
   seed-data.spec.js    Playwright: build 3 magazines through the real UI + report
   fixtures/dataset.js  the 3 magazines' data

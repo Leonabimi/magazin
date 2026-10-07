@@ -1,15 +1,17 @@
-// routes/misc.js — activity feed, dispatch board, roles catalog, analytics.
-import { db } from '../db.js'
-import { requireAuth, requireStaff } from '../auth.js'
-import { rolesCatalog, PERMISSIONS } from '../permissions.js'
-import { money } from '../util.js'
+// routes/misc.ts — activity feed, dispatch board, roles catalog, analytics.
+import type { FastifyInstance } from 'fastify'
+import type { PageQuery } from '../types.ts'
+import { db } from '../db.ts'
+import { requireAuth, requireStaff } from '../auth.ts'
+import { rolesCatalog, PERMISSIONS } from '../permissions.ts'
+import { money } from '../util.ts'
 
-const iso = (s) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
+const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
 
-export default async function miscRoutes(app) {
+export default async function miscRoutes(app: FastifyInstance) {
   // ── GET /activity ── workspace-wide event stream (staff/owner only:
   // it names every client's orders, so client accounts must not see it)
-  app.get('/activity', { preHandler: requireStaff }, async (req) => {
+  app.get<{ Querystring: PageQuery }>('/activity', { preHandler: requireStaff }, async (req) => {
     const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50))
     const rows = db.prepare(`
       SELECT id, actor_name, kind, severity, message, ref, at
@@ -64,7 +66,7 @@ export default async function miscRoutes(app) {
   // exposes the whole workspace's revenue, margin and AR)
   app.get('/analytics/dashboard', { preHandler: requireStaff }, async (req) => {
     const ws = req.auth.workspaceId
-    const g = (sql, ...p) => db.prepare(sql).get(ws, ...p)
+    const g = (sql: string, ...p: unknown[]) => db.prepare(sql).get(ws, ...p)!
     const revenue = g("SELECT COALESCE(SUM(total),0) v FROM orders WHERE workspace_id = ? AND stage != 'cancelled'").v
     const orderCount = g("SELECT COUNT(*) v FROM orders WHERE workspace_id = ? AND stage != 'cancelled'").v
     const pending = g("SELECT COUNT(*) v FROM orders WHERE workspace_id = ? AND stage = 'pending'").v
@@ -77,7 +79,7 @@ export default async function miscRoutes(app) {
       SELECT COALESCE(SUM(ol.qty * COALESCE(p.cost_price, ol.unit_price * 0.6)),0) v
       FROM order_lines ol JOIN orders o ON o.id = ol.order_id JOIN products p ON p.id = ol.product_id
       WHERE o.workspace_id = ? AND o.stage != 'cancelled'
-    `).get(ws).v
+    `).get(ws)!.v
     const margin = revenue > 0 ? ((revenue - cogs) / revenue) * 100 : 0
     return {
       revenue: money(revenue),

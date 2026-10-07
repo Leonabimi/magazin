@@ -30,11 +30,14 @@ export const PERMISSIONS = [
   { id: 'adm.audit', group: 'People & Admin', name: 'View audit log' },
   { id: 'adm.billing', group: 'People & Admin', name: 'Manage workspace & billing' },
   { id: 'adm.api', group: 'People & Admin', name: 'Manage API keys' },
-]
+] as const
 
-const ALL = PERMISSIONS.map((p) => p.id)
+export type Perm = (typeof PERMISSIONS)[number]['id']
+export type RoleKey = 'owner' | 'manager' | 'finance' | 'warehouse' | 'driver' | 'client'
 
-export const ROLE_GRANTS = {
+const ALL: Perm[] = PERMISSIONS.map((p) => p.id)
+
+export const ROLE_GRANTS: Record<RoleKey, readonly Perm[]> = {
   owner: ALL,
   manager: [
     'inv.view', 'inv.edit', 'inv.receive',
@@ -64,7 +67,7 @@ export const ROLE_GRANTS = {
   ],
 }
 
-export const ROLE_NAMES = {
+export const ROLE_NAMES: Record<RoleKey, string> = {
   owner: 'Owner',
   manager: 'General Manager',
   finance: 'Finance',
@@ -73,14 +76,16 @@ export const ROLE_NAMES = {
   client: 'Client',
 }
 
-export function permsFor(roleKey) {
-  return new Set(ROLE_GRANTS[roleKey] || [])
+export const isRoleKey = (k: unknown): k is RoleKey => typeof k === 'string' && k in ROLE_GRANTS
+
+export function permsFor(roleKey: string | null | undefined): Set<Perm> {
+  return new Set(isRoleKey(roleKey) ? ROLE_GRANTS[roleKey] : [])
 }
 
 export function rolesCatalog() {
-  return Object.keys(ROLE_GRANTS).map((key) => ({
+  return (Object.keys(ROLE_GRANTS) as RoleKey[]).map((key) => ({
     key,
-    name: ROLE_NAMES[key] || key,
+    name: ROLE_NAMES[key],
     builtin: true,
     permissions: ROLE_GRANTS[key],
   }))

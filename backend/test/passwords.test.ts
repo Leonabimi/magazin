@@ -4,11 +4,12 @@ import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import bcrypt from 'bcryptjs'
-import { buildApp } from '../src/app.js'
-import { hashPassword, verifyPassword, needsRehash } from '../src/auth.js'
-import { db } from '../src/db.js'
+import type { FastifyInstance } from 'fastify'
+import { buildApp } from '../src/app.ts'
+import { hashPassword, verifyPassword, needsRehash } from '../src/auth.ts'
+import { db } from '../src/db.ts'
 
-const FIXTURE = fileURLToPath(new URL('./fixture.js', import.meta.url))
+const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
 const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
 
 describe('password hashing', () => {
@@ -41,7 +42,7 @@ describe('password hashing', () => {
 })
 
 describe('login upgrades a legacy hash', () => {
-  let app
+  let app: FastifyInstance
   beforeAll(async () => { reseed(); app = await buildApp({ logger: false }) })
   afterAll(async () => { await app?.close(); reseed() })
 
@@ -52,7 +53,7 @@ describe('login upgrades a legacy hash', () => {
     const res = await app.inject({ method: 'POST', url: '/auth/login', payload: { email, password: 'demo1234', portal: 'owner' } })
     expect(res.statusCode).toBe(200)
 
-    const { password_hash } = db.prepare('SELECT password_hash FROM users WHERE email = ?').get(email)
+    const { password_hash } = db.prepare<[string], { password_hash: string }>('SELECT password_hash FROM users WHERE email = ?').get(email)!
     expect(password_hash.startsWith('$argon2id$')).toBe(true)
 
     const again = await app.inject({ method: 'POST', url: '/auth/login', payload: { email, password: 'demo1234', portal: 'owner' } })

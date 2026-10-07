@@ -9,19 +9,19 @@
 //   npm run db:dump orders 5
 //   npm run db:query "SELECT code, stage, total FROM orders ORDER BY placed_at DESC LIMIT 10"
 //   npm run db:watch order_events 1
-import { db, DB_PATH } from './db.js'
+import { db, DB_PATH } from './db.ts'
 
 const [, , cmd, ...rest] = process.argv
 
 const tableNames = () =>
-  db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+  db.prepare<[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
     .all().map((r) => r.name)
 
-const countOf = (t) => db.prepare(`SELECT COUNT(*) c FROM "${t}"`).get().c
+const countOf = (t: string): number => db.prepare<[], { c: number }>(`SELECT COUNT(*) c FROM "${t}"`).get()!.c
 
 // Best-effort "newest first" ordering for a table.
-function orderClause(table) {
-  const cols = db.prepare(`PRAGMA table_info("${table}")`).all().map((c) => c.name)
+function orderClause(table: string) {
+  const cols = db.prepare<[], { name: string }>(`PRAGMA table_info("${table}")`).all().map((c) => c.name)
   for (const c of ['at', 'created_at', 'placed_at', 'invited_at', 'received_on']) {
     if (cols.includes(c)) return `ORDER BY "${c}" DESC`
   }
@@ -35,7 +35,7 @@ function tables() {
   for (const n of names) console.log(`  ${n.padEnd(w)}  ${String(countOf(n)).padStart(6)}`)
 }
 
-function dump(table, n = 20) {
+function dump(table?: string, n: string | number = 20) {
   if (!table) return console.error('usage: npm run db:dump <table> [rows]')
   if (!tableNames().includes(table)) return console.error(`no such table: ${table}\n  tables: ${tableNames().join(', ')}`)
   const rows = db.prepare(`SELECT * FROM "${table}" ${orderClause(table)} LIMIT ?`).all(Number(n) || 20)
@@ -43,7 +43,7 @@ function dump(table, n = 20) {
   console.log(`\n(${rows.length} of ${countOf(table)} row${countOf(table) === 1 ? '' : 's'}, newest first)`)
 }
 
-function query(sql) {
+function query(sql: string) {
   if (!sql) return console.error('usage: npm run db:query "SELECT ..."')
   if (!/^\s*(select|with|pragma|explain)\b/i.test(sql)) {
     return console.error('read-only queries only (SELECT / WITH / PRAGMA / EXPLAIN)')
@@ -55,7 +55,7 @@ function query(sql) {
 
 // Live view: re-reads the file every `sec` seconds and shows which tables grew
 // plus the newest rows of `table`. Use it while clicking around the app.
-function watch(table = 'activity_log', sec = 2) {
+function watch(table = 'activity_log', sec: string | number = 2) {
   if (!tableNames().includes(table)) {
     console.error(`no such table: ${table}\n  tables: ${tableNames().join(', ')}`)
     process.exit(1)

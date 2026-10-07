@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config'
 // needs no running server. Files share that DB, so they run one at a time.
 export default defineConfig({
   test: {
-    include: ['test/**/*.test.js'],
+    include: ['test/**/*.test.ts'],
     fileParallelism: false,
     env: {
       DATABASE_PATH: new URL('./data/magazin-test.db', import.meta.url).pathname,

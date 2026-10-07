@@ -2,9 +2,9 @@
 // automated test suites (test-api.js / test-tenancy.js). It always wipes first.
 // This is NOT app data — the app ships with an empty database; real data is
 // created through the UI (see e2e/). Mirrors src/prototype/data.jsx.
-import { db, migrate, tx } from '../src/db.js'
-import { uid, money, addDays } from '../src/util.js'
-import { hashPassword } from '../src/auth.js'
+import { db, migrate, tx } from '../src/db.ts'
+import { uid, money, addDays } from '../src/util.ts'
+import { hashPassword } from '../src/auth.ts'
 
 const RESET = true
 const PW = 'demo1234'
@@ -23,9 +23,9 @@ const EMPLOYEES = [
 ]
 
 const PALETTE = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
-const pc = (i) => PALETTE[i % PALETTE.length]
+const pc = (i: number) => PALETTE[i % PALETTE.length]
 
-const CLIENTS = [
+const CLIENTS: [name: string, city: string, tier: string, contact: string, email: string, creditLimit: number][] = [
   ['Bar Cremat', 'Barcelona', 'Gold', 'Aleix Marí', 'aleix@barcremat.com', 12000],
   ['El Xampanyet', 'Barcelona', 'Platinum', 'Rosa Casals', 'rosa@xampanyet.cat', 25000],
   ['Tapas del Born', 'Barcelona', 'Silver', 'Pol Aragó', 'pol@tapasborn.com', 8000],
@@ -41,7 +41,7 @@ const CLIENTS = [
 ]
 
 // [sku, name, category, sale_price, on_hand, par_level, vat_rate]
-const PRODUCTS = [
+const PRODUCTS: [sku: string, name: string, category: string, price: number, stock: number, par: number, vat: number][] = [
   ['BEV-1001', 'Estrella Damm 33cl × 24', 'Beer', 18.40, 480, 200, 21],
   ['BEV-1002', 'Moritz Epidor 33cl × 24', 'Beer', 22.10, 312, 180, 21],
   ['BEV-1003', 'Inedit Damm 75cl × 6', 'Beer', 28.90, 96, 60, 21],
@@ -67,7 +67,8 @@ const PRODUCTS = [
 ]
 
 // [clientIdx, [[sku, qty], ...], stage, channel, priority, ageDays, driverIdx]
-const ORDERS = [
+type Stage = 'pending' | 'approved' | 'picking' | 'delivery' | 'delivered'
+const ORDERS: [client: number, lines: [sku: string, qty: number][], stage: Stage, channel: string, priority: string, ageDays: number, driverIdx?: number][] = [
   [0, [['BEV-1001', 4], ['WAT-4001', 2], ['SFT-5001', 3]], 'pending', 'Portal', 'Normal', 0],
   [3, [['BEV-1001', 12], ['WIN-2001', 6], ['SPR-3003', 4], ['WAT-4001', 8]], 'pending', 'Portal', 'High', 0],
   [1, [['WIN-2001', 10], ['WIN-2003', 8], ['SPR-3001', 4]], 'pending', 'Portal', 'Normal', 0],
@@ -135,7 +136,7 @@ function run() {
       INSERT INTO businesses (id, workspace_id, code, name, city, contact_name, email, phone, tier, credit_limit, payment_terms_days, color)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
     `)
-    const bizIds = []
+    const bizIds: string[] = []
     CLIENTS.forEach((c, i) => {
       const [name, city, tier, contact, email, limit] = c
       const id = uid()
@@ -159,7 +160,7 @@ function run() {
       INSERT INTO products (id, workspace_id, sku, name, category, unit, units_per_case, cost_price, sale_price, vat_rate, par_level, reorder_qty, on_hand, reserved)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0)
     `)
-    const prodBySku = {}
+    const prodBySku: Record<string, { id: string; sku: string; name: string; price: number; vat: number }> = {}
     for (const [sku, name, cat, price, stock, par, vat] of PRODUCTS) {
       const id = uid()
       const upc = Number((name.match(/×\s*(\d+)/) || [])[1]) || 1
@@ -198,7 +199,7 @@ function run() {
       const rank = STAGE_RANK[stage]
       const placedDate = new Date(Date.now() - (ageDays * 86400000) - (ORDERS.length - i) * 1500000)
       const placed = placedDate.toISOString().replace('T', ' ').slice(0, 19)
-      const at = (offsetMin) => new Date(placedDate.getTime() + offsetMin * 60000).toISOString().replace('T', ' ').slice(0, 19)
+      const at = (offsetMin: number) => new Date(placedDate.getTime() + offsetMin * 60000).toISOString().replace('T', ' ').slice(0, 19)
 
       let subtotal = 0; let vatTotal = 0; let total = 0
       const lr = lines.map(([sku, qty]) => {
@@ -252,7 +253,7 @@ function run() {
 
     // ── a few activity-log rows ──
     const insAct = db.prepare('INSERT INTO activity_log (id, workspace_id, actor_user_id, actor_name, kind, severity, message, at) VALUES (?,?,?,?,?,?,?,?)')
-    const acts = [
+    const acts: [who: string, kind: string, severity: string, message: string, minsAgo: number][] = [
       ['Marta Vidal', 'order.approved', 'info', 'Order ORD-30105 approved', 9],
       ['Núria Bosch', 'order.invoiced', 'info', 'Invoice INV-30114 issued to Bar Cremat', 32],
       ['Sergi Domènech', 'order.picked', 'info', 'Order ORD-30108 picked & packed', 60],
@@ -265,7 +266,7 @@ function run() {
   })
 
   const counts = ['users', 'businesses', 'products', 'orders', 'order_lines', 'invoices']
-    .map((t) => `${t}=${db.prepare(`SELECT COUNT(*) c FROM ${t}`).get().c}`)
+    .map((t) => `${t}=${db.prepare(`SELECT COUNT(*) c FROM ${t}`).get()!.c}`)
     .join('  ')
   console.log(`test-fixture: built Leon Distribució SL  (${counts})`)
 }

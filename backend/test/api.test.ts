@@ -3,27 +3,33 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
-import { buildApp } from '../src/app.js'
+import type { FastifyInstance, InjectOptions } from 'fastify'
+import { buildApp } from '../src/app.ts'
 
-const FIXTURE = fileURLToPath(new URL('./fixture.js', import.meta.url))
+const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
 const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
 
-let app
-const ok = (cond, label) => expect(Boolean(cond), label).toBe(true) // truthy, like the old harness
-const eq = (a, b, label) => expect(JSON.stringify(a), label).toBe(JSON.stringify(b))
+// API responses are inspected dynamically, the way a client would read them.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Json = any
 
-async function api(method, url, { tok, body, headers } = {}) {
-  const h = { ...(headers || {}) }
+let app: FastifyInstance
+const ok = (cond: unknown, label: string) => expect(Boolean(cond), label).toBe(true) // truthy, like the old harness
+const eq = (a: unknown, b: unknown, label: string) => expect(JSON.stringify(a), label).toBe(JSON.stringify(b))
+
+interface ApiOpts { tok?: string; body?: unknown; headers?: Record<string, string> }
+async function api(method: NonNullable<InjectOptions['method']>, url: string, { tok, body, headers }: ApiOpts = {}): Promise<{ status: number; body: Json }> {
+  const h: Record<string, string> = { ...(headers || {}) }
   if (body !== undefined) h['content-type'] = 'application/json'
   if (tok) h.authorization = `Bearer ${tok}`
   const res = await app.inject({ method, url, headers: h, payload: body !== undefined ? JSON.stringify(body) : undefined })
   return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : {} }
 }
-const login = async (email, portal) =>
+const login = async (email: string, portal: string): Promise<string> =>
   (await api('POST', '/auth/login', { body: { email, password: 'demo1234', portal } })).body.token
 
 describe("API integration", () => {
-  let owner, manager, finance, wh, driver, client, me, cme, su, prods, p0, cre, tstId, pat, rec, cprods, bcre, bId, seedOrders, o0, cat, a, b, lines, aResBefore, place, expTotal, oid, replay, aAfter, short, inv, invCode, onHandBefore, onHandAfter, drv, place2, resWithHold, resReleased, team, invited, invoices, target, detail, partial, rest, anyOpen, aging, act, roles, dash
+  let owner: Json, manager: Json, finance: Json, wh: Json, driver: Json, client: Json, me: Json, cme: Json, su: Json, prods: Json, p0: Json, cre: Json, tstId: Json, pat: Json, rec: Json, cprods: Json, bcre: Json, bId: Json, seedOrders: Json, o0: Json, cat: Json, a: Json, b: Json, lines: Json, aResBefore: Json, place: Json, expTotal: Json, oid: Json, replay: Json, aAfter: Json, short: Json, inv: Json, invCode: Json, onHandBefore: Json, onHandAfter: Json, drv: Json, place2: Json, resWithHold: Json, resReleased: Json, team: Json, invited: Json, invoices: Json, target: Json, detail: Json, partial: Json, rest: Json, anyOpen: Json, aging: Json, act: Json, roles: Json, dash: Json
 
 
   beforeAll(async () => {
@@ -100,7 +106,7 @@ describe("API integration", () => {
 
     // client sees only active products
     cprods = await api('GET', '/products', { tok: client })
-    ok(cprods.body.products.every((p) => p.active), 'client only sees active products')
+    ok(cprods.body.products.every((p: Json) => p.active), 'client only sees active products')
   })
 
   test("businesses", async () => {
@@ -125,7 +131,7 @@ describe("API integration", () => {
     ok((await api('GET', `/orders/${o0.id}`, { tok: owner })).body.events.length > 0, 'GET /orders/:id has events')
 
     cat = await api('GET', '/products', { tok: client })
-    ;([a, b] = cat.body.products.filter((p) => p.available > 20).slice(0, 2))
+    ;([a, b] = cat.body.products.filter((p: Json) => p.available > 20).slice(0, 2))
     lines = [{ productId: a.id, qty: 3 }, { productId: b.id, qty: 2 }]
     aResBefore = a.reserved
 
@@ -141,7 +147,7 @@ describe("API integration", () => {
     eq(replay.body.order.code, place.body.order.code, 'idempotency-key replays same order')
     eq((await api('GET', '/orders', { tok: owner })).body.orders.length, 19, 'exactly one new order created')
 
-    aAfter = (await api('GET', '/products', { tok: owner })).body.products.find((p) => p.id === a.id)
+    aAfter = (await api('GET', '/products', { tok: owner })).body.products.find((p: Json) => p.id === a.id)
     eq(aAfter.reserved, aResBefore + 3, 'placing reserves stock')
 
     eq((await api('POST', '/orders', { tok: client, body: { lines: [] } })).status, 400, 'empty order -> 400')
@@ -160,12 +166,12 @@ describe("API integration", () => {
     ok(inv.body.invoice.code.startsWith('INV-'), 'invoice code INV-*')
     invCode = inv.body.invoice.code
 
-    onHandBefore = (await api('GET', '/products', { tok: owner })).body.products.find((p) => p.id === a.id).on_hand
+    onHandBefore = (await api('GET', '/products', { tok: owner })).body.products.find((p: Json) => p.id === a.id).on_hand
     eq((await api('POST', `/orders/${oid}/pick`, { tok: wh })).body.order.stage, 'delivery', 'warehouse picks -> delivery')
-    onHandAfter = (await api('GET', '/products', { tok: owner })).body.products.find((p) => p.id === a.id).on_hand
+    onHandAfter = (await api('GET', '/products', { tok: owner })).body.products.find((p: Json) => p.id === a.id).on_hand
     eq(onHandAfter, onHandBefore - 3, 'picking decrements physical stock')
 
-    drv = (await api('GET', '/team', { tok: manager })).body.members.find((m) => m.role_key === 'driver')
+    drv = (await api('GET', '/team', { tok: manager })).body.members.find((m: Json) => m.role_key === 'driver')
     eq((await api('POST', `/orders/${oid}/assign-driver`, { tok: manager, body: { driverUserId: 'nope' } })).status, 400, 'bad driver -> 400')
     eq((await api('POST', `/orders/${oid}/assign-driver`, { tok: manager, body: { driverUserId: drv.user_id } })).body.order.driver_name, drv.name, 'assign driver')
 
@@ -173,17 +179,17 @@ describe("API integration", () => {
 
     // cancel releases the reservation
     place2 = await api('POST', '/orders', { tok: client, body: { lines: [{ productId: a.id, qty: 4 }] } })
-    resWithHold = (await api('GET', '/products', { tok: owner })).body.products.find((p) => p.id === a.id).reserved
+    resWithHold = (await api('GET', '/products', { tok: owner })).body.products.find((p: Json) => p.id === a.id).reserved
     await api('POST', `/orders/${place2.body.order.id}/cancel`, { tok: manager, body: { reason: 'test' } })
-    resReleased = (await api('GET', '/products', { tok: owner })).body.products.find((p) => p.id === a.id).reserved
+    resReleased = (await api('GET', '/products', { tok: owner })).body.products.find((p: Json) => p.id === a.id).reserved
     eq(resReleased, resWithHold - 4, 'cancel releases the reservation')
   })
 
   test("team", async () => {
     team = await api('GET', '/team', { tok: owner })
-    ok(team.body.members.some((m) => m.member_type === 'owner') && team.body.members.some((m) => m.role_key === 'manager'), 'team includes owner + employees')
+    ok(team.body.members.some((m: Json) => m.member_type === 'owner') && team.body.members.some((m: Json) => m.role_key === 'manager'), 'team includes owner + employees')
     eq((await api('POST', '/team', { tok: owner, body: { name: 'Nil Roca', email: 'nil@leon.es', roleKey: 'warehouse' } })).body.member.role_key, 'warehouse', 'invite employee')
-    invited = (await api('GET', '/team', { tok: owner })).body.members.find((m) => m.email === 'nil@leon.es')
+    invited = (await api('GET', '/team', { tok: owner })).body.members.find((m: Json) => m.email === 'nil@leon.es')
     eq((await api('POST', '/team', { tok: owner, body: { name: 'Nil', email: 'nil@leon.es', roleKey: 'driver' } })).status, 400, 'duplicate invite -> 400')
     eq((await api('POST', '/team', { tok: owner, body: { name: 'Bad', email: 'bad@leon.es', roleKey: 'wizard' } })).status, 400, 'bad role -> 400')
     eq((await api('PATCH', `/team/${invited.id}`, { tok: owner, body: { roleKey: 'driver' } })).body.member.role_key, 'driver', 'patch member role')
@@ -197,7 +203,7 @@ describe("API integration", () => {
   test("finance", async () => {
     eq((await api('GET', '/invoices', { tok: driver })).status, 403, 'driver cannot see invoices -> 403')
     invoices = await api('GET', '/invoices', { tok: finance })
-    target = invoices.body.invoices.find((i) => i.code === invCode)
+    target = invoices.body.invoices.find((i: Json) => i.code === invCode)
     ok(target && target.status === 'open' && target.balance === target.total, 'new invoice is open, unpaid')
     ok(typeof target.overdue === 'boolean', 'invoice has overdue flag')
 
@@ -210,7 +216,7 @@ describe("API integration", () => {
     rest = await api('POST', `/invoices/${target.id}/payments`, { tok: finance, body: { amount: target.total - 10, method: 'transfer' } })
     eq(rest.body.invoice.status, 'paid', 'full payment marks invoice paid')
 
-    anyOpen = (await api('GET', '/invoices', { tok: finance })).body.invoices.find((i) => i.status === 'open' && i.amount_paid === 0)
+    anyOpen = (await api('GET', '/invoices', { tok: finance })).body.invoices.find((i: Json) => i.status === 'open' && i.amount_paid === 0)
     if (anyOpen) eq((await api('POST', `/invoices/${anyOpen.id}/void`, { tok: finance })).status, 200, 'void unpaid invoice -> 200')
 
     aging = await api('GET', '/receivables/aging', { tok: finance })
@@ -220,7 +226,7 @@ describe("API integration", () => {
   test("cross-cutting", async () => {
     act = await api('GET', '/activity?limit=10', { tok: owner })
     ok(act.body.activity.length > 0 && act.body.activity[0].message && act.body.activity[0].at, 'activity feed populated')
-    ok(act.body.activity.some((e) => e.message.includes('delivered')), 'activity reflects the delivery we just did')
+    ok(act.body.activity.some((e: Json) => e.message.includes('delivered')), 'activity reflects the delivery we just did')
 
     ok((await api('GET', '/deliveries', { tok: manager })).body.deliveries.length > 0, 'deliveries board')
     roles = await api('GET', '/roles', { tok: manager })

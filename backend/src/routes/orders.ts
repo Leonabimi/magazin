@@ -1,19 +1,20 @@
-// routes/orders.js — the order pipeline:
+// routes/orders.ts — the order pipeline:
 //   pending → approved → picking → delivery → delivered   (+ cancelled)
 // One endpoint per transition. Stock side-effects are server-side and
 // gated by transition, never by which caller hit the route.
-import { db, tx } from '../db.js'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { IdParams, JsonBody, Row } from '../types.ts'
+import { db, tx } from '../db.ts'
 import {
   uid, money, orderCode, invoiceCodeFromOrder, today, addDays,
-  badRequest, notFound, conflict, unprocessable,
-} from '../util.js'
-import { requirePerm } from '../auth.js'
-import { logActivity, orderEvent } from '../events.js'
+  badRequest, notFound, conflict, unprocessable, oneOf } from '../util.ts'
+import { requirePerm } from '../auth.ts'
+import { logActivity, orderEvent } from '../events.ts'
 
-const iso = (s) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
+const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
 
 // ── Build the wire shape the frontend's adaptOrder() expects ────────────
-function buildOrder(id) {
+function buildOrder(id: string) {
   const o = db.prepare(`
     SELECT o.*, b.name AS business_name, b.city, b.color, b.tier,
            u.name AS driver_name
@@ -54,7 +55,7 @@ function buildOrder(id) {
   }
 }
 
-function loadOrder(req) {
+function loadOrder(req: FastifyRequest<{ Params: IdParams }>) {
   const o = db.prepare('SELECT * FROM orders WHERE id = ? AND workspace_id = ?')
     .get(req.params.id, req.auth.workspaceId)
   if (!o) throw notFound('order not found')
@@ -64,13 +65,13 @@ function loadOrder(req) {
   return o
 }
 
-function assertStage(o, expected) {
+function assertStage(o: Row, expected: string) {
   if (o.stage !== expected) {
     throw unprocessable('WRONG_STAGE', `order is "${o.stage}", expected "${expected}"`)
   }
 }
 
-export default async function orderRoutes(app) {
+export default async function orderRoutes(app: FastifyInstance) {
   // ── GET /orders ──
   app.get('/orders', { preHandler: requirePerm('ord.view') }, async (req) => {
     const clientScope = req.auth.memberType === 'client_user'
@@ -83,15 +84,15 @@ export default async function orderRoutes(app) {
   })
 
   // ── GET /orders/:id ──
-  app.get('/orders/:id', { preHandler: requirePerm('ord.view') }, async (req) => {
+  app.get<{ Params: IdParams }>('/orders/:id', { preHandler: requirePerm('ord.view') }, async (req) => {
     const o = loadOrder(req)
     const events = db.prepare('SELECT * FROM order_events WHERE order_id = ? ORDER BY at').all(o.id)
     return { order: buildOrder(o.id), events: events.map((e) => ({ ...e, at: iso(e.at) })) }
   })
 
   // ── POST /orders ── place an order (reserves stock atomically)
-  app.post('/orders', { preHandler: requirePerm('ord.create') }, async (req) => {
-    const b = req.body || {}
+  app.post<{ Body: JsonBody }>('/orders', { preHandler: requirePerm('ord.create') }, async (req) => {
+    const b: JsonBody = req.body ?? {}
     let businessId = b.businessId
     if (req.auth.memberType === 'client_user') businessId = req.auth.businessId
     if (!businessId) throw badRequest('businessId is required')
@@ -149,10 +150,10 @@ export default async function orderRoutes(app) {
 
       const orderId = uid()
       const code = orderCode(req.auth.workspaceId)
-      const channel = ['Portal', 'Phone', 'Email', 'Manual'].includes(b.channel)
+      const channel = oneOf(['Portal', 'Phone', 'Email', 'Manual'], b.channel)
         ? b.channel
         : (req.auth.memberType === 'client_user' ? 'Portal' : 'Manual')
-      const priority = ['Low', 'Normal', 'High'].includes(b.priority) ? b.priority : 'Normal'
+      const priority = oneOf(['Low', 'Normal', 'High'], b.priority) ? b.priority : 'Normal'
 
       db.prepare(`
         INSERT INTO orders (id, workspace_id, code, business_id, channel, priority, stage, notes, subtotal, vat_total, total)
@@ -192,7 +193,7 @@ export default async function orderRoutes(app) {
   })
 
   // ── POST /orders/:id/approve ── pending → approved
-  app.post('/orders/:id/approve', { preHandler: requirePerm('ord.approve') }, async (req) => {
+  app.post<{ Params: IdParams }>('/orders/:id/approve', { preHandler: requirePerm('ord.approve') }, async (req) => {
     const o = loadOrder(req)
     assertStage(o, 'pending')
     tx(() => {
@@ -208,11 +209,11 @@ export default async function orderRoutes(app) {
   })
 
   // ── POST /orders/:id/invoice ── approved → picking (+ creates invoice)
-  app.post('/orders/:id/invoice', { preHandler: requirePerm('fin.invoice') }, async (req) => {
+  app.post<{ Params: IdParams }>('/orders/:id/invoice', { preHandler: requirePerm('fin.invoice') }, async (req) => {
     const o = loadOrder(req)
     assertStage(o, 'approved')
     const invoice = tx(() => {
-      const biz = db.prepare('SELECT * FROM businesses WHERE id = ?').get(o.business_id)
+      const biz = db.prepare('SELECT * FROM businesses WHERE id = ?').get(o.business_id)!
       const invId = uid()
       const code = invoiceCodeFromOrder(o.code)
       const issue = today()
@@ -235,7 +236,7 @@ export default async function orderRoutes(app) {
   })
 
   // ── POST /orders/:id/pick ── picking → delivery (decrements physical stock)
-  app.post('/orders/:id/pick', { preHandler: requirePerm('inv.adjust') }, async (req) => {
+  app.post<{ Params: IdParams }>('/orders/:id/pick', { preHandler: requirePerm('inv.adjust') }, async (req) => {
     const o = loadOrder(req)
     assertStage(o, 'picking')
     tx(() => {
@@ -261,12 +262,12 @@ export default async function orderRoutes(app) {
   })
 
   // ── POST /orders/:id/assign-driver ── stays at "delivery", sets the driver
-  app.post('/orders/:id/assign-driver', { preHandler: requirePerm('log.assign') }, async (req) => {
+  app.post<{ Params: IdParams; Body: JsonBody }>('/orders/:id/assign-driver', { preHandler: requirePerm('log.assign') }, async (req) => {
     const o = loadOrder(req)
-    if (!['delivery'].includes(o.stage)) {
+    if (!oneOf(['delivery'], o.stage)) {
       throw unprocessable('WRONG_STAGE', 'order must be picked (stage "delivery") before a driver is assigned')
     }
-    const driverUserId = (req.body || {}).driverUserId
+    const driverUserId = req.body?.driverUserId
     const drv = db.prepare(`
       SELECT u.id, u.name FROM workspace_members wm JOIN users u ON u.id = wm.user_id
       WHERE wm.workspace_id = ? AND wm.user_id = ? AND wm.role_key = 'driver' AND wm.status != 'disabled'
@@ -282,10 +283,10 @@ export default async function orderRoutes(app) {
   })
 
   // ── POST /orders/:id/deliver ── delivery → delivered
-  app.post('/orders/:id/deliver', { preHandler: requirePerm('log.view') }, async (req) => {
+  app.post<{ Params: IdParams; Body: JsonBody }>('/orders/:id/deliver', { preHandler: requirePerm('log.view') }, async (req) => {
     const o = loadOrder(req)
     assertStage(o, 'delivery')
-    const body = req.body || {}
+    const body: JsonBody = req.body ?? {}
     tx(() => {
       const driver = o.driver_user_id || req.auth.userId
       db.prepare("UPDATE orders SET stage = 'delivered', driver_user_id = ?, delivered_at = datetime('now') WHERE id = ?")
@@ -297,7 +298,7 @@ export default async function orderRoutes(app) {
           signed_by_name = excluded.signed_by_name, notes = excluded.notes,
           exception = excluded.exception, delivered_at = datetime('now')
       `).run(o.id, body.signedByName || 'Signed on delivery', body.notes || null,
-        ['none', 'damaged', 'refused', 'partial'].includes(body.exception) ? body.exception : 'none', driver)
+        oneOf(['none', 'damaged', 'refused', 'partial'], body.exception) ? body.exception : 'none', driver)
       orderEvent(o.id, req.auth, {
         kind: 'delivered', fromStage: 'delivery', toStage: 'delivered',
         payload: { signed_by: body.signedByName || 'Signed on delivery' },
@@ -311,7 +312,7 @@ export default async function orderRoutes(app) {
   })
 
   // ── POST /orders/:id/cancel ── releases the stock reservation
-  app.post('/orders/:id/cancel', { preHandler: requirePerm('ord.approve') }, async (req) => {
+  app.post<{ Params: IdParams; Body: JsonBody }>('/orders/:id/cancel', { preHandler: requirePerm('ord.approve') }, async (req) => {
     const o = loadOrder(req)
     if (o.stage === 'delivered' || o.stage === 'cancelled') {
       throw unprocessable('WRONG_STAGE', `cannot cancel a ${o.stage} order`)
@@ -329,7 +330,7 @@ export default async function orderRoutes(app) {
         mv.run(uid(), req.auth.workspaceId, l.product_id, -l.qty, o.id, req.auth.userId)
       }
       db.prepare("UPDATE orders SET stage = 'cancelled', cancelled_by = ?, cancelled_at = datetime('now'), cancel_reason = ? WHERE id = ?")
-        .run(req.auth.userId, (req.body || {}).reason || 'cancelled', o.id)
+        .run(req.auth.userId, req.body?.reason || 'cancelled', o.id)
       // Void any linked, unpaid invoice and roll back the AR balance.
       const inv = db.prepare("SELECT * FROM invoices WHERE order_id = ? AND status IN ('draft','open')").get(o.id)
       if (inv) {

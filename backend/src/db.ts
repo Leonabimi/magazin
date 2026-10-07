@@ -1,5 +1,7 @@
-// db.js — SQLite connection + schema bootstrap.
+// db.ts — SQLite connection + schema bootstrap.
 import Database from 'better-sqlite3'
+import type { Statement } from 'better-sqlite3'
+import type { Row } from './types.ts'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,7 +13,13 @@ export const DB_PATH =
 
 mkdirSync(dirname(DB_PATH), { recursive: true })
 
-export const db = new Database(DB_PATH)
+// Statements return `Row` unless the call site names a precise row type:
+//   db.prepare<[string], UserRow>('SELECT * FROM users WHERE id = ?')
+type TypedDatabase = Omit<Database.Database, 'prepare'> & {
+  prepare<P extends unknown[] | object = unknown[], R = Row>(sql: string): Statement<P, R>
+}
+
+export const db = new Database(DB_PATH) as unknown as TypedDatabase
 db.pragma('journal_mode = WAL')
 db.pragma('foreign_keys = ON')
 
@@ -26,6 +34,6 @@ export function migrate() {
 migrate()
 
 // Run a function inside a transaction. better-sqlite3 transactions are sync.
-export function tx(fn) {
+export function tx<T>(fn: () => T): T {
   return db.transaction(fn)()
 }
