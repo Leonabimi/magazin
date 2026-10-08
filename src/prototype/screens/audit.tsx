@@ -6,8 +6,8 @@ import api from '../../api.ts'
 import { EmptyState, FilterChips, PageHead, SearchBox } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp } from '../runtime.ts'
-import { fmtDate } from '../format.ts'
-import { locale, t, tMsg } from '../../i18n.ts'
+import { fmtDate, hm } from '../format.ts'
+import { t, tMsg } from '../../i18n.ts'
 
 const AREAS = [
   { id: "all", label: t("Everything") },
@@ -74,7 +74,7 @@ function AuditLogScreen({ embedded = false }: { embedded?: boolean } = {}) {
                   <div className="audit-msg">{tMsg(r.message)}</div>
                   <div className="audit-meta">{r.actor_name} · <span className="mono">{r.kind}</span></div>
                 </div>
-                <time className="audit-time tnum" dateTime={r.at}>{new Date(r.at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}</time>
+                <time className="audit-time tnum" dateTime={r.at}>{hm(r.at)}</time>
               </div>
             ))}
           </div>

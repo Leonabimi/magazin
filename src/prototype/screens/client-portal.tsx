@@ -11,7 +11,7 @@ import { Avatar, Icon, Pill, Pipeline } from '../ui.tsx'
 import { mzApp, toast as notify } from '../runtime.ts'
 import { printInvoice } from '../invoice-print.ts'
 import { BrandMark, MobileBar, NavScrim, TabBar } from './shared.tsx'
-import { eur, eur0, fmtDate } from '../format.ts'
+import { eur, eur0, fmtDate, hm } from '../format.ts'
 import { t, tn } from '../../i18n.ts'
 
 function ClientPortal({ user, businesses, setBusinesses, products, setProducts, orders, setOrders, onSignOut }) {
@@ -116,7 +116,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
     const total = lines.reduce((s,l)=>s+l.price*l.qty,0);
     setOrders(prev => [...prev, {
       id, clientId: biz.id, client: biz, total: Math.round(total*100)/100, items: lines.reduce((s,l)=>s+l.qty,0),
-      placed: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      placed: hm(new Date()),
       channel: "Portal", priority: "Normal", stage: "pending", driver: null, lines,
     }]);
     // Reserve stock immediately (decrements available, leaves on-hand until pick)
@@ -266,7 +266,6 @@ function MyOrdersView({ orders, onOpen }) {
   );
 }
 
-const hm = (iso) => iso ? new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null;
 function trackLine(o) {
   if (o.stage === "delivery") return `${o.driver ? t("On the way with {driver}", { driver: o.driver }) : t("On the way")}${o.pickedAt ? ` · ${t("left the warehouse {when}", { when: `${fmtDate(o.pickedAt, { year: false })} ${hm(o.pickedAt)}` })}` : ""}`;
   if (o.stage === "picking") return `${t("Invoiced")}${o.invoicedAt ? ` ${fmtDate(o.invoicedAt, { year: false })}` : ""} · ${t("being picked in the warehouse")}`;

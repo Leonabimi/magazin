@@ -258,14 +258,14 @@ function WeeklyRecapBody({ onClose, businesses, products, orders }) {
   const quiet = businesses.filter(b => now - (lastOrder.get(b.id) || 0) > 14 * DAY).slice(0, 5);
   const lowStock = products.filter(p => p.par && p.stock <= p.par).slice(0, 5);
   const stuck = orders.filter(o => ["approved", "picking", "delivery"].includes(o.stage) && now - at(o) > 2 * DAY).slice(0, 5);
-  const from = new Date(now - 6 * DAY).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-  const to = new Date(now).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const from = fmtDate(new Date(now - 6 * DAY), { year: false });
+  const to = fmtDate(new Date(now), { year: false });
 
   return (
     <Modal onClose={onClose} title={t("Weekly recap")} sub={`${from} – ${to} · ${t("last 7 days")}`}>
       <div className="recap">
         <div className="recap-kpis">
-          <div className="recap-kpi"><span className="lbl">{t("Revenue (7d)")}</span><span className="val">€{Math.round(total).toLocaleString()}</span></div>
+          <div className="recap-kpi"><span className="lbl">{t("Revenue (7d)")}</span><span className="val">{eur0(total)}</span></div>
           <div className="recap-kpi"><span className="lbl">{t("Orders (7d)")}</span><span className="val">{week.length}</span></div>
           <div className="recap-kpi"><span className="lbl">{t("Ordering clients")}</span><span className="val">{byClient.size}<small style={{ fontSize: 13, color: "var(--ink-3)" }}> / {businesses.length}</small></span></div>
           <div className="recap-kpi"><span className="lbl">{t("Low-stock SKUs")}</span><span className="val" style={{ color: lowStock.length ? "var(--danger)" : "inherit" }}>{lowStock.length}</span></div>

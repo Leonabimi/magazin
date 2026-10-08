@@ -6,12 +6,12 @@ import * as React from 'react'
 import { STAGES, computeOrderTotals } from '../data.tsx'
 import { FormField } from './shared.tsx'
 import { Icon, Pill, Pipeline } from '../ui.tsx'
-import { eur, fmtDate, km } from '../format.ts'
+import { eur, fmtDate, hm, km } from '../format.ts'
 import { RouteMap } from './route-map.tsx'
 import { depotCity, fmtDuration, googleMapsStopUrl, orderStop, usePlannedRoute } from './route-plan.ts'
 import { walkOrder, warehouseLayout } from './warehouse-layout.ts'
 import { standardVat } from '../country.ts'
-import { locale, t, tn } from '../../i18n.ts'
+import { t, tn } from '../../i18n.ts'
 
 function OrderDetail(props) {
   return props.order ? <OrderDrawer {...props} /> : null;
@@ -26,7 +26,7 @@ function ago(iso, now) {
   return `${Math.round(m / 1440)}d`;
 }
 const STATUS_LABEL = { open: "Open", paid: "Paid", void: "Void", draft: "Draft" };
-const when = (iso) => iso ? `${fmtDate(iso)} · ${new Date(iso).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}` : null;
+const when = (iso) => iso ? `${fmtDate(iso)} · ${hm(iso)}` : null;
 
 // Split from OrderDetail so the hooks below always run in the same order.
 function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, products = [], businesses = [], invoices = null }) {

@@ -106,7 +106,7 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
                 <td className="mono"><b>{o.id}</b></td>
                 <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={26} /><div><div style={{ fontWeight: 500, fontSize: 13 }}>{o.client.name}</div><div style={{ fontSize: 11, color: "var(--ink-3)" }}>{o.client.city}</div></div></div></td>
                 <td>{o.items}</td>
-                <td className="mono"><b>€{o.total.toFixed(2)}</b></td>
+                <td className="mono"><b>{eur(o.total)}</b></td>
                 <td>{o.priority === "High" ? <Pill kind="warn">{t("High")}</Pill> : <Pill>{t("Normal")}</Pill>}</td>
                 <td>
                   <select className="mini-select" defaultValue="" onChange={e => e.target.value && dispatch(o.id, e.target.value)}>
@@ -129,7 +129,7 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
               <td className="mono"><b>{o.id}</b></td>
               <td>{o.client.name}</td>
               <td>{o.driver || "—"}</td>
-              <td className="mono"><b>€{o.total.toFixed(2)}</b></td>
+              <td className="mono"><b>{eur(o.total)}</b></td>
               <td style={{ fontSize: 12.5, color: "var(--ink-3)" }}>{o.deliveredAt ? fmtDate(o.deliveredAt) : o.placed}</td>
               <td style={{ textAlign: "right" }}><Pill kind="ok" dot>{t("Delivered")}</Pill></td>
             </tr>

@@ -280,9 +280,9 @@ function MockInvoices({ orders, setOrders }) {
     } />
     <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div className="kpi-grid">
-        <div className="kpi"><div className="kpi-lbl">{t("Outstanding")}</div><div className="kpi-val tnum">€{totalOpen.toFixed(0)}</div><div className="kpi-foot">{t("awaiting payment")}</div><div className="kpi-ic"><Icon name="invoice" size={20} /></div></div>
-        <div className="kpi"><div className="kpi-lbl">{t("Drafts")}</div><div className="kpi-val tnum">€{totalDraft.toFixed(0)}</div><div className="kpi-foot">{t("to be sent")}</div><div className="kpi-ic"><Icon name="book" size={20} /></div></div>
-        <div className="kpi"><div className="kpi-lbl">{t("Paid (30d)")}</div><div className="kpi-val tnum">€{totalPaid.toFixed(0)}</div><div className="kpi-foot">across {invoices.filter(i => i.status === "paid").length} invoices</div><div className="kpi-ic"><Icon name="check" size={20} /></div></div>
+        <div className="kpi"><div className="kpi-lbl">{t("Outstanding")}</div><div className="kpi-val tnum">{eur0(totalOpen)}</div><div className="kpi-foot">{t("awaiting payment")}</div><div className="kpi-ic"><Icon name="invoice" size={20} /></div></div>
+        <div className="kpi"><div className="kpi-lbl">{t("Drafts")}</div><div className="kpi-val tnum">{eur0(totalDraft)}</div><div className="kpi-foot">{t("to be sent")}</div><div className="kpi-ic"><Icon name="book" size={20} /></div></div>
+        <div className="kpi"><div className="kpi-lbl">{t("Paid (30d)")}</div><div className="kpi-val tnum">{eur0(totalPaid)}</div><div className="kpi-foot">{tn(invoices.filter(i => i.status === "paid").length, "across 1 invoice", "across {n} invoices")}</div><div className="kpi-ic"><Icon name="check" size={20} /></div></div>
         <div className="kpi"><div className="kpi-lbl">{t("Avg DSO")}</div><div className="kpi-val tnum">22d</div><div className="kpi-foot">{t("below 30d target")}</div><div className="kpi-ic"><Icon name="clock" size={20} /></div></div>
       </div>
 
@@ -306,9 +306,9 @@ function MockInvoices({ orders, setOrders }) {
               <td className="mono">{inv.order.id}</td>
               <td>{inv.issued}</td>
               <td>{inv.due}</td>
-              <td className="mono">€{sub.toFixed(2)}</td>
-              <td className="mono">€{vat.toFixed(2)}</td>
-              <td className="mono"><b>€{inv.order.total.toFixed(2)}</b></td>
+              <td className="mono">{eur(sub)}</td>
+              <td className="mono">{eur(vat)}</td>
+              <td className="mono"><b>{eur(inv.order.total)}</b></td>
               <td>{inv.status === "paid" ? <Pill kind="ok" dot>{t("Paid")}</Pill> : inv.status === "open" ? <Pill kind="warn" dot>{t("Open")}</Pill> : <Pill kind="accent" dot>{t("Draft")}</Pill>}</td>
               <td style={{ textAlign: "right" }}>
                 <button className="btn btn-sm" onClick={e => { e.stopPropagation(); setOpenInv(inv); }}><Icon name="eye" size={11} />{t("View")}</button>
@@ -361,16 +361,16 @@ function InvoicePreview({ inv, onClose }) {
         <table className="inv-doc-tbl">
           <thead><tr><th>{t("SKU")}</th><th>{t("Description")}</th><th style={{ textAlign: "right" }}>{t("Qty")}</th><th style={{ textAlign: "right" }}>{t("Unit")}</th><th style={{ textAlign: "right" }}>{t("Subtotal")}</th></tr></thead>
           <tbody>{o.lines.map(l => (
-            <tr key={l.sku}><td className="mono">{l.sku}</td><td>{l.name}</td><td style={{ textAlign: "right" }} className="mono">{l.qty}</td><td style={{ textAlign: "right" }} className="mono">€{l.price.toFixed(2)}</td><td style={{ textAlign: "right" }} className="mono"><b>€{(l.price * l.qty).toFixed(2)}</b></td></tr>
+            <tr key={l.sku}><td className="mono">{l.sku}</td><td>{l.name}</td><td style={{ textAlign: "right" }} className="mono">{l.qty}</td><td style={{ textAlign: "right" }} className="mono">{eur(l.price)}</td><td style={{ textAlign: "right" }} className="mono"><b>{eur(l.price * l.qty)}</b></td></tr>
           ))}</tbody>
         </table>
 
         <div className="inv-doc-totals">
-          <div><span>{t("Subtotal")}</span><span className="mono">€{totals.subtotal.toFixed(2)}</span></div>
+          <div><span>{t("Subtotal")}</span><span className="mono">{eur(totals.subtotal)}</span></div>
           {Object.entries(byRate).sort((a,b) => +a[0] - +b[0]).map(([rate, val]) => (
-            <div key={rate}><span>VAT {rate}%</span><span className="mono">€{val.toFixed(2)}</span></div>
+            <div key={rate}><span>{t("VAT {rate}%", { rate })}</span><span className="mono">{eur(val)}</span></div>
           ))}
-          <div className="grand"><span>{t("Total due")}</span><span className="mono">€{totals.total.toFixed(2)}</span></div>
+          <div className="grand"><span>{t("Total due")}</span><span className="mono">{eur(totals.total)}</span></div>
         </div>
 
         <div className="inv-doc-foot">

@@ -38,6 +38,12 @@ export function fmtDate(v: DateLike, { year = true } = {}): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${year ? ' ' + d.getFullYear() : ''}`
 }
 
+/** Clock time, 24-hour as in Kosovo and Europe: "14:05". */
+export function hm(v: DateLike): string {
+  const d = toDate(v)
+  return isNaN(d.getTime()) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
 const MONTHS_LONG = lang === 'sq'
   ? ['janar', 'shkurt', 'mars', 'prill', 'maj', 'qershor', 'korrik', 'gusht', 'shtator', 'tetor', 'nëntor', 'dhjetor']
   : ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']

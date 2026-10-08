@@ -6,7 +6,7 @@ import api from '../../api.ts'
 import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
-import { eur, int } from '../format.ts'
+import { eur, eur0, int } from '../format.ts'
 import { standardVat, vatChoices } from '../country.ts'
 import { ExportProductsButton, ImportProductsModal } from './product-import.tsx'
 import { lang, t, tn } from '../../i18n.ts'
@@ -329,9 +329,9 @@ function ProductForm({ initial, onSubmit, onClose }) {
           <FormField label={t("Image URL")}><input value={f.image} onChange={e => set("image", e.target.value)} placeholder={t("https://…")} /></FormField>
           <div className="pf-prev">
             <div className="pf-prev-row"><span>{t("Margin")}</span><b className="mono">{margin ? `${margin.toFixed(1)}%` : "—"}</b></div>
-            <div className="pf-prev-row"><span>{t("Price inc. VAT")}</span><b className="mono">{priceIncVat ? `€${priceIncVat.toFixed(2)}` : "—"}</b></div>
-            <div className="pf-prev-row"><span>{t("Case price")}</span><b className="mono">{(+f.price && +f.unitsPerCase) ? `€${(+f.price * +f.unitsPerCase).toFixed(2)}` : "—"}</b></div>
-            <div className="pf-prev-row"><span>{t("Stock value")}</span><b className="mono">{(+f.cost && +f.stock) ? `€${(+f.cost * +f.stock).toFixed(0)}` : "—"}</b></div>
+            <div className="pf-prev-row"><span>{t("Price inc. VAT")}</span><b className="mono">{priceIncVat ? eur(priceIncVat) : "—"}</b></div>
+            <div className="pf-prev-row"><span>{t("Case price")}</span><b className="mono">{(+f.price && +f.unitsPerCase) ? eur(+f.price * +f.unitsPerCase) : "—"}</b></div>
+            <div className="pf-prev-row"><span>{t("Stock value")}</span><b className="mono">{(+f.cost && +f.stock) ? eur0(+f.cost * +f.stock) : "—"}</b></div>
           </div>
         </aside>
 

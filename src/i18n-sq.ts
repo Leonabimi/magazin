@@ -1203,4 +1203,7 @@ export const SQ: Record<string, string> = {
   "Platinum": "Platin",
   "Active": "Aktive",
   "Disabled": "Çaktivizuar",
+  "VAT {rate}%": "TVSH {rate}%",
+  "across 1 invoice": "nga 1 faturë",
+  "across {n} invoices": "nga {n} fatura",
 }
