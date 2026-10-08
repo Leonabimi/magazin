@@ -23,6 +23,7 @@ import { monthYear } from './format.ts'
 import { t as tr, tMsg, tn } from '../i18n.ts'
 import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
 import { lazyScreen, preload } from './lazy.ts'
+import { forgetPush, setupPush, useOrderFromPush } from '../native-push.ts'
 
 // Each portal and owner screen loads on first use (see lazy.ts).
 const ClientPortal = lazyScreen(() => import('./screens/client-portal.tsx'), 'ClientPortal')
@@ -166,6 +167,14 @@ function App() {
       if (after) announce(user, before, after);
     });
   }, [live, reload, user]);
+  // Notifications with the app closed (phone app, when the server has push keys).
+  React.useEffect(() => { if (live) setupPush(user); }, [live, user]);
+  // A tapped notification on the owner's phone: go to Orders, which opens it.
+  React.useEffect(() => {
+    const toOrders = () => setRoute("orders");
+    window.addEventListener("mz:open-order", toOrders);
+    return () => window.removeEventListener("mz:open-order", toOrders);
+  }, []);
   const waiting = needsMe(user, orders).length;
   React.useEffect(() => { setBadge(live ? waiting : 0); }, [live, waiting]);
 
@@ -175,11 +184,11 @@ function App() {
     let hiddenAt = 0;
     const onVis = () => {
       if (document.hidden) hiddenAt = Date.now();
-      else if (hiddenAt && Date.now() - hiddenAt > 60000) reload();
+      else if (hiddenAt && Date.now() - hiddenAt > 60000) { reload(); setupPush(user); }
     };
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
-  }, [live, reload]);
+  }, [live, reload, user]);
 
   React.useEffect(() => {
     mzApp.current = { get live() { return live; }, reload, user };
@@ -232,6 +241,7 @@ function App() {
 
   // Sign-out forgets the token and this user's data, then returns to sign-in.
   function signOut() {
+    forgetPush();   // reads the session token before logout() clears it
     api.logout();
     clearSession();
     setEmployees(SEED_EMPLOYEES || []); setBusinesses(SEED_CLIENTS || []); setProducts(SEED_PRODUCTS || []);
@@ -466,6 +476,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
   const [biz, setBiz] = React.useState("all");
   const [sel, setSel] = React.useState(new Set());
   const [openOrder, setOpenOrder] = React.useState(null);
+  useOrderFromPush(orders, setOpenOrder);
   const fn = SAVED_VIEWS.find(v => v.id === view)?.fn || (() => true);
   const visible = orders.filter(fn);
 

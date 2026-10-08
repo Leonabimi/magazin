@@ -11,6 +11,7 @@ import { permsFor, ROLE_NAMES, isRoleKey } from '../permissions.ts'
 import type { MemberRow, UserRow } from '../types.ts'
 import { logActivity } from '../events.ts'
 import { countryOf } from '../countries.ts'
+import { forgetDevice, forgetUserDevices, pushPlatforms, registerDevice } from '../push.ts'
 import { assertNotLocked, clearFailures, recordFailure } from '../ratelimit.ts'
 
 const AVATAR_COLORS = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C']
@@ -54,6 +55,7 @@ function meBundle(member: MemberRow) {
     business,
     permissions: perms,
     perms,
+    push: pushPlatforms(),   // phone platforms this server can notify (push.ts)
   }
 }
 
@@ -91,6 +93,7 @@ function anonymiseLogin(userId: string) {
       avatar_color = NULL, password_hash = '!', token_version = token_version + 1, last_login_at = NULL
     WHERE id = ?
   `).run(userId)
+  forgetUserDevices(userId)
 }
 
 /** Deletes a login outright, or anonymises it when another workspace's records still point at it. */
@@ -165,6 +168,20 @@ export default async function authRoutes(app: FastifyInstance) {
     }
     const bundle = meBundle(member)
     return { token: signToken(member), ...bundle }
+  })
+
+  // ── POST /push/devices ── this phone wants notifications (push.ts)
+  app.post<{ Body: { token?: string; platform?: string; lang?: string } }>('/push/devices', { preHandler: requireAuth }, async (req) => {
+    const { token, platform, lang } = req.body ?? {}
+    if (typeof token !== 'string' || token.length < 20 || token.length > 4096) throw badRequest('token is required')
+    if (platform !== 'android' && platform !== 'ios') throw badRequest('platform must be android or ios')
+    registerDevice(req.auth.userId, req.auth.workspaceId, token, platform, String(lang || 'en'))
+    return { ok: true, push: pushPlatforms().includes(platform) }
+  })
+  // ── POST /push/devices/forget ── signing out on this phone
+  app.post<{ Body: { token?: string } }>('/push/devices/forget', { preHandler: requireAuth }, async (req) => {
+    if (typeof req.body?.token === 'string') forgetDevice(req.body.token, req.auth.userId)
+    return { ok: true }
   })
 
   // ── POST /auth/password ── change your own password (needs the current one)

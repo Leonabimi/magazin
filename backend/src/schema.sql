@@ -244,3 +244,14 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (workspace_id, key, scope)
 );
+
+-- Phones that get notifications while the app is closed (push.ts).
+CREATE TABLE IF NOT EXISTS push_devices (
+  token        TEXT PRIMARY KEY,
+  user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  platform     TEXT NOT NULL CHECK (platform IN ('android','ios')),
+  lang         TEXT NOT NULL DEFAULT 'en',
+  updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_push_user ON push_devices (workspace_id, user_id);

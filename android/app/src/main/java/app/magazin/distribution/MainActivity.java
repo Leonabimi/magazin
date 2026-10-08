@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         // Magazin's own native plugins (app-local, not from npm).
         registerPlugin(PrintPlugin.class);
         registerPlugin(FilesPlugin.class);
+        registerPlugin(PushSetupPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

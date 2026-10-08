@@ -13,6 +13,7 @@ import { printInvoice } from '../invoice-print.ts'
 import { BrandMark, MobileBar, NavScrim, TabBar } from './shared.tsx'
 import { eur, eur0, fmtDate, hm } from '../format.ts'
 import { t, tn } from '../../i18n.ts'
+import { useOrderFromPush } from '../../native-push.ts'
 
 function ClientPortal({ user, businesses, setBusinesses, products, setProducts, orders, setOrders, onSignOut }) {
   const biz = user.biz || businesses[0];
@@ -30,6 +31,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   const [cartOpen, setCartOpen] = React.useState(false);
   const [toast, setToast] = React.useState(null);
   const [openOrder, setOpenOrder] = React.useState(null);
+  useOrderFromPush(orders, setOpenOrder);
   const [openProduct, setOpenProduct] = React.useState(null);
   const [placing, setPlacing] = React.useState(false);
   const placingRef = React.useRef(false);   // synchronous double-submit guard

@@ -2,6 +2,7 @@
 import { db } from './db.ts'
 import { uid } from './util.ts'
 import type { Actor } from './types.ts'
+import { orderPush } from './push.ts'
 
 const logStmt = db.prepare(`
   INSERT INTO activity_log (id, workspace_id, actor_user_id, actor_name, kind, severity, message, ref)
@@ -40,4 +41,5 @@ export function orderEvent(orderId: string, auth: Actor, { kind, fromStage = nul
     to_stage: toStage,
     payload: payload ? JSON.stringify(payload) : null,
   })
+  orderPush(orderId, kind, auth.userId || null)
 }

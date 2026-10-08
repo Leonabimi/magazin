@@ -8,6 +8,7 @@ import type { Perm } from './permissions.ts'
 import type { MemberRow, UserRow } from './types.ts'
 import { permsFor } from './permissions.ts'
 import { unauthorized, forbidden } from './util.ts'
+import { forgetUserDevices } from './push.ts'
 
 const DEFAULT_SECRET = 'magazin-dev-secret-change-me'
 export const JWT_SECRET = process.env.JWT_SECRET || DEFAULT_SECRET
@@ -73,6 +74,7 @@ export function tempPassword(): string {
 export function setPassword(userId: string, pw: string): void {
   db.prepare('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?')
     .run(hashPassword(pw), userId)
+  forgetUserDevices(userId) // signed-out phones stop getting notifications; the current one registers again
 }
 
 /** True when a stored hash should be upgraded to the current Argon2id settings. */

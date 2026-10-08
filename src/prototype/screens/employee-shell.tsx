@@ -18,6 +18,7 @@ import { RouteMap } from './route-map.tsx'
 import { depotCity, fmtDuration, googleMapsStopUrl, googleMapsUrl, orderStop, usePlannedRoute } from './route-plan.ts'
 import { displayName, eur, eur0, fmtDate, initials, int, km, matches } from '../format.ts'
 import { t, tn } from '../../i18n.ts'
+import { useOrderFromPush } from '../../native-push.ts'
 
 const ROLE_THEME = {
   manager:   { name: t("General Manager"), glyph: "★", color: "linear-gradient(135deg,#3B82F6,#1E3A8A)", action: t("Approve"),          done: t("approved"),  from: "pending",   to: "approved" },
@@ -41,6 +42,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
   const [pwOpen, setPwOpen] = React.useState(false);
   const [route, setRoute] = React.useState("tasks");
   const [open, setOpen] = React.useState(null);
+  useOrderFromPush(rawOrders, setOpen);
 
   const [sel, setSel] = React.useState(new Set());
   const [filter, setFilter] = React.useState("all");

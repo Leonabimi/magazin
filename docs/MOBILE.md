@@ -143,8 +143,46 @@ open the site in Safari → Share → **Add to Home Screen**.
 - **Live updates:** while the app is open, new work for the signed-in person
   shows up within 30 seconds, with a toast and a short vibration (see
   `src/prototype/live.ts`). The app stops checking in the background to save
-  battery. Push notifications to a closed app need Firebase (Android) or APNs
-  (iOS) and are not set up yet.
+  battery. With the app closed, push notifications take over (below).
+- **Push notifications:** when an order moves, whoever acts next gets a
+  notification in their phone's language:
+
+  | Step | Who is notified |
+  |---|---|
+  | New order | the owner and managers |
+  | Approved | finance |
+  | Invoiced | the warehouse |
+  | Picked | the assigned driver (or every driver), and the shop: "on its way" |
+  | Delivered | the shop |
+
+  Tapping a notification opens that order. Signing out, a password change or reset, or a deleted
+  account stops the notifications on that phone. Code: `backend/src/push.ts` (server) and
+  `src/native-push.ts` (app). The app asks for permission only when the server is set up for that
+  platform.
+
+### Setting up push notifications
+
+**Android (Firebase Cloud Messaging, free):**
+1. In the [Firebase console](https://console.firebase.google.com), create a project and add an
+   Android app with the package name `app.magazin.distribution`.
+2. Download `google-services.json`:
+   - For local builds, put it in `android/app/`. It is gitignored.
+   - For CI, store its contents in the `GOOGLE_SERVICES_JSON` repository secret.
+   Builds without it work normally, without push.
+3. *Project settings → Service accounts → Generate new private key*. Give the downloaded
+   JSON to the server as `FCM_SERVICE_ACCOUNT`, either the JSON text or a path to the file.
+
+**iPhone (APNs, with an Apple Developer account):**
+1. *Certificates, Identifiers & Profiles → Keys*: create a key with *Apple Push Notifications
+   service*, then download the `.p8` file.
+2. Set these on the server:
+   - `APNS_KEY`: the `.p8` text or its path.
+   - `APNS_KEY_ID`, `APNS_TEAM_ID`.
+   - `APNS_TOPIC=app.magazin.distribution`.
+   - `APNS_SANDBOX=1` while testing builds run from Xcode.
+3. The Xcode project already has the Push Notifications entitlement (`App.entitlements`).
+
+With Docker: `docker run … -e FCM_SERVICE_ACCOUNT="$(cat firebase-key.json)" magazin`.
 
 ## 5. Before submitting to Google Play or the App Store
 

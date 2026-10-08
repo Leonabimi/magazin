@@ -171,6 +171,9 @@ const api = {
   /** Owner: deletes the workspace (confirm = its name). Others: closes their own login. */
   deleteAccount(password: string, confirm?: string) { return this.post('/auth/delete-account', { password, confirm }) },
   logout() { this.token = null; orderSync.cursor = null },
+  /** This phone's push token, so the server can notify it with the app closed (native-push.ts). */
+  registerPush(token: string, platform: string, lang: string) { return this.post('/push/devices', { token, platform, lang }) },
+  forgetPush(token: string) { return this.post('/push/devices/forget', { token }) },
   /** Short version stamp of everything this login can see; changes on any write (see live.ts). */
   pulse(): Promise<{ v: string }> { return this.get('/pulse') },
 

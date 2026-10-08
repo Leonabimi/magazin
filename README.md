@@ -58,6 +58,11 @@ The API serves the built web app at `/` and itself at `/api`. Put it behind
 HTTPS. The image is a client build (`VITE_DEMO=0`), so it has no demo
 accounts and never falls back to sample data. See `docs/MOBILE.md`.
 
+Phone notifications with the app closed need Firebase (Android) and/or APNs
+(iPhone) keys on the server: `FCM_SERVICE_ACCOUNT`, `APNS_*`. See
+`docs/MOBILE.md` → *Setting up push notifications*. Without them the apps
+still update every 30 s while open.
+
 ## Phone app
 
 - **Installable web app:** open the site on a phone → **Install the app** (or Add to Home Screen on iPhone).
