@@ -10,7 +10,7 @@
 // Linux CI runs it under xvfb-run.
 import { _electron as electron } from '@playwright/test'
 import { createRequire } from 'node:module'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -112,6 +112,14 @@ try {
   await page.locator('.sb-item:has-text("Orders")').first().click()
   await page.waitForTimeout(1500)
   await shot('owner-orders')
+
+  step('exports save as files')
+  await page.locator('.sb-item:has-text("Products")').first().click()
+  await page.waitForTimeout(800)
+  await page.click('button:has-text("Export")')
+  let saved = false
+  for (let i = 0; i < 10 && !saved; i++) { await page.waitForTimeout(300); saved = readdirSync(profile).some(f => /^products-.*\.csv$/.test(f)) }
+  check(saved, 'Products → Export saved a CSV file')
 
   step('external links leave the app')
   const before = page.url()

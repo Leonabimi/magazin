@@ -77,6 +77,9 @@ from a Mac, and Linux packages from Linux. CI does all three.
   toast. If the window is in the background, you also get a system notification,
   and the Dock or taskbar icon shows the count (Windows flashes the taskbar
   button). See `src/prototype/live.ts`.
+- **Files:** CSV exports open a Save dialog in Downloads, and the file is
+  shown in its folder afterwards. Invoices print through the system print
+  dialog, which can also save as PDF.
 - **Links leave the app:** websites, `mailto:` and `tel:` links open in the
   browser, mail app or phone app. The app window only ever shows Magazin.
 - **Locked down:** the page has no Node.js or file access (`contextIsolation`,

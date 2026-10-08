@@ -108,6 +108,21 @@ function createWindow() {
   win.loadURL(DEV_URL || `${ORIGIN}/`)
 }
 
+/**
+ * Downloads (CSV exports, the import template): a Save dialog that starts in
+ * Downloads, then the file is shown in its folder. Tests save silently.
+ */
+function handleDownloads() {
+  session.defaultSession.on('will-download', (_e, item) => {
+    const target = join(process.env.MAGAZIN_TEST ? app.getPath('userData') : app.getPath('downloads'), item.getFilename())
+    if (process.env.MAGAZIN_TEST) item.setSavePath(target)
+    else item.setSaveDialogOptions({ defaultPath: target })
+    item.once('done', (_ev, state) => {
+      if (state === 'completed' && !process.env.MAGAZIN_TEST) shell.showItemInFolder(item.getSavePath())
+    })
+  })
+}
+
 /** Only what the app uses: notifications, clipboard, full screen. */
 function lockDownPermissions() {
   const allowed = new Set(['notifications', 'clipboard-sanitized-write', 'fullscreen'])
@@ -168,6 +183,7 @@ app.whenReady().then(() => {
   })
   serveWeb()
   lockDownPermissions()
+  handleDownloads()
   buildMenu()
   createWindow()
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow() })
