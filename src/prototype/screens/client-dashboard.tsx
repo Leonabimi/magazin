@@ -93,7 +93,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
           <div className="cdash-hero-grid" />
         </div>
         <div className="cdash-hero-body">
-          <div className="cdash-hero-eyebrow"><span className="dot" />{monthLabel} · {t("{tier} tier", { tier: biz.tier })}</div>
+          <div className="cdash-hero-eyebrow"><span className="dot" />{monthLabel} · {t("{tier} tier", { tier: t(biz.tier) })}</div>
           <h1>{t("Hello, {name}", { name: displayName(biz.name) })}</h1>
           <p>{tn(myOrders.length, "1 order", "{n} orders")} · {t("{amount} spent", { amount: eur0(totalSpend) })}</p>
           <div className="cdash-hero-cta">

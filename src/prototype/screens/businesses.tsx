@@ -73,7 +73,7 @@ function BusinessesScreen({ businesses, setBusinesses }) {
 
   const TIERS = ["Platinum", "Gold", "Silver", "Bronze"];
   const tierOpts = [{ id: "all", label: t("All tiers"), count: businesses.length },
-    ...TIERS.filter(tier => businesses.some(b => b.tier === tier)).map(tier => ({ id: tier, label: tier, count: businesses.filter(b => b.tier === tier).length }))];
+    ...TIERS.filter(tier => businesses.some(b => b.tier === tier)).map(tier => ({ id: tier, label: t(tier), count: businesses.filter(b => b.tier === tier).length }))];
   const used = (b) => Number(b.balance || 0);
   const pct = (b) => Number(b.limit) > 0 ? Math.min(100, (used(b) / Number(b.limit)) * 100) : 0;
   const ql = q.trim().toLowerCase();
@@ -108,7 +108,7 @@ function BusinessesScreen({ businesses, setBusinesses }) {
                   <div style={{ fontWeight: 600, fontSize: 14 }}>{b.name}</div>
                   <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{b.city}{b.contact ? ` · ${b.contact}` : ""}</div>
                 </div>
-                <Pill kind={b.tier === "Platinum" ? "accent" : b.tier === "Gold" ? "warn" : ""}>{b.tier}</Pill>
+                <Pill kind={b.tier === "Platinum" ? "accent" : b.tier === "Gold" ? "warn" : ""}>{t(b.tier)}</Pill>
               </div>
               <div className="credit">
                 <div className="credit-row"><span>{t("Credit used")}</span><b className="tnum">{eur0(used(b))} <small>{t("of {amount}", { amount: eur0(b.limit) })}</small></b></div>
@@ -170,7 +170,7 @@ function PortalLogins({ biz, onClose }) {
             <div key={c.id} className="rank-item">
               <Avatar name={c.name} color={biz.color} size={30} />
               <span className="rank-txt"><b>{c.name}</b><small>{c.email}</small></span>
-              <Pill kind={c.status === "active" ? "ok" : ""}>{c.status}</Pill>
+              <Pill kind={c.status === "active" ? "ok" : ""}>{t(c.status === "active" ? "Active" : c.status === "disabled" ? "Disabled" : c.status)}</Pill>
               <ResetPasswordButton memberId={c.id} name={c.name} />
             </div>
           ))}
@@ -236,7 +236,7 @@ function BusinessForm({ initial, onSubmit, onClose }) {
       <FormField label={t("Tier")}>
         <div className="seg" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3,1fr)" }}>
           {["Silver","Gold","Platinum"].map(tt => (
-            <button key={tt} type="button" aria-pressed={tier === tt} onClick={() => setTier(tt)}>{tt}</button>
+            <button key={tt} type="button" aria-pressed={tier === tt} onClick={() => setTier(tt)}>{t(tt)}</button>
           ))}
         </div>
       </FormField>

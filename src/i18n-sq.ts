@@ -1195,4 +1195,12 @@ export const SQ: Record<string, string> = {
 
   // ── Owner: pipeline ───────────────────────────────────────────────────
   "{n} open": "{n} të hapura",
+
+  // ── Tiers, statuses ───────────────────────────────────────────────────
+  "Bronze": "Bronz",
+  "Silver": "Argjend",
+  "Gold": "Ar",
+  "Platinum": "Platin",
+  "Active": "Aktive",
+  "Disabled": "Çaktivizuar",
 }

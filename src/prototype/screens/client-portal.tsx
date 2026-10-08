@@ -150,7 +150,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
           <Avatar name={biz.name} color={biz.color} size={34} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{biz.name}</div>
-            <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{biz.city} · {biz.tier}</div>
+            <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{biz.city} · {t(biz.tier)}</div>
           </div>
         </div>
 
@@ -372,7 +372,7 @@ function ClientAccountView({ biz, orders, user, onChangePassword, onDeleteAccoun
         <div className="od-section"><h3>{t("Business")}</h3><div className="od-kv">
           <div><div className="lbl">{t("Name")}</div><div className="val">{biz.name}</div></div>
           <div><div className="lbl">{t("City")}</div><div className="val">{biz.city}</div></div>
-          <div><div className="lbl">{t("Tier")}</div><div className="val">{biz.tier}</div></div>
+          <div><div className="lbl">{t("Tier")}</div><div className="val">{t(biz.tier)}</div></div>
           <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{eur0(biz.limit||0)}</div></div>
           <div><div className="lbl">{t("Contact")}</div><div className="val">{biz.contact || "—"}</div></div>
           <div><div className="lbl">{t("Email")}</div><div className="val">{biz.email || "—"}</div></div>

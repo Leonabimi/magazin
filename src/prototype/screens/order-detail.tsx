@@ -153,7 +153,7 @@ function OverviewTab({ order, client, products, stockOk, shortLines, overCredit,
         <h3>{t("Customer")}</h3>
         <div className="od-kv">
           <div><div className="lbl">{t("Business")}</div><div className="val">{client.name}</div></div>
-          <div><div className="lbl">{t("Tier")}</div><div className="val">{client.tier || "—"}</div></div>
+          <div><div className="lbl">{t("Tier")}</div><div className="val">{client.tier ? t(client.tier) : "—"}</div></div>
           <div><div className="lbl">{t("City")}</div><div className="val">{client.city || "—"}</div></div>
           <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{limit ? eur(limit) : "—"}</div></div>
         </div>
@@ -328,7 +328,7 @@ function CustomerTab({ client, invoices, overdue }) {
         <h3>{t("Profile")}</h3>
         <div className="od-kv">
           <div><div className="lbl">{t("Business")}</div><div className="val">{client.name}</div></div>
-          <div><div className="lbl">{t("Tier")}</div><div className="val">{client.tier || "—"}</div></div>
+          <div><div className="lbl">{t("Tier")}</div><div className="val">{client.tier ? t(client.tier) : "—"}</div></div>
           <div><div className="lbl">{t("City")}</div><div className="val">{client.city || "—"}</div></div>
           <div><div className="lbl">{t("Contact")}</div><div className="val">{client.contact || "—"}</div></div>
           <div><div className="lbl">{t("Email")}</div><div className="val">{client.email || "—"}</div></div>

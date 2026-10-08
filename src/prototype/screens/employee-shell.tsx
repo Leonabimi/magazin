@@ -185,7 +185,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
                     <tr key={o.id} onClick={() => setOpen(o)} className="emp-row">
                       <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} /></td>
                       <td><b className="mono">{o.id}</b><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{o.placed}</div></td>
-                      <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={26} /><div><div style={{ fontWeight: 500, fontSize: 13 }}>{o.client.name}</div><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{[o.client.city, o.client.tier].filter(Boolean).join(" · ")}</div></div></div></td>
+                      <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={26} /><div><div style={{ fontWeight: 500, fontSize: 13 }}>{o.client.name}</div><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{[o.client.city, o.client.tier && t(o.client.tier)].filter(Boolean).join(" · ")}</div></div></div></td>
                       <td className="num">{o.items}</td>
                       <td className="num"><b>{eur(o.total)}</b></td>
                       <td>{o.priority === "High" ? <Pill kind="warn">{t("High")}</Pill> : <Pill>{t("Normal")}</Pill>}</td>
