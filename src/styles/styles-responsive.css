@@ -433,3 +433,11 @@ img, svg, video { max-width: 100%; }
 .inv-doc-party { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; font-size: 12px; color: var(--ink-3); line-height: 1.45; }
 .import-pick { justify-content: center; height: 44px; border-style: dashed !important; cursor: pointer; }
 .import-errors { margin: 6px 0 0; padding-left: 18px; max-height: 180px; overflow: auto; }
+
+/* Language switch (Shqip / English) */
+.lang-switch { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.lang-switch button { border: 0; background: none; font: inherit; font-size: 12px; font-weight: 550; color: var(--ink-3); padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+.lang-switch button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--sh-xs, 0 1px 2px rgba(16,24,40,.08)); }
+.login-foot { display: flex; align-items: center; gap: 12px; }
+.login-lang-m { display: none; }
+@media (max-width: 1100px) { .login-lang-m { display: inline-flex; align-self: flex-end; margin: 0 0 10px; } }

@@ -31,6 +31,8 @@ import { DEMO_MODE, cacheGet, cachePut, clearSession, loadSession, saveSession, 
 import type { SessionUser } from './session.ts'
 import { modKey } from '../platform.ts'
 import { setCountryFrom } from './country.ts'
+import { monthYear } from './format.ts'
+import { t as tr } from '../i18n.ts'
 import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
@@ -118,7 +120,7 @@ function App() {
     const fmtJoined = (iso: string | null | undefined) => {
       if (!iso) return "";
       const d = new Date(iso);
-      return isNaN(d.getTime()) ? "" : d.toLocaleDateString([], { month: "short", year: "numeric" });
+      return isNaN(d.getTime()) ? "" : monthYear(d);
     };
     // Each fresh list is shown and also saved on the device for offline opens.
     const keep = <T,>(kind: string, set: (v: T) => void) => (v: T) => { cachePut(user.email, kind, v); set(v); };
@@ -231,7 +233,7 @@ function App() {
       if (!api.token) return;
       const d = (e as CustomEvent<string | { message: string; kind: "ok" | "danger" }>).detail;
       const msg = typeof d === "string" ? d : d?.message;
-      toast(msg || "Your session ended — sign in again", { kind: typeof d === "object" && d?.kind ? d.kind : "danger" });
+      toast(tr(msg || "Your session ended — sign in again"), { kind: typeof d === "object" && d?.kind ? d.kind : "danger" });
       signOut();
     };
     window.addEventListener("mz:session-ended", onEnded);

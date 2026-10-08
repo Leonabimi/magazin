@@ -4,6 +4,7 @@
 
 import { isApp, isStandalone } from './platform.ts'
 import { toast } from './prototype/runtime.ts'
+import { t } from './i18n.ts'
 
 interface InstallPromptEvent extends Event { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> }
 
@@ -34,15 +35,15 @@ export async function promptInstall(): Promise<boolean> {
 export function registerPWA() {
   if (isApp()) return
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e as InstallPromptEvent; emit() })
-  window.addEventListener('appinstalled', () => { deferred = null; emit(); toast('Magazin is installed on this device', { kind: 'ok' }) })
+  window.addEventListener('appinstalled', () => { deferred = null; emit(); toast(t('Magazin is installed on this device'), { kind: 'ok' }) })
 
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
   window.addEventListener('load', async () => {
     try {
       const reg = await navigator.serviceWorker.register('/sw.js')
-      const offerUpdate = (w: ServiceWorker) => toast('A new version of Magazin is ready', {
+      const offerUpdate = (w: ServiceWorker) => toast(t('A new version of Magazin is ready'), {
         kind: 'info', ttl: 60000,
-        action: { label: 'Reload', fn: () => w.postMessage('SKIP_WAITING') },
+        action: { label: t('Reload'), fn: () => w.postMessage('SKIP_WAITING') },
       })
       if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting)
       reg.addEventListener('updatefound', () => {

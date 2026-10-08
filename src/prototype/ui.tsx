@@ -91,7 +91,7 @@ const Pipeline = ({ stage }: { stage: string }) => {
     <div className="pipe">
       {STAGES.map((s, i) => (
         <div key={s.id} className={`pipe-step ${i < idx ? "done" : ""} ${i === idx ? "active" : ""}`}>
-          {s.label.split(" ")[0]}
+          {s.short}
         </div>
       ))}
     </div>

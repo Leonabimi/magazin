@@ -14,6 +14,7 @@ import { haptic } from '../native.ts'
 import { isDesktop, isNative } from '../platform.ts'
 import { toast } from './runtime.ts'
 import type { SessionUser } from './session.ts'
+import { t, tn } from '../i18n.ts'
 
 const POLL_MS = 30_000
 
@@ -35,10 +36,10 @@ export function needsMe(user: SessionUser | null, orders: LiveOrder[]): LiveOrde
 }
 
 const WHAT: Record<string, [one: string, many: string]> = {
-  pending: ['New order to approve', 'new orders to approve'],
-  approved: ['Order ready to invoice', 'orders ready to invoice'],
-  picking: ['Order ready to pick', 'orders ready to pick'],
-  delivery: ['New delivery stop', 'new delivery stops'],
+  pending: ['New order to approve', '{n} new orders to approve'],
+  approved: ['Order ready to invoice', '{n} orders ready to invoice'],
+  picking: ['Order ready to pick', '{n} orders ready to pick'],
+  delivery: ['New delivery stop', '{n} new delivery stops'],
 }
 
 /** Compares the orders before and after a background reload and announces what is new for this person. */
@@ -48,11 +49,11 @@ export function announce(user: SessionUser | null, before: LiveOrder[], after: L
   if (!fresh.length) return
   let title: string, body: string
   if (user?.type === 'client') {
-    title = fresh.length === 1 ? `Order ${fresh[0].id} is on its way` : `${fresh.length} orders are on their way`
-    body = 'Track it under Live tracking.'
+    title = fresh.length === 1 ? t('Order {code} is on its way', { code: fresh[0].id }) : t('{n} orders are on their way', { n: fresh.length })
+    body = t('Track it under Live tracking.')
   } else {
-    const [one, many] = WHAT[fresh[0].stage] || ['Order needs you', 'orders need you']
-    title = fresh.length === 1 ? one : `${fresh.length} ${many}`
+    const [one, many] = WHAT[fresh[0].stage] || ['Order needs you', '{n} orders need you']
+    title = tn(fresh.length, one, many)
     body = fresh.slice(0, 3).map(o => `${o.id}${o.client?.name ? ` · ${o.client.name}` : ''}`).join('\n')
   }
   toast(title, { kind: 'info' })

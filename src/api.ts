@@ -6,6 +6,9 @@
 // screens render live data without rewrites.
 
 // Loosely-typed JSON straight off the wire; the adapters below give it shape.
+import { locale, t } from './i18n.ts'
+import { fmtDate } from './prototype/format.ts'
+
 type Json = any
 type Body = Record<string, unknown>
 type Headers = Record<string, string>
@@ -47,9 +50,9 @@ function fmtTime(iso: string | null | undefined): string {
   const now = new Date()
   const sameDay = d.toDateString() === now.toDateString()
   const yest = new Date(now); yest.setDate(now.getDate() - 1)
-  if (sameDay) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  if (d.toDateString() === yest.toDateString()) return 'Yesterday'
-  return d.toLocaleDateString([], { day: '2-digit', month: 'short' })
+  if (sameDay) return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  if (d.toDateString() === yest.toDateString()) return t('Yesterday')
+  return fmtDate(d, { year: false })
 }
 
 class ApiError extends Error {
@@ -360,6 +363,8 @@ function adaptProduct(r: Json) {
     supplier: r.supplier || '',
     volume: r.volume || '',
     unit: r.unit || 'bottle',
+    description: r.description || '',
+    barcode: r.barcode || '',
     price: Number(r.sale_price),
     cost: Number(r.cost_price) || 0,
     stock: Number(r.on_hand) || 0,

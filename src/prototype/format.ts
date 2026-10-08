@@ -2,16 +2,26 @@
 // Rules: whole euros on KPI tiles, cents in tables/invoices, "10 Sep 2026" dates.
 
 import type React from 'react'
+import { lang, locale } from '../i18n.ts'
 
-const EUR0 = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
-const EUR2 = new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const INT = new Intl.NumberFormat('en-IE')
+// Albanian (Kosovo) style is built in rather than taken from Intl: some
+// browsers and web views ship without Albanian locale data and would print
+// "€ 0.00". Kosovo writes 1.234,50 €.
+const sqNum = (n: number, decimals: number) => {
+  const [whole, frac] = Math.abs(n).toFixed(decimals).split('.')
+  return `${n < 0 ? '−' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${frac ? ',' + frac : ''}`
+}
+const EUR0 = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
+const EUR2 = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const INT = new Intl.NumberFormat(locale)
 
-export const eur = (n: unknown) => EUR2.format(Number(n) || 0)
-export const eur0 = (n: unknown) => EUR0.format(Math.round(Number(n) || 0))
-export const int = (n: unknown) => INT.format(Math.round(Number(n) || 0))
+export const eur = (n: unknown) => lang === 'sq' ? `${sqNum(Number(n) || 0, 2)} €` : EUR2.format(Number(n) || 0)
+export const eur0 = (n: unknown) => lang === 'sq' ? `${sqNum(Math.round(Number(n) || 0), 0)} €` : EUR0.format(Math.round(Number(n) || 0))
+export const int = (n: unknown) => lang === 'sq' ? sqNum(Math.round(Number(n) || 0), 0) : INT.format(Math.round(Number(n) || 0))
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const MONTHS = lang === 'sq'
+  ? ['jan', 'shk', 'mar', 'pri', 'maj', 'qer', 'korr', 'gush', 'sht', 'tet', 'nën', 'dhj']
+  : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 // Accepts ISO strings ("2026-09-10" or full timestamps) or Date. Unparseable → returned as-is.
 type DateLike = Date | string | number | null | undefined
 const toDate = (v: Exclude<DateLike, null | undefined>) =>
@@ -23,6 +33,12 @@ export function fmtDate(v: DateLike, { year = true } = {}): string {
   if (isNaN(d.getTime())) return String(v)
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${year ? ' ' + d.getFullYear() : ''}`
 }
+
+const MONTHS_LONG = lang === 'sq'
+  ? ['janar', 'shkurt', 'mars', 'prill', 'maj', 'qershor', 'korrik', 'gusht', 'shtator', 'tetor', 'nëntor', 'dhjetor']
+  : ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+/** "October 2026" / "tetor 2026". */
+export const monthYear = (d: Date = new Date()) => `${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`
 
 export function daysBetween(a: Exclude<DateLike, null | undefined>, b: Date = new Date()): number | null {
   const d1 = toDate(a)
@@ -45,7 +61,7 @@ export const displayName = (name: string | null | undefined) => String(name || '
 export function delta(cur: number, prev: number): { flat?: boolean; up?: boolean; label: string } {
   if (!prev) return { flat: true, label: '—' }
   const pct = ((cur - prev) / prev) * 100
-  if (Math.abs(pct) < 0.05) return { flat: true, label: 'no change' }
+  if (Math.abs(pct) < 0.05) return { flat: true, label: lang === 'sq' ? 'pa ndryshim' : 'no change' }
   return { up: pct > 0, label: `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct).toFixed(1)}%` }
 }
 

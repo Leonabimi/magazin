@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { Icon } from '../ui.tsx'
 import { haptic } from '../../native.ts'
 import { useEscape } from '../use-escape.ts'
+import { t } from '../../i18n.ts'
 
 function PageHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   return (
@@ -42,7 +43,7 @@ function Modal({ title, sub, onClose, children }: { title: ReactNode; sub?: Reac
             <h2>{title}</h2>
             {sub && <div className="sub">{sub}</div>}
           </div>
-          <button className="iconbtn" onClick={onClose} aria-label="Close"><Icon name="x" size={13} /></button>
+          <button className="iconbtn" onClick={onClose} aria-label={t("Close")}><Icon name="x" size={13} /></button>
         </div>
         <div className="modal-body">{children}</div>
       </div>
@@ -68,7 +69,7 @@ function SearchBox({ value, onChange, placeholder, width = 280 }) {
     <label className="fsearch" style={{ width }}>
       <Icon name="search" size={14} />
       <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} />
-      {value && <button type="button" className="fsearch-x" onClick={() => onChange("")} aria-label="Clear search"><Icon name="x" size={11} /></button>}
+      {value && <button type="button" className="fsearch-x" onClick={() => onChange("")} aria-label={t("Clear search")}><Icon name="x" size={11} /></button>}
     </label>
   );
 }
@@ -90,7 +91,7 @@ function BrandMark({ size = 32 }) {
 function MobileBar({ title, onMenu, right }: { title: ReactNode; onMenu: () => void; right?: ReactNode }) {
   return (
     <div className="mbar">
-      <button type="button" className="iconbtn mbar-menu" onClick={onMenu} aria-label="Open menu"><Icon name="menu" size={18} /></button>
+      <button type="button" className="iconbtn mbar-menu" onClick={onMenu} aria-label={t("Open menu")}><Icon name="menu" size={18} /></button>
       <BrandMark size={26} />
       <b className="mbar-title">{title}</b>
       {right && <div className="mbar-right">{right}</div>}
@@ -119,7 +120,7 @@ function TabBar({ items, active, onSelect, onMore, max = 4, badges = [] }: { ite
       {!fits && (
         <button type="button" className="tab" aria-current={moreActive ? "page" : undefined} onClick={tap(onMore)}>
           <span className="tab-ic"><Icon name="menu" size={20} /></span>
-          <span className="tab-lbl">More</span>
+          <span className="tab-lbl">{t("More")}</span>
         </button>
       )}
     </nav>
