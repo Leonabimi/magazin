@@ -71,6 +71,12 @@ from a Mac, and Linux packages from Linux. CI does all three.
   (opening it again brings the existing window forward).
 - **Menu and shortcuts:** Ctrl/⌘+K search and commands, Ctrl/⌘+R refresh,
   zoom in and out, full screen. Copy and paste work everywhere.
+- **New work arrives on its own:** the open app checks the server every 30
+  seconds (`GET /pulse`) and reloads only when something changed. When orders
+  arrive that wait on *you* (to approve, invoice, pick or deliver), you get a
+  toast. If the window is in the background, you also get a system notification,
+  and the Dock or taskbar icon shows the count (Windows flashes the taskbar
+  button). See `src/prototype/live.ts`.
 - **Links leave the app:** websites, `mailto:` and `tel:` links open in the
   browser, mail app or phone app. The app window only ever shows Magazin.
 - **Locked down:** the page has no Node.js or file access (`contextIsolation`,

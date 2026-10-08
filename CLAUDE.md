@@ -237,6 +237,10 @@ app (`android/`, `ios/`). The full guide is [`docs/MOBILE.md`](docs/MOBILE.md). 
   `.only-wide`), with the role's next step as a full-width button.
 - **Sessions persist** (`session.ts`): the app opens into the workspace with
   the last-synced data, even offline, and **pull to refresh** reloads it.
+- **Open apps stay current** (`live.ts`): every 30 s the app asks `GET /pulse` for
+  a version stamp and reloads only when it changed. New orders waiting on this
+  person (by role) get a toast, a system notification when the window is in the
+  background, and an app-icon badge. Phones pause polling in the background.
 - **Drivers can confirm deliveries without signal** (`outbox.ts`). The delivery
   waits on the phone and syncs with its real time when the connection is back.
 - **Native-only** (`native.ts`): edge-to-edge system bars, Android back

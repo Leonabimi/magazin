@@ -1,4 +1,5 @@
 // routes/misc.ts — activity feed, dispatch board, roles catalog, analytics.
+import { createHash } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { PageQuery } from '../types.ts'
 import { db } from '../db.ts'
@@ -8,7 +9,37 @@ import { money } from '../util.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
 
+// Version stamps for GET /pulse. activity_log and order_events are append-only,
+// so their counts move on every write; products/businesses carry updated_at and
+// invoices change through amount_paid/status.
+const staffPulse = db.prepare<[string, string, string, string, string], Record<string, unknown>>(`
+  SELECT
+    (SELECT COUNT(*) FROM activity_log WHERE workspace_id = ?) AS a,
+    (SELECT COUNT(*) FROM order_events e JOIN orders o ON o.id = e.order_id WHERE o.workspace_id = ?) AS e,
+    (SELECT MAX(updated_at) || COUNT(*) FROM products WHERE workspace_id = ?) AS p,
+    (SELECT MAX(updated_at) || COUNT(*) FROM businesses WHERE workspace_id = ?) AS b,
+    (SELECT COUNT(*) || ':' || TOTAL(amount_paid) || ':' || SUM(status = 'paid') || ':' || SUM(status = 'void') FROM invoices WHERE workspace_id = ?) AS i
+`)
+const clientPulse = db.prepare<[string, string, string, string, string, string], Record<string, unknown>>(`
+  SELECT
+    (SELECT COUNT(*) FROM order_events e JOIN orders o ON o.id = e.order_id WHERE o.workspace_id = ? AND o.business_id = ?) AS e,
+    (SELECT MAX(updated_at) || COUNT(*) FROM products WHERE workspace_id = ?) AS p,
+    (SELECT updated_at FROM businesses WHERE id = ?) AS b,
+    (SELECT COUNT(*) || ':' || TOTAL(amount_paid) || ':' || SUM(status = 'paid') || ':' || SUM(status = 'void') FROM invoices WHERE workspace_id = ? AND business_id = ?) AS i
+`)
+
 export default async function miscRoutes(app: FastifyInstance) {
+  // ── GET /pulse ── a short version stamp of everything this person can see.
+  // Open apps poll it (every ~30 s) and reload only when it changes, so a
+  // screen left open all day still shows new orders.
+  app.get('/pulse', { preHandler: requireAuth }, async (req) => {
+    const ws = req.auth.workspaceId
+    const row = req.auth.memberType === 'client_user'
+      ? clientPulse.get(ws, req.auth.businessId!, ws, req.auth.businessId!, ws, req.auth.businessId!)
+      : staffPulse.get(ws, ws, ws, ws, ws)
+    return { v: createHash('sha256').update(JSON.stringify(row)).digest('base64url').slice(0, 16) }
+  })
+
   // ── GET /activity ── workspace-wide event stream (staff/owner only:
   // it names every client's orders, so client accounts must not see it)
   app.get<{ Querystring: PageQuery }>('/activity', { preHandler: requireStaff }, async (req) => {

@@ -81,6 +81,26 @@ try {
   check(await page.locator('.kpi, .dcard').count() > 0, 'owner dashboard renders')
   await shot('owner-dashboard')
 
+  step('a new order shows up without a reload')
+  const call = async (method, path, tok, body) => {
+    const r = await fetch(`${API}${path}`, {
+      method, headers: { ...(tok ? { authorization: `Bearer ${tok}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    return r.json()
+  }
+  const shop = await call('POST', '/auth/login', null, { email: 'orders@barcremat.com', password: 'demo1234', portal: 'client' })
+  const product = (await call('GET', '/products', shop.token)).products.find(p => p.active !== 0)
+  const placed = await call('POST', '/orders', shop.token, { lines: [{ productId: product.id, qty: 1 }] })
+  check(!!placed.order, 'a shop places an order from elsewhere')
+  // Coming back to the window checks at once (otherwise within 30 s).
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const seen = await page.waitForSelector('.toast-msg:has-text("New order to approve")', { timeout: 40000 }).then(() => true, () => false)
+  check(seen, 'the owner is told about it while the app is open')
+  await shot('new-order-alert')
+  const badge = await app.evaluate(({ app }) => app.getBadgeCount()).catch(() => null)
+  console.log('  app badge count:', badge)
+
   step('command palette from the keyboard')
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+K' : 'Control+K')
   await page.waitForTimeout(500)

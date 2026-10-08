@@ -23,7 +23,7 @@ export const current: { CLIENTS: AnyBusiness[]; PRODUCTS: AnyProduct[]; ORDERS: 
 }
 
 // The mounted <App>'s live-backend handle: { live, reload, user }, or null.
-export interface AppHandle { live: boolean; reload: () => Promise<void>; user: { company?: string; [k: string]: unknown } | null }
+export interface AppHandle { live: boolean; reload: () => Promise<unknown>; user: { company?: string; [k: string]: unknown } | null }
 export const mzApp: { current: AppHandle | null } = { current: null }
 
 export interface ToastOptions {

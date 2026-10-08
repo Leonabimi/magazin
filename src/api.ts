@@ -158,6 +158,8 @@ const api = {
   /** New temporary password for a staff or client login (owner / adm.users). */
   async resetPassword(memberId: string): Promise<{ email: string; tempPassword: string }> { return this.post(`/members/${memberId}/reset-password`) },
   logout() { this.token = null },
+  /** Short version stamp of everything this login can see; changes on any write (see live.ts). */
+  pulse(): Promise<{ v: string }> { return this.get('/pulse') },
 
   // ── Reads ──
   async products(): Promise<Product[]> { return (await this.get('/products')).products.map(adaptProduct) },

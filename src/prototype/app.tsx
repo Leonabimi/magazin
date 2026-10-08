@@ -29,6 +29,7 @@ import { claude, current, mzApp, registerCommandPalette, toast } from './runtime
 import { DEMO_MODE, cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
 import type { SessionUser } from './session.ts'
 import { modKey } from '../platform.ts'
+import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   "dark": false,
@@ -117,13 +118,14 @@ function App() {
     };
     // Each fresh list is shown and also saved on the device for offline opens.
     const keep = <T,>(kind: string, set: (v: T) => void) => (v: T) => { cachePut(user.email, kind, v); set(v); };
+    let fresh: Order[] | null = null;
     await Promise.all([
       // Drivers have no inv.view grant; /products would 403 for them.
       (user.type === "owner" || user.permissions?.includes("inv.view")
         ? api.products().then(keep("products", setProducts)).catch(() => {})
         : Promise.resolve()),
       api.businesses().then(keep("businesses", setBusinesses)).catch(() => {}),
-      api.orders().then(keep("orders", setOrders)).catch(() => {}),
+      api.orders().then(o => { fresh = o; keep("orders", setOrders)(o); }).catch(() => {}),
       (user.type === "client" ? Promise.resolve() :
         api.team().then(rows => keep("employees", setEmployees)(
           rows.filter(m => m.member_type === "employee" && m.status !== "disabled").map(m => ({
@@ -138,7 +140,24 @@ function App() {
         ? api.invoices().then(keep("invoices", setInvoices)).catch(() => {})
         : Promise.resolve()),
     ]);
+    return fresh;
   }, [live, user]);
+
+  // Keep an open app current (GET /pulse every 30 s) and announce new work for
+  // this person: toast, system notification in the background, icon badge.
+  const ordersRef = React.useRef(orders);
+  React.useEffect(() => { ordersRef.current = orders; });
+  React.useEffect(() => {
+    if (!live) return;
+    askForNotifications();
+    return startLivePolling(async () => {
+      const before = ordersRef.current;
+      const after = await reload();
+      if (after) announce(user, before, after);
+    });
+  }, [live, reload, user]);
+  const waiting = needsMe(user, orders).length;
+  React.useEffect(() => { setBadge(live ? waiting : 0); }, [live, waiting]);
 
   // Back from the background (phone app or a long-hidden tab) → pull fresh data.
   React.useEffect(() => {

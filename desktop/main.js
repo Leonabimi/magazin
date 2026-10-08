@@ -33,6 +33,8 @@ if (process.env.MAGAZIN_USER_DATA) app.setPath('userData', process.env.MAGAZIN_U
 if (!app.requestSingleInstanceLock()) app.quit()
 
 app.setName('Magazin')
+// Windows ties notifications and the taskbar entry to this id.
+if (process.platform === 'win32') app.setAppUserModelId('app.magazin.distribution')
 app.setAboutPanelOptions({
   applicationName: 'Magazin',
   applicationVersion: app.getVersion(),
@@ -97,6 +99,7 @@ function createWindow() {
   if (b.maximized) win.maximize()
   win.once('ready-to-show', () => win.show())
   win.on('close', () => saveBounds(win))
+  win.on('focus', () => win.flashFrame(false))
   win.on('closed', () => { win = null })
 
   win.webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: 'deny' } })
@@ -157,6 +160,12 @@ app.on('second-instance', () => {
 
 app.whenReady().then(() => {
   ipcMain.handle('magazin:version', () => app.getVersion())
+  ipcMain.on('magazin:focus', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } })
+  // Orders waiting on this person: Dock badge (macOS), launcher count (Linux), taskbar flash (Windows).
+  ipcMain.on('magazin:badge', (_e, count) => {
+    app.setBadgeCount(count)
+    if (process.platform === 'win32' && win && count > 0 && !win.isFocused()) win.flashFrame(true)
+  })
   serveWeb()
   lockDownPermissions()
   buildMenu()

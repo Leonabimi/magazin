@@ -3,7 +3,7 @@
 // (Electron — Windows, macOS, Linux; see desktop/).
 
 interface CapacitorGlobal { isNativePlatform?: () => boolean; getPlatform?: () => string }
-interface DesktopGlobal { platform: string; version: () => Promise<string> }
+interface DesktopGlobal { platform: string; version: () => Promise<string>; focus?: () => void; setBadge?: (count: number) => void }
 declare global { interface Window { Capacitor?: CapacitorGlobal; magazinDesktop?: DesktopGlobal } }
 
 export const isNative = (): boolean => !!window.Capacitor?.isNativePlatform?.()

@@ -243,12 +243,12 @@ button { font: inherit; color: inherit; }
   font-size: 13px;
 }
 .search input {
-  border: 0; outline: 0; background: transparent; flex: 1; color: var(--ink); font-family: inherit; font-size: 13px; padding: 0;
+  border: 0; outline: 0; background: transparent; flex: 1; min-width: 0; color: var(--ink); font-family: inherit; font-size: 13px; padding: 0;
 }
 .kbd {
   font-family: var(--mono); font-size: 12px; color: var(--ink-3);
   border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px;
-  background: var(--surface-2);
+  background: var(--surface-2); white-space: nowrap; flex-shrink: 0;
 }
 .iconbtn {
   width: 32px; height: 32px;

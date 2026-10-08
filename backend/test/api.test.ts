@@ -244,6 +244,24 @@ describe("API integration", () => {
     ok('revenue' in dash.body && 'gross_margin' in dash.body && 'ar_outstanding' in dash.body, 'analytics dashboard shape')
   })
 
+  test("pulse: open apps learn when to reload", async () => {
+    const pulse = async (tok: string) => {
+      const r = await api('GET', '/pulse', { tok })
+      eq(r.status, 200, 'pulse answers')
+      return r.body.v as string
+    }
+    eq((await api('GET', '/pulse')).status, 401, 'pulse needs a sign-in')
+    const o1 = await pulse(owner), c1 = await pulse(client)
+    eq(await pulse(owner), o1, 'stable while nothing changes')
+    const pending = (await api('GET', '/orders', { tok: owner })).body.orders.find((x: Json) => x.stage === 'pending')
+    ok(pending, 'fixture has a pending order')
+    eq((await api('POST', `/orders/${pending.id}/approve`, { tok: manager })).status, 200, 'manager approves')
+    ok(await pulse(owner) !== o1, "the owner's pulse moves after a workspace write")
+    const theirs = pending.business_id === client.business?.id || (await api('GET', '/orders', { tok: client })).body.orders.some((x: Json) => x.id === pending.id)
+    if (theirs) ok(await pulse(client) !== c1, "the client's pulse moves when their own order moves")
+    else eq(await pulse(client), c1, "another shop's order does not move this client's pulse")
+  })
+
   test("passwords", async () => {
     const change = (tok: string, currentPassword: string, newPassword: string) =>
       api('POST', '/auth/password', { tok, body: { currentPassword, newPassword } })
