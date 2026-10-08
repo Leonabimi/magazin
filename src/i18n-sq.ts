@@ -1209,4 +1209,9 @@ export const SQ: Record<string, string> = {
   "Note for your supplier": "Shënim për furnitorin",
   "Optional — e.g. deliver before 10:00, call on arrival": "Opsionale — p.sh. dërgojeni para orës 10:00, telefononi kur të arrini",
   "New work and delivery updates": "Punë e re dhe njoftime për dërgesat",
+  "Taxable at {rate}%": "Baza e tatueshme {rate}%",
+  "Unit price excl. VAT": "Çmimi për njësi pa TVSH",
+  "Total incl. VAT": "Totali me TVSH",
+  "Subtotal excl. VAT": "Nëntotali pa TVSH",
+  "VAT total": "TVSH gjithsej",
 }
