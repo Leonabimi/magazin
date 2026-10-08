@@ -143,6 +143,10 @@ function LiveInvoices({ invoices, onRefresh }) {
   </>);
 }
 
+// Stored value → label (the server keeps the value).
+const PAY_METHODS = [["transfer", "Bank transfer"], ["cash", "Cash"], ["card", "Card"], ["cheque", "Cheque"], ["other", "Other"]];
+
+/** Record a payment against one invoice. `inv` needs code, customer and balance. */
 function PaymentModal({ inv, onClose, onDone }) {
   const [amount, setAmount] = React.useState(inv.balance.toFixed(2));
   const [method, setMethod] = React.useState("transfer");
@@ -155,7 +159,7 @@ function PaymentModal({ inv, onClose, onDone }) {
         <FormField label={t("Amount (€)")}><DecimalInput value={amount} onChange={setAmount} autoFocus /></FormField>
         <FormField label={t("Method")}>
           <select value={method} onChange={e => setMethod(e.target.value)}>
-            {["transfer", "cash", "card", "cheque", "other"].map(m => <option key={m} value={m}>{m}</option>)}
+            {PAY_METHODS.map(([m, label]) => <option key={m} value={m}>{t(label)}</option>)}
           </select>
         </FormField>
       </div>
@@ -386,4 +390,4 @@ function InvoicePreview({ inv, onClose }) {
   );
 }
 
-export { InvoicesScreen };
+export { InvoicesScreen, PaymentModal };

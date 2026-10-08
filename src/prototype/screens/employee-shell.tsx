@@ -14,6 +14,7 @@ import { onOutboxChange, queueDelivery, withOutbox } from '../outbox.ts'
 import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox, TabBar } from './shared.tsx'
 import { CatIcon } from './products.tsx'
 import { AuditLogScreen } from './audit.tsx'
+import { PaymentModal } from './invoices.tsx'
 import { RouteMap } from './route-map.tsx'
 import { depotCity, fmtDuration, googleMapsStopUrl, googleMapsUrl, groupStops, orderStop, usePlannedRoute } from './route-plan.ts'
 import type { RouteStop } from './route-plan.ts'
@@ -229,7 +230,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "catalog" && me.role === "manager" && <ProductsScreen products={products} setProducts={setProducts} open={addProdOpen} setOpen={setAddProdOpen} />}
         {route === "alerts" && me.role === "manager" && <ManagerAlerts orders={orders} products={products} businesses={businesses} />}
         {route === "inventory" && me.role === "warehouse" && <WarehouseInventory products={products} />}
-        {route === "ar" && me.role === "finance" && <FinanceAR />}
+        {route === "ar" && me.role === "finance" && <FinanceAR q={q} />}
         {route === "route" && me.role === "driver" && <DriverRoute orders={myQueue} me={me} businesses={businesses} onOpen={setOpen} onDeliver={advance} />}
         {route === "history" && <AuditLogScreen embedded />}
       </main>
@@ -404,23 +405,32 @@ function WarehouseInventory({ products }) {
   </>);
 }
 // Receivables from real invoices (finance has fin.view). Buckets by days past due.
-function FinanceAR() {
+function FinanceAR({ q = "" }) {
   const [rows, setRows] = React.useState(null);
   const [err, setErr] = React.useState(null);
   const [now] = React.useState(() => Date.now());
+  const [version, setVersion] = React.useState(0);
+  const [payFor, setPayFor] = React.useState(null);
   React.useEffect(() => {
     if (!mzApp.current?.live) return;
     let alive = true;
     api.invoices().then(r => { if (alive) setRows(r); }).catch(ex => { if (alive) setErr(t(ex.message || "Could not load invoices")); });
     return () => { alive = false; };
-  }, []);
+  }, [version]);
+  const pay = async (amount, method, reference) => {
+    try {
+      await api.payInvoice(payFor.id, amount, method, reference);
+      toast(t("Payment of {amount} recorded", { amount: eur(Number(amount)) }), { kind: "ok" });
+      setPayFor(null); setVersion(v => v + 1); mzApp.current?.reload?.();
+    } catch (ex) { toast(ex?.status === 0 ? t("Can't reach the server — try again when you're online.") : t(ex.message || "Payment failed"), { kind: "danger" }); }
+  };
   if (!mzApp.current?.live) return <PortEmpty icon="invoice" title={t("Receivables need the server")} body={t("Sign in to your Magazin server to see real invoice ageing.")} />;
   if (err) return <PortEmpty icon="alert" title={t("Couldn't load receivables")} body={err} />;
   if (!rows) return <div className="fmeta">{t("Loading invoices…")}</div>;
   const open = rows.filter(i => i.status !== "paid" && i.status !== "void").map(i => ({
     ...i, bal: Number(i.total) - Number(i.amount_paid || 0),
     late: i.due_date ? Math.max(0, Math.floor((now - Date.parse(i.due_date + "T00:00:00")) / 86400000)) : 0,
-  }));
+  })).filter(i => matches(q, i.code, i.business_name)).sort((x, y) => y.late - x.late);   // most overdue first
   const buckets = [[t("Current & 0–30 days"), 0, 30], [t("31–60 days"), 31, 60], [t("61–90 days"), 61, 90], [t("90+ days"), 91, Infinity]].map(([label, lo, hi]) => {
     const inB = open.filter(i => i.late >= lo && i.late <= hi);
     return { label, amt: inB.reduce((s, i) => s + i.bal, 0), n: inB.length };
@@ -437,18 +447,36 @@ function FinanceAR() {
         </div>
       ))}
     </div>
-    <div className="tbl-scroll"><table className="emp-table" style={{ marginTop: 16 }}>
-      <thead><tr><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Due")}</th><th className="num">{t("Balance")}</th><th>{t("Status")}</th></tr></thead>
-      <tbody>{open.sort((x, y) => y.late - x.late).map(i => (
+    <div className="ocards only-phone" style={{ marginTop: 16 }}>
+      {open.map(i => (
+        <div key={i.id} className="ocard">
+          <div className="ocard-top">
+            <div className="ocard-who"><b>{i.business_name}</b><small className="mono">{i.code}</small></div>
+            <div className="ocard-total tnum">{eur(i.bal)}</div>
+          </div>
+          <div className="ocard-meta">
+            <span>{t("Due")} {fmtDate(i.due_date)}</span>
+            {i.late > 0 && <span className="inv-late">{tn(i.late, "1 day late", "{n} days late")}</span>}
+            {i.overdue ? <Pill kind="danger" dot>{t("Overdue")}</Pill> : <Pill kind="warn" dot>{t("Open")}</Pill>}
+          </div>
+          <button className="btn-accent btn ocard-cta" onClick={() => setPayFor(i)}><Icon name="check" size={14} />{t("Record payment")}</button>
+        </div>
+      ))}
+    </div>
+    <div className="tbl-scroll only-wide"><table className="emp-table" style={{ marginTop: 16 }}>
+      <thead><tr><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Due")}</th><th className="num">{t("Balance")}</th><th>{t("Status")}</th><th></th></tr></thead>
+      <tbody>{open.map(i => (
         <tr key={i.id}>
           <td><b className="mono">{i.code}</b></td>
           <td>{i.business_name}</td>
           <td>{fmtDate(i.due_date)}{i.late > 0 && <div className="inv-late">{tn(i.late, "1 day late", "{n} days late")}</div>}</td>
           <td className="num"><b>{eur(i.bal)}</b></td>
           <td>{i.overdue ? <Pill kind="danger" dot>{t("Overdue")}</Pill> : <Pill kind="warn" dot>{t("Open")}</Pill>}</td>
+          <td style={{ textAlign: "right" }}><button className={`btn btn-sm${i.overdue ? " btn-accent" : ""}`} onClick={() => setPayFor(i)}><Icon name="check" size={11} />{t("Record payment")}</button></td>
         </tr>
       ))}</tbody>
     </table></div>
+    {payFor && <PaymentModal inv={{ code: payFor.code, customer: payFor.business_name, balance: payFor.bal }} onClose={() => setPayFor(null)} onDone={pay} />}
   </>);
 }
 function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
