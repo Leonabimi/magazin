@@ -143,7 +143,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
   }
 
   const cats = [...new Set<string>(products.map(p => p.cat))].sort((a, b) => a.localeCompare(b));
-  const catOpts = [{ id: "All", label: t("All"), count: products.length }, ...cats.map(c => ({ id: c, label: c, count: products.filter(p => p.cat === c).length }))];
+  const catOpts = [{ id: "All", label: t("All"), count: products.length }, ...cats.map(c => ({ id: c, label: t(c), count: products.filter(p => p.cat === c).length }))];
   const stockF = STOCK_FILTERS.find(s => s.id === f.stock) || STOCK_FILTERS[0];
   const timeF = TIME_FILTERS.find(tf => tf.id === f.time) || TIME_FILTERS[0];
   const ql = f.q.trim().toLowerCase();
@@ -217,7 +217,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
                   <div className="prod-ic" style={p.image ? { backgroundImage: `url(${p.image})` } : null}>{!p.image && <CatIcon cat={p.cat} />}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div className="prod-name">{p.name}{p.featured && <span className="prod-star" title={t("Featured")}>★</span>}</div>
-                    <div className="prod-sub"><span className="mono">{p.sku}</span> · {p.cat}{p.volume ? ` · ${p.volume}` : ""}</div>
+                    <div className="prod-sub"><span className="mono">{p.sku}</span> · {t(p.cat)}{p.volume ? ` · ${p.volume}` : ""}</div>
                   </div>
                   {actions(p)}
                 </div>
@@ -246,7 +246,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
                 <tr key={p.sku} className="emp-row" onClick={() => setOpen(p)}>
                   <td><div className="prod-ic sm"><CatIcon cat={p.cat} size={15} /></div></td>
                   <td><div style={{ fontWeight: 500 }}>{p.name}</div><div className="prod-sub mono">{p.sku}</div></td>
-                  <td>{p.cat}</td>
+                  <td>{t(p.cat)}</td>
                   <td className="num">{eur(p.price)}</td>
                   <td className="num"><b className={tone ? `tone-${tone === "is-bad" ? "bad" : "warn"}` : ""}>{int(p.stock)}</b></td>
                   <td className="num">{int(p.par)}</td>
@@ -296,10 +296,8 @@ function CategoryManager({ products, onRename, onClose }) {
   );
 }
 
-// Suggested categories in the person's language (stored as typed; any name works).
-const PROD_CATS = lang === "sq"
-  ? ["Birrë", "Verë", "Pije alkoolike", "Pije freskuese", "Ujë", "Lëngje", "Kafe & Çaj", "Mikserë", "Ushqime të lehta", "Tjetër"]
-  : ["Beer", "Wine", "Spirits", "Soft drinks", "Water", "Juice", "Coffee & Tea", "Mixers", "Snacks", "Other"];
+// Suggested categories, stored in English (as imports and the Kosovo demo do) and shown with t(). Any name works.
+const PROD_CATS = ["Beer", "Wine", "Spirits", "Soft drinks", "Water", "Juice", "Coffee & Tea", "Mixers", "Snacks", "Other"];
 const PROD_UNITS = ["bottle", "can", "case", "keg", "carton", "pallet", "box", "kg", "L"];
 
 function ProductForm({ initial, onSubmit, onClose }) {
@@ -350,7 +348,7 @@ function ProductForm({ initial, onSubmit, onClose }) {
             <div className="pf-row-2">
               <FormField label={t("Category *")}>
                 <select value={f.cat} onChange={e => set("cat", e.target.value)}>
-                  {PROD_CATS.map(c => <option key={c} value={c}>{c}</option>)}
+                  {(PROD_CATS.includes(f.cat) || !f.cat ? PROD_CATS : [f.cat, ...PROD_CATS]).map(c => <option key={c} value={c}>{t(c)}</option>)}
                 </select>
               </FormField>
               <FormField label={t("Volume / size")}><input value={f.volume} onChange={e => set("volume", e.target.value)} placeholder={t("33cl, 75cl, 5L keg")} /></FormField>

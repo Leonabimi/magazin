@@ -389,7 +389,7 @@ function WarehouseInventory({ products }) {
             <tr key={p.sku}>
               <td><div className="prod-ic sm"><CatIcon cat={p.cat} size={15} /></div></td>
               <td><div style={{ fontWeight: 500 }}>{p.name}</div><div className="prod-sub mono">{p.sku}</div></td>
-              <td>{p.cat}</td>
+              <td>{t(p.cat)}</td>
               <td><div className="pbar"><i className={st === "out" ? "is-bad" : st === "low" ? "is-warn" : ""} style={{ width: `${Math.min(100, (p.stock / ((p.par || 1) * 3)) * 100)}%` }} /></div></td>
               <td className="num"><b>{int(p.stock)}</b></td>
               <td className="num">{int(p.par)}</td>

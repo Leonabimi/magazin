@@ -1214,4 +1214,15 @@ export const SQ: Record<string, string> = {
   "Total incl. VAT": "Totali me TVSH",
   "Subtotal excl. VAT": "Nëntotali pa TVSH",
   "VAT total": "TVSH gjithsej",
+  // Product categories (stored in English, shown translated)
+  "Beer": "Birrë",
+  "Wine": "Verë",
+  "Spirits": "Pije alkoolike",
+  "Soft drinks": "Pije freskuese",
+  "Water": "Ujë",
+  "Juice": "Lëngje",
+  "Coffee & Tea": "Kafe & Çaj",
+  "Mixers": "Mikserë",
+  "Snacks": "Ushqime të lehta",
+  "Other": "Tjetër",
 }

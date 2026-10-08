@@ -77,7 +77,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
           {cats.map(c => (
             <button key={c} className={`cat-tab ${cat === c ? "on" : ""}`} onClick={() => setCat(c)}>
               <div className="cat-tab-ic"><Icon name={CAT_ICONS[c] || CAT_ICONS.Default} size={14} /></div>
-              <span>{c === "All" ? t("All") : c}</span>
+              <span>{t(c)}</span>
               <span className="cat-tab-n mono">{counts[c]}</span>
             </button>
           ))}
@@ -98,7 +98,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
               <div key={p.sku} className="cat-card" onClick={() => onOpenProduct(p)}>
                 <div className="cat-card-img" style={productArt(p)}>
                   <div className="cat-card-grain" />
-                  <div className="cat-card-cat">{p.cat}</div>
+                  <div className="cat-card-cat">{t(p.cat)}</div>
                   {outOfStock && <div className="stock-badge out">{t("Out of stock")}</div>}
                   {lowStock && <div className="stock-badge low">{t("Low · {n} left", { n: stock })}</div>}
                   <button className={`cat-card-fav ${fav ? "on" : ""}`} onClick={e => { e.stopPropagation(); toggleFav(p.sku); }} aria-label={t("Favorite")}>
