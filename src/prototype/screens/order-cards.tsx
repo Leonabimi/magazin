@@ -5,6 +5,7 @@
 import { STAGES } from '../data.tsx'
 import { eur } from '../format.ts'
 import { Avatar, Icon, Pill } from '../ui.tsx'
+import { t, tn } from '../../i18n.ts'
 
 type AnyOrder = any
 
@@ -34,9 +35,9 @@ export function OrderCards({ orders, onOpen, actionLabel, onAction, showStage }:
             </div>
             <div className="ocard-meta">
               <span className="mono">{o.id}</span>
-              <span>{o.items} item{o.items === 1 ? "" : "s"}</span>
+              <span>{tn(o.items, "1 item", "{n} items")}</span>
               <span>{o.placed}</span>
-              {o.priority === "High" && <Pill kind="warn">High</Pill>}
+              {o.priority === "High" && <Pill kind="warn">{t("High")}</Pill>}
               {(showStage || !onAction) && <Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : o.stage === "cancelled" ? "" : "accent"} dot>{stage}</Pill>}
             </div>
             {onAction && label && (

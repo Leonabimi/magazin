@@ -16,13 +16,14 @@ import { CatIcon } from './products.tsx'
 import { AuditLogScreen } from './audit.tsx'
 import { RouteMap } from './route-map.tsx'
 import { depotCity, fmtDuration, googleMapsStopUrl, googleMapsUrl, usePlannedRoute } from './route-plan.ts'
-import { displayName, eur, eur0, fmtDate, initials, int } from '../format.ts'
+import { displayName, eur, eur0, fmtDate, initials, int, km } from '../format.ts'
+import { t, tn } from '../../i18n.ts'
 
 const ROLE_THEME = {
-  manager:   { name: "General Manager", glyph: "★", color: "linear-gradient(135deg,#3B82F6,#1E3A8A)", action: "Approve",        from: "pending",   to: "approved" },
-  finance:   { name: "Finance",         glyph: "€", color: "linear-gradient(135deg,#10B981,#065F46)", action: "Generate invoice", from: "approved",  to: "picking"  },
-  warehouse: { name: "Warehouse",       glyph: "▦", color: "linear-gradient(135deg,#A855F7,#581C87)", action: "Mark picked",      from: "picking",   to: "delivery" },
-  driver:    { name: "Driver",          glyph: "↗", color: "linear-gradient(135deg,#F59E0B,#92400E)", action: "Confirm delivery", from: "delivery",  to: "delivered"},
+  manager:   { name: t("General Manager"), glyph: "★", color: "linear-gradient(135deg,#3B82F6,#1E3A8A)", action: t("Approve"),          done: t("approved"),  from: "pending",   to: "approved" },
+  finance:   { name: t("Finance"),         glyph: "€", color: "linear-gradient(135deg,#10B981,#065F46)", action: t("Generate invoice"), done: t("invoiced"),  from: "approved",  to: "picking"  },
+  warehouse: { name: t("Warehouse"),       glyph: "▦", color: "linear-gradient(135deg,#A855F7,#581C87)", action: t("Mark picked"),      done: t("picked"),    from: "picking",   to: "delivery" },
+  driver:    { name: t("Driver"),          glyph: "↗", color: "linear-gradient(135deg,#F59E0B,#92400E)", action: t("Confirm delivery"), done: t("delivered"), from: "delivery",  to: "delivered"},
 };
 
 function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProducts, businesses, onSignOut }) {
@@ -49,16 +50,16 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
     const order = orders.find(o => o.id === id);
     if (!order) return;
     if (mzApp.current?.live) {
-      try { await api.advanceOrder(order, proof); await mzApp.current.reload(); toast(`${order.id} · ${theme.action.toLowerCase()} done`, { kind: "ok" }); }
+      try { await api.advanceOrder(order, proof); await mzApp.current.reload(); toast(`${order.id} · ${theme.done}`, { kind: "ok" }); }
       catch (ex) {
         if (ex?.status === 0 && order.stage === "delivery") {
           // No signal at the door: keep the delivery on the phone and sync it later.
           queueDelivery({ apiId: order.apiId, code: order.id, signedByName: proof?.signedByName || order.client?.contact, notes: proof?.notes, at: new Date().toISOString() });
-          toast(`${order.id} saved on this phone — it will sync when you're back online`, { kind: "ok", ttl: 7000 });
+          toast(t("{code} saved on this phone — it will sync when you're back online", { code: order.id }), { kind: "ok", ttl: 7000 });
         } else if (ex?.status === 0) {
-          toast("You're offline — try again when you have a connection", { kind: "warn" });
+          toast(t("You're offline — try again when you have a connection"), { kind: "warn" });
         } else {
-          toast(ex.code === "FORBIDDEN" ? "Your role can't perform this step" : (ex.message || "Action failed"), { kind: "danger" });
+          toast(ex.code === "FORBIDDEN" ? t("Your role can't perform this step") : t(ex.message || "Action failed"), { kind: "danger" });
         }
       }
       setOpen(null); setSel(new Set());
@@ -80,28 +81,28 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
 
   const [addProdOpen, setAddProdOpen] = React.useState(false);
   const NAV = [
-    { id: "tasks",     label: "My tasks",       icon: tabIcon(me.role), badge: myQueue.length || null },
-    { id: "done",      label: "Completed",      icon: "check", badge: myDone.length || null },
+    { id: "tasks",     label: t("My tasks"),       short: t("Tasks"), icon: tabIcon(me.role), badge: myQueue.length || null },
+    { id: "done",      label: t("Completed"),      short: t("Finished"), icon: "check", badge: myDone.length || null },
     ...(me.role === "manager"   ? [
-      { id: "team",    label: "Team load",      short: "Team", icon: "users" },
-      { id: "catalog", label: "Product catalog", short: "Catalog", icon: "boxes", badge: products.length },
-      { id: "alerts",  label: "Alerts",         icon: "alert", badge: 1 },
+      { id: "team",    label: t("Team load"),      short: t("Team"), icon: "users" },
+      { id: "catalog", label: t("Product catalog"), short: t("Catalog"), icon: "boxes", badge: products.length },
+      { id: "alerts",  label: t("Alerts"),         icon: "alert", badge: managerAlerts(orders, products, businesses).filter(a => a.kind !== "ok").length || null },
     ] : []),
-    ...(me.role === "warehouse" ? [{ id: "inventory", label: "Inventory",     icon: "boxes", badge: products.length }] : []),
-    ...(me.role === "finance"   ? [{ id: "ar",        label: "Receivables",   short: "Receivable", icon: "invoice" }] : []),
-    ...(me.role === "driver"    ? [{ id: "route",     label: "Today's route", short: "Route", icon: "truck" }] : []),
-    { id: "history", label: "Activity", icon: "history" },
+    ...(me.role === "warehouse" ? [{ id: "inventory", label: t("Inventory"),     icon: "boxes", badge: products.length }] : []),
+    ...(me.role === "finance"   ? [{ id: "ar",        label: t("Receivables"),   short: t("Receivables"), icon: "invoice" }] : []),
+    ...(me.role === "driver"    ? [{ id: "route",     label: t("Today's route"), short: t("Route"), icon: "truck" }] : []),
+    { id: "history", label: t("Activity"), icon: "history" },
   ];
 
   const kpis = roleKpis(me.role, myQueue, myDone, products);
-  const routeLabel = NAV.find(n => n.id === route)?.label || "Tasks";
+  const routeLabel = NAV.find(n => n.id === route)?.label || t("Tasks");
 
   return (
     <div className="port-shell emp-shell-x" data-role={me.role} data-nav={navOpen ? "open" : undefined}>
       <aside className="port-side emp-side">
         <div className="port-brand">
           <BrandMark size={34} />
-          <div style={{ minWidth: 0 }}><div style={{ fontWeight: 650, fontSize: 15 }}>Magazin</div><div style={{ fontSize: 12, color: "var(--ink-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{user.company || "Staff workspace"}</div></div>
+          <div style={{ minWidth: 0 }}><div style={{ fontWeight: 650, fontSize: 15 }}>Magazin</div><div style={{ fontSize: 12, color: "var(--ink-3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{user.company || t("Staff workspace")}</div></div>
         </div>
 
         <div className="emp-side-me">
@@ -123,16 +124,16 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         </nav>
 
         <div className="emp-side-stat">
-          <div className="lbl">Today's progress</div>
+          <div className="lbl">{t("Today's progress")}</div>
           <div className="emp-side-ring">
             <ProgressRing pct={Math.round((myDone.length / Math.max(1, myDone.length + myQueue.length)) * 100)} small />
-            <div><div className="mono" style={{ fontSize: 22, fontWeight: 700, lineHeight: 1 }}>{myDone.length}<span style={{ fontSize: 13, color: "var(--ink-3)", fontWeight: 500 }}> / {myDone.length + myQueue.length}</span></div><div style={{ fontSize: 11, color: "var(--ink-3)" }}>tasks done</div></div>
+            <div><div className="mono" style={{ fontSize: 22, fontWeight: 700, lineHeight: 1 }}>{myDone.length}<span style={{ fontSize: 13, color: "var(--ink-3)", fontWeight: 500 }}> / {myDone.length + myQueue.length}</span></div><div style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("tasks done")}</div></div>
           </div>
         </div>
 
         <div className="port-side-foot">
-          {user.live && <button className="port-foot-btn" onClick={() => { setPwOpen(true); setNavOpen(false); }}><Icon name="lock" size={13} />Change password</button>}
-          <button className="port-foot-btn" onClick={onSignOut}><Icon name="return" size={13} />Sign out</button>
+          {user.live && <button className="port-foot-btn" onClick={() => { setPwOpen(true); setNavOpen(false); }}><Icon name="lock" size={13} />{t("Change password")}</button>}
+          <button className="port-foot-btn" onClick={onSignOut}><Icon name="return" size={13} />{t("Sign out")}</button>
         </div>
       </aside>
 
@@ -144,7 +145,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         <header className="port-hd">
           <div><h1>{routeLabel}</h1><div className="sub">{routeSub(route, me.role, myQueue, myDone)}</div></div>
           <div className="port-hd-actions">
-            <div className="search" style={{ maxWidth: 260 }}><Icon name="search" size={13} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search orders or businesses" aria-label="Search orders or businesses" /></div>
+            <div className="search" style={{ maxWidth: 260 }}><Icon name="search" size={13} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t("Search orders or businesses")} aria-label={t("Search orders or businesses")} /></div>
           </div>
         </header>
 
@@ -163,21 +164,21 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
 
             <div className="emp-toolbar">
               <div className="seg seg-pill">
-                <button aria-pressed={filter === "all"}  onClick={() => setFilter("all")}>All ({myQueue.length})</button>
-                <button aria-pressed={filter === "high"} onClick={() => setFilter("high")}>High priority</button>
+                <button aria-pressed={filter === "all"}  onClick={() => setFilter("all")}>{t("All")} ({myQueue.length})</button>
+                <button aria-pressed={filter === "high"} onClick={() => setFilter("high")}>{t("High priority")}</button>
               </div>
               {sel.size > 0 && <button className="btn-accent btn" onClick={bulkAdvance}><Icon name="check" size={13} />{theme.action} ({sel.size})</button>}
             </div>
 
             {filteredQueue.length === 0 ? (
-              <PortEmpty icon="check" title="Inbox zero" body="No items waiting on you right now." />
+              <PortEmpty icon="check" title={t("All done")} body={t("Nothing is waiting on you right now.")} />
             ) : (
               <>
               <OrderCards orders={filteredQueue} onOpen={setOpen} actionLabel={theme.action} onAction={o => advance(o.id)} />
               <div className="tbl-scroll only-wide"><table className="emp-table">
                 <thead><tr>
                   <th style={{ width: 36 }}><input type="checkbox" onChange={e => setSel(e.target.checked ? new Set(filteredQueue.map(o => o.id)) : new Set())} /></th>
-                  <th>Order</th><th>Business</th><th className="num">Items</th><th className="num">Total</th><th>Priority</th><th style={{ width: 170 }}></th>
+                  <th>{t("Order")}</th><th>{t("Business")}</th><th className="num">{t("Items")}</th><th className="num">{t("Total")}</th><th>{t("Priority")}</th><th style={{ width: 170 }}></th>
                 </tr></thead>
                 <tbody>
                   {filteredQueue.map(o => (
@@ -187,7 +188,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
                       <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={26} /><div><div style={{ fontWeight: 500, fontSize: 13 }}>{o.client.name}</div><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{[o.client.city, o.client.tier].filter(Boolean).join(" · ")}</div></div></div></td>
                       <td className="num">{o.items}</td>
                       <td className="num"><b>{eur(o.total)}</b></td>
-                      <td>{o.priority === "High" ? <Pill kind="warn">High</Pill> : <Pill>Normal</Pill>}</td>
+                      <td>{o.priority === "High" ? <Pill kind="warn">{t("High")}</Pill> : <Pill>{t("Normal")}</Pill>}</td>
                       <td style={{ textAlign: "right" }}><button className="btn-accent btn btn-sm" onClick={e => { e.stopPropagation(); advance(o.id); }}><Icon name="check" size={11} />{theme.action}</button></td>
                     </tr>
                   ))}
@@ -199,11 +200,11 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         )}
 
         {route === "done" && (
-          myDone.length === 0 ? <PortEmpty icon="check" title="Nothing completed yet" body="Items you action will show here." /> : (
+          myDone.length === 0 ? <PortEmpty icon="check" title={t("Nothing completed yet")} body={t("Orders you move on show up here.")} /> : (
             <>
             <OrderCards orders={myDone.slice().reverse()} onOpen={setOpen} />
             <div className="tbl-scroll only-wide"><table className="emp-table">
-              <thead><tr><th>Order</th><th>Business</th><th>Total</th><th>Stage</th><th>When</th><th></th></tr></thead>
+              <thead><tr><th>{t("Order")}</th><th>{t("Business")}</th><th>{t("Total")}</th><th>{t("Stage")}</th><th>{t("When")}</th><th></th></tr></thead>
               <tbody>
                 {myDone.slice().reverse().map(o => (
                   <tr key={o.id} className="emp-row" onClick={() => setOpen(o)}>
@@ -212,7 +213,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
                     <td className="num"><b>{eur(o.total)}</b></td>
                     <td><Pill kind="ok" dot>{STAGES.find(s => s.id === o.stage)?.label}</Pill></td>
                     <td style={{ fontSize: 13, color: "var(--ink-3)" }}>{o.placed}</td>
-                    <td style={{ textAlign: "right" }}><button className="btn btn-sm" onClick={e => { e.stopPropagation(); setOpen(o); }}><Icon name="eye" size={11} />Open</button></td>
+                    <td style={{ textAlign: "right" }}><button className="btn btn-sm" onClick={e => { e.stopPropagation(); setOpen(o); }}><Icon name="eye" size={11} />{t("Open")}</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -236,14 +237,14 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
 }
 
 function routeSub(r, role, q, d) {
-  if (r === "tasks") return `${q.length} item${q.length === 1 ? "" : "s"} awaiting · ${d.length} completed`;
-  if (r === "done") return `${d.length} task${d.length === 1 ? "" : "s"} completed`;
-  if (r === "team") return "Live pipeline distribution";
-  if (r === "alerts") return "Operational signals";
-  if (r === "inventory") return "Stock against par levels, lowest first";
-  if (r === "ar") return "Unpaid invoices by days past due";
-  if (r === "route") return "Shortest loop from the warehouse, with live road directions";
-  return "Every change in this workspace, newest first";
+  if (r === "tasks") return `${tn(q.length, "1 waiting", "{n} waiting")} · ${t("{n} completed", { n: d.length })}`;
+  if (r === "done") return t("{n} completed", { n: d.length });
+  if (r === "team") return t("Orders at each step, live");
+  if (r === "alerts") return t("What needs a look today");
+  if (r === "inventory") return t("Stock against par levels, lowest first");
+  if (r === "ar") return t("Unpaid invoices by days past due");
+  if (r === "route") return t("Shortest loop from the warehouse, with live road directions");
+  return t("Every change in this workspace, newest first");
 }
 
 // Every number here is computed from live orders/products. No sample values.
@@ -251,27 +252,27 @@ function roleKpis(role, queue, done, products) {
   const totalIn = queue.reduce((s, o) => s + o.total, 0);
   const high = queue.filter(o => o.priority === "High").length;
   if (role === "manager") return [
-    { label: "Value awaiting approval", value: eur0(totalIn), sub: `${queue.length} order${queue.length === 1 ? "" : "s"} in your queue`, icon: "chart" },
-    { label: "High priority", value: high, sub: high ? "approve these first" : "none waiting", icon: "flag" },
-    { label: "Approved so far", value: done.length, sub: "orders past approval", icon: "check" },
+    { label: t("Value awaiting approval"), value: eur0(totalIn), sub: tn(queue.length, "1 order in your queue", "{n} orders in your queue"), icon: "chart" },
+    { label: t("High priority"), value: high, sub: high ? t("approve these first") : t("none waiting"), icon: "flag" },
+    { label: t("Approved so far"), value: done.length, sub: t("orders past approval"), icon: "check" },
   ];
   if (role === "finance") return [
-    { label: "To invoice", value: queue.length, sub: `${eur0(totalIn)} waiting`, icon: "invoice" },
-    { label: "High priority", value: high, sub: high ? "invoice these first" : "none waiting", icon: "flag" },
-    { label: "Invoiced so far", value: done.length, sub: "orders past invoicing", icon: "check" },
+    { label: t("To invoice"), value: queue.length, sub: t("{amount} waiting", { amount: eur0(totalIn) }), icon: "invoice" },
+    { label: t("High priority"), value: high, sub: high ? t("invoice these first") : t("none waiting"), icon: "flag" },
+    { label: t("Invoiced so far"), value: done.length, sub: t("orders past invoicing"), icon: "check" },
   ];
   if (role === "warehouse") {
     const low = (products || []).filter(p => p.par && p.stock <= p.par);
     return [
-      { label: "To pick", value: queue.length, sub: `${queue.reduce((s, o) => s + o.items, 0)} line items`, icon: "boxes" },
-      { label: "Low stock SKUs", value: low.length, sub: low.length ? low.slice(0, 2).map(p => displayName(p.name)).join(", ") : "all at or above par", icon: "alert" },
-      { label: "Picked so far", value: done.length, sub: "orders past picking", icon: "check" },
+      { label: t("To pick"), value: queue.length, sub: tn(queue.reduce((s, o) => s + o.items, 0), "1 item", "{n} items"), icon: "boxes" },
+      { label: t("Low stock products"), value: low.length, sub: low.length ? low.slice(0, 2).map(p => displayName(p.name)).join(", ") : t("all at or above par"), icon: "alert" },
+      { label: t("Picked so far"), value: done.length, sub: t("orders past picking"), icon: "check" },
     ];
   }
   if (role === "driver") return [
-    { label: "Stops today", value: queue.length, sub: "on your route", icon: "truck" },
-    { label: "Next stop", value: queue[0]?.client.city || "—", sub: queue[0] ? displayName(queue[0].client.name) : "no upcoming stops", icon: "pin" },
-    { label: "Delivered so far", value: done.length, sub: "orders completed", icon: "check" },
+    { label: t("Stops today"), value: queue.length, sub: t("on your route"), icon: "truck" },
+    { label: t("Next stop"), value: queue[0]?.client.city || "—", sub: queue[0] ? displayName(queue[0].client.name) : t("no upcoming stops"), icon: "pin" },
+    { label: t("Delivered so far"), value: done.length, sub: t("orders completed"), icon: "check" },
   ];
   return [];
 }
@@ -284,10 +285,10 @@ function ManagerAttention({ orders, products, businesses, onJump }) {
   const overdueBalance = businesses.filter(b => (b.balance || 0) > (b.limit || 99999) * 0.8);
 
   const tiles = [
-    { kind: pending.length > 3 ? "danger" : pending.length > 0 ? "warn" : "", icon: "cart", label: "Awaiting approval", val: pending.length, sub: pending.length ? `Next: ${displayName(pending[0].client?.name || "—")} · ${eur0(pending[0].total || 0)}` : "All clear", onClick: () => pending[0] && onJump(pending[0]) },
-    { kind: lowStock.length ? "warn" : "", icon: "alert", label: "Low stock SKUs", val: lowStock.length, sub: lowStock.length ? lowStock.slice(0, 2).map(p => p.name.split(" ")[0]).join(", ") : "All par-met" },
-    { kind: "", icon: "truck", label: "Out for delivery", val: inFlight.length, sub: inFlight.length ? `${inFlight.length} active stop${inFlight.length === 1 ? "" : "s"}` : "No active routes" },
-    { kind: overdueBalance.length ? "warn" : "", icon: "invoice", label: "Near credit limit", val: overdueBalance.length, sub: overdueBalance.length ? overdueBalance[0].name : "All clients in good standing" },
+    { kind: pending.length > 3 ? "danger" : pending.length > 0 ? "warn" : "", icon: "cart", label: t("Awaiting approval"), val: pending.length, sub: pending.length ? t("Next: {name} · {amount}", { name: displayName(pending[0].client?.name || "—"), amount: eur0(pending[0].total || 0) }) : t("All clear"), onClick: () => pending[0] && onJump(pending[0]) },
+    { kind: lowStock.length ? "warn" : "", icon: "alert", label: t("Low stock products"), val: lowStock.length, sub: lowStock.length ? lowStock.slice(0, 2).map(p => displayName(p.name)).join(", ") : t("all at or above par") },
+    { kind: "", icon: "truck", label: t("Out for delivery"), val: inFlight.length, sub: inFlight.length ? tn(inFlight.length, "1 active stop", "{n} active stops") : t("No active routes") },
+    { kind: overdueBalance.length ? "warn" : "", icon: "invoice", label: t("Near credit limit"), val: overdueBalance.length, sub: overdueBalance.length ? overdueBalance[0].name : t("All clients in good standing") },
   ];
 
   if (tiles.every(t => !t.val)) return null;
@@ -295,7 +296,7 @@ function ManagerAttention({ orders, products, businesses, onJump }) {
   return (
     <section style={{ marginBottom: 16 }}>
       <div className="attn-hd" style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, fontSize: 13, fontWeight: 600, color: "var(--ink-2)" }}>
-        <Icon name="sparkle" size={12} />Needs your attention
+        <Icon name="sparkle" size={12} />{t("Needs your attention")}
       </div>
       <div className="attn-grid">
         {tiles.map((t, i) => (
@@ -318,19 +319,31 @@ function ManagerTeamLoad({ orders }) {
         <div key={s.id} className="emp-load">
           <div className="emp-load-hd"><span className="emp-load-dot" style={{ background: s.dot }} /><span>{s.label}</span><span className="mono" style={{ marginLeft: "auto", fontWeight: 700 }}>{s.count}</span></div>
           <div className="emp-load-bar"><i style={{ width: `${Math.min(100, s.count * 18)}%`, background: s.dot }} /></div>
-          <div className="emp-load-foot">€{s.value.toFixed(0)} · {s.count} order{s.count === 1 ? "" : "s"}</div>
+          <div className="emp-load-foot">{eur0(s.value)} · {tn(s.count, "1 order", "{n} orders")}</div>
         </div>
       ))}
     </div>
   );
 }
-function ManagerAlerts({ orders, products, businesses }) {
-  const pending = orders.filter(o => o.stage === "pending").length;
+// Alerts computed from the live data (orders, stock, client balances).
+function managerAlerts(orders, products, businesses) {
+  const names = (list, max = 3) => list.slice(0, max).map(x => displayName(x.name)).join(", ") + (list.length > max ? ` +${list.length - max}` : "");
   const alerts = [];
-  if (pending > 3) alerts.push({ kind: "warn", title: "Approval backlog", body: `${pending} orders awaiting approval — average wait is climbing.` });
-  alerts.push({ kind: "info", title: "Stock review due", body: "Aperol 70cl and Inedit Damm 75cl are within 30% of par — reorder soon." });
-  alerts.push({ kind: "info", title: "Tier upgrade ready", body: "Bar Cremat hit Platinum threshold — manager review required." });
-  alerts.push({ kind: "ok", title: "Routes on schedule", body: "All 3 active routes within ETA windows; cooler temps within range." });
+  const pending = orders.filter(o => o.stage === "pending").length;
+  if (pending) alerts.push({ kind: pending > 3 ? "warn" : "info", title: t("Orders awaiting approval"), body: tn(pending, "1 order is waiting for approval.", "{n} orders are waiting for approval.") });
+  const unassigned = orders.filter(o => o.stage === "delivery" && !o.driver).length;
+  if (unassigned) alerts.push({ kind: "warn", title: t("Deliveries without a driver"), body: tn(unassigned, "1 picked order has no driver yet — assign one in Dispatch.", "{n} picked orders have no driver yet — assign them in Dispatch.") });
+  const out = products.filter(p => p.stock <= 0);
+  if (out.length) alerts.push({ kind: "warn", title: t("Out of stock"), body: names(out) });
+  const low = products.filter(p => p.stock > 0 && p.par && p.stock <= p.par);
+  if (low.length) alerts.push({ kind: "info", title: t("Low stock — reorder soon"), body: names(low) });
+  const nearLimit = (businesses || []).filter(b => b.limit > 0 && (b.balance || 0) > b.limit * 0.8);
+  if (nearLimit.length) alerts.push({ kind: "warn", title: t("Near credit limit"), body: names(nearLimit) });
+  if (!alerts.length) alerts.push({ kind: "ok", title: t("All clear"), body: t("Nothing needs your attention right now.") });
+  return alerts;
+}
+function ManagerAlerts({ orders, products, businesses }) {
+  const alerts = managerAlerts(orders, products, businesses);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       {alerts.map((a, i) => (
@@ -356,18 +369,18 @@ function WarehouseInventory({ products }) {
     .sort((x, y) => (x.stock / (x.par || 1)) - (y.stock / (y.par || 1)));
   return (<>
     <div className="fbar">
-      <SearchBox value={q} onChange={setQ} placeholder="Search name or SKU" width={240} />
+      <SearchBox value={q} onChange={setQ} placeholder={t("Search name or SKU")} width={240} />
       <div className="fseg" role="group" aria-label="Stock status">
-        {[["all", "All"], ["low", "Low"], ["out", "Out"], ["ok", "Healthy"]].map(([id, label]) => (
+        {[["all", t("All")], ["low", t("Low")], ["out", t("Out of stock")], ["ok", t("Healthy")]].map(([id, label]) => (
           <button key={id} type="button" aria-pressed={status === id} onClick={() => setStatus(id)}>{label}{id !== "all" && <span className="fchip-n">{inCat.filter(p => state(p) === id).length}</span>}</button>
         ))}
       </div>
     </div>
-    <FilterChips label="Category" options={[{ id: "All", label: "All", count: products.length }, ...cats.map(c => ({ id: c, label: c, count: products.filter(p => p.cat === c).length }))]} value={cat} onChange={setCat} />
-    <div className="fmeta" style={{ marginTop: 12 }}><span>{list.length} of {products.length} SKUs · lowest stock first</span></div>
-    {list.length === 0 ? <div className="fempty">No SKUs match these filters.</div> : (
+    <FilterChips label={t("Category")} options={[{ id: "All", label: t("All"), count: products.length }, ...cats.map(c => ({ id: c, label: c, count: products.filter(p => p.cat === c).length }))]} value={cat} onChange={setCat} />
+    <div className="fmeta" style={{ marginTop: 12 }}><span>{t("{n} of {total} products · lowest stock first", { n: list.length, total: products.length })}</span></div>
+    {list.length === 0 ? <div className="fempty">{t("No products match these filters.")}</div> : (
       <div className="tbl-scroll"><table className="emp-table">
-        <thead><tr><th style={{ width: 44 }}></th><th>Item</th><th>Category</th><th style={{ width: 200 }}>Stock vs par</th><th className="num">Stock</th><th className="num">Par</th><th className="num">Reserved</th><th>Status</th></tr></thead>
+        <thead><tr><th style={{ width: 44 }}></th><th>{t("Item")}</th><th>{t("Category")}</th><th style={{ width: 200 }}>{t("Stock vs par")}</th><th className="num">{t("Stock")}</th><th className="num">{t("Par")}</th><th className="num">{t("Reserved")}</th><th>{t("Status")}</th></tr></thead>
         <tbody>{list.map(p => {
           const st = state(p);
           return (
@@ -379,7 +392,7 @@ function WarehouseInventory({ products }) {
               <td className="num"><b>{int(p.stock)}</b></td>
               <td className="num">{int(p.par)}</td>
               <td className="num">{int(p.reserved || 0)}</td>
-              <td>{st === "out" ? <Pill kind="danger" dot>Out</Pill> : st === "low" ? <Pill kind="warn" dot>Reorder</Pill> : <Pill kind="ok" dot>Healthy</Pill>}</td>
+              <td>{st === "out" ? <Pill kind="danger" dot>{t("Out of stock")}</Pill> : st === "low" ? <Pill kind="warn" dot>{t("Reorder")}</Pill> : <Pill kind="ok" dot>{t("Healthy")}</Pill>}</td>
             </tr>
           );
         })}</tbody>
@@ -395,17 +408,17 @@ function FinanceAR() {
   React.useEffect(() => {
     if (!mzApp.current?.live) return;
     let alive = true;
-    api.invoices().then(r => { if (alive) setRows(r); }).catch(ex => { if (alive) setErr(ex.message || "Could not load invoices"); });
+    api.invoices().then(r => { if (alive) setRows(r); }).catch(ex => { if (alive) setErr(t(ex.message || "Could not load invoices")); });
     return () => { alive = false; };
   }, []);
-  if (!mzApp.current?.live) return <PortEmpty icon="invoice" title="Receivables need the live backend" body="Sign in against the server to see real invoice ageing." />;
-  if (err) return <PortEmpty icon="alert" title="Couldn't load receivables" body={err} />;
-  if (!rows) return <div className="fmeta">Loading invoices…</div>;
+  if (!mzApp.current?.live) return <PortEmpty icon="invoice" title={t("Receivables need the server")} body={t("Sign in to your Magazin server to see real invoice ageing.")} />;
+  if (err) return <PortEmpty icon="alert" title={t("Couldn't load receivables")} body={err} />;
+  if (!rows) return <div className="fmeta">{t("Loading invoices…")}</div>;
   const open = rows.filter(i => i.status !== "paid" && i.status !== "void").map(i => ({
     ...i, bal: Number(i.total) - Number(i.amount_paid || 0),
     late: i.due_date ? Math.max(0, Math.floor((now - Date.parse(i.due_date + "T00:00:00")) / 86400000)) : 0,
   }));
-  const buckets = [["Current & 0–30 days", 0, 30], ["31–60 days", 31, 60], ["61–90 days", 61, 90], ["90+ days", 91, Infinity]].map(([label, lo, hi]) => {
+  const buckets = [[t("Current & 0–30 days"), 0, 30], [t("31–60 days"), 31, 60], [t("61–90 days"), 61, 90], [t("90+ days"), 91, Infinity]].map(([label, lo, hi]) => {
     const inB = open.filter(i => i.late >= lo && i.late <= hi);
     return { label, amt: inB.reduce((s, i) => s + i.bal, 0), n: inB.length };
   });
@@ -417,19 +430,19 @@ function FinanceAR() {
           <div className="lbl">{b.label}</div>
           <div className="val" style={i > 0 && b.amt > 0 ? { color: "var(--danger)" } : null}>{eur0(b.amt)}</div>
           <div className="bar"><i style={{ width: `${total ? (b.amt / total) * 100 : 0}%` }} /></div>
-          <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 6 }}>{b.n} invoice{b.n === 1 ? "" : "s"}</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 6 }}>{tn(b.n, "1 invoice", "{n} invoices")}</div>
         </div>
       ))}
     </div>
     <div className="tbl-scroll"><table className="emp-table" style={{ marginTop: 16 }}>
-      <thead><tr><th>Invoice</th><th>Customer</th><th>Due</th><th className="num">Balance</th><th>Status</th></tr></thead>
+      <thead><tr><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Due")}</th><th className="num">{t("Balance")}</th><th>{t("Status")}</th></tr></thead>
       <tbody>{open.sort((x, y) => y.late - x.late).map(i => (
         <tr key={i.id}>
           <td><b className="mono">{i.code}</b></td>
           <td>{i.business_name}</td>
-          <td>{fmtDate(i.due_date)}{i.late > 0 && <div className="inv-late">{i.late} day{i.late === 1 ? "" : "s"} late</div>}</td>
+          <td>{fmtDate(i.due_date)}{i.late > 0 && <div className="inv-late">{tn(i.late, "1 day late", "{n} days late")}</div>}</td>
           <td className="num"><b>{eur(i.bal)}</b></td>
-          <td>{i.overdue ? <Pill kind="danger" dot>Overdue</Pill> : <Pill kind="warn" dot>Open</Pill>}</td>
+          <td>{i.overdue ? <Pill kind="danger" dot>{t("Overdue")}</Pill> : <Pill kind="warn" dot>{t("Open")}</Pill>}</td>
         </tr>
       ))}</tbody>
     </table></div>
@@ -442,22 +455,22 @@ function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
   const byId = new Map<string, Order>(orders.map(o => [o.id, o]));
   const items = orders.reduce((n, o) => n + o.items, 0);
 
-  if (orders.length === 0) return <PortEmpty icon="truck" title="No stops right now" body="Picked orders assigned to you (or not yet assigned) show up here as a route." />;
+  if (orders.length === 0) return <PortEmpty icon="truck" title={t("No stops right now")} body={t("Picked orders assigned to you (or not yet assigned) show up here as a route.")} />;
   return (
     <div className="drv-route">
       <div className="drv-summary">
-        <div><span className="lbl">Stops</span><b className="tnum">{orders.length}</b></div>
-        <div><span className="lbl">Items</span><b className="tnum">{items}</b></div>
-        <div><span className="lbl">Distance</span><b className="tnum">{route ? `${route.km.toFixed(1)} km` : "…"}</b></div>
-        <div><span className="lbl">Drive + stops</span><b className="tnum">{route ? fmtDuration(route.minutes) : "…"}</b></div>
+        <div><span className="lbl">{t("Stops")}</span><b className="tnum">{orders.length}</b></div>
+        <div><span className="lbl">{t("Items")}</span><b className="tnum">{items}</b></div>
+        <div><span className="lbl">{t("Distance")}</span><b className="tnum">{route ? km(route.km) : "…"}</b></div>
+        <div><span className="lbl">{t("Drive + stops")}</span><b className="tnum">{route ? fmtDuration(route.minutes) : "…"}</b></div>
         <div className="drv-summary-cta">
-          {route && <a className="btn-accent btn" href={googleMapsUrl(route)} target="_blank" rel="noreferrer"><Icon name="truck" size={13} />Start navigation</a>}
+          {route && <a className="btn-accent btn" href={googleMapsUrl(route)} target="_blank" rel="noreferrer"><Icon name="truck" size={13} />{t("Start navigation")}</a>}
         </div>
       </div>
       <RouteMap route={route} height={340} />
-      {route && !route.road && <div className="fmeta">Road routing unavailable — showing straight-line estimate.</div>}
+      {route && !route.road && <div className="fmeta">{t("Road routing unavailable — showing straight-line estimate.")}</div>}
       <ol className="drv-stops">
-        <li className="drv-stop drv-depot"><span className="route-stop-n"><Icon name="boxes" size={12} /></span><div style={{ flex: 1 }}><b>Warehouse</b><div className="drv-sub">Start · {depot}</div></div></li>
+        <li className="drv-stop drv-depot"><span className="route-stop-n"><Icon name="boxes" size={12} /></span><div style={{ flex: 1 }}><b>{t("Warehouse")}</b><div className="drv-sub">{t("Start")} · {depot}</div></div></li>
         {(route ? route.stops : stops).map((s, i) => {
           const o = byId.get(s.id);
           if (!o) return null;
@@ -467,18 +480,18 @@ function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
               <span className="route-stop-n">{i + 1}</span>
               <div style={{ flex: 1, minWidth: 0 }} onClick={() => onOpen(o)} role="button">
                 <b>{o.client.name}</b>
-                <div className="drv-sub">{o.client.city} · <span className="mono">{o.id}</span> · {o.items} items · {eur(o.total)}</div>
-                {!o.driver && <Pill kind="warn">Unassigned</Pill>}
+                <div className="drv-sub">{o.client.city} · <span className="mono">{o.id}</span> · {tn(o.items, "1 item", "{n} items")} · {eur(o.total)}</div>
+                {!o.driver && <Pill kind="warn">{t("Unassigned")}</Pill>}
               </div>
               <div className="drv-actions">
-                {phone && <a className="btn btn-sm" href={`tel:${phone.replace(/[^\d+]/g, "")}`} aria-label={`Call ${o.client.name}`}><Icon name="phone" size={11} />Call</a>}
-                {"at" in s && <a className="btn btn-sm" href={googleMapsStopUrl(s.at)} target="_blank" rel="noreferrer"><Icon name="chevron" size={11} />Directions</a>}
-                <button className="btn-accent btn btn-sm" onClick={() => onDeliver(o.id)}><Icon name="check" size={11} />Delivered</button>
+                {phone && <a className="btn btn-sm" href={`tel:${phone.replace(/[^\d+]/g, "")}`} aria-label={t("Call {name}", { name: o.client.name })}><Icon name="phone" size={11} />{t("Call")}</a>}
+                {"at" in s && <a className="btn btn-sm" href={googleMapsStopUrl(s.at)} target="_blank" rel="noreferrer"><Icon name="chevron" size={11} />{t("Directions")}</a>}
+                <button className="btn-accent btn btn-sm" onClick={() => onDeliver(o.id)}><Icon name="check" size={11} />{t("Delivered")}</button>
               </div>
             </li>
           );
         })}
-        <li className="drv-stop drv-depot"><span className="route-stop-n"><Icon name="return" size={12} /></span><div style={{ flex: 1 }}><b>Back to warehouse</b><div className="drv-sub">{me.name} · end of route</div></div></li>
+        <li className="drv-stop drv-depot"><span className="route-stop-n"><Icon name="return" size={12} /></span><div style={{ flex: 1 }}><b>{t("Back to warehouse")}</b><div className="drv-sub">{me.name} · {t("end of route")}</div></div></li>
       </ol>
     </div>
   );

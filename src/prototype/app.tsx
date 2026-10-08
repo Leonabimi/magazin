@@ -32,7 +32,7 @@ import type { SessionUser } from './session.ts'
 import { modKey } from '../platform.ts'
 import { setCountryFrom } from './country.ts'
 import { monthYear } from './format.ts'
-import { t as tr } from '../i18n.ts'
+import { t as tr, tMsg } from '../i18n.ts'
 import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
@@ -818,7 +818,7 @@ function RecentActivity({ live }) {
       {rows.map(r => (
         <div key={r.id} className={`act-row sev-${r.severity || "info"}`}>
           <span className="act-dot" />
-          <span className="act-txt"><span>{r.message}</span><small>{r.actor_name} · {fmtDate(r.at, { year: false })}, {new Date(r.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></span>
+          <span className="act-txt"><span>{tMsg(r.message)}</span><small>{r.actor_name} · {fmtDate(r.at, { year: false })}, {new Date(r.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></span>
         </div>
       ))}
     </div>

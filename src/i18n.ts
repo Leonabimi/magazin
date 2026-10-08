@@ -8,7 +8,7 @@
 // The language follows the device (Albanian phones start in Albanian) until
 // the person picks one; switching reloads the app so every screen re-renders.
 
-import { SQ } from './i18n-sq.ts'
+import { SQ, SQ_ACTIVITY } from './i18n-sq.ts'
 
 export type Lang = 'en' | 'sq'
 export const LANGS: { id: Lang; label: string }[] = [{ id: 'sq', label: 'Shqip' }, { id: 'en', label: 'English' }]
@@ -39,3 +39,10 @@ export function t(en: string, vars?: Record<string, string | number>): string {
 /** "1 order" / "{n} orders" — picks the key by count, then translates. */
 export const tn = (n: number, one: string, many: string, vars: Record<string, string | number> = {}) =>
   t(n === 1 ? one : many, { n, ...vars })
+
+/** An activity-feed entry (stored in English by the server) in the current language. */
+export function tMsg(message: string): string {
+  if (lang !== 'sq' || !message) return message
+  for (const [re, sq] of SQ_ACTIVITY) if (re.test(message)) return message.replace(re, sq)
+  return message
+}

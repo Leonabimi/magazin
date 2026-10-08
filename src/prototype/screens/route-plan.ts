@@ -2,6 +2,7 @@
 // stop order, OSRM road distance/time, and Google Maps hand-off links.
 
 import * as React from 'react'
+import { t } from '../../i18n.ts'
 
 export type LatLng = [number, number]
 
@@ -114,8 +115,8 @@ export function usePlannedRoute(stops: RouteStop[], depotName: string) {
 }
 
 export function fmtDuration(min: number) {
-  if (min < 1) return "<1 min";
-  const m = Math.round(min); return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h ${m % 60}m`;
+  if (min < 1) return t("<1 min");
+  const m = Math.round(min); return m < 60 ? t("{m} min", { m }) : t("{h} h {m} min", { h: Math.floor(m / 60), m: m % 60 });
 }
 
 /** Google Maps turn-by-turn link for the whole route (depot → stops → depot). */

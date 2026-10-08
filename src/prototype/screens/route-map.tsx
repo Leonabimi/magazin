@@ -6,6 +6,7 @@ import type { PlannedRoute } from './route-plan.ts'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { Icon } from '../ui.tsx'
+import { t } from '../../i18n.ts'
 
 function pinIcon(label: string, kind: 'stop' | 'depot') {
   return L.divIcon({
@@ -38,7 +39,7 @@ export function RouteMap({ route, height = 320 }: { route: PlannedRoute | null; 
     g.clearLayers();
     L.polyline(route.path, { color: '#ffffff', weight: 8, opacity: .9 }).addTo(g);
     L.polyline(route.path, { color: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2F5BF0', weight: 4.5, opacity: .95, dashArray: route.road ? undefined : '6 8' }).addTo(g);
-    L.marker(route.depot, { icon: pinIcon('', 'depot') }).bindTooltip('Warehouse').addTo(g);
+    L.marker(route.depot, { icon: pinIcon('', 'depot') }).bindTooltip(t('Warehouse')).addTo(g);
     route.stops.forEach((s, i) => L.marker(s.at, { icon: pinIcon(String(i + 1), 'stop') }).bindTooltip(`${i + 1}. ${s.name}`).addTo(g));
     m.fitBounds(L.latLngBounds([route.depot, ...route.stops.map(s => s.at)]).pad(0.25), { maxZoom: 13 });
     setTimeout(() => m.invalidateSize(), 50);
@@ -47,7 +48,7 @@ export function RouteMap({ route, height = 320 }: { route: PlannedRoute | null; 
   return (
     <div className="rm-wrap" style={{ height }}>
       <div ref={el} className="rm-map" />
-      {!route && <div className="rm-loading"><Icon name="truck" size={16} />Planning route…</div>}
+      {!route && <div className="rm-loading"><Icon name="truck" size={16} />{t("Planning route…")}</div>}
     </div>
   );
 }
