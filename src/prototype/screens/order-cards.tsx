@@ -40,6 +40,7 @@ export function OrderCards({ orders, onOpen, actionLabel, onAction, showStage }:
               {o.priority === "High" && <Pill kind="warn">{t("High")}</Pill>}
               {(showStage || !onAction) && <Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : o.stage === "cancelled" ? "" : "accent"} dot>{stage}</Pill>}
             </div>
+            {o.notes && <div className="ocard-note"><Icon name="book" size={12} /><span>{o.notes}</span></div>}
             {onAction && label && (
               <button className="btn-accent btn ocard-cta" onClick={e => { e.stopPropagation(); onAction(o); }}>
                 <Icon name="check" size={14} />{label}

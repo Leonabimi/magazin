@@ -539,3 +539,7 @@ html, body {
 .cp-cart-note textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
 .cp-cart-foot .val { white-space: nowrap; }
 @media (max-width: 420px) { .cp-cart-foot { gap: 8px; padding: 12px 16px; } .cp-cart-foot .val { font-size: 17px; } }
+
+/* The shop's note on an order (cart → "Note for your supplier"). */
+.ocard-note { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; padding: 6px 9px; border-radius: 8px; background: color-mix(in srgb, var(--warn, #F79009) 10%, var(--surface)); color: var(--ink-2); font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.ocard-note svg { flex: none; margin-top: 2px; color: var(--ink-3); }

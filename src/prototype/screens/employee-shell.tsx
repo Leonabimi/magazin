@@ -482,6 +482,7 @@ function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
                 <b>{o.client.name}</b>
                 {s.address && <div className="drv-sub">{s.address}</div>}
                 <div className="drv-sub">{o.client.city} · <span className="mono">{o.id}</span> · {tn(o.items, "1 item", "{n} items")} · {eur(o.total)}</div>
+                {o.notes && <div className="ocard-note"><Icon name="book" size={12} /><span>{o.notes}</span></div>}
                 {!o.driver && <Pill kind="warn">{t("Unassigned")}</Pill>}
               </div>
               <div className="drv-actions">
