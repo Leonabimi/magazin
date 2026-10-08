@@ -91,7 +91,7 @@ export function WorkspaceSettingsScreen({ live, onSaved }: { live: boolean; onSa
         {err && <div className="hint-box" style={{ borderColor: "var(--danger)" }}><Icon name="alert" size={14} /><div style={{ fontSize: 13 }}>{err}</div></div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button type="button" className="btn" disabled={!dirty || busy} onClick={() => setForm(saved)}>{t("Undo changes")}</button>
-          <button type="submit" className="btn-accent btn" disabled={!dirty || busy || !form.name.trim()}><Icon name="check" size={13} />{busy ? "Saving…" : "Save"}</button>
+          <button type="submit" className="btn-accent btn" disabled={!dirty || busy || !form.name.trim()}><Icon name="check" size={13} />{busy ? t("Saving…") : t("Save")}</button>
         </div>
       </div>
       <aside className="settings-col">

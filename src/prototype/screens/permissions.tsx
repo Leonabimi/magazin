@@ -175,11 +175,11 @@ function PermissionsScreen({ onNav }: { onNav?: (route: string) => void } = {}) 
         <div className="card-hd"><h3>{t("Compare roles")}</h3><span className="meta">{t("All permissions × all roles")}</span></div>
         <div style={{ overflow: "auto" }}>
           <table className="tbl matrix">
-            <thead><tr><th>{t("Permission")}</th>{roles.map(r => <th key={r.key} style={{ textAlign: "center" }}>{r.name}</th>)}</tr></thead>
+            <thead><tr><th>{t("Permission")}</th>{roles.map(r => <th key={r.key} style={{ textAlign: "center" }}>{t(r.name)}</th>)}</tr></thead>
             <tbody>
               {permissions.map(p => (
                 <tr key={p.id}>
-                  <td><div style={{ fontSize: 13 }}>{p.name}</div><div className="mono" style={{ fontSize: 11, color: "var(--ink-4)" }}>{p.id}</div></td>
+                  <td><div style={{ fontSize: 13 }}>{t(p.name)}</div><div className="mono" style={{ fontSize: 11, color: "var(--ink-4)" }}>{p.id}</div></td>
                   {roles.map(r => <td key={r.key} style={{ textAlign: "center" }}>{r.permissions.includes(p.id) ? <span className="mx-on"><Icon name="check" size={12} /></span> : <span className="mx-off">—</span>}</td>)}
                 </tr>
               ))}

@@ -108,7 +108,7 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
             </svg>
             <div className="cat-list">
               {catEntries.map(([cat, val], i) => (
-                <div key={cat} className="cat-row"><span className="dot" style={{ background: catColors[i % catColors.length] }} /><span style={{ flex: 1 }}>{cat}</span><span className="tnum">{((val/catTotal)*100).toFixed(0)}%</span></div>
+                <div key={cat} className="cat-row"><span className="dot" style={{ background: catColors[i % catColors.length] }} /><span style={{ flex: 1 }}>{t(cat)}</span><span className="tnum">{((val/catTotal)*100).toFixed(0)}%</span></div>
               ))}
             </div>
           </div>

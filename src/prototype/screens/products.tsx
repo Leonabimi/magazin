@@ -290,7 +290,7 @@ function CategoryManager({ products, onRename, onClose }) {
       <div className="modal-foot">
         <span style={{ marginRight: "auto", fontSize: 13, color: "var(--ink-3)" }}>{changed.length ? tn(changed.length, "1 change", "{n} changes") : t("No changes")}</span>
         <button className="btn" onClick={onClose}>{t("Cancel")}</button>
-        <button className="btn-accent btn" disabled={!changed.length || busy} onClick={apply}>{busy ? "Saving…" : "Save"}</button>
+        <button className="btn-accent btn" disabled={!changed.length || busy} onClick={apply}>{busy ? t("Saving…") : t("Save")}</button>
       </div>
     </Modal>
   );

@@ -379,7 +379,7 @@ function WarehouseInventory({ products }) {
         ))}
       </div>
     </div>
-    <FilterChips label={t("Category")} options={[{ id: "All", label: t("All"), count: products.length }, ...cats.map(c => ({ id: c, label: c, count: products.filter(p => p.cat === c).length }))]} value={cat} onChange={setCat} />
+    <FilterChips label={t("Category")} options={[{ id: "All", label: t("All"), count: products.length }, ...cats.map(c => ({ id: c, label: t(c), count: products.filter(p => p.cat === c).length }))]} value={cat} onChange={setCat} />
     <div className="fmeta" style={{ marginTop: 12 }}><span>{t("{n} of {total} products · lowest stock first", { n: list.length, total: products.length })}</span></div>
     {list.length === 0 ? <div className="fempty">{t("No products match these filters.")}</div> : (
       <div className="tbl-scroll"><table className="emp-table">

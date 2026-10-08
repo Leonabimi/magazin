@@ -199,7 +199,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
                   <div className="cdash-cat-dot" style={{ background: catColors[i] }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5 }}>
-                      <span style={{ fontWeight: 500 }}>{cat}</span>
+                      <span style={{ fontWeight: 500 }}>{t(cat)}</span>
                       <span className="tnum">{eur0(val)}</span>
                     </div>
                     <div className="cdash-cat-bar"><i style={{ width: `${(val/catSum)*100}%`, background: catColors[i] }} /></div>

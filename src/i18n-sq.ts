@@ -1225,4 +1225,5 @@ export const SQ: Record<string, string> = {
   "Mixers": "Mikserë",
   "Snacks": "Ushqime të lehta",
   "Other": "Tjetër",
+  "Save": "Ruaj",
 }
