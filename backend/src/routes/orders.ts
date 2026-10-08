@@ -11,6 +11,9 @@ import {
 import { requirePerm } from '../auth.ts'
 import { logActivity, orderEvent } from '../events.ts'
 import { applyPayment } from '../payments.ts'
+import { countryOf } from '../countries.ts'
+import { deliveryDates, localToday } from '../delivery.ts'
+import { deliveryRules } from './workspace.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
 
@@ -43,6 +46,7 @@ function shapeOrder(o: Row, rawLines: Row[]) {
     total: o.total,
     item_count: lines.reduce((s, l) => s + l.qty, 0),
     placed_at: iso(o.placed_at),
+    delivery_date: o.delivery_date || null,
     approved_at: iso(o.approved_at),
     invoiced_at: iso(o.invoiced_at),
     picked_at: iso(o.picked_at),
@@ -153,6 +157,21 @@ export default async function orderRoutes(app: FastifyInstance) {
       if (prior) return JSON.parse(prior.response)
     }
 
+    // When it arrives: a shop picks one of the next delivery dates; staff
+    // taking an order by phone may promise any day from today on.
+    const isClient = req.auth.memberType === 'client_user'
+    const rules = deliveryRules(req.auth.workspaceId)
+    const tz = countryOf(req.auth.workspaceId).timeZone
+    const options = deliveryDates(rules, new Date(), tz, 10)
+    let deliveryDate = options[0] ?? null
+    if (b.deliveryDate != null && b.deliveryDate !== '') {
+      const d = String(b.deliveryDate)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) throw badRequest('deliveryDate must be YYYY-MM-DD')
+      if (isClient ? !options.includes(d) : d < localToday(new Date(), tz))
+        throw unprocessable('DELIVERY_DATE', 'that day is not available for delivery', { options })
+      deliveryDate = d
+    }
+
     const result = tx(() => {
       const products = []
       const shortages = []
@@ -180,6 +199,8 @@ export default async function orderRoutes(app: FastifyInstance) {
           qty, unit_price: p.sale_price, vat_rate: p.vat_rate, line_total: lineTotal,
         }
       })
+      if (isClient && rules.minOrder > 0 && money(total) < rules.minOrder)
+        throw unprocessable('BELOW_MINIMUM', `the minimum order is €${rules.minOrder.toFixed(2)}`, { minimum: rules.minOrder, total: money(total) })
 
       const orderId = uid()
       const code = orderCode(req.auth.workspaceId)
@@ -189,10 +210,10 @@ export default async function orderRoutes(app: FastifyInstance) {
       const priority = oneOf(['Low', 'Normal', 'High'], b.priority) ? b.priority : 'Normal'
 
       db.prepare(`
-        INSERT INTO orders (id, workspace_id, code, business_id, channel, priority, stage, notes, subtotal, vat_total, total)
-        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
+        INSERT INTO orders (id, workspace_id, code, business_id, channel, priority, stage, notes, subtotal, vat_total, total, delivery_date)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
       `).run(orderId, req.auth.workspaceId, code, businessId, channel, priority,
-        typeof b.notes === 'string' ? b.notes.trim().slice(0, 500) || null : null, money(subtotal), money(vatTotal), money(total))
+        typeof b.notes === 'string' ? b.notes.trim().slice(0, 500) || null : null, money(subtotal), money(vatTotal), money(total), deliveryDate)
 
       const insLine = db.prepare(`
         INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total)

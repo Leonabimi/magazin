@@ -1,6 +1,8 @@
 // routes/workspace.ts — the supplier's own details: legal name, tax id, address,
 // contact, bank account and invoice footer. They head every invoice, so anyone
 // signed in to the workspace may read them; changing them needs adm.billing.
+// Also the delivery schedule (weekdays, cut-off, minimum order; delivery.ts),
+// with the next dates a new order can arrive on.
 import type { FastifyInstance } from 'fastify'
 import type { JsonBody } from '../types.ts'
 import { db } from '../db.ts'
@@ -8,8 +10,18 @@ import { badRequest } from '../util.ts'
 import { requireAuth, requirePerm } from '../auth.ts'
 import { logActivity } from '../events.ts'
 import { COUNTRIES, countryOf } from '../countries.ts'
+import { deliveryDates, parseDays, validCutoff, type DeliveryRules } from '../delivery.ts'
 
 const FIELDS = 'id, name, vat_id, address, phone, email, iban, invoice_note, country, updated_at'
+
+const rulesStmt = db.prepare<[string], { delivery_days: string; order_cutoff: string; min_order: number }>(
+  'SELECT delivery_days, order_cutoff, min_order FROM workspaces WHERE id = ?')
+
+/** The workspace's delivery schedule (DEFAULT_RULES for a row that predates it). */
+export function deliveryRules(workspaceId: string): DeliveryRules {
+  const r = rulesStmt.get(workspaceId)
+  return { days: parseDays(r?.delivery_days), cutoff: validCutoff(r?.order_cutoff) ? r!.order_cutoff : '16:00', minOrder: Number(r?.min_order) || 0 }
+}
 
 /** ISO 13616 check: move the first 4 chars to the end, letters → numbers, mod 97 = 1. */
 export function validIban(iban: string): boolean {
@@ -29,7 +41,12 @@ const text = (v: unknown, max: number, label: string) => {
 /** The row plus what its country implies (VAT choices, tax id label). */
 function load(id: string) {
   const c = countryOf(id)
-  return { ...db.prepare(`SELECT ${FIELDS} FROM workspaces WHERE id = ?`).get(id), vatRates: c.vatRates, standardVat: c.standardVat, taxIdLabel: c.taxIdLabel, currency: c.currency }
+  const rules = deliveryRules(id)
+  return {
+    ...db.prepare(`SELECT ${FIELDS} FROM workspaces WHERE id = ?`).get(id), vatRates: c.vatRates, standardVat: c.standardVat, taxIdLabel: c.taxIdLabel, currency: c.currency,
+    timeZone: c.timeZone, deliveryDays: rules.days, orderCutoff: rules.cutoff, minOrder: rules.minOrder,
+    deliveryDates: deliveryDates(rules, new Date(), c.timeZone, 6),
+  }
 }
 
 export default async function workspaceRoutes(app: FastifyInstance) {
@@ -67,6 +84,20 @@ export default async function workspaceRoutes(app: FastifyInstance) {
     if (b.address !== undefined) set.address = text(b.address, 300, 'the address')
     if (b.phone !== undefined) set.phone = text(b.phone, 40, 'the phone')
     if (b.invoiceNote !== undefined) set.invoice_note = text(b.invoiceNote, 600, 'the invoice note')
+    if (b.deliveryDays !== undefined) {
+      const days = Array.isArray(b.deliveryDays) ? b.deliveryDays.map(Number) : []
+      if (!days.length || days.some((d: number) => !Number.isInteger(d) || d < 1 || d > 7)) throw badRequest('pick at least one delivery day')
+      set.delivery_days = parseDays(days.join(',')).join(',')
+    }
+    if (b.orderCutoff !== undefined) {
+      if (!validCutoff(b.orderCutoff)) throw badRequest('the order cut-off must be a time like 16:00')
+      set.order_cutoff = b.orderCutoff
+    }
+    if (b.minOrder !== undefined) {
+      const min = Number(b.minOrder)
+      if (!Number.isFinite(min) || min < 0 || min > 100000) throw badRequest('the minimum order must be between 0 and 100000')
+      set.min_order = Math.round(min * 100) / 100
+    }
     const cols = Object.keys(set)
     if (cols.length) {
       db.prepare(`UPDATE workspaces SET ${cols.map((c) => `${c} = @${c}`).join(', ')}, updated_at = datetime('now') WHERE id = @id`)

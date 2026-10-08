@@ -11,7 +11,8 @@ import { Avatar, Icon, Pill, Pipeline } from '../ui.tsx'
 import { mzApp, toast as notify } from '../runtime.ts'
 import { printInvoice } from '../invoice-print.ts'
 import { BrandMark, MobileBar, NavScrim, TabBar } from './shared.tsx'
-import { eur, eur0, fmtDate, hm } from '../format.ts'
+import { DeliveryDay } from './order-cards.tsx'
+import { dayLabel, eur, eur0, fmtDate, hm } from '../format.ts'
 import { t, tn } from '../../i18n.ts'
 import { useOrderFromPush } from '../../native-push.ts'
 
@@ -34,6 +35,18 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   useOrderFromPush(orders, setOpenOrder);
   const [openProduct, setOpenProduct] = React.useState(null);
   const [placing, setPlacing] = React.useState(false);
+  // The supplier's delivery schedule: which days an order can arrive, and the
+  // minimum order (Workspace settings → Deliveries; backend/src/delivery.ts).
+  const [sched, setSched] = React.useState<{ dates: string[]; minOrder: number; cutoff: string } | null>(null);
+  const [deliveryDate, setDeliveryDate] = React.useState<string | null>(null);
+  const live = !!mzApp.current?.live;
+  React.useEffect(() => {
+    if (!live || !cartOpen) return;
+    let alive = true;
+    api.workspace().then(w => { if (alive) setSched({ dates: w.deliveryDates || [], minOrder: Number(w.minOrder) || 0, cutoff: w.orderCutoff || "" }); }).catch(() => {});
+    return () => { alive = false; };
+  }, [live, cartOpen]);
+  const chosenDate = sched && deliveryDate && sched.dates.includes(deliveryDate) ? deliveryDate : sched?.dates[0] || null;
   const placingRef = React.useRef(false);   // synchronous double-submit guard
   const idemKeyRef = React.useRef(null);     // stable across retries of one checkout
   const myOrders = orders.filter(o => o.clientId === biz.id);
@@ -77,6 +90,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   const updateQty = (sku, qty) => setCart(c => qty <= 0 ? c.filter(x => x.sku !== sku) : c.map(x => x.sku === sku ? { ...x, qty } : x));
   const cartTotal = cart.reduce((s, l) => { const p = products.find(p => p.sku === l.sku); return s + (p ? p.price * l.qty : 0); }, 0);
   const cartCount = cart.reduce((s, l) => s + l.qty, 0);
+  const shortOfMin = sched && sched.minOrder > 0 ? Math.max(0, Math.round((sched.minOrder - cartTotal) * 100) / 100) : 0;
 
   const placeOrder = async () => {
     if (placingRef.current) return;            // synchronous guard vs. double-tap
@@ -104,13 +118,20 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         if (!idemKeyRef.current) {
           idemKeyRef.current = window.crypto?.randomUUID?.() || `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         }
-        const r = await api.placeOrder(biz.id, apiLines, idemKeyRef.current, note.trim());
+        const r = await api.placeOrder(biz.id, apiLines, idemKeyRef.current, note.trim(), { deliveryDate: chosenDate || undefined });
         idemKeyRef.current = null;
         await mzApp.current.reload();
         setCart([]); setNote(""); setCartOpen(false); setRoute("orders");
-        setToast(t("Order {code} placed — stock reserved", { code: r.order?.code || "" })); setTimeout(() => setToast(null), 2600);
+        const when = r.order?.delivery_date ? dayLabel(r.order.delivery_date) : "";
+        setToast(when ? t("Order {code} placed — delivery {when}", { code: r.order?.code || "", when }) : t("Order {code} placed — stock reserved", { code: r.order?.code || "" })); setTimeout(() => setToast(null), 2600);
       } catch (ex) {
         if (ex.code === "STOCK_SHORTAGE") { setToast(t("Some items are out of stock — adjust your cart.")); idemKeyRef.current = null; }
+        else if (ex.code === "BELOW_MINIMUM" || ex.code === "DELIVERY_DATE") {
+          // The supplier changed the schedule since the cart opened: show the new one.
+          idemKeyRef.current = null;
+          api.workspace().then(w => setSched({ dates: w.deliveryDates || [], minOrder: Number(w.minOrder) || 0, cutoff: w.orderCutoff || "" })).catch(() => {});
+          setToast(ex.code === "BELOW_MINIMUM" ? t("This order is below the supplier's minimum.") : t("That delivery day is no longer available — pick another."));
+        }
         else setToast(ex?.status === 0 ? t("Can't reach the server — try again when you're online.") : t(ex.message || "Could not place the order"));
         setTimeout(() => setToast(null), 2800);
       } finally {
@@ -225,11 +246,27 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
                   <textarea rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)} placeholder={t("Optional — e.g. deliver before 10:00, call on arrival")} />
                 </label>
               )}
+              {cart.length > 0 && sched && sched.dates.length > 0 && (
+                <div className="cp-cart-when" role="radiogroup" aria-label={t("Delivery day")}>
+                  <span>{t("Delivery day")}{sched.cutoff && <small>{t("Orders after {time} go one day later", { time: sched.cutoff })}</small>}</span>
+                  <div className="cp-cart-days">
+                    {sched.dates.slice(0, 5).map(d => (
+                      <button key={d} type="button" role="radio" aria-checked={d === chosenDate} onClick={() => setDeliveryDate(d)}>{dayLabel(d)}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {cart.length > 0 && shortOfMin > 0 && (
+                <div className="cp-cart-min">
+                  <div>{t("Add {amount} more to reach the {min} minimum order", { amount: eur(shortOfMin), min: eur(sched!.minOrder) })}</div>
+                  <div className="cp-cart-min-bar"><span style={{ width: `${Math.min(100, (cartTotal / sched!.minOrder) * 100)}%` }} /></div>
+                </div>
+              )}
             </div>
             <div className="cp-cart-foot">
               <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{eur0(biz.limit||0)}</div></div>
               <div><div className="lbl">{t("Order total")}</div><div className="val mono">{eur(cartTotal)}</div></div>
-              <button className="btn-accent btn btn-lg" disabled={cart.length === 0 || placing} onClick={placeOrder}><Icon name="check" size={13} />{placing ? t("Placing…") : t("Place order")}</button>
+              <button className="btn-accent btn btn-lg" disabled={cart.length === 0 || placing || shortOfMin > 0} onClick={placeOrder}><Icon name="check" size={13} />{placing ? t("Placing…") : t("Place order")}</button>
             </div>
           </div>
         </div>
@@ -256,18 +293,20 @@ function MyOrdersView({ orders, onOpen }) {
             </div>
             <div className="ocard-meta">
               <span>{o.stage === "delivered" ? t("Delivered") : trackLine(o)}</span>
+              <DeliveryDay order={o} />
               <Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : "accent"} dot>{STAGES.find(s => s.id === o.stage)?.label}</Pill>
             </div>
           </div>
         ))}
       </div>
       <div className="tbl-scroll only-wide"><table className="port-table">
-        <thead><tr><th>{t("Order")}</th><th>{t("Placed")}</th><th>{t("Items")}</th><th>{t("Total")}</th><th>{t("Stage")}</th><th></th></tr></thead>
+        <thead><tr><th>{t("Order")}</th><th>{t("Placed")}</th><th>{t("Delivery")}</th><th>{t("Items")}</th><th>{t("Total")}</th><th>{t("Stage")}</th><th></th></tr></thead>
         <tbody>
           {orders.slice().reverse().map(o => (
             <tr key={o.id} className="emp-row" onClick={() => onOpen(o)}>
               <td className="mono"><b>{o.id}</b></td>
               <td>{o.placed}</td>
+              <td>{o.stage === "delivered" ? (o.deliveredAt ? fmtDate(o.deliveredAt, { year: false }) : "✓") : o.deliveryDate ? <DeliveryDay order={o} /> : "—"}</td>
               <td>{o.items}</td>
               <td className="mono"><b>{eur(o.total)}</b></td>
               <td><Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : "accent"} dot>{STAGES.find(s => s.id === o.stage)?.label}</Pill></td>
@@ -302,7 +341,7 @@ function TrackingView({ orders, onOpen }) {
                   <Pill kind="accent">{o.channel}</Pill>
                   {o.priority === "High" && <Pill kind="warn">{t("High")}</Pill>}
                 </div>
-                <div style={{ fontSize: 12.5, color: "var(--ink-3)", marginTop: 4 }}>{t("Placed {when}", { when: o.placed })} · {tn(o.items, "1 item", "{n} items")}{o.driver ? ` · ${t("driver {name}", { name: o.driver })}` : ""}</div>
+                <div style={{ fontSize: 12.5, color: "var(--ink-3)", marginTop: 4 }}>{t("Placed {when}", { when: o.placed })} · {tn(o.items, "1 item", "{n} items")}{o.deliveryDate ? ` · ${t("Delivery {day}", { day: dayLabel(o.deliveryDate) })}` : ""}{o.driver ? ` · ${t("driver {name}", { name: o.driver })}` : ""}</div>
               </div>
               <div className="mono" style={{ fontSize: 20, fontWeight: 700 }}>{eur(o.total)}</div>
             </div>

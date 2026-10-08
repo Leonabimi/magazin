@@ -6,7 +6,7 @@ import * as React from 'react'
 import { STAGES, computeOrderTotals } from '../data.tsx'
 import { DecimalInput, FormField } from './shared.tsx'
 import { Icon, Pill, Pipeline } from '../ui.tsx'
-import { eur, fmtDate, hm, km } from '../format.ts'
+import { dayLabel, eur, fmtDate, hm, km } from '../format.ts'
 import { RouteMap } from './route-map.tsx'
 import { depotCity, fmtDuration, googleMapsStopUrl, orderStop, usePlannedRoute } from './route-plan.ts'
 import { walkOrder, warehouseLayout } from './warehouse-layout.ts'
@@ -111,6 +111,7 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, pr
           <Pipeline stage={order.stage} />
           <div className="od-meta">
             <span><Icon name="clock" size={11} />{t("Placed {when}", { when: order.placedAt ? when(order.placedAt) : order.placed })}</span>
+            {order.deliveryDate && order.stage !== "delivered" && order.stage !== "cancelled" && <span><Icon name="truck" size={11} />{t("Delivery {day}", { day: dayLabel(order.deliveryDate) })}</span>}
             <span><Icon name="user" size={11} />{client.contact || client.name}</span>
             <span><Icon name="pin" size={11} />{client.city}</span>
             {order.driver && <span><Icon name="truck" size={11} />{order.driver}</span>}

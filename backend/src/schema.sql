@@ -15,6 +15,9 @@ CREATE TABLE IF NOT EXISTS workspaces (
   email        TEXT,
   invoice_note TEXT,          -- printed at the foot of every invoice (registry details, bank terms)
   country      TEXT NOT NULL DEFAULT 'XK',  -- VAT rates + tax id label (countries.ts)
+  delivery_days TEXT NOT NULL DEFAULT '1,2,3,4,5,6',  -- ISO weekdays (1 = Mon) it delivers (delivery.ts)
+  order_cutoff TEXT NOT NULL DEFAULT '16:00',       -- orders after this local time miss the next delivery day
+  min_order    REAL NOT NULL DEFAULT 0,             -- smallest order total a shop may place; 0 = none
   owner_user_id TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
@@ -145,6 +148,7 @@ CREATE TABLE IF NOT EXISTS orders (
   driver_user_id TEXT REFERENCES users(id),  delivered_at TEXT,
   cancelled_by   TEXT REFERENCES users(id),  cancelled_at TEXT,
   cancel_reason  TEXT,
+  delivery_date  TEXT,          -- YYYY-MM-DD the shop expects it (delivery.ts)
   UNIQUE (workspace_id, code)
 );
 CREATE INDEX IF NOT EXISTS idx_ord_ws ON orders (workspace_id, stage, placed_at);

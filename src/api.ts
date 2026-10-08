@@ -83,6 +83,10 @@ export interface WorkspaceInfo {
   id?: string; name: string; vat_id?: string | null; address?: string | null; phone?: string | null
   email?: string | null; iban?: string | null; invoice_note?: string | null
   country?: string; vatRates?: number[]; standardVat?: number; taxIdLabel?: string
+  /** Delivery schedule (backend/src/delivery.ts): ISO weekdays 1 = Mon, "HH:MM" cut-off, minimum order €. */
+  timeZone?: string; deliveryDays?: number[]; orderCutoff?: string; minOrder?: number
+  /** The next dates ("YYYY-MM-DD") an order placed now can arrive on. */
+  deliveryDates?: string[]
 }
 export interface OrderLineInput { productId: string; qty: number }
 export interface EmployeeInput { name: string; email: string; phone?: string; role?: string }
@@ -211,8 +215,10 @@ const api = {
   async roles() { return (await this.get('/roles')).roles },
 
   // ── Order lifecycle ──
-  placeOrder(businessId: string, lines: OrderLineInput[], idemKey?: string, notes?: string) {
-    return this.post('/orders', { businessId, lines, notes: notes || undefined },
+  /** opts.deliveryDate: one of WorkspaceInfo.deliveryDates (staff may give any day from today);
+   *  opts.channel: how a staff-entered order came in (Phone, Email, Manual). */
+  placeOrder(businessId: string, lines: OrderLineInput[], idemKey?: string, notes?: string, opts: { deliveryDate?: string; channel?: string } = {}) {
+    return this.post('/orders', { businessId, lines, notes: notes || undefined, deliveryDate: opts.deliveryDate || undefined, channel: opts.channel || undefined },
       idemKey ? { 'idempotency-key': idemKey } : undefined)
   },
   approve(id: string) { return this.post(`/orders/${id}/approve`) },
@@ -293,7 +299,7 @@ const api = {
 
   // ── Workspace (the supplier's company details) ──
   async workspace(): Promise<WorkspaceInfo> { return (await this.get('/workspace')).workspace },
-  async updateWorkspace(w: { country?: string; name?: string; vatId?: string; address?: string; phone?: string; email?: string; iban?: string; invoiceNote?: string }): Promise<WorkspaceInfo> {
+  async updateWorkspace(w: { country?: string; name?: string; vatId?: string; address?: string; phone?: string; email?: string; iban?: string; invoiceNote?: string; deliveryDays?: number[]; orderCutoff?: string; minOrder?: number }): Promise<WorkspaceInfo> {
     return (await this.patch('/workspace', w)).workspace
   },
 
@@ -417,6 +423,8 @@ function adaptOrder(r: Json) {
     items: Number(r.item_count) || lines.reduce((s, l) => s + l.qty, 0),
     placed: fmtTime(r.placed_at),
     placedAt: r.placed_at || null,
+    /** "YYYY-MM-DD" the shop expects it; null for orders from before delivery schedules. */
+    deliveryDate: (r.delivery_date || null) as string | null,
     approvedAt: r.approved_at || null,
     invoicedAt: r.invoiced_at || null,
     pickedAt: r.picked_at || null,

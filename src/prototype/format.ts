@@ -2,7 +2,7 @@
 // Rules: whole euros on KPI tiles, cents in tables/invoices, "10 Sep 2026" dates.
 
 import type React from 'react'
-import { lang, locale } from '../i18n.ts'
+import { lang, locale, t } from '../i18n.ts'
 
 // Albanian (Kosovo) style is built in rather than taken from Intl: some
 // browsers and web views ship without Albanian locale data and would print
@@ -54,6 +54,20 @@ export function hm(v: DateLike): string {
   if (!v) return ''
   const d = toDate(v)
   return isNaN(d.getTime()) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+const WEEKDAYS = lang === 'sq'
+  ? ['die', 'hën', 'mar', 'mër', 'enj', 'pre', 'sht']
+  : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+/** A delivery day: "Today", "Tomorrow", or "Thu 10 Oct" / "enj 10 tet". */
+export function dayLabel(v: DateLike, now: Date = new Date()): string {
+  if (!v) return '—'
+  const d = toDate(v)
+  if (isNaN(d.getTime())) return String(v)
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000)
+  if (days === 0) return t('Today')
+  if (days === 1) return t('Tomorrow')
+  return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`
 }
 
 const MONTHS_LONG = lang === 'sq'

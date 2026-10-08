@@ -41,7 +41,10 @@ sidebar: 8 day-to-day screens, plus 3 admin-only screens under "Owner".
 Landing screen after sign-in. KPI tiles (revenue, gross margin, on-time
 delivery, fill rate, DSO, active businesses) plus a 5-step "getting started"
 checklist for a brand-new workspace (create account → invite team → add
-businesses → add products → receive first order).
+businesses → add products → receive first order). **Shops to call** lists
+regular customers who stopped ordering (silent for twice their usual gap
+between orders, `src/prototype/insights.ts`) with the value they would have
+ordered; the Manager sees the same under Alerts.
 
 ### Businesses
 ![Owner businesses](docs/screenshots/02-owner-businesses.png)
@@ -71,8 +74,13 @@ the same columns. In the phone app, exports open the share sheet
 ### Orders
 ![Owner orders](docs/screenshots/05-owner-orders.png)
 Every order across every client, filterable by saved views (All / Awaiting
-approval / High priority / In flight / Delivered). Clicking a row opens the
-order detail modal:
+approval / High priority / In flight / Delivered). **New order** (also on the
+Manager's task list) enters an order for a shop taken by phone, or **pasted
+from a WhatsApp / Viber / email message**: `src/prototype/order-parse.ts` reads
+quantities and product names in Albanian or English ("20 arka peja, dy raki"),
+tolerates typos and uses sizes ("0.5", "1,5L") to pick the right product. Lines
+it is unsure of are marked for a person to check (`screens/new-order.tsx`).
+Clicking a row opens the order detail modal:
 
 ![Order detail](docs/screenshots/12-owner-order-detail.png)
 Shows the pipeline stepper (Pending → Approved → Picking → Out → Delivered),
@@ -116,7 +124,12 @@ The supplier's company details: legal name, tax ID (NIF/VAT), address,
 phone, billing email, IBAN and an invoice footer. They head every invoice,
 on screen and printed, next to the customer's tax ID and address (Businesses
 → edit). `GET/PATCH /workspace` (`routes/workspace.ts`). Editing needs
-`adm.billing`, and IBANs are checksum-validated. *(The screenshot predates
+`adm.billing`, and IBANs are checksum-validated. **Deliveries** sets the
+weekdays the supplier delivers, the daily order cut-off and a minimum order
+(`backend/src/delivery.ts`, read in the workspace's time zone). Each order
+carries a `delivery_date`: shops choose one of the next delivery days at
+checkout, staff may promise any day from today, and a shop's cart can't go
+below the minimum (staff orders can). Open orders past their day show **Late**. *(The screenshot predates
 the real screen.)*
 
 ---
@@ -219,7 +232,9 @@ server-side; see the tenant-isolation checks in
 savings, a 12-week spend trend, and top categories.
 
 ![Client catalog](docs/screenshots/61-client-catalog.png)
-**Catalog** — the supplier's products, tier-adjusted pricing, add to cart.
+**Catalog** — the supplier's products, tier-adjusted pricing, add to cart. The
+cart offers the next delivery days and shows how far the order is from the
+supplier's minimum.
 
 ![Client orders](docs/screenshots/62-client-orders.png)
 **My orders** — every order this business has placed, with live stage.
@@ -306,6 +321,23 @@ shows English.
   hand. Price fields use `DecimalInput` (`shared.tsx`), which accepts "16,80".
 - Search boxes use `matches()` from `format.ts`. It ignores case and accents ("uje"
   finds "Ujë"), and every typed word may match a different field.
+
+## Checking every screen at every size
+
+`e2e/responsive-audit.mjs` signs in as every role of the Kosovo demo
+(`npm run demo:kosovo`) at small phone, phone, tablet, laptop and desktop sizes,
+opens every screen, and reports sideways scrolling (with the elements causing
+it), JavaScript errors, failed API calls and touch targets under 32 px.
+Screenshots land in `e2e/report/responsive/` (not committed). Touch screens
+get 40 px controls from the `(pointer: coarse)` block in
+`styles-responsive.css`.
+
+```sh
+cd e2e && WEB_URL=http://localhost:5173 node responsive-audit.mjs
+ONLY=phone,tablet ROLES=owner,client node responsive-audit.mjs   # a subset
+```
+
+App unit tests (message parsing, insights) run with `npm test` (node --test).
 
 ## Regenerating these screenshots
 

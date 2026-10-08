@@ -8,7 +8,8 @@ import { ActivityFeedDrawer, CommandPalette, WeeklyRecap } from './improvements.
 import { LoginScreen } from './screens/login.tsx'
 import { OrderDetail } from './screens/order-detail.tsx'
 import { ChangePasswordModal } from './screens/account.tsx'
-import { OrderCards } from './screens/order-cards.tsx'
+import { DeliveryDay, OrderCards } from './screens/order-cards.tsx'
+import { atRiskShops } from './insights.ts'
 import { delta, displayName, eur, eur0, fmtDate, hm, int, matches, pct1 } from './format.ts'
 import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox, TabBar } from './screens/shared.tsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
@@ -36,6 +37,7 @@ const EmployeesScreen = lazyScreen(() => import('./screens/employees.tsx'), 'Emp
 const InvoicesScreen = lazyScreen(() => import('./screens/invoices.tsx'), 'InvoicesScreen')
 const PermissionsScreen = lazyScreen(() => import('./screens/permissions.tsx'), 'PermissionsScreen')
 const ProductsScreen = lazyScreen(() => import('./screens/products.tsx'), 'ProductsScreen')
+const NewOrderModal = lazyScreen(() => import('./screens/new-order.tsx'), 'NewOrderModal')
 const AuditLogScreen = lazyScreen(() => import('./screens/audit.tsx'), 'AuditLogScreen')
 const WorkspaceSettingsScreen = lazyScreen(() => import('./screens/settings.tsx'), 'WorkspaceSettingsScreen')
 const OWNER_SCREENS = [AnalyticsScreen, BusinessesScreen, DeliveriesScreen, EmployeesScreen, InvoicesScreen, PermissionsScreen, ProductsScreen, AuditLogScreen, WorkspaceSettingsScreen]
@@ -476,6 +478,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
   const [biz, setBiz] = React.useState("all");
   const [sel, setSel] = React.useState(new Set());
   const [openOrder, setOpenOrder] = React.useState(null);
+  const [newOpen, setNewOpen] = React.useState(false);
   useOrderFromPush(orders, setOpenOrder);
   const fn = SAVED_VIEWS.find(v => v.id === view)?.fn || (() => true);
   const visible = orders.filter(fn);
@@ -525,7 +528,9 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
     setSel(new Set());
   };
 
-  if (orders.length === 0) return <SoftEmpty title={tr("Orders")} body={tr("When a client places an order from the portal it'll appear here.")} icon="cart" />;
+  const newOrder = mzApp.current?.live ? <button className="btn-accent btn" onClick={() => setNewOpen(true)}><Icon name="plus" size={13} />{tr("New order")}</button> : null;
+  const newModal = newOpen && <React.Suspense fallback={null}><NewOrderModal products={products} businesses={businesses} onClose={() => setNewOpen(false)} /></React.Suspense>;
+  if (orders.length === 0) return <>{newModal}<SoftEmpty title={tr("Orders")} body={tr("When a client places an order from the portal it'll appear here.")} icon="cart" />{newOrder && <div className="page-body">{newOrder}</div>}</>;
 
   const ql = q.trim().toLowerCase();
   const bizNames = [...new Set<string>(orders.map(o => o.client.name))].sort((x, y) => x.localeCompare(y));
@@ -537,7 +542,8 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
   const pendingCount = orders.filter(o => o.stage === "pending").length;
 
   return (<>
-    <PageHead title={tr("Orders")} sub={`${tr("{n} total", { n: orders.length })} · ${tr("{n} awaiting approval", { n: pendingCount })}`} actions={null} />
+    {newModal}
+    <PageHead title={tr("Orders")} sub={`${tr("{n} total", { n: orders.length })} · ${tr("{n} awaiting approval", { n: pendingCount })}`} actions={newOrder} />
     <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="fbar" style={{ marginBottom: 0 }}>
         <SearchBox value={q} onChange={setQ} placeholder={tr("Search order, business or city")} width={260} />
@@ -569,7 +575,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
                   <td onClick={e => e.stopPropagation()}>{!closed && <input type="checkbox" aria-label={tr("Select {code}", { code: o.id })} checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} />}</td>
                   <td><b className="mono">{o.id}</b><div className="prod-sub">{o.channel}{o.priority === "High" ? ` · ${tr("High priority")}` : ""}</div></td>
                   <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={28} /><div><div style={{ fontWeight: 500 }}>{o.client.name}</div><div className="prod-sub">{o.client.city}</div></div></div></td>
-                  <td style={{ color: "var(--ink-2)" }}>{o.placed}</td>
+                  <td style={{ color: "var(--ink-2)" }}>{o.placed}<div className="prod-sub"><DeliveryDay order={o} /></div></td>
                   <td className="num">{o.items}</td>
                   <td className="num"><b>{eur(o.total)}</b></td>
                   <td><StageDots stage={o.stage} /></td>
@@ -663,6 +669,8 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
     ...(unassigned.length ? [{ key: "dispatch", tone: "warn", icon: "truck", title: tn(unassigned.length, "1 order needs a driver", "{n} orders need a driver"), sub: unassigned.map(o => o.client.city).filter((c, i, a) => a.indexOf(c) === i).join(", "), route: "deliveries" }] : []),
     ...low.slice(0, 3).map(p => ({ key: p.id, tone: p.stock === 0 ? "bad" : "warn", icon: "alert", title: `${displayName(p.name)} · ${p.stock === 0 ? tr("out of stock") : tr("low stock")}`, sub: tr("{n} on hand · par {par}", { n: p.stock, par: p.par }), route: "inventory" })),
   ];
+  // Shops that stopped ordering (insights.ts): worth a call before they buy elsewhere.
+  const quiet = atRiskShops(orders, now).flatMap(r => { const b = businesses.find(x => x.id === r.clientId); return b ? [{ ...r, b }] : []; });
 
   const custTotals = new Map();
   live.forEach(o => custTotals.set(o.client.name, { name: o.client.name, color: o.client.color, city: o.client.city, v: (custTotals.get(o.client.name)?.v || 0) + o.total, n: (custTotals.get(o.client.name)?.n || 0) + 1 }));
@@ -768,6 +776,21 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
           <RecentActivity live={isLive} />
         </section>
       </div>
+
+      {quiet.length > 0 && (
+        <section className="dcard">
+          <header className="dcard-hd"><div><h3>{tr("Shops to call")}</h3><p>{tr("Regular customers who stopped ordering — a call now wins most of them back")}</p></div><div className="dcard-big tnum is-warn">{eur0(quiet.reduce((s, r) => s + r.missed, 0))}</div></header>
+          <div className="rank-list">
+            {quiet.slice(0, 5).map(r => (
+              <div key={r.clientId} className="rank-item quiet-item">
+                <Avatar name={r.b.name} color={r.b.color} size={30} />
+                <span className="rank-txt"><b>{displayName(r.b.name)}</b><small>{tr("Orders every {n} days · nothing for {d} days · ≈{amount} missed", { n: r.everyDays, d: r.silentDays, amount: eur0(r.missed) })}</small></span>
+                {r.b.phone && <a className="btn btn-sm" href={`tel:${String(r.b.phone).replace(/[^\d+]/g, "")}`}><Icon name="phone" size={11} />{tr("Call")}</a>}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="dash-row dash-row-1-1">
         <section className="dcard">
