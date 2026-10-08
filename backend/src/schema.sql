@@ -169,6 +169,7 @@ CREATE TABLE IF NOT EXISTS order_events (
   at            TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_events_ord ON order_events (order_id, at);
+CREATE INDEX IF NOT EXISTS idx_events_at ON order_events (at);  -- GET /orders?since=
 
 CREATE TABLE IF NOT EXISTS invoices (
   id           TEXT PRIMARY KEY,

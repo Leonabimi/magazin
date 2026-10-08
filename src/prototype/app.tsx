@@ -108,6 +108,8 @@ function App() {
   // and expose a reload() so any screen's mutation handler can refetch after a
   // write. Offline/demo sign-ins keep the seed data and a no-op reload.
   const live = !!(user && user.live);
+  const ordersRef = React.useRef(orders);
+  React.useEffect(() => { ordersRef.current = orders; });
   const reload = React.useCallback(async () => {
     if (!live) return;
     const ROLE_COLOR = { manager: ROLE_OPTIONS?.[0]?.color, finance: ROLE_OPTIONS?.[1]?.color, warehouse: ROLE_OPTIONS?.[2]?.color, driver: ROLE_OPTIONS?.[3]?.color };
@@ -125,7 +127,9 @@ function App() {
         ? api.products().then(keep("products", setProducts)).catch(() => {})
         : Promise.resolve()),
       api.businesses().then(keep("businesses", setBusinesses)).catch(() => {}),
-      api.orders().then(o => { fresh = o; keep("orders", setOrders)(o); }).catch(() => {}),
+      // Only what changed since the last reload (see api.syncOrders).
+      api.syncOrders(live && ordersRef.current.every(o => "apiId" in o) ? ordersRef.current as Order[] : null)
+        .then(o => { fresh = o; if (o !== ordersRef.current) keep("orders", setOrders)(o); }).catch(() => {}),
       (user.type === "client" ? Promise.resolve() :
         api.team().then(rows => keep("employees", setEmployees)(
           rows.filter(m => m.member_type === "employee" && m.status !== "disabled").map(m => ({
@@ -145,8 +149,6 @@ function App() {
 
   // Keep an open app current (GET /pulse every 30 s) and announce new work for
   // this person: toast, system notification in the background, icon badge.
-  const ordersRef = React.useRef(orders);
-  React.useEffect(() => { ordersRef.current = orders; });
   React.useEffect(() => {
     if (!live) return;
     askForNotifications();

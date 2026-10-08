@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
+import { db } from '../src/db.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
 const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
@@ -264,6 +265,29 @@ describe("API integration", () => {
     const theirs = pending.business_id === client.business?.id || (await api('GET', '/orders', { tok: client })).body.orders.some((x: Json) => x.id === pending.id)
     if (theirs) ok(await pulse(client) !== c1, "the client's pulse moves when their own order moves")
     else eq(await pulse(client), c1, "another shop's order does not move this client's pulse")
+  })
+
+  test("order list: delta sync and the closed-order window", async () => {
+    const first = await api('GET', '/orders', { tok: owner })
+    ok(first.body.cursor && first.body.delta === false, 'full list comes with a cursor')
+    const pending = first.body.orders.find((x: Json) => x.stage === 'pending')
+    const since = (cursor: string) => api('GET', `/orders?since=${encodeURIComponent(cursor)}`, { tok: owner })
+    // Nothing changed yet (events written in the last second may repeat — merged by id).
+    ok((await since(first.body.cursor)).body.orders.every((o: Json) => first.body.orders.some((f: Json) => f.id === o.id && f.stage === o.stage)), 'idle delta brings nothing new')
+    eq((await api('POST', `/orders/${pending.id}/approve`, { tok: manager })).status, 200, 'approve one')
+    const d = await since(first.body.cursor)
+    ok(d.body.delta === true && d.body.orders.some((o: Json) => o.id === pending.id && o.stage === 'approved'), 'delta carries the changed order')
+    ok(d.body.orders.length < first.body.orders.length, 'delta is not the whole list')
+    ok(d.body.orders.every((o: Json) => o.lines), 'delta orders carry their lines')
+    // A client's delta stays inside their own business.
+    const mine = await api('GET', `/orders?since=${encodeURIComponent(first.body.cursor)}`, { tok: client })
+    ok(mine.body.orders.every((o: Json) => o.business_id === mine.body.orders[0]?.business_id), "client delta is scoped to the client's business")
+    // Delivered long ago → outside the default window, still there with ?all=1.
+    const old = first.body.orders.find((x: Json) => x.stage === 'delivered')
+    db.prepare("UPDATE orders SET placed_at = datetime('now', '-500 days') WHERE id = ?").run(old.id)
+    ok(!(await api('GET', '/orders', { tok: owner })).body.orders.some((o: Json) => o.id === old.id), 'old closed orders leave the default list')
+    ok((await api('GET', '/orders?all=1', { tok: owner })).body.orders.some((o: Json) => o.id === old.id), '?all=1 still returns them')
+    eq((await api('GET', `/orders/${old.id}`, { tok: owner })).status, 200, 'and they open by id')
   })
 
   test("passwords", async () => {

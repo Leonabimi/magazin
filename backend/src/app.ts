@@ -3,6 +3,7 @@
 import Fastify from 'fastify'
 import type { FastifyError, FastifyServerOptions } from 'fastify'
 import cors from '@fastify/cors'
+import compress from '@fastify/compress'
 import fastifyStatic from '@fastify/static'
 import { existsSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
@@ -49,6 +50,10 @@ export async function buildApp({
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['content-type', 'authorization', 'idempotency-key'],
   })
+
+  // gzip responses over 1 KB: the order list is large, repetitive JSON
+  // (~10x smaller), and phones on mobile data load it on every sign-in.
+  await app.register(compress, { encodings: ['gzip', 'deflate'], threshold: 1024 })
 
   // Security headers on every response. The web app's HTML also gets a
   // Content-Security-Policy: scripts only from this server, fonts from Google

@@ -29,6 +29,9 @@ export function normalizeServer(input: string): string {
   return s
 }
 
+// Where syncOrders left off: the server's cursor and when the list was last loaded in full.
+const orderSync: { cursor: string | null; fullAt: number } = { cursor: null, fullAt: 0 }
+
 const VAT_RATES = [0, 4, 10, 21]
 
 const palette = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
@@ -159,7 +162,7 @@ const api = {
   async resetPassword(memberId: string): Promise<{ email: string; tempPassword: string }> { return this.post(`/members/${memberId}/reset-password`) },
   /** Owner: deletes the workspace (confirm = its name). Others: closes their own login. */
   deleteAccount(password: string, confirm?: string) { return this.post('/auth/delete-account', { password, confirm }) },
-  logout() { this.token = null },
+  logout() { this.token = null; orderSync.cursor = null },
   /** Short version stamp of everything this login can see; changes on any write (see live.ts). */
   pulse(): Promise<{ v: string }> { return this.get('/pulse') },
 
@@ -167,6 +170,23 @@ const api = {
   async products(): Promise<Product[]> { return (await this.get('/products')).products.map(adaptProduct) },
   async businesses(): Promise<Business[]> { return (await this.get('/businesses')).businesses.map(adaptBusiness) },
   async orders(): Promise<Order[]> { return (await this.get('/orders')).orders.map(adaptOrder) },
+  /**
+   * The order list, kept current cheaply. The first call, and one every 15
+   * minutes (to pick up renamed shops or drivers), loads the full list; calls
+   * in between fetch only orders changed since the last call (GET /orders?since=)
+   * and merge them into `current` by id.
+   */
+  async syncOrders(current: readonly Order[] | null): Promise<Order[]> {
+    const delta = !!(current && orderSync.cursor && Date.now() - orderSync.fullAt < 15 * 60_000)
+    const r = await this.get(delta ? `/orders?since=${encodeURIComponent(orderSync.cursor!)}` : '/orders')
+    orderSync.cursor = r.cursor || null
+    const fresh: Order[] = r.orders.map(adaptOrder)
+    if (!delta || !r.delta) { orderSync.fullAt = Date.now(); return fresh }
+    if (!fresh.length) return current as Order[]
+    const byId = new Map(current!.map(o => [o.apiId, o]))
+    for (const o of fresh) byId.set(o.apiId, o)
+    return [...byId.values()].sort((a, b) => String(a.placedAt).localeCompare(String(b.placedAt)))
+  },
   async team() { return (await this.get('/team')).members },
   async invoices() { return (await this.get('/invoices')).invoices },
   async invoice(id: string) { return this.get(`/invoices/${id}`) },
