@@ -5,7 +5,7 @@ import api from '../../api.ts'
 import { Icon } from '../ui.tsx'
 import { BrandMark } from './shared.tsx'
 import { DEMO_MODE, sessionUser } from '../session.ts'
-import { isApp } from '../../platform.ts'
+import { isApp, nativePlatform } from '../../platform.ts'
 import { InstallButton } from '../app-chrome.tsx'
 import { t } from '../../i18n.ts'
 import { LangSwitch } from './lang-switch.tsx'
@@ -279,6 +279,18 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   );
 }
 
+// Addresses to try for what was typed: as written, then a computer's local
+// address on the Magazin port (3001) when none was given, and the Android
+// emulator's name for the host computer (10.0.2.2) instead of "localhost".
+function serverCandidates(input: string, android = nativePlatform() === "android"): string[] {
+  const s = input.trim().replace(/\/+$/, "");
+  const out = [s];
+  const local = /^(https?:\/\/)?(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/i.exec(s);
+  if (local) out.push(`${s}:3001`);
+  for (const c of [...out]) if (android && /^(https?:\/\/)?(localhost|127\.0\.0\.1)(:|$)/i.test(c)) out.push(c.replace(/localhost|127\.0\.0\.1/i, "10.0.2.2"));
+  return [...new Set(out)];
+}
+
 // Which Magazin server this app talks to — set once on a phone, then remembered.
 function ServerSetting({ open, setOpen }) {
   const [value, setValue] = React.useState(api.base.startsWith("/") ? "" : api.base);
@@ -287,9 +299,10 @@ function ServerSetting({ open, setOpen }) {
   const save = async (e) => {
     e.preventDefault();
     setState("checking");
-    const good = await api.ping(value);
+    let good = "";
+    for (const c of serverCandidates(value)) if (await api.ping(c)) { good = c; break; }
     setState(good ? "ok" : "bad");
-    if (good) { api.setServer(value); setTimeout(() => setOpen(false), 600); }
+    if (good) { api.setServer(good); setValue(good); setTimeout(() => setOpen(false), 600); }
   };
   if (!open) return (
     <div className="login-server">

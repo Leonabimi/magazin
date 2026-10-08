@@ -90,6 +90,28 @@ npm run app:android      # builds the web app, syncs it into android/, opens And
 npm run app:apk          # → android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+On Linux, `cap open android` looks for Android Studio in `/usr/local/android-studio`.
+If it is somewhere else, point to it first:
+`export CAPACITOR_ANDROID_STUDIO_PATH=~/android-studio/bin/studio.sh`, or open the
+`android/` folder from Android Studio (**File → Open**). Android Studio brings its own
+JDK, so nothing else needs installing.
+
+Running it in Android Studio:
+
+1. Wait for the Gradle sync to finish. It shows in the bottom bar, and the first sync takes a few minutes.
+2. **Device Manager → Create device** (for example Pixel 8, a recent Android
+   image). To use a real phone, turn on *Developer options → USB debugging*
+   and connect it.
+3. Press **Run ▶**. Start the backend on the computer first (`cd backend && npm run dev`).
+4. On the sign-in screen, enter the server:
+   - **Emulator:** `10.0.2.2:3001`, the emulator's name for your computer.
+     `localhost:3001` works too, because the app tries `10.0.2.2` when localhost doesn't answer.
+   - **Real phone on the same Wi-Fi:** your computer's address, such as `192.168.1.20`
+     (`hostname -I` shows it). `:3001` is added when no port is given.
+
+After changing web code, run `npm run app:build` and press Run again. Android
+Studio only rebuilds the native shell, and the web files come from `dist/`.
+
 ## 3. iOS app
 
 iOS builds need macOS with Xcode and, to install on real iPhones, an Apple
