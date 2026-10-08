@@ -96,6 +96,10 @@ const api = {
     BASE = v || DEFAULT_BASE
     try { if (v && v !== DEFAULT_BASE) localStorage.setItem(SERVER_KEY, v); else localStorage.removeItem(SERVER_KEY) } catch { /* localStorage unavailable */ }
   },
+  /** Whether this server lets anyone create a workspace (GET /health → signup). */
+  async signupOpen(): Promise<boolean> {
+    try { return (await this.get('/health')).signup !== false } catch { return true }
+  },
   /** True when `url` answers like a Magazin API. */
   async ping(url: string = BASE): Promise<boolean> {
     try {

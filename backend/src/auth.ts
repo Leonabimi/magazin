@@ -56,6 +56,11 @@ export function verifyPassword(pw: unknown, hash: string | null | undefined): bo
 
 export const MIN_PASSWORD = 8
 
+/** Can anyone create a workspace from the sign-in screen? SIGNUP=open|closed;
+ *  production servers default to closed (owners are created with
+ *  `npm run create-owner`), development to open. */
+export const SIGNUP_OPEN = process.env.SIGNUP ? process.env.SIGNUP === 'open' : process.env.NODE_ENV !== 'production'
+
 // Temporary passwords are read off a screen and typed on a phone, so they are
 // words + digits rather than base64 — but drawn from a CSPRNG (~9M combinations,
 // on top of the login rate limit), and the person changes it after signing in.

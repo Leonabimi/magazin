@@ -2,10 +2,10 @@
 import type { FastifyInstance } from 'fastify'
 import { db, tx } from '../db.ts'
 import {
-  uid, nowIso, badRequest, unauthorized,
+  uid, nowIso, badRequest, unauthorized, ApiError,
 } from '../util.ts'
 import {
-  hashPassword, verifyPassword, needsRehash, signToken, requireAuth, setPassword, MIN_PASSWORD,
+  hashPassword, verifyPassword, needsRehash, signToken, requireAuth, setPassword, MIN_PASSWORD, SIGNUP_OPEN,
 } from '../auth.ts'
 import { permsFor, ROLE_NAMES, isRoleKey } from '../permissions.ts'
 import type { MemberRow, UserRow } from '../types.ts'
@@ -102,35 +102,37 @@ function removeLogin(userId: string) {
   catch { anonymiseLogin(userId) }
 }
 
+/** An owner login and their new, empty workspace (sign-up and `npm run create-owner`). */
+export function createOwnerWorkspace(email: string, password: string, name: string, company: string) {
+  return tx(() => {
+    const userId = uid()
+    db.prepare(`
+      INSERT INTO users (id, email, password_hash, name, avatar_color, last_login_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(userId, email.toLowerCase(), hashPassword(password), name, AVATAR_COLORS[0], nowIso())
+    const workspaceId = uid()
+    db.prepare('INSERT INTO workspaces (id, name, owner_user_id) VALUES (?, ?, ?)').run(workspaceId, company, userId)
+    const memberId = uid()
+    db.prepare(`
+      INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, status, joined_at)
+      VALUES (?, ?, ?, 'owner', 'owner', 'active', ?)
+    `).run(memberId, workspaceId, userId, nowIso())
+    return { userId, workspaceId, memberId }
+  })
+}
+
 export default async function authRoutes(app: FastifyInstance) {
   // ── POST /auth/signup ── owner + fresh workspace
   app.post<{ Body: SignupBody }>('/auth/signup', async (req) => {
     const { email, password, name, company } = req.body || {}
+    if (!SIGNUP_OPEN) throw new ApiError(403, 'SIGNUP_CLOSED', 'new workspaces are created by whoever runs this server')
     if (!email || !password) throw badRequest('email and password are required')
     if (String(password).length < MIN_PASSWORD) throw badRequest(`password must be at least ${MIN_PASSWORD} characters`)
     if (userByEmail.get(String(email).toLowerCase())) {
       throw badRequest('an account with this email already exists')
     }
 
-    const result = tx(() => {
-      const userId = uid()
-      db.prepare(`
-        INSERT INTO users (id, email, password_hash, name, avatar_color, last_login_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).run(
-        userId, String(email).toLowerCase(), hashPassword(password),
-        name || 'Owner', AVATAR_COLORS[0], nowIso(),
-      )
-      const workspaceId = uid()
-      db.prepare('INSERT INTO workspaces (id, name, owner_user_id) VALUES (?, ?, ?)')
-        .run(workspaceId, company || 'My Distribution Co.', userId)
-      const memberId = uid()
-      db.prepare(`
-        INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, status, joined_at)
-        VALUES (?, ?, ?, 'owner', 'owner', 'active', ?)
-      `).run(memberId, workspaceId, userId, nowIso())
-      return { userId, workspaceId, memberId }
-    })
+    const result = createOwnerWorkspace(String(email), String(password), name || 'Owner', company || 'My Distribution Co.')
 
     const member = memberById.get(result.memberId)!
     logActivity(

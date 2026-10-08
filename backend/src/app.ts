@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { ApiError } from './util.ts'
 
 import authRoutes from './routes/auth.ts'
+import { SIGNUP_OPEN } from './auth.ts'
 import productRoutes from './routes/products.ts'
 import businessRoutes from './routes/businesses.ts'
 import orderRoutes from './routes/orders.ts'
@@ -152,7 +153,8 @@ export async function buildApp({
     }
     return { name: 'magazin-api', status: 'ok' }
   })
-  app.get('/health', async () => ({ ok: true, name: 'magazin-api', ts: new Date().toISOString() }))
+  // signup: whether the sign-in screen offers "Create workspace" (SIGNUP_OPEN).
+  app.get('/health', async () => ({ ok: true, name: 'magazin-api', signup: SIGNUP_OPEN, ts: new Date().toISOString() }))
 
   await app.register(authRoutes)
   await app.register(productRoutes)

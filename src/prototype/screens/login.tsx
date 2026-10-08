@@ -38,6 +38,10 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   const [email, setEmail] = React.useState(DEMO_MODE ? "owner@northwind.test" : "");
   const [password, setPassword] = React.useState(DEMO_MODE ? "NW-pass-2026" : "");
   const [mode, setMode] = React.useState("signin");
+  // Production servers create owners themselves (SIGNUP closed): no "Create workspace" tab.
+  const [signupOpen, setSignupOpen] = React.useState(true);
+  const checkSignup = React.useCallback(() => api.signupOpen().then(v => { setSignupOpen(v); if (!v) setMode("signin"); }), []);
+  React.useEffect(() => { checkSignup(); }, [checkSignup]);
   const [name, setName] = React.useState("");
   const [company, setCompany] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -175,14 +179,14 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
       <div className="login-right">
         <LangSwitch className="login-lang-m" />
         <div className="login-card">
-          {portal === "owner" ? (
+          {portal === "owner" && signupOpen ? (
             <div className="login-tabs">
               <button aria-pressed={mode === "signin"} onClick={() => setMode("signin")}>{t("Sign in")}</button>
               <button aria-pressed={mode === "signup"} onClick={() => setMode("signup")}>{t("Create workspace")}</button>
             </div>
           ) : (
             <div className="login-tabs">
-              <button aria-pressed={true}>{portal === "staff" ? t("Staff sign in") : t("Client sign in")}</button>
+              <button aria-pressed={true}>{portal === "staff" ? t("Staff sign in") : portal === "client" ? t("Client sign in") : t("Sign in")}</button>
             </div>
           )}
 
@@ -254,7 +258,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
 
               </form>
 
-              {(serverOpen || offline || isApp()) && <ServerSetting open={serverOpen || offline} setOpen={setServerOpen} />}
+              {(serverOpen || offline || isApp()) && <ServerSetting open={serverOpen || offline} setOpen={setServerOpen} onConnected={checkSignup} />}
               <InstallButton />
 
               {DEMO_MODE && !(portal === "owner" && mode === "signup") && (
@@ -292,7 +296,7 @@ function serverCandidates(input: string, android = nativePlatform() === "android
 }
 
 // Which Magazin server this app talks to — set once on a phone, then remembered.
-function ServerSetting({ open, setOpen }) {
+function ServerSetting({ open, setOpen, onConnected }) {
   const [value, setValue] = React.useState(api.base.startsWith("/") ? "" : api.base);
   const [state, setState] = React.useState<"idle" | "checking" | "ok" | "bad">("idle");
   const host = api.base.startsWith("/") ? t("this site") : api.base.replace(/^https?:\/\//, "");
@@ -302,7 +306,7 @@ function ServerSetting({ open, setOpen }) {
     let good = "";
     for (const c of serverCandidates(value)) if (await api.ping(c)) { good = c; break; }
     setState(good ? "ok" : "bad");
-    if (good) { api.setServer(good); setValue(good); setTimeout(() => setOpen(false), 600); }
+    if (good) { api.setServer(good); setValue(good); onConnected?.(); setTimeout(() => setOpen(false), 600); }
   };
   if (!open) return (
     <div className="login-server">

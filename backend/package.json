@@ -21,6 +21,7 @@
     "db:watch": "node src/db-view.ts watch",
     "backup": "node src/backup.ts",
     "reset-password": "node src/reset-password.ts",
+    "create-owner": "node src/create-owner.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc"
