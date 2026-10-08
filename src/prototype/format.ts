@@ -51,6 +51,7 @@ export function matches(query: string, ...fields: unknown[]): boolean {
 
 /** Clock time, 24-hour as in Kosovo and Europe: "14:05". */
 export function hm(v: DateLike): string {
+  if (!v) return ''
   const d = toDate(v)
   return isNaN(d.getTime()) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
