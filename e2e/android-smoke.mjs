@@ -138,12 +138,15 @@ try {
   await p.waitForSelector('.ocard-cta:has-text("Print")', { timeout: 15000 })
   await shot('client-invoices')
   await p.locator('.ocard-cta:has-text("Print")').first().click()
+  // The system print screen is drawn by com.android.printspooler; wait until
+  // its own UI (printer picker / "Save as PDF") is on screen, not just focused.
   let printing = false
-  for (let i = 0; i < 10 && !printing; i++) {
+  for (let i = 0; i < 15 && !printing; i++) {
     await p.waitForTimeout(1000)
-    printing = /printspooler|PrintActivity/i.test(String(await device.shell('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"')))
+    const ui = String(await device.shell('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml'))
+    printing = /package="com\.android\.printspooler"/.test(ui) && /Save as PDF|Select a printer|All printers|Copies/i.test(ui)
   }
-  check(printing, "Android's print screen opened (Save as PDF)")
+  check(printing, "Android's print screen is showing (Save as PDF)")
   await shot('client-invoice-print')
   await device.shell('input keyevent KEYCODE_BACK')
   await p.waitForTimeout(1000)
