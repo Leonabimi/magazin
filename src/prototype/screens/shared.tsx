@@ -1,11 +1,11 @@
 // screens/shared.tsx — reusable bits for the new flow
 
 import { useRef } from 'react'
-import type { ReactNode } from 'react'
+import type { InputHTMLAttributes, ReactNode } from 'react'
 import { Icon } from '../ui.tsx'
 import { haptic } from '../../native.ts'
 import { useEscape } from '../use-escape.ts'
-import { t } from '../../i18n.ts'
+import { lang, t } from '../../i18n.ts'
 
 function PageHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   return (
@@ -131,6 +131,21 @@ function NavScrim({ open, onClose }: { open: boolean; onClose: () => void }) {
   return open ? <div className="nav-scrim" onClick={onClose} aria-hidden="true" /> : null;
 }
 
+// "1.234,50", "16,80" or "16.80" → "16.80": the last separator is the decimal one.
+function toDecimal(raw: string) {
+  const s = raw.replace(/[^\d.,]/g, '');
+  const i = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
+  return i < 0 ? s : s.slice(0, i).replace(/[.,]/g, '') + '.' + s.slice(i + 1).replace(/[.,]/g, '');
+}
+
+/** A price or other decimal: takes a comma or a dot (phone keyboards in
+ *  Kosovo often only have one), shows the language's separator, and hands
+ *  back "16.80". */
+function DecimalInput({ value, onChange, ...rest }: { value: string | number; onChange: (v: string) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
+  const shown = lang === 'sq' ? String(value ?? '').replace('.', ',') : String(value ?? '');
+  return <input {...rest} type="text" inputMode="decimal" autoComplete="off" value={shown} onChange={e => onChange(toDecimal(e.target.value))} />;
+}
+
 function FormField({ label, children }: { label: ReactNode; children?: ReactNode }) {
   return (
     <label className="form-field">
@@ -140,4 +155,4 @@ function FormField({ label, children }: { label: ReactNode; children?: ReactNode
   );
 }
 
-export { PageHead, EmptyState, Modal, FormField, BrandMark, FilterChips, SearchBox, MobileBar, NavScrim, TabBar };
+export { PageHead, EmptyState, Modal, FormField, DecimalInput, BrandMark, FilterChips, SearchBox, MobileBar, NavScrim, TabBar };

@@ -3,13 +3,16 @@
 
 import * as React from 'react'
 import api from '../../api.ts'
-import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
+import { DecimalInput, EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
 import { eur, eur0, int, matches } from '../format.ts'
 import { standardVat, vatChoices } from '../country.ts'
 import { ExportProductsButton, ImportProductsModal } from './product-import.tsx'
 import { lang, t, tn } from '../../i18n.ts'
+
+// Placeholder numbers with the language's decimal separator.
+const dec = (s: string) => lang === 'sq' ? s.replace('.', ',') : s
 
 // Category glyphs (24×24 stroke paths). Unknown categories fall back to a box.
 const CAT_PATHS = {
@@ -360,7 +363,7 @@ function ProductForm({ initial, onSubmit, onClose }) {
             <div className="pf-row-3">
               <FormField label={t("SKU")}><input value={f.sku} onChange={e => set("sku", e.target.value)} placeholder={t("Auto")} /></FormField>
               <FormField label={t("Barcode (EAN/UPC)")}><input value={f.barcode} onChange={e => set("barcode", e.target.value)} placeholder="8410793000216" /></FormField>
-              <FormField label={t("ABV %")}><input type="number" min="0" max="100" step="0.1" value={f.abv} onChange={e => set("abv", e.target.value)} placeholder="5.4" /></FormField>
+              <FormField label={t("ABV %")}><DecimalInput value={f.abv} onChange={v => set("abv", v)} placeholder={dec("5.4")} /></FormField>
             </div>
             <div className="pf-row-3">
               <FormField label={t("Unit")}>
@@ -376,8 +379,8 @@ function ProductForm({ initial, onSubmit, onClose }) {
           <div className="pf-sec">
             <div className="pf-sec-hd">{t("Pricing")}</div>
             <div className="pf-row-3">
-              <FormField label={t("Cost price (€)")}><input type="number" min="0" step="0.01" value={f.cost} onChange={e => set("cost", e.target.value)} placeholder="11.20" /></FormField>
-              <FormField label={t("Sale price (€) *")}><input type="number" min="0" step="0.01" value={f.price} onChange={e => set("price", e.target.value)} placeholder="18.40" /></FormField>
+              <FormField label={t("Cost price (€)")}><DecimalInput value={f.cost} onChange={v => set("cost", v)} placeholder={dec("11.20")} /></FormField>
+              <FormField label={t("Sale price (€) *")}><DecimalInput value={f.price} onChange={v => set("price", v)} placeholder={dec("18.40")} /></FormField>
               <FormField label={t("VAT rate")}>
                 <select value={f.vat} onChange={e => set("vat", +e.target.value)}>
                   {vatChoices(initial?.vat).map(v => <option key={v.v} value={v.v}>{v.label}</option>)}
@@ -398,7 +401,7 @@ function ProductForm({ initial, onSubmit, onClose }) {
           <div className="pf-sec">
             <div className="pf-sec-hd">{t("Dimensions & logistics")}</div>
             <div className="pf-row-4">
-              <FormField label={t("Weight (kg)")}><input type="number" min="0" step="0.01" value={f.weight} onChange={e => set("weight", e.target.value)} placeholder="0.5" /></FormField>
+              <FormField label={t("Weight (kg)")}><DecimalInput value={f.weight} onChange={v => set("weight", v)} placeholder={dec("0.5")} /></FormField>
               <FormField label={t("W (cm)")}><input type="number" min="0" value={f.width} onChange={e => set("width", e.target.value)} /></FormField>
               <FormField label={t("H (cm)")}><input type="number" min="0" value={f.height} onChange={e => set("height", e.target.value)} /></FormField>
               <FormField label={t("D (cm)")}><input type="number" min="0" value={f.depth} onChange={e => set("depth", e.target.value)} /></FormField>

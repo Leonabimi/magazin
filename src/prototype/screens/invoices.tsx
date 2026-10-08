@@ -8,7 +8,7 @@ import * as React from 'react'
 import api from '../../api.ts'
 import type { WorkspaceInfo } from '../../api.ts'
 import { computeOrderTotals } from '../data.tsx'
-import { BrandMark, EmptyState, FormField, Modal, PageHead } from './shared.tsx'
+import { BrandMark, DecimalInput, EmptyState, FormField, Modal, PageHead } from './shared.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { current, mzApp, toast } from '../runtime.ts'
 import { daysBetween, eur, eur0, fmtDate, groupIban } from '../format.ts'
@@ -152,7 +152,7 @@ function PaymentModal({ inv, onClose, onDone }) {
   return (
     <Modal onClose={onClose} title={`${t("Record payment")} · ${inv.code}`} sub={`${inv.customer} · ${t("balance {amount}", { amount: eur(inv.balance) })}`}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        <FormField label={t("Amount (€)")}><input type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} autoFocus /></FormField>
+        <FormField label={t("Amount (€)")}><DecimalInput value={amount} onChange={setAmount} autoFocus /></FormField>
         <FormField label={t("Method")}>
           <select value={method} onChange={e => setMethod(e.target.value)}>
             {["transfer", "cash", "card", "cheque", "other"].map(m => <option key={m} value={m}>{m}</option>)}
