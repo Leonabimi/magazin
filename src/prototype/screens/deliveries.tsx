@@ -7,7 +7,7 @@ import { EmptyState, PageHead } from './shared.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { current, mzApp, toast } from '../runtime.ts'
 import { RouteMap } from './route-map.tsx'
-import { depotCity, fmtDuration, googleMapsUrl, usePlannedRoute } from './route-plan.ts'
+import { depotCity, fmtDuration, googleMapsUrl, orderStop, usePlannedRoute } from './route-plan.ts'
 import { eur, fmtDate, initials, km } from '../format.ts'
 import { t, tn } from '../../i18n.ts'
 
@@ -93,7 +93,7 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
       {tab === "active" && (
         routes.length === 0
           ? <EmptyState icon="truck" title={t("No active routes")} body={readyToDispatch.length ? tn(readyToDispatch.length, "1 picked order is waiting — use Auto-assign routes or pick a driver in the Awaiting tab.", "{n} picked orders are waiting — use Auto-assign routes or pick a driver in the Awaiting tab.") : t("Orders appear here once the warehouse has picked them and a driver is assigned.")} />
-          : <div className="dsp-routes">{routes.map(r => <DriverRouteCard key={r.driver.id} driver={r.driver} stops={r.stops} depot={depot} onOpen={setOpenOrder} />)}</div>
+          : <div className="dsp-routes">{routes.map(r => <DriverRouteCard key={r.driver.id} driver={r.driver} stops={r.stops} depot={depot} businesses={businesses} onOpen={setOpenOrder} />)}</div>
       )}
 
       {tab === "dispatch" && (
@@ -142,8 +142,8 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
   </>);
 }
 
-function DriverRouteCard({ driver, stops, depot, onOpen }) {
-  const route = usePlannedRoute(stops.map(o => ({ id: o.id, name: o.client.name, city: o.client.city, seed: o.clientId || o.client.name })), depot);
+function DriverRouteCard({ driver, stops, depot, businesses, onOpen }) {
+  const route = usePlannedRoute(stops.map(o => orderStop(o, businesses)), depot);
   const ordered = route ? route.stops.map(s => stops.find(o => o.id === s.id)).filter(Boolean) : stops;
   return (
     <div className="dispatch-route dsp-card">

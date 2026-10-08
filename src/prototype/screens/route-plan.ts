@@ -53,7 +53,13 @@ function km(a: LatLng, b: LatLng) {
   return 2 * R * Math.asin(Math.sqrt(s));
 }
 
-export interface RouteStop { id: string; name: string; city: string; seed: string }
+export interface RouteStop { id: string; name: string; city: string; seed: string; address?: string }
+
+/** A delivery stop for an order, with the shop's street address when the business has one. */
+export function orderStop(o: { id: string; clientId?: string; client: { name: string; city: string } }, businesses?: { id: string; name: string; address?: string }[]): RouteStop {
+  const b = businesses?.find(x => x.id === o.clientId || x.name === o.client.name);
+  return { id: o.id, name: o.client.name, city: o.client.city, seed: o.clientId || o.client.name, address: b?.address?.trim() || undefined };
+}
 export interface PlannedRoute {
   depot: LatLng; stops: (RouteStop & { at: LatLng })[];
   path: LatLng[]; km: number; minutes: number; road: boolean;
@@ -119,13 +125,17 @@ export function fmtDuration(min: number) {
   const m = Math.round(min); return m < 60 ? t("{m} min", { m }) : t("{h} h {m} min", { h: Math.floor(m / 60), m: m % 60 });
 }
 
-/** Google Maps turn-by-turn link for the whole route (depot → stops → depot). */
-export function googleMapsUrl(route: PlannedRoute) {
-  const p = ([la, ln]: LatLng) => `${la.toFixed(5)},${ln.toFixed(5)}`;
-  const way = route.stops.map(s => p(s.at)).join('|');
-  return `https://www.google.com/maps/dir/?api=1&origin=${p(route.depot)}&destination=${p(route.depot)}&waypoints=${encodeURIComponent(way)}&travelmode=driving`;
-}
-export function googleMapsStopUrl(at: LatLng) {
-  return `https://www.google.com/maps/dir/?api=1&destination=${at[0].toFixed(5)},${at[1].toFixed(5)}&travelmode=driving`;
-}
+// The map pins a stop near its city (positions are approximate), so navigation
+// goes to the street address when the business has one.
+const p = ([la, ln]: LatLng) => `${la.toFixed(5)},${ln.toFixed(5)}`;
+const target = (s: { at: LatLng; address?: string; city?: string }) =>
+  s.address ? (s.city && !s.address.toLowerCase().includes(s.city.toLowerCase()) ? `${s.address}, ${s.city}` : s.address) : p(s.at);
 
+/** Google Maps turn-by-turn link for the whole route: from where the driver is, through the stops, back to the warehouse. */
+export function googleMapsUrl(route: PlannedRoute) {
+  const way = route.stops.map(target).join('|');
+  return `https://www.google.com/maps/dir/?api=1&destination=${p(route.depot)}&waypoints=${encodeURIComponent(way)}&travelmode=driving`;
+}
+export function googleMapsStopUrl(stop: { at: LatLng; address?: string; city?: string }) {
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(target(stop))}&travelmode=driving`;
+}

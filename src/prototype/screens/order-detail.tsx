@@ -8,7 +8,7 @@ import { FormField } from './shared.tsx'
 import { Icon, Pill, Pipeline } from '../ui.tsx'
 import { eur, fmtDate, km } from '../format.ts'
 import { RouteMap } from './route-map.tsx'
-import { depotCity, fmtDuration, googleMapsStopUrl, usePlannedRoute } from './route-plan.ts'
+import { depotCity, fmtDuration, googleMapsStopUrl, orderStop, usePlannedRoute } from './route-plan.ts'
 import { walkOrder, warehouseLayout } from './warehouse-layout.ts'
 import { standardVat } from '../country.ts'
 import { locale, t, tn } from '../../i18n.ts'
@@ -351,7 +351,7 @@ function CustomerTab({ client, invoices, overdue }) {
 
 function RouteTab({ order, businesses }) {
   const depot = depotCity(businesses.map(b => b.city).concat([order.client.city]));
-  const route = usePlannedRoute([{ id: order.id, name: order.client.name, city: order.client.city, seed: order.clientId || order.client.name }], depot);
+  const route = usePlannedRoute([orderStop(order, businesses)], depot);
   const stop = route?.stops[0];
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -359,7 +359,7 @@ function RouteTab({ order, businesses }) {
       <div className="od-grid-2">
         <div className="od-section"><h3>{t("Stop")}</h3><div className="od-kv">
           <div><div className="lbl">{t("Customer")}</div><div className="val">{order.client.name}</div></div>
-          <div><div className="lbl">{t("City")}</div><div className="val">{order.client.city}</div></div>
+          <div><div className="lbl">{t("Address")}</div><div className="val">{[orderStop(order, businesses).address, order.client.city].filter(Boolean).join(", ")}</div></div>
           <div><div className="lbl">{t("Driver")}</div><div className="val">{order.driver || t("Not assigned")}</div></div>
           <div><div className="lbl">{t("Picked")}</div><div className="val">{order.pickedAt ? when(order.pickedAt) : "—"}</div></div>
         </div></div>
@@ -367,7 +367,7 @@ function RouteTab({ order, businesses }) {
           <div><div className="lbl">{t("Depot")}</div><div className="val">{depot}</div></div>
           <div><div className="lbl">{t("Round trip")}</div><div className="val">{route ? km(route.km) : "…"}</div></div>
           <div><div className="lbl">{t("Drive + stop")}</div><div className="val">{route ? fmtDuration(route.minutes) : "…"}</div></div>
-          <div><div className="lbl">{t("Directions")}</div><div className="val">{stop ? <a href={googleMapsStopUrl(stop.at)} target="_blank" rel="noreferrer">{t("Open in Google Maps")}</a> : "…"}</div></div>
+          <div><div className="lbl">{t("Directions")}</div><div className="val">{stop ? <a href={googleMapsStopUrl(stop)} target="_blank" rel="noreferrer">{t("Open in Google Maps")}</a> : "…"}</div></div>
         </div></div>
       </div>
     </div>

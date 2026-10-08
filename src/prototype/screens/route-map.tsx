@@ -29,7 +29,7 @@ export function RouteMap({ route, height = 320 }: { route: PlannedRoute | null; 
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map.current);
     layer.current = L.layerGroup().addTo(map.current);
-    map.current.setView([41.39, 2.17], 9);
+    map.current.setView([42.66, 21.17], 9); // Prishtinë until the route is planned
     return () => { map.current?.remove(); map.current = null; };
   }, []);
 

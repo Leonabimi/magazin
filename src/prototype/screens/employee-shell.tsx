@@ -15,7 +15,7 @@ import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox, TabBar } from '
 import { CatIcon } from './products.tsx'
 import { AuditLogScreen } from './audit.tsx'
 import { RouteMap } from './route-map.tsx'
-import { depotCity, fmtDuration, googleMapsStopUrl, googleMapsUrl, usePlannedRoute } from './route-plan.ts'
+import { depotCity, fmtDuration, googleMapsStopUrl, googleMapsUrl, orderStop, usePlannedRoute } from './route-plan.ts'
 import { displayName, eur, eur0, fmtDate, initials, int, km } from '../format.ts'
 import { t, tn } from '../../i18n.ts'
 
@@ -449,7 +449,7 @@ function FinanceAR() {
   </>);
 }
 function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
-  const stops = orders.map(o => ({ id: o.id, name: o.client.name, city: o.client.city, seed: o.clientId || o.client.name }));
+  const stops = orders.map(o => orderStop(o, businesses));
   const depot = depotCity((businesses || []).map(b => b.city).concat(orders.map(o => o.client.city)));
   const route = usePlannedRoute(stops, depot);
   const byId = new Map<string, Order>(orders.map(o => [o.id, o]));
@@ -480,12 +480,13 @@ function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
               <span className="route-stop-n">{i + 1}</span>
               <div style={{ flex: 1, minWidth: 0 }} onClick={() => onOpen(o)} role="button">
                 <b>{o.client.name}</b>
+                {s.address && <div className="drv-sub">{s.address}</div>}
                 <div className="drv-sub">{o.client.city} · <span className="mono">{o.id}</span> · {tn(o.items, "1 item", "{n} items")} · {eur(o.total)}</div>
                 {!o.driver && <Pill kind="warn">{t("Unassigned")}</Pill>}
               </div>
               <div className="drv-actions">
                 {phone && <a className="btn btn-sm" href={`tel:${phone.replace(/[^\d+]/g, "")}`} aria-label={t("Call {name}", { name: o.client.name })}><Icon name="phone" size={11} />{t("Call")}</a>}
-                {"at" in s && <a className="btn btn-sm" href={googleMapsStopUrl(s.at)} target="_blank" rel="noreferrer"><Icon name="chevron" size={11} />{t("Directions")}</a>}
+                {"at" in s && <a className="btn btn-sm" href={googleMapsStopUrl(s)} target="_blank" rel="noreferrer"><Icon name="chevron" size={11} />{t("Directions")}</a>}
                 <button className="btn-accent btn btn-sm" onClick={() => onDeliver(o.id)}><Icon name="check" size={11} />{t("Delivered")}</button>
               </div>
             </li>
