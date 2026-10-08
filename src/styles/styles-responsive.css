@@ -431,3 +431,5 @@ img, svg, video { max-width: 100%; }
 @media (max-width: 900px) { .settings-grid { grid-template-columns: 1fr; } .settings-preview { position: static; } }
 @media (max-width: 640px) { .settings-pair { grid-template-columns: 1fr; } }
 .inv-doc-party { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; font-size: 12px; color: var(--ink-3); line-height: 1.45; }
+.import-pick { justify-content: center; height: 44px; border-style: dashed !important; cursor: pointer; }
+.import-errors { margin: 6px 0 0; padding-left: 18px; max-height: 180px; overflow: auto; }

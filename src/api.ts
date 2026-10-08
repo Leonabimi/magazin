@@ -286,6 +286,9 @@ const api = {
     return (await this.patch('/workspace', w)).workspace
   },
 
+  /** Catalog import (see screens/product-import.tsx). dryRun: check only, save nothing. */
+  importProducts(rows: Record<string, string>[], dryRun: boolean) { return this.post('/products/import', { rows, dryRun }) },
+
   // ── Business writes ──
   createBusiness(b: BusinessInput) {
     const s = (v: unknown) => { const t = (v == null ? '' : String(v)).trim(); return t || undefined }

@@ -7,6 +7,7 @@ import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from '
 import { Icon } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
 import { eur, int } from '../format.ts'
+import { ExportProductsButton, ImportProductsModal } from './product-import.tsx'
 
 // Category glyphs (24×24 stroke paths). Unknown categories fall back to a box.
 const CAT_PATHS = {
@@ -68,6 +69,8 @@ function stockTone(p) {
 }
 
 function ProductsScreen({ products, setProducts, open, setOpen }) {
+  const live = !!mzApp.current?.live;
+  const [importOpen, setImportOpen] = React.useState(false);
   // open: false | true (new) | product object (edit)
   const editing = open && typeof open === "object" ? open : null;
   const [f, setFilters] = React.useState(readParams);
@@ -120,10 +123,14 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
 
   if (products.length === 0) {
     return (<>
-      <PageHead title="Products" sub="No products yet" actions={<button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Add product</button>} />
+      <PageHead title="Products" sub="No products yet" actions={<>
+        {live && <button className="btn" onClick={() => setImportOpen(true)}><Icon name="upload" size={14} />Import</button>}
+        <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Add product</button>
+      </>} />
       <div className="page-body">
-        <EmptyState icon="boxes" title="Build your catalog" body="Add the SKUs you stock. They'll appear in your clients' portal so they can browse and order." cta="Add first product" onCta={() => setOpen(true)} />
+        <EmptyState icon="boxes" title="Build your catalog" body={live ? "Add the SKUs you stock one by one, or import your whole catalog from a spreadsheet. They'll appear in your clients' portal so they can browse and order." : "Add the SKUs you stock. They'll appear in your clients' portal so they can browse and order."} cta="Add first product" onCta={() => setOpen(true)} />
       </div>
+      {importOpen && <ImportProductsModal onClose={() => setImportOpen(false)} />}
       {open && <ProductForm initial={editing} onSubmit={save} onClose={() => setOpen(false)} />}
     </>);
   }
@@ -154,8 +161,11 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
   return (<>
     <PageHead title="Products" sub={`${products.length} SKU${products.length === 1 ? "" : "s"} · ${cats.length} categor${cats.length === 1 ? "y" : "ies"}${lowCount ? ` · ${lowCount} low or out of stock` : ""}`} actions={<>
       <button className="btn" onClick={() => setCatsOpen(true)}><Icon name="layers" size={14} />Categories</button>
+      {live && <button className="btn" onClick={() => setImportOpen(true)}><Icon name="upload" size={14} />Import</button>}
+      <ExportProductsButton products={products} />
       <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Add product</button>
     </>} />
+    {importOpen && <ImportProductsModal onClose={() => setImportOpen(false)} />}
     <div className="page-body">
       <div className="fbar">
         <SearchBox value={f.q} onChange={v => setF("q", v)} placeholder="Search name, SKU or brand" width={260} />

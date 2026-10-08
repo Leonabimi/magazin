@@ -317,6 +317,35 @@ describe("API integration", () => {
     }
   })
 
+  test("catalog import from a spreadsheet", async () => {
+    const existing = (await api('GET', '/products', { tok: owner })).body.products[0]
+    const imp = (rows: Json[], dryRun = false) => api('POST', '/products/import', { tok: owner, body: { rows, dryRun } })
+    eq((await api('POST', '/products/import', { tok: client, body: { rows: [{ sku: 'X' }] } })).status, 403, 'clients cannot import')
+    const bad = await imp([
+      { sku: 'NEW-1', name: 'Agua 50cl', salePrice: '0,80', vatRate: '10', openingStock: '120' },
+      { sku: 'NEW-2', name: 'No price' },
+      { sku: 'new-1', name: 'Dup', salePrice: '1' },
+      { sku: 'NEW-3', name: 'Bad VAT', salePrice: '2', vatRate: '7' },
+    ])
+    eq(bad.body.applied, false, 'a file with errors saves nothing')
+    eq(bad.body.errors.map((e: Json) => e.row).join(','), '3,4,5', 'each bad row is named (header is row 1)')
+    eq((await api('GET', '/products', { tok: owner })).body.products.some((p: Json) => p.sku === 'NEW-1'), false, 'nothing was created')
+
+    const rows = [
+      { sku: 'NEW-1', name: 'Agua 50cl', category: 'Water', salePrice: '0,80', vatRate: '10', costPrice: '0,35', openingStock: '120' },
+      { sku: existing.sku, salePrice: '99,90' },
+    ]
+    const dry = await imp(rows, true)
+    ok(dry.body.applied === false && dry.body.created === 1 && dry.body.updated === 1, 'dry run counts 1 new, 1 updated')
+    const done = await imp(rows)
+    ok(done.body.applied && done.body.created === 1 && done.body.updated === 1, 'import applied')
+    const after = (await api('GET', '/products', { tok: owner })).body.products
+    const n1 = after.find((p: Json) => p.sku === 'NEW-1')
+    ok(n1 && n1.sale_price === 0.8 && n1.vat_rate === 10 && n1.on_hand === 120 && n1.category === 'Water', 'new product with comma decimals and opening stock')
+    const ex = after.find((p: Json) => p.sku === existing.sku)
+    ok(ex.sale_price === 99.9 && ex.name === existing.name && ex.on_hand === existing.on_hand, 'existing product: price updated, name and stock kept')
+  })
+
   test("passwords", async () => {
     const change = (tok: string, currentPassword: string, newPassword: string) =>
       api('POST', '/auth/password', { tok, body: { currentPassword, newPassword } })
