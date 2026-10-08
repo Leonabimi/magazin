@@ -291,7 +291,7 @@ function ManagerAttention({ orders, products, businesses, onJump }) {
     { kind: overdueBalance.length ? "warn" : "", icon: "invoice", label: t("Near credit limit"), val: overdueBalance.length, sub: overdueBalance.length ? overdueBalance[0].name : t("All clients in good standing") },
   ];
 
-  if (tiles.every(t => !t.val)) return null;
+  if (tiles.every(tile => !tile.val)) return null;
 
   return (
     <section style={{ marginBottom: 16 }}>
@@ -299,11 +299,11 @@ function ManagerAttention({ orders, products, businesses, onJump }) {
         <Icon name="sparkle" size={12} />{t("Needs your attention")}
       </div>
       <div className="attn-grid">
-        {tiles.map((t, i) => (
-          <div key={i} className={`attn-tile ${t.kind}`} onClick={t.onClick}>
-            <div className="attn-hd"><Icon name={t.icon} size={12} />{t.label}</div>
-            <div className="attn-val">{t.val}</div>
-            <div className="attn-sub">{t.sub}</div>
+        {tiles.map((tile, i) => (
+          <div key={i} className={`attn-tile ${tile.kind}`} onClick={tile.onClick}>
+            <div className="attn-hd"><Icon name={tile.icon} size={12} />{tile.label}</div>
+            <div className="attn-val">{tile.val}</div>
+            <div className="attn-sub">{tile.sub}</div>
           </div>
         ))}
       </div>

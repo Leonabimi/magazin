@@ -10,6 +10,7 @@ import { eur0 } from '../format.ts'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { activity, mzApp, toast } from '../runtime.ts'
 import { taxIdLabel } from '../country.ts'
+import { t, tn } from '../../i18n.ts'
 
 function BusinessesScreen({ businesses, setBusinesses }) {
   // open: false | true (new) | business object (edit)
@@ -24,10 +25,10 @@ function BusinessesScreen({ businesses, setBusinesses }) {
   const save = async (b) => {
     if (mzApp.current?.live) {
       try {
-        if (editing) { await api.updateBusiness(editing.id, b); toast(`${b.name} updated`, { kind: "ok" }); }
-        else { await api.createBusiness(b); toast(`${b.name} added`, { kind: "ok" }); }
+        if (editing) { await api.updateBusiness(editing.id, b); toast(t("{name} updated", { name: b.name }), { kind: "ok" }); }
+        else { await api.createBusiness(b); toast(t("{name} added", { name: b.name }), { kind: "ok" }); }
         await mzApp.current.reload();
-      } catch (ex) { toast(ex.message || "Save failed", { kind: "danger" }); }
+      } catch (ex) { toast(t(ex.message || "Save failed"), { kind: "danger" }); }
       setOpen(false);
       return;
     }
@@ -48,7 +49,7 @@ function BusinessesScreen({ businesses, setBusinesses }) {
     e?.stopPropagation();
     if (mzApp.current?.live) {
       try { await api.deleteBusiness(biz.id); await mzApp.current.reload(); toast(`${biz.name} removed`, { kind: "warn" }); }
-      catch (ex) { toast(ex.message || "Delete failed", { kind: "danger" }); }
+      catch (ex) { toast(t(ex.message || "Delete failed"), { kind: "danger" }); }
       return;
     }
     setBusinesses(prev => prev.filter(x => x.id !== biz.id));
@@ -61,9 +62,9 @@ function BusinessesScreen({ businesses, setBusinesses }) {
   if (businesses.length === 0) {
     return (
       <>
-        <PageHead title="Businesses" sub="No clients yet" actions={<button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Add business</button>} />
+        <PageHead title={t("Businesses")} sub={t("No clients yet")} actions={<button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />{t("Add business")}</button>} />
         <div className="page-body">
-          <EmptyState icon="company" title="Add your first client" body="These are the bars, restaurants, hotels, supermarkets, or businesses you deliver to. You set their tier, price list, and credit limit." cta="Add first business" onCta={() => setOpen(true)} />
+          <EmptyState icon="company" title={t("Add your first client")} body={t("These are the bars, restaurants, hotels, supermarkets, or businesses you deliver to. You set their tier, price list, and credit limit.")} cta={t("Add first business")} onCta={() => setOpen(true)} />
         </div>
         {open && <BusinessForm initial={editing} onSubmit={save} onClose={() => setOpen(false)} />}
       </>
@@ -71,8 +72,8 @@ function BusinessesScreen({ businesses, setBusinesses }) {
   }
 
   const TIERS = ["Platinum", "Gold", "Silver", "Bronze"];
-  const tierOpts = [{ id: "all", label: "All tiers", count: businesses.length },
-    ...TIERS.filter(t => businesses.some(b => b.tier === t)).map(t => ({ id: t, label: t, count: businesses.filter(b => b.tier === t).length }))];
+  const tierOpts = [{ id: "all", label: t("All tiers"), count: businesses.length },
+    ...TIERS.filter(tier => businesses.some(b => b.tier === tier)).map(tier => ({ id: tier, label: tier, count: businesses.filter(b => b.tier === tier).length }))];
   const used = (b) => Number(b.balance || 0);
   const pct = (b) => Number(b.limit) > 0 ? Math.min(100, (used(b) / Number(b.limit)) * 100) : 0;
   const ql = q.trim().toLowerCase();
@@ -83,24 +84,24 @@ function BusinessesScreen({ businesses, setBusinesses }) {
 
   return (
     <>
-      <PageHead title="Businesses" sub={`${businesses.length} client${businesses.length === 1 ? "" : "s"} you supply · click a card to edit`} actions={<>
-        <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Add business</button>
+      <PageHead title={t("Businesses")} sub={`${tn(businesses.length, "1 client you supply", "{n} clients you supply")} · ${t("click a card to edit")}`} actions={<>
+        <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />{t("Add business")}</button>
       </>} />
       <div className="page-body">
         <div className="fbar">
-          <SearchBox value={q} onChange={setQ} placeholder="Search name, city or contact" />
-          <FilterChips label="Tier" options={tierOpts} value={tier} onChange={setTier} />
+          <SearchBox value={q} onChange={setQ} placeholder={t("Search name, city or contact")} />
+          <FilterChips label={t("Tier")} options={tierOpts} value={tier} onChange={setTier} />
           <span style={{ flex: 1 }} />
-          <label className="fselect"><span>Sort</span>
+          <label className="fselect"><span>{t("Sort")}</span>
             <select value={sort} onChange={e => setSort(e.target.value)}>
               {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </select>
           </label>
         </div>
-        <div className="fmeta">{list.length === businesses.length ? `${list.length} businesses` : `${list.length} of ${businesses.length} businesses`}</div>
+        <div className="fmeta">{list.length === businesses.length ? tn(list.length, "1 business", "{n} businesses") : t("{n} of {total} businesses", { n: list.length, total: businesses.length })}</div>
         <div className="biz-grid">
           {list.map(b => (
-            <div className="biz-card prod-card" key={b.id} onClick={() => setOpen(b)} onKeyDown={e => e.key === "Enter" && setOpen(b)} role="button" tabIndex={0} title="Click to edit">
+            <div className="biz-card prod-card" key={b.id} onClick={() => setOpen(b)} onKeyDown={e => e.key === "Enter" && setOpen(b)} role="button" tabIndex={0} title={t("Click to edit")}>
               <div className="biz-card-hd">
                 <Avatar name={b.name} color={b.color} size={40} />
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -110,23 +111,23 @@ function BusinessesScreen({ businesses, setBusinesses }) {
                 <Pill kind={b.tier === "Platinum" ? "accent" : b.tier === "Gold" ? "warn" : ""}>{b.tier}</Pill>
               </div>
               <div className="credit">
-                <div className="credit-row"><span>Credit used</span><b className="tnum">{eur0(used(b))} <small>of {eur0(b.limit)}</small></b></div>
+                <div className="credit-row"><span>{t("Credit used")}</span><b className="tnum">{eur0(used(b))} <small>{t("of {amount}", { amount: eur0(b.limit) })}</small></b></div>
                 <div className="credit-bar"><i className={pct(b) >= 90 ? "is-bad" : pct(b) >= 70 ? "is-warn" : ""} style={{ width: `${Math.max(pct(b), used(b) > 0 ? 2 : 0)}%` }} /></div>
               </div>
               <div className="biz-actions" onClick={e => e.stopPropagation()}>
-                <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setOpen(b)}><Icon name="edit" size={12} />Edit</button>
-                {mzApp.current?.live && <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setLoginsFor(b)}><Icon name="user" size={12} />Portal logins</button>}
+                <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setOpen(b)}><Icon name="edit" size={12} />{t("Edit")}</button>
+                {mzApp.current?.live && <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setLoginsFor(b)}><Icon name="user" size={12} />{t("Portal logins")}</button>}
                 {confirmId === b.id
-                  ? <><button className="btn btn-sm" onClick={() => setConfirmId(null)}>Keep</button><button className="btn btn-sm btn-danger" onClick={(e) => { setConfirmId(null); remove(b, e); }}>Remove</button></>
-                  : <button className="iconbtn" onClick={() => setConfirmId(b.id)} aria-label={`Remove ${b.name}`} title="Remove"><Icon name="x" size={12} /></button>}
+                  ? <><button className="btn btn-sm" onClick={() => setConfirmId(null)}>{t("Keep")}</button><button className="btn btn-sm btn-danger" onClick={(e) => { setConfirmId(null); remove(b, e); }}>{t("Remove")}</button></>
+                  : <button className="iconbtn" onClick={() => setConfirmId(b.id)} aria-label={t("Remove {name}", { name: b.name })} title={t("Remove")}><Icon name="x" size={12} /></button>}
               </div>
             </div>
           ))}
-          {list.length === 0 && <div className="fempty">No businesses match these filters. <button type="button" className="linkbtn" onClick={() => { setQ(""); setTier("all"); }}>Clear filters</button></div>}
+          {list.length === 0 && <div className="fempty">{t("No businesses match these filters.")} <button type="button" className="linkbtn" onClick={() => { setQ(""); setTier("all"); }}>{t("Clear filters")}</button></div>}
           <div className="biz-card emp-add" onClick={() => setOpen(true)} role="button" tabIndex={0}>
             <Icon name="plus" size={22} />
-            <div style={{ marginTop: 6, fontSize: 13, fontWeight: 500 }}>Add business</div>
-            <div style={{ fontSize: 12, color: "var(--ink-3)" }}>Bar, restaurant, hotel, market…</div>
+            <div style={{ marginTop: 6, fontSize: 13, fontWeight: 500 }}>{t("Add business")}</div>
+            <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{t("Bar, restaurant, hotel, market…")}</div>
           </div>
         </div>
       </div>
@@ -145,7 +146,7 @@ function PortalLogins({ biz, onClose }) {
   const [busy, setBusy] = React.useState(false);
   const [created, setCreated] = React.useState(null);
   const [err, setErr] = React.useState(null);
-  const load = React.useCallback(() => api.contacts(biz.id).then(setRows).catch(ex => setErr(ex.message || "Could not load logins")), [biz.id]);
+  const load = React.useCallback(() => api.contacts(biz.id).then(setRows).catch(ex => setErr(t(ex.message || "Could not load logins"))), [biz.id]);
   React.useEffect(() => { load(); }, [load]);
 
   const create = async (e) => {
@@ -154,17 +155,17 @@ function PortalLogins({ biz, onClose }) {
       const r = await api.addContact(biz.id, { name: name.trim() || undefined, email: email.trim(), password: password || undefined });
       setCreated({ email: r.contact.email, password: password || r.tempPassword });
       setPassword(""); setEmail(""); setName("");
-      toast(`Login created for ${biz.name}`, { kind: "ok" });
+      toast(t("Login created for {name}", { name: biz.name }), { kind: "ok" });
       load();
-    } catch (ex) { setErr(ex.message || "Could not create login"); }
+    } catch (ex) { setErr(t(ex.message || "Could not create login")); }
     finally { setBusy(false); }
   };
 
   return (
-    <Modal title="Portal logins" sub={`${biz.name} · people who can order from the client portal`} onClose={onClose}>
-      {rows === null && !err ? <div className="fmeta">Loading…</div> : (
+    <Modal title={t("Portal logins")} sub={`${biz.name} · ${t("people who can order from the client portal")}`} onClose={onClose}>
+      {rows === null && !err ? <div className="fmeta">{t("Loading…")}</div> : (
         <div className="rank-list" style={{ marginBottom: 14 }}>
-          {(rows || []).length === 0 && <div className="fempty">No logins yet — create one below so this business can order.</div>}
+          {(rows || []).length === 0 && <div className="fempty">{t("No logins yet — create one below so this business can order.")}</div>}
           {(rows || []).map(c => (
             <div key={c.id} className="rank-item">
               <Avatar name={c.name} color={biz.color} size={30} />
@@ -178,19 +179,19 @@ function PortalLogins({ biz, onClose }) {
       {created && (
         <div className="hint-box" style={{ marginBottom: 14 }}>
           <Icon name="check" size={14} />
-          <div style={{ fontSize: 13 }}>Share these with the client — they sign in through the <b>Client</b> door.<div className="mono" style={{ marginTop: 6 }}>{created.email}{created.password ? <> · {created.password}</> : " · (existing password)"}</div></div>
+          <div style={{ fontSize: 13 }}>{t("Share these with the client — they sign in through the Client door.")}<div className="mono" style={{ marginTop: 6 }}>{created.email}{created.password ? <> · {created.password}</> : ` · ${t("(existing password)")}`}</div></div>
         </div>
       )}
       <form onSubmit={create} style={{ display: "grid", gap: 10 }}>
         <div className="pf-row-2">
-          <FormField label="Name"><input value={name} onChange={e => setName(e.target.value)} placeholder="Júlia Pons" /></FormField>
-          <FormField label="Email"><input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="orders@bar.com" /></FormField>
+          <FormField label={t("Name")}><input value={name} onChange={e => setName(e.target.value)} placeholder={t("Arben Gashi")} /></FormField>
+          <FormField label={t("Email")}><input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder={t("orders@bar.com")} /></FormField>
         </div>
-        <FormField label="Password (optional)"><input type="text" minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder="Leave empty to generate one" /></FormField>
+        <FormField label={t("Password (optional)")}><input type="text" minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder={t("Leave empty to generate one")} /></FormField>
         {err && <div className="hint-box" style={{ borderColor: "var(--danger)" }}><Icon name="alert" size={14} /><div style={{ fontSize: 13 }}>{err}</div></div>}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-          <button type="button" className="btn" onClick={onClose}>Done</button>
-          <button type="submit" className="btn-accent btn" disabled={busy || !email.includes("@")}><Icon name="plus" size={13} />{busy ? "Creating…" : "Create login"}</button>
+          <button type="button" className="btn" onClick={onClose}>{t("Done")}</button>
+          <button type="submit" className="btn-accent btn" disabled={busy || !email.includes("@")}><Icon name="plus" size={13} />{busy ? t("Creating…") : t("Create login")}</button>
         </div>
       </form>
     </Modal>
@@ -198,10 +199,10 @@ function PortalLogins({ biz, onClose }) {
 }
 
 const SORTS = {
-  name:    { label: "Name A–Z",        fn: (a, b) => String(a.name).localeCompare(String(b.name)) },
-  balance: { label: "Highest balance", fn: (a, b) => (Number(b.balance) || 0) - (Number(a.balance) || 0) },
-  credit:  { label: "Most credit used", fn: (a, b) => ((Number(b.balance) || 0) / (Number(b.limit) || 1)) - ((Number(a.balance) || 0) / (Number(a.limit) || 1)) },
-  limit:   { label: "Credit limit",    fn: (a, b) => (Number(b.limit) || 0) - (Number(a.limit) || 0) },
+  name:    { label: t("Name A–Z"),        fn: (a, b) => String(a.name).localeCompare(String(b.name)) },
+  balance: { label: t("Highest balance"), fn: (a, b) => (Number(b.balance) || 0) - (Number(a.balance) || 0) },
+  credit:  { label: t("Most credit used"), fn: (a, b) => ((Number(b.balance) || 0) / (Number(b.limit) || 1)) - ((Number(a.balance) || 0) / (Number(a.limit) || 1)) },
+  limit:   { label: t("Credit limit"),    fn: (a, b) => (Number(b.limit) || 0) - (Number(a.limit) || 0) },
 };
 
 function BusinessForm({ initial, onSubmit, onClose }) {
@@ -220,19 +221,19 @@ function BusinessForm({ initial, onSubmit, onClose }) {
   const ok = name.trim() && city.trim();
 
   return (
-    <Modal onClose={onClose} title={isEdit ? `Edit ${initial.name}` : "Add business"} sub={isEdit ? `${initial.id} · changes apply immediately` : "A bar, restaurant, hotel or any client you supply."}>
-      <FormField label="Business name *"><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Café Vela" /></FormField>
+    <Modal onClose={onClose} title={isEdit ? t("Edit {name}", { name: initial.name }) : t("Add business")} sub={isEdit ? `${initial.id} · ${t("changes apply immediately")}` : t("A bar, restaurant, hotel or any client you supply.")}>
+      <FormField label={t("Business name *")}><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={t("e.g. Kafe Dardania")} /></FormField>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        <FormField label="City *"><input value={city} onChange={e => setCity(e.target.value)} placeholder="Prishtinë" /></FormField>
-        <FormField label="Contact person"><input value={contact} onChange={e => setContact(e.target.value)} placeholder="Júlia Pons" /></FormField>
+        <FormField label={t("City *")}><input value={city} onChange={e => setCity(e.target.value)} placeholder={t("Prishtinë")} /></FormField>
+        <FormField label={t("Contact person")}><input value={contact} onChange={e => setContact(e.target.value)} placeholder={t("Arben Gashi")} /></FormField>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        <FormField label="Contact email"><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="orders@cafevela.com" /></FormField>
-        <FormField label="Phone"><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+383 44 123 456" /></FormField>
+        <FormField label={t("Contact email")}><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={t("orders@kafedardania.com")} /></FormField>
+        <FormField label={t("Phone")}><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+383 44 123 456" /></FormField>
       </div>
-      <FormField label="Delivery address"><input value={address} onChange={e => setAddress(e.target.value)} placeholder="Rr. Nëna Terezë 12, 10000 Prishtinë" /></FormField>
-      <FormField label={`Tax ID (${taxIdLabel()}) — printed on their invoices`}><input value={vatId} onChange={e => setVatId(e.target.value)} placeholder="811234567" autoCapitalize="characters" /></FormField>
-      <FormField label="Tier">
+      <FormField label={t("Delivery address")}><input value={address} onChange={e => setAddress(e.target.value)} placeholder={t("Rr. Nëna Terezë 12, 10000 Prishtinë")} /></FormField>
+      <FormField label={t("Tax ID ({label}) — printed on their invoices", { label: taxIdLabel() })}><input value={vatId} onChange={e => setVatId(e.target.value)} placeholder="811234567" autoCapitalize="characters" /></FormField>
+      <FormField label={t("Tier")}>
         <div className="seg" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3,1fr)" }}>
           {["Silver","Gold","Platinum"].map(tt => (
             <button key={tt} type="button" aria-pressed={tier === tt} onClick={() => setTier(tt)}>{tt}</button>
@@ -240,25 +241,25 @@ function BusinessForm({ initial, onSubmit, onClose }) {
         </div>
       </FormField>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        <FormField label={`Credit limit · €${Number(limit).toLocaleString()}`}>
+        <FormField label={`${t("Credit limit")} · ${eur0(limit)}`}>
           <input type="range" min="0" max="50000" step="500" value={limit} onChange={e => setLimit(+e.target.value)} className="range" />
         </FormField>
-        <FormField label="Payment terms (days)">
+        <FormField label={t("Payment terms (days)")}>
           <select value={paymentTerms} onChange={e => setPaymentTerms(+e.target.value)}>
-            <option value={0}>Pay on delivery</option>
-            <option value={7}>Net 7</option>
-            <option value={14}>Net 14</option>
-            <option value={30}>Net 30</option>
-            <option value={60}>Net 60</option>
-            <option value={90}>Net 90</option>
+            <option value={0}>{t("Pay on delivery")}</option>
+            <option value={7}>{t("Net 7")}</option>
+            <option value={14}>{t("Net 14")}</option>
+            <option value={30}>{t("Net 30")}</option>
+            <option value={60}>{t("Net 60")}</option>
+            <option value={90}>{t("Net 90")}</option>
           </select>
         </FormField>
       </div>
-      <FormField label="Notes"><textarea rows={2} value={notes} onChange={e => setNotes(e.target.value)} placeholder="Internal notes — delivery instructions, preferences, etc." /></FormField>
+      <FormField label={t("Notes")}><textarea rows={2} value={notes} onChange={e => setNotes(e.target.value)} placeholder={t("Internal notes — delivery instructions, preferences, etc.")} /></FormField>
       <div className="modal-foot">
-        <span style={{ marginRight: "auto", fontSize: 12, color: "var(--ink-3)" }}>{ok ? (isEdit ? "Ready to save" : "Ready to add") : "Name and city are required"}</span>
-        <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({ name, city, contact, email, phone, address, vatId, tier, limit, notes, paymentTerms })}><Icon name="check" size={13} />{isEdit ? "Save changes" : "Add business"}</button>
+        <span style={{ marginRight: "auto", fontSize: 12, color: "var(--ink-3)" }}>{ok ? (isEdit ? t("Ready to save") : t("Ready to add")) : t("Name and city are required")}</span>
+        <button className="btn" onClick={onClose}>{t("Cancel")}</button>
+        <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({ name, city, contact, email, phone, address, vatId, tier, limit, notes, paymentTerms })}><Icon name="check" size={13} />{isEdit ? t("Save changes") : t("Add business")}</button>
       </div>
     </Modal>
   );

@@ -204,7 +204,7 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
           {product.description && <p className="pdrawer-desc">{product.description}</p>}
 
           <div className="pdrawer-specs">
-            <div><div className="lbl">{t("Sold as")}</div><div className="val">{[product.unit, product.volume].filter(Boolean).join(" · ") || "—"}</div></div>
+            <div><div className="lbl">{t("Sold as")}</div><div className="val">{[product.unit && t(product.unit), product.volume].filter(Boolean).join(" · ") || "—"}</div></div>
             <div><div className="lbl">{t("Case")}</div><div className="val">{product.unitsPerCase > 1 ? tn(product.unitsPerCase, "1 unit", "{n} units") : "—"}</div></div>
             <div><div className="lbl">{t("Min order")}</div><div className="val">{tn(product.minOrder || 1, "1 unit", "{n} units")}</div></div>
             <div><div className="lbl">{t("Brand")}</div><div className="val">{product.brand || "—"}</div></div>

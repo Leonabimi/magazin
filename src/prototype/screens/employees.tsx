@@ -8,6 +8,7 @@ import { EmptyState, FormField, Modal, PageHead } from './shared.tsx'
 import { Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
 import { ResetPasswordButton, TempPasswordModal } from './account.tsx'
+import { t, tn } from '../../i18n.ts'
 
 function EmployeesScreen({ employees, setEmployees }) {
   const [open, setOpen] = React.useState(false);
@@ -19,17 +20,17 @@ function EmployeesScreen({ employees, setEmployees }) {
       try {
         const r = await api.inviteEmployee(e);
         await mzApp.current.reload();
-        toast(`${e.name} invited`, { kind: "ok" });
+        toast(t("{name} invited", { name: e.name }), { kind: "ok" });
         if (r?.tempPassword) setIssued({ name: e.name, email: e.email, password: r.tempPassword });
       } catch (ex) {
-        toast(ex.message || "Invite failed", { kind: "danger" });
+        toast(t(ex.message || "Invite failed"), { kind: "danger" });
       }
       setOpen(false);
       return;
     }
     // Use the same EMP-NN scheme as the seed data, with `joined` (not `added`)
     // to match the seed field name.
-    setEmployees(prev => [...prev, { ...e, id: `EMP-${String(prev.length + 1).padStart(2, "0")}`, joined: "Just now", color: ROLE_OPTIONS.find(r => r.id === e.role).color }]);
+    setEmployees(prev => [...prev, { ...e, id: `EMP-${String(prev.length + 1).padStart(2, "0")}`, joined: t("Just now"), color: ROLE_OPTIONS.find(r => r.id === e.role).color }]);
     setOpen(false);
   };
   const remove = async (id) => {
@@ -38,9 +39,9 @@ function EmployeesScreen({ employees, setEmployees }) {
       try {
         await api.removeMember(id);
         await mzApp.current.reload();
-        toast(`${emp?.name || "Member"} removed`, { kind: "warn" });
+        toast(t("{name} removed", { name: emp?.name || t("Member") }), { kind: "warn" });
       } catch (ex) {
-        toast(ex.message || "Remove failed", { kind: "danger" });
+        toast(t(ex.message || "Remove failed"), { kind: "danger" });
       }
       return;
     }
@@ -50,28 +51,28 @@ function EmployeesScreen({ employees, setEmployees }) {
   if (employees.length === 0) {
     return (
       <>
-        <PageHead title={<>Team <em>&amp;</em> employees</>} sub="Nobody added yet" actions={<button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Invite employee</button>} />
+        <PageHead title={t("Team")} sub={t("Nobody added yet")} actions={<button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />{t("Invite employee")}</button>} />
         <div className="page-body">
           <EmptyState
             icon="users"
-            title="Build your team"
-            body="Invite managers, warehouse staff, drivers and accountants. Each gets a role with the right permissions out of the box."
-            cta="Invite first employee"
+            title={t("Build your team")}
+            body={t("Invite managers, warehouse staff, drivers and accountants. Each gets a role with the right permissions out of the box.")}
+            cta={t("Invite first employee")}
             onCta={() => setOpen(true)}
           />
         </div>
         {open && <EmployeeForm onSubmit={addEmp} onClose={() => setOpen(false)} />}
         {issued && <TempPasswordModal name={issued.name} email={issued.email} password={issued.password} onClose={() => setIssued(null)}
-          intro="Send these to them privately — they sign in through the Staff door and can change the password from their menu." />}
+          intro={t("Send these to them privately — they sign in through the Staff door and can change the password from their menu.")} />}
       </>
     );
   }
 
   return (
     <>
-      <PageHead title={<>Team <em>&amp;</em> employees</>} sub={`${employees.length} team member${employees.length === 1 ? "" : "s"}`} actions={<>
-        <button className="btn" onClick={() => downloadCsv("team.csv", [["Name", "Email", "Phone", "Role", "Joined"], ...employees.map(e => [e.name, e.email, e.phone, e.role, e.joined])])} disabled={!employees.length}><Icon name="download" />Export CSV</button>
-        <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Invite employee</button>
+      <PageHead title={t("Team")} sub={tn(employees.length, "1 team member", "{n} team members")} actions={<>
+        <button className="btn" onClick={() => downloadCsv("team.csv", [["Name", "Email", "Phone", "Role", "Joined"], ...employees.map(e => [e.name, e.email, e.phone, e.role, e.joined])])} disabled={!employees.length}><Icon name="download" />{t("Export CSV")}</button>
+        <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />{t("Invite employee")}</button>
       </>} />
       <div className="page-body">
         <div className="emp-grid">
@@ -85,13 +86,13 @@ function EmployeesScreen({ employees, setEmployees }) {
                     <div style={{ fontWeight: 500, fontSize: 14 }}>{e.name}</div>
                     <div style={{ fontSize: 11.5, color: "var(--ink-3)" }}>{e.email}</div>
                   </div>
-                  <button className="iconbtn" style={{ width: 26, height: 26 }} onClick={() => setConfirmRemove(e.id)} aria-label={`Remove ${e.name}`} title="Remove from team"><Icon name="x" size={12} /></button>
+                  <button className="iconbtn" style={{ width: 26, height: 26 }} onClick={() => setConfirmRemove(e.id)} aria-label={`Remove ${e.name}`} title={t("Remove from team")}><Icon name="x" size={12} /></button>
                 </div>
                 {confirmRemove === e.id && (
                   <div className="emp-confirm">
-                    <span>Remove {e.name.split(" ")[0]}? They lose access right away.</span>
-                    <button className="btn btn-sm" onClick={() => setConfirmRemove(null)}>Keep</button>
-                    <button className="btn btn-sm btn-danger" onClick={() => { setConfirmRemove(null); remove(e.id); }}>Remove</button>
+                    <span>{t("Remove {name}? They lose access right away.", { name: e.name.split(" ")[0] })}</span>
+                    <button className="btn btn-sm" onClick={() => setConfirmRemove(null)}>{t("Keep")}</button>
+                    <button className="btn btn-sm btn-danger" onClick={() => { setConfirmRemove(null); remove(e.id); }}>{t("Remove")}</button>
                   </div>
                 )}
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: 10, borderTop: "1px dashed var(--line)" }}>
@@ -104,14 +105,14 @@ function EmployeesScreen({ employees, setEmployees }) {
           })}
           <div className="emp-card emp-add" onClick={() => setOpen(true)}>
             <Icon name="plus" size={22} />
-            <div style={{ marginTop: 6, fontSize: 13, fontWeight: 500 }}>Invite another</div>
-            <div style={{ fontSize: 11.5, color: "var(--ink-3)" }}>Manager, finance, warehouse, driver…</div>
+            <div style={{ marginTop: 6, fontSize: 13, fontWeight: 500 }}>{t("Invite another")}</div>
+            <div style={{ fontSize: 11.5, color: "var(--ink-3)" }}>{t("Manager, finance, warehouse, driver…")}</div>
           </div>
         </div>
       </div>
       {open && <EmployeeForm onSubmit={addEmp} onClose={() => setOpen(false)} />}
         {issued && <TempPasswordModal name={issued.name} email={issued.email} password={issued.password} onClose={() => setIssued(null)}
-          intro="Send these to them privately — they sign in through the Staff door and can change the password from their menu." />}
+          intro={t("Send these to them privately — they sign in through the Staff door and can change the password from their menu.")} />}
     </>
   );
 }
@@ -125,11 +126,11 @@ function EmployeeForm({ onSubmit, onClose }) {
   const ok = name.trim() && email.includes("@");
 
   return (
-    <Modal onClose={onClose} title="Invite employee" sub="You'll get a temporary password to send them.">
-      <FormField label="Full name"><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Marc Duran" /></FormField>
-      <FormField label="Work email"><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="marc@distribucionsvela.com" /></FormField>
-      <FormField label="Phone (optional)"><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+383 44 123 456" /></FormField>
-      <FormField label="Role">
+    <Modal onClose={onClose} title={t("Invite employee")} sub={t("You'll get a temporary password to send them.")}>
+      <FormField label={t("Full name")}><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={t("e.g. Arben Gashi")} /></FormField>
+      <FormField label={t("Work email")}><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={t("arben@yourcompany.com")} /></FormField>
+      <FormField label={t("Phone (optional)")}><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+383 44 123 456" /></FormField>
+      <FormField label={t("Role")}>
         <div className="role-pick">
           {ROLE_OPTIONS.map(r => (
             <button key={r.id} type="button" className={`role-tile ${role === r.id ? "sel" : ""}`} onClick={() => setRole(r.id)}>
@@ -143,8 +144,8 @@ function EmployeeForm({ onSubmit, onClose }) {
         </div>
       </FormField>
       <div className="modal-foot">
-        <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({ name, email, phone, role })}><Icon name="check" size={13} />Send invite</button>
+        <button className="btn" onClick={onClose}>{t("Cancel")}</button>
+        <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({ name, email, phone, role })}><Icon name="check" size={13} />{t("Send invite")}</button>
       </div>
     </Modal>
   );

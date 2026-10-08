@@ -113,8 +113,8 @@ function DemoTour({ route, setRoute, onExit, onEnter }) {
   // Auto-advance.
   React.useEffect(() => {
     if (!playing || last) return;
-    const t = setTimeout(() => setI(n => Math.min(DEMO_STEPS.length - 1, n + 1)), STEP_MS);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setI(n => Math.min(DEMO_STEPS.length - 1, n + 1)), STEP_MS);
+    return () => clearTimeout(timer);
   }, [i, playing, last]);
 
   // Keyboard: ← → space esc

@@ -277,6 +277,25 @@ real WebView. Device screenshots are uploaded as an artifact.
 - CI (`.github/workflows/desktop.yml`) builds `.exe`, `.dmg`, `.AppImage` and `.deb`, and runs
   `e2e/desktop-smoke.mjs` against the packaged Linux app under xvfb.
 
+## 6. Languages — Albanian (shqip) and English
+
+Customers are in Kosovo, so the app speaks Albanian and English. Screens write
+English and wrap it in `t()` from `src/i18n.ts` (`tr()` in `app.tsx`, where `t`
+is the tweaks object; `tn(n, "1 order", "{n} orders")` for counts). The
+Albanian is in `src/i18n-sq.ts`, keyed by the English text. A missing entry
+shows English.
+
+- The language follows the device until someone picks **Shqip / English** on
+  the sign-in screen (remembered per device).
+- Money and dates in Albanian are built into `format.ts` (`1.234,50 €`,
+  "6 tet 2026"), because not every web view ships Albanian locale data.
+- Activity-feed entries are stored in English by the server. `tMsg()` shows
+  them in Albanian through `SQ_ACTIVITY` patterns.
+- `node scripts/i18n-check.mjs` lists every `t()` text without Albanian. Run it
+  after adding UI text. Lint forbids naming a local variable `t`, because it
+  would hide the translator.
+- Kosovo specifics (VAT 18/8/0, NUI, EUR) live in `backend/src/countries.ts`.
+
 ## Regenerating these screenshots
 
 The whole tour is one Playwright spec, `e2e/tour-screenshots.spec.js`. It

@@ -19,6 +19,8 @@ export const eur = (n: unknown) => lang === 'sq' ? `${sqNum(Number(n) || 0, 2)} 
 export const eur0 = (n: unknown) => lang === 'sq' ? `${sqNum(Math.round(Number(n) || 0), 0)} €` : EUR0.format(Math.round(Number(n) || 0))
 /** "202.9 km" / "202,9 km". */
 export const km = (n: number) => `${lang === 'sq' ? n.toFixed(1).replace('.', ',') : n.toFixed(1)} km`
+/** "40.3%" / "40,3%". */
+export const pct1 = (n: number) => `${lang === 'sq' ? n.toFixed(1).replace('.', ',') : n.toFixed(1)}%`
 export const int = (n: unknown) => lang === 'sq' ? sqNum(Math.round(Number(n) || 0), 0) : INT.format(Math.round(Number(n) || 0))
 
 const MONTHS = lang === 'sq'

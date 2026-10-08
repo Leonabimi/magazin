@@ -99,8 +99,8 @@ const api = {
   /** True when `url` answers like a Magazin API. */
   async ping(url: string = BASE): Promise<boolean> {
     try {
-      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000)
-      const r = await fetch(`${normalizeServer(url) || url}/health`, { signal: ctl.signal }); clearTimeout(t)
+      const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 6000)
+      const r = await fetch(`${normalizeServer(url) || url}/health`, { signal: ctl.signal }); clearTimeout(timer)
       const j = await r.json().catch(() => ({}))
       return r.ok && j.name === 'magazin-api'
     } catch { return false }
@@ -117,8 +117,8 @@ const api = {
     // (approve/pick/invoice/void) take no body and a bare content-type header
     // makes strict servers reject the request.
     if (body !== undefined) headers['content-type'] = 'application/json'
-    const t = this.token
-    if (t) headers.authorization = `Bearer ${t}`
+    const tok = this.token
+    if (tok) headers.authorization = `Bearer ${tok}`
     let res
     try {
       res = await fetch(`${BASE}${path}`, {
@@ -135,7 +135,7 @@ const api = {
       // A signed-in request refused as unauthenticated means this session is over
       // (password changed or reset, membership disabled, token expired): the app
       // listens for this and returns to sign-in instead of failing screen by screen.
-      if (res.status === 401 && t && !path.startsWith('/auth/') && typeof window !== 'undefined') {
+      if (res.status === 401 && tok && !path.startsWith('/auth/') && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('mz:session-ended', { detail: err.message }))
       }
       throw new ApiError(res.status, err.code, err.message, err.details)
@@ -294,7 +294,7 @@ const api = {
 
   // ── Business writes ──
   createBusiness(b: BusinessInput) {
-    const s = (v: unknown) => { const t = (v == null ? '' : String(v)).trim(); return t || undefined }
+    const s = (v: unknown) => { const str = (v == null ? '' : String(v)).trim(); return str || undefined }
     const terms = Number(b.paymentTerms)
     const body: Body = {
       name: b.name, city: s(b.city) || '', tier: b.tier || 'Silver',
@@ -312,7 +312,7 @@ const api = {
   updateBusiness(id: string, b: BusinessInput) {
     // Empty strings mean "left blank" — omit them so optional validators
     // (email in particular) don't reject the request.
-    const s = (v: unknown) => { const t = (v == null ? '' : String(v)).trim(); return t || undefined }
+    const s = (v: unknown) => { const str = (v == null ? '' : String(v)).trim(); return str || undefined }
     const body: Body = {}
     if (b.name != null) body.name = b.name
     if (s(b.city)) body.city = s(b.city)

@@ -9,6 +9,7 @@ import { mzApp, toast } from '../runtime.ts'
 import { eur, int } from '../format.ts'
 import { standardVat, vatChoices } from '../country.ts'
 import { ExportProductsButton, ImportProductsModal } from './product-import.tsx'
+import { lang, t, tn } from '../../i18n.ts'
 
 // Category glyphs (24×24 stroke paths). Unknown categories fall back to a box.
 const CAT_PATHS = {
@@ -22,29 +23,31 @@ const CAT_PATHS = {
   "Juice": "M7 7h10l-1 13H8zM9 7l1-4h4",
   "Snacks": "M5 8h14l-2 12H7zM9 8V5h6v3",
 };
+// Albanian category names share the English glyphs.
+const CAT_ALIASES = { "Birrë": "Beer", "Verë": "Wine", "Pije alkoolike": "Spirits", "Kafe & Çaj": "Coffee & Tea", "Mikserë": "Mixers", "Pije freskuese": "Soft drinks", "Ujë": "Water", "Lëngje": "Juice", "Ushqime të lehta": "Snacks" };
 function CatIcon({ cat, size = 18 }) {
-  const d = CAT_PATHS[cat] || "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8";
+  const d = CAT_PATHS[cat] || CAT_PATHS[CAT_ALIASES[cat]] || "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8";
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d={d} /></svg>;
 }
 
 const STOCK_FILTERS = [
-  { id: "all", label: "All stock", test: () => true },
-  { id: "low", label: "Low", test: p => p.par > 0 && p.stock > 0 && p.stock <= p.par },
-  { id: "out", label: "Out", test: p => p.stock <= 0 },
-  { id: "reserved", label: "Reserved", test: p => (p.reserved || 0) > 0 },
+  { id: "all", label: t("All stock"), test: () => true },
+  { id: "low", label: t("Low"), test: p => p.par > 0 && p.stock > 0 && p.stock <= p.par },
+  { id: "out", label: t("Out"), test: p => p.stock <= 0 },
+  { id: "reserved", label: t("Reserved"), test: p => (p.reserved || 0) > 0 },
 ];
 const DAY = 86400000;
 const TIME_FILTERS = [
-  { id: "any", label: "Any time", test: () => true },
-  { id: "new", label: "Added in 30 days", test: (p, now) => p.createdAt && now - Date.parse(p.createdAt.replace(" ", "T") + "Z") <= 30 * DAY },
-  { id: "updated", label: "Updated in 7 days", test: (p, now) => p.updatedAt && now - Date.parse(p.updatedAt.replace(" ", "T") + "Z") <= 7 * DAY },
+  { id: "any", label: t("Any time"), test: () => true },
+  { id: "new", label: t("Added in 30 days"), test: (p, now) => p.createdAt && now - Date.parse(p.createdAt.replace(" ", "T") + "Z") <= 30 * DAY },
+  { id: "updated", label: t("Updated in 7 days"), test: (p, now) => p.updatedAt && now - Date.parse(p.updatedAt.replace(" ", "T") + "Z") <= 7 * DAY },
 ];
 const SORTS = {
-  name:       { label: "Name A–Z",            fn: (a, b) => a.name.localeCompare(b.name) },
-  priceAsc:   { label: "Price: low to high",  fn: (a, b) => a.price - b.price },
-  priceDesc:  { label: "Price: high to low",  fn: (a, b) => b.price - a.price },
-  stockLow:   { label: "Stock vs par: lowest", fn: (a, b) => (a.stock / (a.par || 1)) - (b.stock / (b.par || 1)) },
-  newest:     { label: "Newest first",        fn: (a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")) },
+  name:       { label: t("Name A–Z"),            fn: (a, b) => a.name.localeCompare(b.name) },
+  priceAsc:   { label: t("Price: low to high"),  fn: (a, b) => a.price - b.price },
+  priceDesc:  { label: t("Price: high to low"),  fn: (a, b) => b.price - a.price },
+  stockLow:   { label: t("Stock vs par: lowest"), fn: (a, b) => (a.stock / (a.par || 1)) - (b.stock / (b.par || 1)) },
+  newest:     { label: t("Newest first"),        fn: (a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")) },
 };
 
 // Filters persist in the URL (?cat=Wine&stock=low…) so a view can be bookmarked.
@@ -88,7 +91,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
         else await api.createProduct(p);
         await mzApp.current.reload();
         toast(editing ? `${p.name} updated` : `${p.name} added`, { kind: "ok" });
-      } catch (ex) { toast(ex.message || "Save failed", { kind: "danger" }); }
+      } catch (ex) { toast(t(ex.message || "Save failed"), { kind: "danger" }); }
       setOpen(false);
       return;
     }
@@ -104,7 +107,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
     setConfirmSku(null);
     if (mzApp.current?.live) {
       try { await api.deleteProduct(p.id); await mzApp.current.reload(); toast(`${p.name} removed`, { kind: "warn" }); }
-      catch (ex) { toast(ex.message || "Delete failed", { kind: "danger" }); }
+      catch (ex) { toast(t(ex.message || "Delete failed"), { kind: "danger" }); }
       return;
     }
     setProducts(prev => prev.filter(x => x.sku !== p.sku));
@@ -114,22 +117,22 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
     const affected = products.filter(p => p.cat === from);
     if (mzApp.current?.live) {
       try { await Promise.all(affected.map(p => api.updateProduct(p.id, { cat: to }))); await mzApp.current.reload(); }
-      catch (ex) { toast(ex.message || "Rename failed", { kind: "danger" }); return; }
+      catch (ex) { toast(t(ex.message || "Rename failed"), { kind: "danger" }); return; }
     } else {
       setProducts(prev => prev.map(p => p.cat === from ? { ...p, cat: to } : p));
     }
     if (f.cat === from) setF("cat", to);
-    toast(`${from} renamed to ${to} on ${affected.length} product${affected.length === 1 ? "" : "s"}`, { kind: "ok" });
+    toast(t("{from} renamed to {to} on {n} products", { from, to, n: affected.length }), { kind: "ok" });
   };
 
   if (products.length === 0) {
     return (<>
-      <PageHead title="Products" sub="No products yet" actions={<>
-        {live && <button className="btn" onClick={() => setImportOpen(true)}><Icon name="upload" size={14} />Import</button>}
-        <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Add product</button>
+      <PageHead title={t("Products")} sub={t("No products yet")} actions={<>
+        {live && <button className="btn" onClick={() => setImportOpen(true)}><Icon name="upload" size={14} />{t("Import")}</button>}
+        <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />{t("Add product")}</button>
       </>} />
       <div className="page-body">
-        <EmptyState icon="boxes" title="Build your catalog" body={live ? "Add the SKUs you stock one by one, or import your whole catalog from a spreadsheet. They'll appear in your clients' portal so they can browse and order." : "Add the SKUs you stock. They'll appear in your clients' portal so they can browse and order."} cta="Add first product" onCta={() => setOpen(true)} />
+        <EmptyState icon="boxes" title={t("Build your catalog")} body={live ? t("Add the products you stock one by one, or import your whole catalog from a spreadsheet. They'll appear in your clients' portal so they can browse and order.") : t("Add the products you stock. They'll appear in your clients' portal so they can browse and order.")} cta={t("Add first product")} onCta={() => setOpen(true)} />
       </div>
       {importOpen && <ImportProductsModal onClose={() => setImportOpen(false)} />}
       {open && <ProductForm initial={editing} onSubmit={save} onClose={() => setOpen(false)} />}
@@ -137,9 +140,9 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
   }
 
   const cats = [...new Set<string>(products.map(p => p.cat))].sort((a, b) => a.localeCompare(b));
-  const catOpts = [{ id: "All", label: "All", count: products.length }, ...cats.map(c => ({ id: c, label: c, count: products.filter(p => p.cat === c).length }))];
+  const catOpts = [{ id: "All", label: t("All"), count: products.length }, ...cats.map(c => ({ id: c, label: c, count: products.filter(p => p.cat === c).length }))];
   const stockF = STOCK_FILTERS.find(s => s.id === f.stock) || STOCK_FILTERS[0];
-  const timeF = TIME_FILTERS.find(t => t.id === f.time) || TIME_FILTERS[0];
+  const timeF = TIME_FILTERS.find(tf => tf.id === f.time) || TIME_FILTERS[0];
   const ql = f.q.trim().toLowerCase();
   const inCat = products.filter(p => f.cat === "All" || p.cat === f.cat);
   const list = inCat
@@ -153,53 +156,53 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
   const actions = (p) => (
     <div className="prod-acts" onClick={e => e.stopPropagation()}>
       {confirmSku === p.sku
-        ? <><button className="btn btn-sm" onClick={() => setConfirmSku(null)}>Keep</button><button className="btn btn-sm btn-danger" onClick={() => remove(p)}>Remove</button></>
-        : <><button className="iconbtn" onClick={() => setOpen(p)} aria-label={`Edit ${p.name}`} title="Edit"><Icon name="edit" size={13} /></button>
-            <button className="iconbtn" onClick={() => setConfirmSku(p.sku)} aria-label={`Remove ${p.name}`} title="Remove"><Icon name="x" size={13} /></button></>}
+        ? <><button className="btn btn-sm" onClick={() => setConfirmSku(null)}>{t("Keep")}</button><button className="btn btn-sm btn-danger" onClick={() => remove(p)}>{t("Remove")}</button></>
+        : <><button className="iconbtn" onClick={() => setOpen(p)} aria-label={`Edit ${p.name}`} title={t("Edit")}><Icon name="edit" size={13} /></button>
+            <button className="iconbtn" onClick={() => setConfirmSku(p.sku)} aria-label={`Remove ${p.name}`} title={t("Remove")}><Icon name="x" size={13} /></button></>}
     </div>
   );
 
   return (<>
-    <PageHead title="Products" sub={`${products.length} SKU${products.length === 1 ? "" : "s"} · ${cats.length} categor${cats.length === 1 ? "y" : "ies"}${lowCount ? ` · ${lowCount} low or out of stock` : ""}`} actions={<>
-      <button className="btn" onClick={() => setCatsOpen(true)}><Icon name="layers" size={14} />Categories</button>
-      {live && <button className="btn" onClick={() => setImportOpen(true)}><Icon name="upload" size={14} />Import</button>}
+    <PageHead title={t("Products")} sub={`${tn(products.length, "1 product", "{n} products")} · ${tn(cats.length, "1 category", "{n} categories")}${lowCount ? ` · ${t("{n} low or out of stock", { n: lowCount })}` : ""}`} actions={<>
+      <button className="btn" onClick={() => setCatsOpen(true)}><Icon name="layers" size={14} />{t("Categories")}</button>
+      {live && <button className="btn" onClick={() => setImportOpen(true)}><Icon name="upload" size={14} />{t("Import")}</button>}
       <ExportProductsButton products={products} />
-      <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />Add product</button>
+      <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />{t("Add product")}</button>
     </>} />
     {importOpen && <ImportProductsModal onClose={() => setImportOpen(false)} />}
     <div className="page-body">
       <div className="fbar">
-        <SearchBox value={f.q} onChange={v => setF("q", v)} placeholder="Search name, SKU or brand" width={260} />
-        <div className="fseg" role="group" aria-label="Stock status">
+        <SearchBox value={f.q} onChange={v => setF("q", v)} placeholder={t("Search name, SKU or brand")} width={260} />
+        <div className="fseg" role="group" aria-label={t("Stock status")}>
           {STOCK_FILTERS.map(s => {
             const n = s.id === "all" ? null : inCat.filter(s.test).length;
             return <button key={s.id} type="button" aria-pressed={f.stock === s.id} onClick={() => setF("stock", s.id)}>{s.label}{n != null && <span className="fchip-n">{n}</span>}</button>;
           })}
         </div>
         <label className="fselect"><Icon name="clock" size={13} />
-          <select value={f.time} onChange={e => setF("time", e.target.value)} aria-label="Time">
-            {TIME_FILTERS.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
+          <select value={f.time} onChange={e => setF("time", e.target.value)} aria-label={t("Time")}>
+            {TIME_FILTERS.map(tf => <option key={tf.id} value={tf.id}>{tf.label}</option>)}
           </select>
         </label>
         <span style={{ flex: 1 }} />
-        <label className="fselect"><span>Sort</span>
+        <label className="fselect"><span>{t("Sort")}</span>
           <select value={f.sort} onChange={e => setF("sort", e.target.value)}>
             {Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </select>
         </label>
-        <div className="fseg" role="group" aria-label="View">
-          <button type="button" aria-pressed={f.view === "grid"} onClick={() => setF("view", "grid")} aria-label="Grid view"><Icon name="grid" size={14} /></button>
-          <button type="button" aria-pressed={f.view === "table"} onClick={() => setF("view", "table")} aria-label="Table view"><Icon name="layers" size={14} /></button>
+        <div className="fseg" role="group" aria-label={t("View")}>
+          <button type="button" aria-pressed={f.view === "grid"} onClick={() => setF("view", "grid")} aria-label={t("Grid view")}><Icon name="grid" size={14} /></button>
+          <button type="button" aria-pressed={f.view === "table"} onClick={() => setF("view", "table")} aria-label={t("Table view")}><Icon name="layers" size={14} /></button>
         </div>
       </div>
-      <FilterChips label="Category" options={catOpts} value={f.cat} onChange={v => setF("cat", v)} />
+      <FilterChips label={t("Category")} options={catOpts} value={f.cat} onChange={v => setF("cat", v)} />
       <div className="fmeta" style={{ marginTop: 12 }}>
         <span>{filtered ? `${list.length} of ${products.length} products` : `${products.length} products`}</span>
-        {filtered && <button type="button" className="linkbtn" style={{ fontSize: 13 }} onClick={clearAll}>Clear filters</button>}
+        {filtered && <button type="button" className="linkbtn" style={{ fontSize: 13 }} onClick={clearAll}>{t("Clear filters")}</button>}
       </div>
 
       {list.length === 0 ? (
-        <div className="fempty">No products match these filters. <button type="button" className="linkbtn" onClick={clearAll}>Clear filters</button></div>
+        <div className="fempty">{t("No products match these filters.")} <button type="button" className="linkbtn" onClick={clearAll}>{t("Clear filters")}</button></div>
       ) : f.view === "grid" ? (
         <div className="prod-grid">
           {list.map(p => {
@@ -210,22 +213,22 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
                 <div className="prod-tile-hd">
                   <div className="prod-ic" style={p.image ? { backgroundImage: `url(${p.image})` } : null}>{!p.image && <CatIcon cat={p.cat} />}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="prod-name">{p.name}{p.featured && <span className="prod-star" title="Featured">★</span>}</div>
+                    <div className="prod-name">{p.name}{p.featured && <span className="prod-star" title={t("Featured")}>★</span>}</div>
                     <div className="prod-sub"><span className="mono">{p.sku}</span> · {p.cat}{p.volume ? ` · ${p.volume}` : ""}</div>
                   </div>
                   {actions(p)}
                 </div>
                 <div className="prod-stats">
-                  <div><small>Price</small><b>{eur(p.price)}</b></div>
-                  <div><small>Stock</small><b className={tone ? `tone-${tone === "is-bad" ? "bad" : "warn"}` : ""}>{int(p.stock)}</b></div>
-                  <div><small>Reserved</small><b>{int(p.reserved || 0)}</b></div>
+                  <div><small>{t("Price")}</small><b>{eur(p.price)}</b></div>
+                  <div><small>{t("Stock")}</small><b className={tone ? `tone-${tone === "is-bad" ? "bad" : "warn"}` : ""}>{int(p.stock)}</b></div>
+                  <div><small>{t("Reserved")}</small><b>{int(p.reserved || 0)}</b></div>
                 </div>
                 <div className="pbar" title={`${p.stock} on hand · par ${p.par}`}><i className={tone} style={{ width: `${Math.max(pct, p.stock > 0 ? 3 : 0)}%` }} /></div>
                 <div className="prod-foot">
-                  <span>Par {int(p.par)}</span>
-                  {p.stock <= 0 ? <span className="tone-bad">Out of stock</span> : tone ? <span className="tone-warn">Low stock</span> : <span>{(p.stock / (p.par || 1)).toFixed(1)}× par</span>}
+                  <span>{t("Par")} {int(p.par)}</span>
+                  {p.stock <= 0 ? <span className="tone-bad">{t("Out of stock")}</span> : tone ? <span className="tone-warn">{t("Low stock")}</span> : <span>{t("{x}× par", { x: (p.stock / (p.par || 1)).toFixed(1) })}</span>}
                 </div>
-                {p.active === false && <div className="prod-inactive">Inactive · hidden from clients</div>}
+                {p.active === false && <div className="prod-inactive">{t("Inactive · hidden from clients")}</div>}
               </div>
             );
           })}
@@ -233,7 +236,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
       ) : (
         <div className="card" style={{ overflow: "hidden" }}>
           <table className="emp-table prod-table">
-            <thead><tr><th style={{ width: 44 }}></th><th>Product</th><th>Category</th><th className="num">Price</th><th className="num">Stock</th><th className="num">Par</th><th className="num">Reserved</th><th>Status</th><th></th></tr></thead>
+            <thead><tr><th style={{ width: 44 }}></th><th>{t("Product")}</th><th>{t("Category")}</th><th className="num">{t("Price")}</th><th className="num">{t("Stock")}</th><th className="num">{t("Par")}</th><th className="num">{t("Reserved")}</th><th>{t("Status")}</th><th></th></tr></thead>
             <tbody>{list.map(p => {
               const tone = stockTone(p);
               return (
@@ -245,7 +248,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
                   <td className="num"><b className={tone ? `tone-${tone === "is-bad" ? "bad" : "warn"}` : ""}>{int(p.stock)}</b></td>
                   <td className="num">{int(p.par)}</td>
                   <td className="num">{int(p.reserved || 0)}</td>
-                  <td>{p.stock <= 0 ? <span className="tone-bad">Out</span> : tone ? <span className="tone-warn">Low</span> : <span style={{ color: "var(--ok)" }}>OK</span>}</td>
+                  <td>{p.stock <= 0 ? <span className="tone-bad">{t("Out")}</span> : tone ? <span className="tone-warn">{t("Low")}</span> : <span style={{ color: "var(--ok)" }}>{t("OK")}</span>}</td>
                   <td style={{ textAlign: "right" }}>{actions(p)}</td>
                 </tr>
               );
@@ -270,34 +273,37 @@ function CategoryManager({ products, onRename, onClose }) {
     setBusy(false); onClose();
   };
   return (
-    <Modal onClose={onClose} title="Categories" sub="Renaming a category updates every product in it. Clients see the new name in their catalog.">
+    <Modal onClose={onClose} title={t("Categories")} sub={t("Renaming a category updates every product in it. Clients see the new name in their catalog.")}>
       <div className="catmgr">
         {cats.map(c => (
           <div key={c} className="catmgr-row">
             <div className="prod-ic sm"><CatIcon cat={names[c] || c} size={15} /></div>
-            <FormField label={`${products.filter(p => p.cat === c).length} product${products.filter(p => p.cat === c).length === 1 ? "" : "s"}`}>
+            <FormField label={tn(products.filter(p => p.cat === c).length, "1 product", "{n} products")}>
               <input value={names[c]} onChange={e => setNames(n => ({ ...n, [c]: e.target.value }))} aria-label={`Rename ${c}`} />
             </FormField>
           </div>
         ))}
       </div>
       <div className="modal-foot">
-        <span style={{ marginRight: "auto", fontSize: 13, color: "var(--ink-3)" }}>{changed.length ? `${changed.length} change${changed.length === 1 ? "" : "s"}` : "No changes"}</span>
-        <button className="btn" onClick={onClose}>Cancel</button>
+        <span style={{ marginRight: "auto", fontSize: 13, color: "var(--ink-3)" }}>{changed.length ? tn(changed.length, "1 change", "{n} changes") : t("No changes")}</span>
+        <button className="btn" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn-accent btn" disabled={!changed.length || busy} onClick={apply}>{busy ? "Saving…" : "Save"}</button>
       </div>
     </Modal>
   );
 }
 
-const PROD_CATS = ["Beer", "Wine", "Spirits", "Soft drinks", "Water", "Juice", "Coffee & Tea", "Mixers", "Snacks", "Other"];
+// Suggested categories in the person's language (stored as typed; any name works).
+const PROD_CATS = lang === "sq"
+  ? ["Birrë", "Verë", "Pije alkoolike", "Pije freskuese", "Ujë", "Lëngje", "Kafe & Çaj", "Mikserë", "Ushqime të lehta", "Tjetër"]
+  : ["Beer", "Wine", "Spirits", "Soft drinks", "Water", "Juice", "Coffee & Tea", "Mixers", "Snacks", "Other"];
 const PROD_UNITS = ["bottle", "can", "case", "keg", "carton", "pallet", "box", "kg", "L"];
 
 function ProductForm({ initial, onSubmit, onClose }) {
   const isEdit = !!initial;
   const [f, setF] = React.useState(() => ({
     name: "", brand: "", sku: "", barcode: "",
-    cat: "Beer", unit: "bottle", unitsPerCase: 24, volume: "33cl",
+    cat: PROD_CATS[0], unit: "bottle", unitsPerCase: 24, volume: "33cl",
     abv: "", supplier: "",
     cost: "", price: "", vat: standardVat(),
     stock: 100, par: 50, minOrder: 1, reorderQty: 50,
@@ -313,66 +319,66 @@ function ProductForm({ initial, onSubmit, onClose }) {
   const ok = f.name.trim() && +f.price > 0 && f.cat;
 
   return (
-    <Modal onClose={onClose} title={isEdit ? `Edit ${initial.name}` : "Add product"} sub={isEdit ? `${initial.sku} · changes apply immediately across the platform.` : "Catalog entry will be visible to your clients immediately after saving."}>
+    <Modal onClose={onClose} title={isEdit ? t("Edit {name}", { name: initial.name }) : t("Add product")} sub={isEdit ? `${initial.sku} · ${t("changes apply immediately across the platform.")}` : t("Your clients see the product in their catalog as soon as you save.")}>
       <div className="pf-grid">
         {/* LEFT — image + preview */}
         <aside className="pf-aside">
           <div className="pf-image" style={f.image ? { backgroundImage: `url(${f.image})` } : {}}>
-            {!f.image && <div className="pf-img-empty"><Icon name="image" size={24} /><span>Product image</span></div>}
+            {!f.image && <div className="pf-img-empty"><Icon name="image" size={24} /><span>{t("Product image")}</span></div>}
           </div>
-          <FormField label="Image URL"><input value={f.image} onChange={e => set("image", e.target.value)} placeholder="https://…" /></FormField>
+          <FormField label={t("Image URL")}><input value={f.image} onChange={e => set("image", e.target.value)} placeholder={t("https://…")} /></FormField>
           <div className="pf-prev">
-            <div className="pf-prev-row"><span>Margin</span><b className="mono">{margin ? `${margin.toFixed(1)}%` : "—"}</b></div>
-            <div className="pf-prev-row"><span>Price inc. VAT</span><b className="mono">{priceIncVat ? `€${priceIncVat.toFixed(2)}` : "—"}</b></div>
-            <div className="pf-prev-row"><span>Case price</span><b className="mono">{(+f.price && +f.unitsPerCase) ? `€${(+f.price * +f.unitsPerCase).toFixed(2)}` : "—"}</b></div>
-            <div className="pf-prev-row"><span>Stock value</span><b className="mono">{(+f.cost && +f.stock) ? `€${(+f.cost * +f.stock).toFixed(0)}` : "—"}</b></div>
+            <div className="pf-prev-row"><span>{t("Margin")}</span><b className="mono">{margin ? `${margin.toFixed(1)}%` : "—"}</b></div>
+            <div className="pf-prev-row"><span>{t("Price inc. VAT")}</span><b className="mono">{priceIncVat ? `€${priceIncVat.toFixed(2)}` : "—"}</b></div>
+            <div className="pf-prev-row"><span>{t("Case price")}</span><b className="mono">{(+f.price && +f.unitsPerCase) ? `€${(+f.price * +f.unitsPerCase).toFixed(2)}` : "—"}</b></div>
+            <div className="pf-prev-row"><span>{t("Stock value")}</span><b className="mono">{(+f.cost && +f.stock) ? `€${(+f.cost * +f.stock).toFixed(0)}` : "—"}</b></div>
           </div>
         </aside>
 
         {/* RIGHT — sectioned fields */}
         <div className="pf-main">
           <div className="pf-sec">
-            <div className="pf-sec-hd">Basic info</div>
-            <FormField label="Product name *"><input autoFocus value={f.name} onChange={e => set("name", e.target.value)} placeholder="Estrella Damm 33cl × 24" /></FormField>
+            <div className="pf-sec-hd">{t("Basic info")}</div>
+            <FormField label={t("Product name *")}><input autoFocus value={f.name} onChange={e => set("name", e.target.value)} placeholder={t("Birra Peja 33cl × 24")} /></FormField>
             <div className="pf-row-2">
-              <FormField label="Brand"><input value={f.brand} onChange={e => set("brand", e.target.value)} placeholder="Estrella Damm" /></FormField>
-              <FormField label="Supplier"><input value={f.supplier} onChange={e => set("supplier", e.target.value)} placeholder="Distribuciones Iberia" /></FormField>
+              <FormField label={t("Brand")}><input value={f.brand} onChange={e => set("brand", e.target.value)} placeholder={t("Birra Peja")} /></FormField>
+              <FormField label={t("Supplier")}><input value={f.supplier} onChange={e => set("supplier", e.target.value)} placeholder={t("Birra Peja SH.A.")} /></FormField>
             </div>
             <div className="pf-row-2">
-              <FormField label="Category *">
+              <FormField label={t("Category *")}>
                 <select value={f.cat} onChange={e => set("cat", e.target.value)}>
                   {PROD_CATS.map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
               </FormField>
-              <FormField label="Volume / size"><input value={f.volume} onChange={e => set("volume", e.target.value)} placeholder="33cl, 75cl, 5L keg" /></FormField>
+              <FormField label={t("Volume / size")}><input value={f.volume} onChange={e => set("volume", e.target.value)} placeholder={t("33cl, 75cl, 5L keg")} /></FormField>
             </div>
-            <FormField label="Description"><textarea rows={2} value={f.description} onChange={e => set("description", e.target.value)} placeholder="Optional — appears in product drawer on the client portal." /></FormField>
+            <FormField label={t("Description")}><textarea rows={2} value={f.description} onChange={e => set("description", e.target.value)} placeholder={t("Optional — appears in product drawer on the client portal.")} /></FormField>
           </div>
 
           <div className="pf-sec">
-            <div className="pf-sec-hd">Identifiers & packaging</div>
+            <div className="pf-sec-hd">{t("Identifiers & packaging")}</div>
             <div className="pf-row-3">
-              <FormField label="SKU"><input value={f.sku} onChange={e => set("sku", e.target.value)} placeholder="Auto" /></FormField>
-              <FormField label="Barcode (EAN/UPC)"><input value={f.barcode} onChange={e => set("barcode", e.target.value)} placeholder="8410793000216" /></FormField>
-              <FormField label="ABV %"><input type="number" min="0" max="100" step="0.1" value={f.abv} onChange={e => set("abv", e.target.value)} placeholder="5.4" /></FormField>
+              <FormField label={t("SKU")}><input value={f.sku} onChange={e => set("sku", e.target.value)} placeholder={t("Auto")} /></FormField>
+              <FormField label={t("Barcode (EAN/UPC)")}><input value={f.barcode} onChange={e => set("barcode", e.target.value)} placeholder="8410793000216" /></FormField>
+              <FormField label={t("ABV %")}><input type="number" min="0" max="100" step="0.1" value={f.abv} onChange={e => set("abv", e.target.value)} placeholder="5.4" /></FormField>
             </div>
             <div className="pf-row-3">
-              <FormField label="Unit">
+              <FormField label={t("Unit")}>
                 <select value={f.unit} onChange={e => set("unit", e.target.value)}>
-                  {PROD_UNITS.map(u => <option key={u} value={u}>{u}</option>)}
+                  {PROD_UNITS.map(u => <option key={u} value={u}>{t(u)}</option>)}
                 </select>
               </FormField>
-              <FormField label="Units per case"><input type="number" min="1" value={f.unitsPerCase} onChange={e => set("unitsPerCase", e.target.value)} /></FormField>
-              <FormField label="Min. order qty"><input type="number" min="1" value={f.minOrder} onChange={e => set("minOrder", e.target.value)} /></FormField>
+              <FormField label={t("Units per case")}><input type="number" min="1" value={f.unitsPerCase} onChange={e => set("unitsPerCase", e.target.value)} /></FormField>
+              <FormField label={t("Min. order qty")}><input type="number" min="1" value={f.minOrder} onChange={e => set("minOrder", e.target.value)} /></FormField>
             </div>
           </div>
 
           <div className="pf-sec">
-            <div className="pf-sec-hd">Pricing</div>
+            <div className="pf-sec-hd">{t("Pricing")}</div>
             <div className="pf-row-3">
-              <FormField label="Cost price (€)"><input type="number" min="0" step="0.01" value={f.cost} onChange={e => set("cost", e.target.value)} placeholder="11.20" /></FormField>
-              <FormField label="Sale price (€) *"><input type="number" min="0" step="0.01" value={f.price} onChange={e => set("price", e.target.value)} placeholder="18.40" /></FormField>
-              <FormField label="VAT rate">
+              <FormField label={t("Cost price (€)")}><input type="number" min="0" step="0.01" value={f.cost} onChange={e => set("cost", e.target.value)} placeholder="11.20" /></FormField>
+              <FormField label={t("Sale price (€) *")}><input type="number" min="0" step="0.01" value={f.price} onChange={e => set("price", e.target.value)} placeholder="18.40" /></FormField>
+              <FormField label={t("VAT rate")}>
                 <select value={f.vat} onChange={e => set("vat", +e.target.value)}>
                   {vatChoices(initial?.vat).map(v => <option key={v.v} value={v.v}>{v.label}</option>)}
                 </select>
@@ -381,45 +387,45 @@ function ProductForm({ initial, onSubmit, onClose }) {
           </div>
 
           <div className="pf-sec">
-            <div className="pf-sec-hd">Inventory</div>
+            <div className="pf-sec-hd">{t("Inventory")}</div>
             <div className="pf-row-3">
-              <FormField label="Stock on hand"><input type="number" min="0" value={f.stock} onChange={e => set("stock", e.target.value)} /></FormField>
-              <FormField label="Par (low-stock alert)"><input type="number" min="0" value={f.par} onChange={e => set("par", e.target.value)} /></FormField>
-              <FormField label="Reorder qty"><input type="number" min="0" value={f.reorderQty} onChange={e => set("reorderQty", e.target.value)} /></FormField>
+              <FormField label={t("Stock on hand")}><input type="number" min="0" value={f.stock} onChange={e => set("stock", e.target.value)} /></FormField>
+              <FormField label={t("Par (low-stock alert)")}><input type="number" min="0" value={f.par} onChange={e => set("par", e.target.value)} /></FormField>
+              <FormField label={t("Reorder qty")}><input type="number" min="0" value={f.reorderQty} onChange={e => set("reorderQty", e.target.value)} /></FormField>
             </div>
           </div>
 
           <div className="pf-sec">
-            <div className="pf-sec-hd">Dimensions & logistics</div>
+            <div className="pf-sec-hd">{t("Dimensions & logistics")}</div>
             <div className="pf-row-4">
-              <FormField label="Weight (kg)"><input type="number" min="0" step="0.01" value={f.weight} onChange={e => set("weight", e.target.value)} placeholder="0.5" /></FormField>
-              <FormField label="W (cm)"><input type="number" min="0" value={f.width} onChange={e => set("width", e.target.value)} /></FormField>
-              <FormField label="H (cm)"><input type="number" min="0" value={f.height} onChange={e => set("height", e.target.value)} /></FormField>
-              <FormField label="D (cm)"><input type="number" min="0" value={f.depth} onChange={e => set("depth", e.target.value)} /></FormField>
+              <FormField label={t("Weight (kg)")}><input type="number" min="0" step="0.01" value={f.weight} onChange={e => set("weight", e.target.value)} placeholder="0.5" /></FormField>
+              <FormField label={t("W (cm)")}><input type="number" min="0" value={f.width} onChange={e => set("width", e.target.value)} /></FormField>
+              <FormField label={t("H (cm)")}><input type="number" min="0" value={f.height} onChange={e => set("height", e.target.value)} /></FormField>
+              <FormField label={t("D (cm)")}><input type="number" min="0" value={f.depth} onChange={e => set("depth", e.target.value)} /></FormField>
             </div>
           </div>
 
           <div className="pf-sec">
-            <div className="pf-sec-hd">Flags</div>
+            <div className="pf-sec-hd">{t("Flags")}</div>
             <div className="pf-flags">
-              <PfToggle on={f.active}      onChange={v => set("active", v)}      label="Active in catalog"   sub="Visible to clients" />
-              <PfToggle on={f.featured}    onChange={v => set("featured", v)}    label="Feature on dashboard" sub="Promotes on client homepage" />
-              <PfToggle on={f.perishable}  onChange={v => set("perishable", v)}  label="Perishable"          sub="Flag for FEFO picking" />
-              <PfToggle on={f.requiresAge} onChange={v => set("requiresAge", v)} label="Age restricted (18+)" sub="Driver verifies ID on delivery" />
+              <PfToggle on={f.active}      onChange={v => set("active", v)}      label={t("Active in catalog")}   sub={t("Visible to clients")} />
+              <PfToggle on={f.featured}    onChange={v => set("featured", v)}    label={t("Feature on dashboard")} sub={t("Promotes on client homepage")} />
+              <PfToggle on={f.perishable}  onChange={v => set("perishable", v)}  label={t("Perishable")}          sub={t("Flag for FEFO picking")} />
+              <PfToggle on={f.requiresAge} onChange={v => set("requiresAge", v)} label={t("Age restricted (18+)")} sub={t("Driver verifies ID on delivery")} />
             </div>
           </div>
         </div>
       </div>
       <div className="modal-foot">
-        <span style={{ marginRight: "auto", fontSize: 12, color: "var(--ink-3)" }}>{ok ? "Ready to save" : "Name, sale price and category are required"}</span>
-        <button className="btn" onClick={onClose}>Cancel</button>
+        <span style={{ marginRight: "auto", fontSize: 12, color: "var(--ink-3)" }}>{ok ? t("Ready to save") : t("Name, sale price and category are required")}</span>
+        <button className="btn" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({
           ...f,
           price: +f.price, cost: +f.cost || 0, stock: +f.stock || 0, par: +f.par || 0,
           minOrder: +f.minOrder || 1, reorderQty: +f.reorderQty || 0,
           unitsPerCase: +f.unitsPerCase || 1, abv: +f.abv || 0, vat: +f.vat || 0,
           weight: +f.weight || 0, width: +f.width || 0, height: +f.height || 0, depth: +f.depth || 0,
-        })}><Icon name="check" size={13} />{isEdit ? "Save changes" : "Save product"}</button>
+        })}><Icon name="check" size={13} />{isEdit ? t("Save changes") : t("Save product")}</button>
       </div>
     </Modal>
   );
