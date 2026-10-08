@@ -28,6 +28,7 @@ import { Avatar, Icon, Pill } from './ui.tsx'
 import { claude, current, mzApp, registerCommandPalette, toast } from './runtime.ts'
 import { DEMO_MODE, cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
 import type { SessionUser } from './session.ts'
+import { modKey } from '../platform.ts'
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   "dark": false,
@@ -329,10 +330,10 @@ function App() {
             <b>{routeLabel}</b>
           </div>
           <div className="topbar-spacer" />
-          <div className="search" onClick={() => setCmdOpen(true)} role="button" title="Search (⌘K)">
+          <div className="search" onClick={() => setCmdOpen(true)} role="button" title={`Search (${modKey()}K)`}>
             <Icon name="search" size={13} />
             <input placeholder="Search orders, businesses, SKUs…" readOnly style={{ cursor: "pointer" }} />
-            <span className="kbd">⌘K</span>
+            <span className="kbd">{modKey()}K</span>
           </div>
           <button className="iconbtn" onClick={() => setRecapOpen(true)} title="Weekly recap" aria-label="Weekly recap"><Icon name="chart" size={14} /></button>
           <button className="iconbtn" onClick={() => setActOpen(true)} title="Activity feed" aria-label="Activity feed"><Icon name="history" size={14} /></button>

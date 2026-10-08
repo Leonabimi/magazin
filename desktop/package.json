@@ -1,0 +1,80 @@
+{
+  "name": "magazin-desktop",
+  "productName": "Magazin",
+  "version": "1.0.0",
+  "description": "Magazin — distribution, ordering and delivery for suppliers and the shops they serve.",
+  "author": "Magazin",
+  "homepage": "https://github.com/Leonabimi/magazin",
+  "private": true,
+  "type": "module",
+  "main": "main.js",
+  "desktopName": "magazin.desktop",
+  "scripts": {
+    "web": "npm --prefix .. run build && node scripts/copy-web.js",
+    "start": "npm run web && electron .",
+    "dev": "MAGAZIN_DEV_URL=http://localhost:5173 electron .",
+    "dist": "npm run web && electron-builder --publish never",
+    "check": "node --check main.js && node --check preload.cjs && node --check scripts/copy-web.js"
+  },
+  "devDependencies": {
+    "electron": "^44.7.0",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "app.magazin.distribution",
+    "productName": "Magazin",
+    "executableName": "magazin",
+    "copyright": "© Magazin",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.cjs",
+      "web/**/*",
+      "package.json"
+    ],
+    "artifactName": "magazin-${version}-${os}-${arch}.${ext}",
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Office",
+      "synopsis": "Distribution, ordering and delivery",
+      "maintainer": "Magazin <noreply@magazin.app>",
+      "syncDesktopName": true
+    },
+    "deb": {
+      "packageName": "magazin"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Magazin"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.business"
+    }
+  }
+}

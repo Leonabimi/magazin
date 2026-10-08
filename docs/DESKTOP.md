@@ -1,0 +1,107 @@
+# Magazin on computers
+
+Magazin runs on Windows, macOS and Linux as a desktop app (Electron, in
+`desktop/`). It uses the same screens and the same server as the web and
+phone apps. Owners and office staff get their own window, a taskbar or Dock
+icon, and keyboard shortcuts, without browser tabs.
+
+| | **Desktop app** | **Installed web app (PWA)** |
+|---|---|---|
+| How people get it | Run the installer: `.exe`, `.dmg`, `.AppImage` or `.deb` | Open the site in Chrome or Edge → **Install** in the address bar |
+| Opens offline | Yes. The app's files are on the computer | Yes, after the first visit |
+| Updates | Install the new version | Automatic |
+| Server address | Asked once on the sign-in screen, or built in | The site it was installed from |
+
+## Get the installers (no tools needed)
+
+Every push to `main` builds all three in GitHub Actions (the **Desktop app**
+workflow):
+
+1. Open **GitHub → Actions → Desktop app → the latest run**.
+2. Download `magazin-desktop-Windows-…`, `…-macOS-…` or `…-Linux-…` from **Artifacts** and unzip it.
+3. Install:
+   - **Windows:** run `magazin-…-win-x64.exe`. Until the build is code-signed, Windows
+     SmartScreen says "unknown publisher" → **More info → Run anyway**.
+   - **macOS:** open `magazin-…-mac-universal.dmg` and drag Magazin to Applications.
+     Until it is signed and notarized, the first open is **right-click → Open**
+     (or System Settings → Privacy & Security → **Open Anyway**).
+   - **Linux:** `sudo apt install ./magazin-…-linux-amd64.deb` (Ubuntu, Debian, Mint),
+     or make the `.AppImage` executable and run it. On Ubuntu 24.04 and newer,
+     use the `.deb`. The AppImage needs `--no-sandbox` there, because the
+     system restricts the sandbox it uses.
+
+A `v*` tag (e.g. `v1.2.0`) also attaches the installers to that GitHub
+release, next to the Android APK.
+
+On first launch the app asks for the **server address**: the same address
+people open in the browser, e.g. `magazin.yourcompany.com`. A build made with
+`MZ_API_URL` set skips that question.
+
+## Build settings (GitHub → Settings → Secrets and variables → Actions)
+
+| Name | Kind | What it does |
+|---|---|---|
+| `MZ_API_URL` | variable | Server the app uses out of the box (shared with Android) |
+| `MZ_DEMO` | variable | `0` for client builds: hides the demo accounts |
+| `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` | secrets | Windows code-signing certificate (`base64` of the `.pfx`) and its password. Removes the SmartScreen warning |
+| `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD` | secrets | Apple **Developer ID Application** certificate (`base64` of the `.p12`) |
+| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | secrets | Notarization, so macOS opens the app without warnings |
+
+Without certificates the builds are unsigned. They work, but they show the
+warnings above.
+
+## Build on your own computer
+
+```sh
+cd desktop
+npm install
+npm start          # builds the web app and opens the desktop window
+npm run dist       # installers for this OS in desktop/release/
+```
+
+`npm run dev` opens the window on the Vite dev server instead (run
+`npm run dev` at the repo root first), with live reload.
+
+Each OS builds its own installers. Windows `.exe` comes from Windows, `.dmg`
+from a Mac, and Linux packages from Linux. CI does all three.
+
+## What the desktop app adds
+
+- **Its own window**, remembered size and position, one instance at a time
+  (opening it again brings the existing window forward).
+- **Menu and shortcuts:** Ctrl/⌘+K search and commands, Ctrl/⌘+R refresh,
+  zoom in and out, full screen. Copy and paste work everywhere.
+- **Links leave the app:** websites, `mailto:` and `tel:` links open in the
+  browser, mail app or phone app. The app window only ever shows Magazin.
+- **Locked down:** the page has no Node.js or file access (`contextIsolation`,
+  `sandbox`). It can only use location (driver route), notifications and the
+  clipboard.
+
+## How it works
+
+`desktop/scripts/copy-web.js` copies the root web build (`dist/`) into
+`desktop/web/`. `desktop/main.js` serves it from the app's own secure scheme,
+`app://magazin/`. To the page that is a normal HTTPS origin, so sign-in,
+cached data and the server address persist like in a browser. The backend
+always allows that origin in CORS, next to the phone app's origins.
+
+The page knows it is in the desktop app through `window.magazinDesktop`
+(`desktop/preload.cjs` → `isDesktop()` in `src/platform.ts`). It then asks for
+the server address and skips the browser-only service worker.
+
+## Testing
+
+`e2e/desktop-smoke.mjs` drives the real app with Playwright. It covers first
+launch, connecting to a server, owner, driver and client sign-in, Ctrl+K,
+external links, and a restart that keeps the session. CI runs it against the
+**packaged** Linux build:
+
+```sh
+cd desktop && npm run web                     # or npm run dist
+cd ../e2e && MZ_API=http://localhost:3001 node desktop-smoke.mjs
+MZ_DESKTOP_BIN=../desktop/release/linux-unpacked/magazin node desktop-smoke.mjs   # a packaged build
+```
+
+Running from a VS Code terminal? It exports `ELECTRON_RUN_AS_NODE=1`, so
+start the app with `env -u ELECTRON_RUN_AS_NODE npm start`. The smoke test
+already removes it.

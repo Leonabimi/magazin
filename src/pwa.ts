@@ -2,7 +2,7 @@
 // prompt for the web app. The native (Capacitor) app ships its files inside
 // the package, so none of this runs there.
 
-import { isNative, isStandalone } from './platform.ts'
+import { isApp, isStandalone } from './platform.ts'
 import { toast } from './prototype/runtime.ts'
 
 interface InstallPromptEvent extends Event { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> }
@@ -32,7 +32,7 @@ export async function promptInstall(): Promise<boolean> {
 }
 
 export function registerPWA() {
-  if (isNative()) return
+  if (isApp()) return
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e as InstallPromptEvent; emit() })
   window.addEventListener('appinstalled', () => { deferred = null; emit(); toast('Magazin is installed on this device', { kind: 'ok' }) })
 

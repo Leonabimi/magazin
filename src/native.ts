@@ -6,7 +6,7 @@ import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics'
 import { Keyboard } from '@capacitor/keyboard'
 import { SplashScreen } from '@capacitor/splash-screen'
 import { SystemBars, SystemBarsStyle } from '@capacitor/core'
-import { isNative, isStandalone, nativePlatform } from './platform.ts'
+import { isDesktop, isNative, isStandalone, nativePlatform } from './platform.ts'
 
 // Backdrops that close their sheet/modal/drawer when tapped, top-most last in the DOM.
 const DISMISS = '.modal-bg, .drw-back, .cmd-back, .nav-scrim, .demo-tour-scrim'
@@ -34,6 +34,7 @@ export function setupNative() {
   const root = document.documentElement
   // CSS hooks: [data-standalone] for installed/native chrome, [data-platform] per OS.
   if (isStandalone()) root.setAttribute('data-standalone', '')
+  if (isDesktop()) { root.setAttribute('data-platform', 'desktop'); return }
   if (!isNative()) return
   root.setAttribute('data-platform', nativePlatform())
 

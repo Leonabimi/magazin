@@ -248,6 +248,20 @@ CI builds an installable APK on every push to `main`. On PRs it also runs
 the app on an **Android emulator** (`e2e/android-smoke.mjs`), driving the
 real WebView. Device screenshots are uploaded as an artifact.
 
+## 5. On computers — desktop app (Windows, macOS, Linux)
+
+`desktop/` wraps the same web build in Electron. The full guide is
+[`docs/DESKTOP.md`](docs/DESKTOP.md). In short:
+
+- `desktop/main.js` serves `desktop/web/` (a copy of `dist/`) from the secure scheme
+  `app://magazin/`, so the app opens offline. The backend's CORS always allows that origin.
+- `desktop/preload.cjs` exposes `window.magazinDesktop`. `isDesktop()` / `isApp()` in
+  `src/platform.ts` make the sign-in screen ask for the server, as on phones.
+- The window size is remembered, only one instance runs, and links open outside the app. The menu has
+  Ctrl/⌘+K, refresh and zoom.
+- CI (`.github/workflows/desktop.yml`) builds `.exe`, `.dmg`, `.AppImage` and `.deb`, and runs
+  `e2e/desktop-smoke.mjs` against the packaged Linux app under xvfb.
+
 ## Regenerating these screenshots
 
 The whole tour is one Playwright spec, `e2e/tour-screenshots.spec.js`. It

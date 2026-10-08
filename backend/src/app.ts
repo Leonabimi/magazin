@@ -38,8 +38,9 @@ export async function buildApp({
   // browser origins that may call the API. Unset -> reflect any origin (dev).
   // Auth is bearer-token, not cookies, so CORS is a hardening layer, not the
   // tenant boundary — that's the JWT + per-workspace query scoping.
-  // The phone app's web view always calls from these origins (Android / iOS).
-  const APP_ORIGINS = ['https://localhost', 'capacitor://localhost', 'http://localhost']
+  // The phone app's web view (Android / iOS) and the desktop app always call
+  // from these origins.
+  const APP_ORIGINS = ['https://localhost', 'capacitor://localhost', 'http://localhost', 'app://magazin']
   const corsOrigin = process.env.CORS_ORIGIN
     ? [...process.env.CORS_ORIGIN.split(',').map((s) => s.trim()), ...APP_ORIGINS]
     : true

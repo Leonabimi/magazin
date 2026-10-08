@@ -66,6 +66,14 @@ accounts and never falls back to sample data. See `docs/MOBILE.md`.
 
 Full guide: [`docs/MOBILE.md`](docs/MOBILE.md).
 
+## Desktop app
+
+Windows (`.exe`), macOS (`.dmg`) and Linux (`.AppImage`, `.deb`), from `desktop/` (Electron). The
+**Desktop app** workflow builds all three on every push to `main`.
+Locally: `cd desktop && npm install && npm start`.
+
+Full guide: [`docs/DESKTOP.md`](docs/DESKTOP.md).
+
 ## Sign in
 
 After `npm run seed:data`, use any account from `e2e/report/SUMMARY.md`, e.g.

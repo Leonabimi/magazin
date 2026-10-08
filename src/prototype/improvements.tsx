@@ -12,6 +12,7 @@ import api from '../api.ts'
 import { Modal } from './screens/shared.tsx'
 import { Icon } from './ui.tsx'
 import { mzApp, openCommandPalette, registerActivity, registerToast } from './runtime.ts'
+import { modKey } from '../platform.ts'
 
 // ============================================================
 // Toast + Undo
@@ -226,7 +227,7 @@ function CommandPaletteDialog({ onClose, businesses = [], products = [], orders 
         <div className="cmd-foot">
           <span><span className="kbd">↑↓</span> navigate</span>
           <span><span className="kbd">↵</span> open</span>
-          <span><span className="kbd">⌘K</span> toggle</span>
+          <span><span className="kbd">{modKey()}K</span> toggle</span>
         </div>
       </div>
     </div>

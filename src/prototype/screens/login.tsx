@@ -5,7 +5,7 @@ import api from '../../api.ts'
 import { Icon } from '../ui.tsx'
 import { BrandMark } from './shared.tsx'
 import { DEMO_MODE, sessionUser } from '../session.ts'
-import { isNative } from '../../platform.ts'
+import { isApp } from '../../platform.ts'
 import { InstallButton } from '../app-chrome.tsx'
 
 // Real accounts in the seeded "Northwind Drinks" workspace (see e2e/report/SUMMARY.md).
@@ -42,8 +42,8 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   const [err, setErr] = React.useState(null);
   const [offline, setOffline] = React.useState(false);
   const [forgot, setForgot] = React.useState(false);
-  // The phone app has no same-origin server, so it asks where the API lives.
-  const [serverOpen, setServerOpen] = React.useState(() => isNative() && api.base.startsWith("/"));
+  // The phone and desktop apps have no same-origin server, so they ask where the API lives.
+  const [serverOpen, setServerOpen] = React.useState(() => isApp() && api.base.startsWith("/"));
 
   // Picking a door pre-fills that door's demo account.
   const choosePortal = (p) => {
@@ -254,7 +254,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
 
               </form>
 
-              {(serverOpen || offline || isNative()) && <ServerSetting open={serverOpen || offline} setOpen={setServerOpen} />}
+              {(serverOpen || offline || isApp()) && <ServerSetting open={serverOpen || offline} setOpen={setServerOpen} />}
               <InstallButton />
 
               {DEMO_MODE && !(portal === "owner" && mode === "signup") && (
