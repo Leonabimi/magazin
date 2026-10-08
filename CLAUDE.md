@@ -252,12 +252,19 @@ app (`android/`, `ios/`). The full guide is [`docs/MOBILE.md`](docs/MOBILE.md). 
   a version stamp and reloads only when it changed. New orders waiting on this
   person (by role) get a toast, a system notification when the window is in the
   background, and an app-icon badge. Phones pause polling in the background.
+- **Closed apps get push notifications** (`backend/src/push.ts`, `src/native-push.ts`):
+  whoever acts next on an order is notified (Firebase on Android, APNs on iPhone),
+  in their phone's language. Tapping one opens the order. It is off until the server has
+  `FCM_SERVICE_ACCOUNT` / `APNS_*`; see `docs/MOBILE.md`.
+- **The shop's cart survives the app closing**, and the cart has a note for the supplier.
+  Staff see it on order cards and driver stops.
 - **Drivers can confirm deliveries without signal** (`outbox.ts`). The delivery
   waits on the phone and syncs with its real time when the connection is back.
 - **Native-only** (`native.ts`): edge-to-edge system bars, Android back
   closes the top sheet or drawer, haptics, splash screen.
 - **Server address** is set on the sign-in screen in the phone app
-  (`api.setServer`). Web builds call same-origin `/api`.
+  (`api.setServer`). Web builds call same-origin `/api`. In the Android
+  emulator, `localhost` is retried as `10.0.2.2`, the host computer.
 
 CI builds an installable APK on every push to `main`. On PRs it also runs
 the app on an **Android emulator** (`e2e/android-smoke.mjs`), driving the
@@ -295,6 +302,10 @@ shows English.
   after adding UI text. Lint forbids naming a local variable `t`, because it
   would hide the translator.
 - Kosovo specifics (VAT 18/8/0, NUI, EUR) live in `backend/src/countries.ts`.
+- Amounts use `eur()` / `eur0()` and times use `hm()` from `format.ts`. Never build `€` by
+  hand. Price fields use `DecimalInput` (`shared.tsx`), which accepts "16,80".
+- Search boxes use `matches()` from `format.ts`. It ignores case and accents ("uje"
+  finds "Ujë"), and every typed word may match a different field.
 
 ## Regenerating these screenshots
 
