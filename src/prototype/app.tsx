@@ -9,7 +9,7 @@ import { LoginScreen } from './screens/login.tsx'
 import { OrderDetail } from './screens/order-detail.tsx'
 import { ChangePasswordModal } from './screens/account.tsx'
 import { OrderCards } from './screens/order-cards.tsx'
-import { delta, displayName, eur, eur0, fmtDate, hm, int, pct1 } from './format.ts'
+import { delta, displayName, eur, eur0, fmtDate, hm, int, matches, pct1 } from './format.ts'
 import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox, TabBar } from './screens/shared.tsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
 import { useTweaks } from './use-tweaks.ts'
@@ -520,7 +520,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
   const bizNames = [...new Set<string>(orders.map(o => o.client.name))].sort((x, y) => x.localeCompare(y));
   const rows = visible
     .filter(o => biz === "all" || o.client.name === biz)
-    .filter(o => !ql || o.id.toLowerCase().includes(ql) || o.client.name.toLowerCase().includes(ql) || String(o.client.city || "").toLowerCase().includes(ql))
+    .filter(o => matches(ql, o.id, o.client.name, o.client.city))
     .slice().reverse();
   const openRows = rows.filter(o => o.stage !== "delivered" && o.stage !== "cancelled");
   const pendingCount = orders.filter(o => o.stage === "pending").length;

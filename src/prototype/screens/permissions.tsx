@@ -8,6 +8,7 @@ import { EmptyState, PageHead } from './shared.tsx'
 import { Avatar, Icon } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
 import { AuditLogScreen } from './audit.tsx'
+import { matches } from '../format.ts'
 import { t, tn } from '../../i18n.ts'
 
 const ROLE_META = {
@@ -56,7 +57,7 @@ function PermissionsScreen({ onNav }: { onNav?: (route: string) => void } = {}) 
   const role = roles.find(r => r.key === selected) || roles[0];
   const granted = new Set(role.permissions);
   const q = query.trim().toLowerCase();
-  const shownGroups = groups.map(g => ({ ...g, perms: g.perms.filter(p => !q || p.name.toLowerCase().includes(q) || t(p.name).toLowerCase().includes(q) || p.id.includes(q)) })).filter(g => g.perms.length);
+  const shownGroups = groups.map(g => ({ ...g, perms: g.perms.filter(p => matches(q, p.name, t(p.name), p.id)) })).filter(g => g.perms.length);
   const meta = ROLE_META[role.key] || { sub: "", color: "var(--accent)" };
   const roleMembers = members(role.key);
 

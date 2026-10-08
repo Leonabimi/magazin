@@ -6,7 +6,7 @@ import api from '../../api.ts'
 import { EmptyState, FilterChips, PageHead, SearchBox } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp } from '../runtime.ts'
-import { fmtDate, hm } from '../format.ts'
+import { fmtDate, hm, matches } from '../format.ts'
 import { t, tMsg } from '../../i18n.ts'
 
 const AREAS = [
@@ -45,7 +45,7 @@ function AuditLogScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const opts = AREAS.map(a => ({ ...a, count: a.id === "all" ? rows.length : rows.filter(r => area(r.kind) === a.id).length })).filter(a => a.id === "all" || a.count > 0);
   const list = rows
     .filter(r => f === "all" || area(r.kind) === f)
-    .filter(r => !ql || r.message.toLowerCase().includes(ql) || String(r.actor_name).toLowerCase().includes(ql));
+    .filter(r => matches(ql, tMsg(r.message), r.message, r.actor_name));
 
   // group by day
   const groups = [];

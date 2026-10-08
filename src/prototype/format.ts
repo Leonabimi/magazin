@@ -38,6 +38,17 @@ export function fmtDate(v: DateLike, { year = true } = {}): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${year ? ' ' + d.getFullYear() : ''}`
 }
 
+/** Lower case without accents ("Ujë" → "uje"), so people can type without ë/ç. */
+export const fold = (v: unknown): string => String(v ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** Search: every word typed appears in one of the fields, ignoring case and accents. */
+export function matches(query: string, ...fields: unknown[]): boolean {
+  const words = fold(query).split(/\s+/).filter(Boolean)
+  if (!words.length) return true
+  const hay = fields.map(fold).join(' ')
+  return words.every(w => hay.includes(w))
+}
+
 /** Clock time, 24-hour as in Kosovo and Europe: "14:05". */
 export function hm(v: DateLike): string {
   const d = toDate(v)

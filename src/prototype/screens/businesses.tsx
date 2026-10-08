@@ -6,7 +6,7 @@ import { ResetPasswordButton } from './account.tsx'
 import type { Business } from '../../api.ts'
 import { pickColor } from '../data.tsx'
 import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
-import { eur0 } from '../format.ts'
+import { eur0, matches } from '../format.ts'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { activity, mzApp, toast } from '../runtime.ts'
 import { taxIdLabel } from '../country.ts'
@@ -79,7 +79,7 @@ function BusinessesScreen({ businesses, setBusinesses }) {
   const ql = q.trim().toLowerCase();
   const list = businesses
     .filter(b => tier === "all" || b.tier === tier)
-    .filter(b => !ql || [b.name, b.city, b.contact, b.email].some(v => String(v || "").toLowerCase().includes(ql)))
+    .filter(b => matches(ql, b.name, b.code, b.city, b.address, b.contact, b.email))
     .sort(SORTS[sort].fn);
 
   return (

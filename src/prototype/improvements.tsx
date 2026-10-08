@@ -15,7 +15,7 @@ import { mzApp, openCommandPalette, registerActivity, registerToast } from './ru
 import { modKey } from '../platform.ts'
 import { t, tMsg } from '../i18n.ts'
 import { ROLE_OPTIONS, STAGES } from './data.tsx'
-import { eur, eur0, fmtDate } from './format.ts'
+import { eur, eur0, fmtDate, matches } from './format.ts'
 
 // ============================================================
 // Toast + Undo
@@ -189,7 +189,7 @@ function CommandPaletteDialog({ onClose, businesses = [], products = [], orders 
     const emp = employees.map(e => ({ type: t("Employee"), label: e.name, sub: `${ROLE_OPTIONS.find(r => r.id === e.role)?.name || e.role} · ${e.email || ""}`, route: "employees", icon: "user" }));
     let all: PaletteItem[] = [...nav, ...biz, ...prod, ...ord, ...emp];
     if (term) {
-      all = all.filter(x => (x.label + " " + (x.sub || "") + " " + x.type).toLowerCase().includes(term));
+      all = all.filter(x => matches(term, x.label, x.sub, x.type));
     }
     return all.slice(0, 16);
   }, [q, businesses, products, orders, employees]);

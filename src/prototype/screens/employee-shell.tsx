@@ -16,7 +16,7 @@ import { CatIcon } from './products.tsx'
 import { AuditLogScreen } from './audit.tsx'
 import { RouteMap } from './route-map.tsx'
 import { depotCity, fmtDuration, googleMapsStopUrl, googleMapsUrl, orderStop, usePlannedRoute } from './route-plan.ts'
-import { displayName, eur, eur0, fmtDate, initials, int, km } from '../format.ts'
+import { displayName, eur, eur0, fmtDate, initials, int, km, matches } from '../format.ts'
 import { t, tn } from '../../i18n.ts'
 
 const ROLE_THEME = {
@@ -75,7 +75,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
 
   const filteredQueue = myQueue.filter(o => {
     if (filter === "high" && o.priority !== "High") return false;
-    if (q && !`${o.id} ${o.client.name}`.toLowerCase().includes(q.toLowerCase())) return false;
+    if (!matches(q, o.id, o.client.name, o.client.city)) return false;
     return true;
   });
 
@@ -365,7 +365,7 @@ function WarehouseInventory({ products }) {
   const ql = q.trim().toLowerCase();
   const list = inCat
     .filter(p => status === "all" || state(p) === status)
-    .filter(p => !ql || p.name.toLowerCase().includes(ql) || p.sku.toLowerCase().includes(ql))
+    .filter(p => matches(ql, p.name, p.sku, p.brand, p.barcode))
     .sort((x, y) => (x.stock / (x.par || 1)) - (y.stock / (y.par || 1)));
   return (<>
     <div className="fbar">

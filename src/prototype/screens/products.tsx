@@ -6,7 +6,7 @@ import api from '../../api.ts'
 import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
-import { eur, eur0, int } from '../format.ts'
+import { eur, eur0, int, matches } from '../format.ts'
 import { standardVat, vatChoices } from '../country.ts'
 import { ExportProductsButton, ImportProductsModal } from './product-import.tsx'
 import { lang, t, tn } from '../../i18n.ts'
@@ -148,7 +148,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
   const list = inCat
     .filter(p => stockF.test(p))
     .filter(p => timeF.test(p, now))
-    .filter(p => !ql || [p.name, p.sku, p.brand, p.barcode].some(v => String(v || "").toLowerCase().includes(ql)))
+    .filter(p => matches(ql, p.name, p.sku, p.brand, p.barcode, p.cat, t(p.cat)))
     .sort(SORTS[f.sort].fn);
   const lowCount = products.filter(STOCK_FILTERS[1].test).length + products.filter(STOCK_FILTERS[2].test).length;
   const filtered = list.length !== products.length;

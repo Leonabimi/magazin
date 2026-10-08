@@ -3,7 +3,7 @@
 import * as React from 'react'
 import { Icon } from '../ui.tsx'
 import { CatIcon } from './products.tsx'
-import { eur, productArt } from '../format.ts'
+import { eur, matches, productArt } from '../format.ts'
 import { t, tn } from '../../i18n.ts'
 
 const CAT_ICONS = {
@@ -28,7 +28,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
   const cats = ["All", ...Array.from(new Set<string>(products.map(p => p.cat)))];
   const counts = Object.fromEntries(cats.map(c => [c, c === "All" ? products.length : products.filter(p => p.cat === c).length]));
 
-  let filtered = products.filter(p => (cat === "All" || p.cat === cat) && (!q || p.name.toLowerCase().includes(q.toLowerCase()) || p.sku.toLowerCase().includes(q.toLowerCase())));
+  let filtered = products.filter(p => (cat === "All" || p.cat === cat) && matches(q, p.name, p.sku, p.brand, p.cat, t(p.cat)));
   if (showFilters.inStock) filtered = filtered.filter(p => (p.stock ?? 50) > 0);
   if (showFilters.fav) filtered = filtered.filter(p => favs.has(p.sku));
 
