@@ -130,6 +130,23 @@ try {
   check(await p.locator('.ocard').count() > 0, 'order placed and listed')
   await p.waitForTimeout(800)
   await shot('client-order-placed')
+
+  step('client prints an invoice (native print service)')
+  await p.locator('.tab:has-text("More")').click()
+  await p.waitForTimeout(400)
+  await p.locator('.port-nav-item:has-text("Invoices")').first().click()
+  await p.waitForSelector('.ocard-cta:has-text("Print")', { timeout: 15000 })
+  await shot('client-invoices')
+  await p.locator('.ocard-cta:has-text("Print")').first().click()
+  let printing = false
+  for (let i = 0; i < 10 && !printing; i++) {
+    await p.waitForTimeout(1000)
+    printing = /printspooler|PrintActivity/i.test(String(await device.shell('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"')))
+  }
+  check(printing, "Android's print screen opened (Save as PDF)")
+  await shot('client-invoice-print')
+  await device.shell('input keyevent KEYCODE_BACK')
+  await p.waitForTimeout(1000)
 } catch (e) {
   failures.push(String(e?.message || e).split('\n')[0])
   console.error(e)

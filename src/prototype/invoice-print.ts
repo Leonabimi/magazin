@@ -1,9 +1,14 @@
-// invoice-print.ts — prints a clean invoice from a hidden frame (the print
-// dialog's "Save as PDF" turns it into a PDF). No pop-up window, so it works
-// with pop-up blockers and inside the desktop app, and no inline script, so it
-// works under the server's Content-Security-Policy.
+// invoice-print.ts — prints a clean invoice; the print dialog's "Save as PDF"
+// turns it into a PDF. Browser and desktop app: from a hidden frame (no
+// pop-up, no inline script, so it passes pop-up blockers and the server's
+// CSP). Phone app: the web view can't print, so the native MagazinPrint
+// plugin hands the same HTML to Android's print service / the iOS print sheet.
 
+import { registerPlugin } from '@capacitor/core'
 import api from '../api.ts'
+import { isNative } from '../platform.ts'
+
+const NativePrint = registerPlugin<{ printHtml(o: { html: string; name: string }): Promise<void> }>('MagazinPrint')
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 const money = (n: unknown) => new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' }).format(Number(n) || 0)
@@ -33,6 +38,7 @@ export async function printInvoice(invoiceId: string, supplier: string) {
     <tr><td>Paid</td><td class="n">${money(inv.amount_paid)}</td></tr><tr><td>Balance due</td><td class="n">${money(inv.balance)}</td></tr></tbody></table>
     ${pays}
   </body></html>`
+  if (isNative()) return NativePrint.printHtml({ html, name: `Invoice ${inv.code}` })
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'

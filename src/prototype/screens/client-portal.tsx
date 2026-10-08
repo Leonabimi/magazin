@@ -316,13 +316,29 @@ function ClientInvoicesView({ biz, supplier }) {
   if (err) return <PortEmpty icon="alert" title="Couldn't load invoices" body={err} />;
   if (!rows) return <PortHeader title="Invoices" sub="Loading…" />;
   if (rows.length === 0) return <PortEmpty icon="invoice" title="No invoices yet" body="An invoice is issued when your supplier's finance team processes an approved order." />;
+  const invStatus = (i) => i.status === "paid" ? <Pill kind="ok" dot>Paid</Pill> : i.overdue ? <Pill kind="danger" dot>Overdue</Pill> : Number(i.amount_paid) > 0 ? <Pill kind="warn" dot>Part paid</Pill> : <Pill kind="warn" dot>Open</Pill>;
   const open = rows.filter(i => i.status !== "paid");
   const due = open.reduce((s, i) => s + Number(i.balance || 0), 0);
   const overdue = open.filter(i => i.overdue);
   return (
     <>
       <PortHeader title="Invoices" sub={`${rows.length} invoice${rows.length === 1 ? "" : "s"} · ${eur(due)} outstanding${overdue.length ? ` · ${overdue.length} overdue` : ""} · NET ${biz.terms || 30}`} />
-      <div className="tbl-scroll"><table className="port-table">
+      <div className="ocards only-phone">
+        {rows.map(i => (
+          <div key={i.id} className="ocard" role="button" tabIndex={0} onClick={() => pdf(i)} onKeyDown={e => { if (e.key === "Enter") pdf(i); }}>
+            <div className="ocard-top">
+              <div className="ocard-who"><b className="mono">{i.code}</b><small>Order {i.order_code || "—"} · due {fmtDate(i.due_date)}</small></div>
+              <div className="ocard-total tnum">{eur(i.total)}</div>
+            </div>
+            <div className="ocard-meta">
+              <span>Balance <b className="mono">{eur(i.balance)}</b></span>
+              {invStatus(i)}
+            </div>
+            <button className="btn ocard-cta" onClick={e => { e.stopPropagation(); pdf(i); }}><Icon name="download" size={14} />Print / PDF</button>
+          </div>
+        ))}
+      </div>
+      <div className="tbl-scroll only-wide"><table className="port-table">
         <thead><tr><th>Invoice</th><th>Order</th><th>Issued</th><th>Due</th><th>Total</th><th>Balance</th><th>Status</th><th></th></tr></thead>
         <tbody>
           {rows.map(i => (
@@ -333,7 +349,7 @@ function ClientInvoicesView({ biz, supplier }) {
               <td style={i.overdue ? { color: "var(--danger)", fontWeight: 600 } : undefined}>{fmtDate(i.due_date)}</td>
               <td className="mono"><b>{eur(i.total)}</b></td>
               <td className="mono">{eur(i.balance)}</td>
-              <td>{i.status === "paid" ? <Pill kind="ok" dot>Paid</Pill> : i.overdue ? <Pill kind="danger" dot>Overdue</Pill> : Number(i.amount_paid) > 0 ? <Pill kind="warn" dot>Part paid</Pill> : <Pill kind="warn" dot>Open</Pill>}</td>
+              <td>{invStatus(i)}</td>
               <td style={{ textAlign: "right" }}><button className="btn btn-sm" onClick={() => pdf(i)}><Icon name="download" size={11} />PDF</button></td>
             </tr>
           ))}
