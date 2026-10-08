@@ -30,6 +30,7 @@ import { claude, current, mzApp, registerCommandPalette, toast } from './runtime
 import { DEMO_MODE, cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
 import type { SessionUser } from './session.ts'
 import { modKey } from '../platform.ts'
+import { setCountryFrom } from './country.ts'
 import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
@@ -176,6 +177,7 @@ function App() {
 
   React.useEffect(() => {
     mzApp.current = { get live() { return live; }, reload, user };
+    setCountryFrom(user);
     if (live) reload();
     return () => { if (mzApp.current && mzApp.current.reload === reload) delete mzApp.current; };
   }, [live, reload, user]);
@@ -376,7 +378,7 @@ function App() {
           {route === "analytics"  && <AnalyticsScreen orders={orders} products={products} businesses={businesses} />}
           {route === "permissions" && <PermissionsScreen onNav={setRoute} />}
           {route === "audit" && <AuditLogScreen />}
-          {route === "settings" && <WorkspaceSettingsScreen live={live} onSaved={w => setUser({ ...user, company: w.name })} />}
+          {route === "settings" && <WorkspaceSettingsScreen live={live} onSaved={w => setUser({ ...user, company: w.name, country: w.country, vatRates: w.vatRates, standardVat: w.standardVat, taxIdLabel: w.taxIdLabel })} />}
         </div>
       </main>
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}

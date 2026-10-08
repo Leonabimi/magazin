@@ -3,11 +3,11 @@ import type { FastifyInstance } from 'fastify'
 import type { IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
-  uid, money, bool, jsonBools, badRequest, notFound, oneOf } from '../util.ts'
+  uid, money, bool, jsonBools, badRequest, notFound } from '../util.ts'
 import { requirePerm } from '../auth.ts'
 import { logActivity } from '../events.ts'
+import { countryOf } from '../countries.ts'
 
-const VAT_RATES = [0, 4, 10, 21]
 
 const SELECT_COLS = `
   id, sku, name, brand, supplier, category, description, image_url, barcode, abv,
@@ -97,7 +97,9 @@ export default async function productRoutes(app: FastifyInstance) {
     if (db.prepare('SELECT 1 FROM products WHERE workspace_id = ? AND sku = ?').get(req.auth.workspaceId, sku)) {
       throw badRequest(`SKU "${sku}" already exists`)
     }
-    const vat = oneOf(VAT_RATES, Number(b.vatRate)) ? Number(b.vatRate) : 21
+    const { vatRates, standardVat } = countryOf(req.auth.workspaceId)
+    if (b.vatRate != null && b.vatRate !== '' && !vatRates.includes(Number(b.vatRate))) throw badRequest(`VAT must be one of ${vatRates.join(', ')}%`)
+    const vat = b.vatRate != null && b.vatRate !== '' ? Number(b.vatRate) : standardVat
     const opening = Math.max(0, Math.round(Number(b.openingStock) || 0))
     const id = uid()
 
@@ -123,6 +125,7 @@ export default async function productRoutes(app: FastifyInstance) {
     if (!rows.length) throw badRequest('the file has no product rows')
     if (rows.length > 5000) throw badRequest('import at most 5,000 products at a time')
     const ws = req.auth.workspaceId
+    const { vatRates, standardVat } = countryOf(ws)
     const bySku = new Map(db.prepare<[string], { id: string; sku: string; name: string }>(
       'SELECT id, sku, name FROM products WHERE workspace_id = ? AND deleted_at IS NULL').all(ws).map((p) => [p.sku.toUpperCase(), p]))
     const str = (v: unknown) => String(v ?? '').trim()
@@ -145,7 +148,7 @@ export default async function productRoutes(app: FastifyInstance) {
       if (price !== null && !(price > 0)) return fail('price must be a number above 0')
       if (!existing && price === null) return fail(`new SKU ${sku} needs a price`)
       const vat = num(r.vatRate)
-      if (vat !== null && !oneOf(VAT_RATES, vat)) return fail(`VAT must be one of ${VAT_RATES.join(', ')}`)
+      if (vat !== null && !vatRates.includes(vat)) return fail(`VAT must be one of ${vatRates.join(', ')}`)
       const cost = num(r.costPrice)
       if (cost !== null && !(cost >= 0)) return fail('cost must be a number')
       const stock = num(r.openingStock)
@@ -184,7 +187,7 @@ export default async function productRoutes(app: FastifyInstance) {
             par_level: p.b.parLevel ?? null, units_per_case: p.b.unitsPerCase != null ? Math.max(1, Number(p.b.unitsPerCase)) : null,
           })
         } else {
-          insertProduct(req.auth, p.b, uid(), p.sku, String(p.b.name), p.price!, p.vat ?? 21, p.stock)
+          insertProduct(req.auth, p.b, uid(), p.sku, String(p.b.name), p.price!, p.vat ?? standardVat, p.stock)
         }
       }
       logActivity(req.auth, {
@@ -217,7 +220,12 @@ export default async function productRoutes(app: FastifyInstance) {
       sets.push('sale_price = @sale_price'); vals.sale_price = money(b.salePrice)
     }
     if (b.costPrice != null && Number(b.costPrice) > 0) { sets.push('cost_price = @cost_price'); vals.cost_price = money(b.costPrice) }
-    if (b.vatRate != null && oneOf(VAT_RATES, Number(b.vatRate))) { sets.push('vat_rate = @vat_rate'); vals.vat_rate = Number(b.vatRate) }
+    // The product's current rate is fine as is (it may predate a country change).
+    if (b.vatRate != null && b.vatRate !== '' && Number(b.vatRate) !== cur.vat_rate) {
+      const { vatRates } = countryOf(req.auth.workspaceId)
+      if (!vatRates.includes(Number(b.vatRate))) throw badRequest(`VAT must be one of ${vatRates.join(', ')}%`)
+      sets.push('vat_rate = @vat_rate'); vals.vat_rate = Number(b.vatRate)
+    }
     if (b.parLevel != null) { sets.push('par_level = @par_level'); vals.par_level = Math.max(0, Math.round(Number(b.parLevel))) }
     if (b.reorderQty != null) { sets.push('reorder_qty = @reorder_qty'); vals.reorder_qty = Math.max(0, Math.round(Number(b.reorderQty))) }
     if (b.minOrderQty != null) { sets.push('min_order_qty = @min_order_qty'); vals.min_order_qty = Math.max(1, Math.round(Number(b.minOrderQty))) }

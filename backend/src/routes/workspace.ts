@@ -7,8 +7,9 @@ import { db } from '../db.ts'
 import { badRequest } from '../util.ts'
 import { requireAuth, requirePerm } from '../auth.ts'
 import { logActivity } from '../events.ts'
+import { COUNTRIES, countryOf } from '../countries.ts'
 
-const FIELDS = 'id, name, vat_id, address, phone, email, iban, invoice_note, updated_at'
+const FIELDS = 'id, name, vat_id, address, phone, email, iban, invoice_note, country, updated_at'
 
 /** ISO 13616 check: move the first 4 chars to the end, letters → numbers, mod 97 = 1. */
 export function validIban(iban: string): boolean {
@@ -25,9 +26,15 @@ const text = (v: unknown, max: number, label: string) => {
   return s || null
 }
 
+/** The row plus what its country implies (VAT choices, tax id label). */
+function load(id: string) {
+  const c = countryOf(id)
+  return { ...db.prepare(`SELECT ${FIELDS} FROM workspaces WHERE id = ?`).get(id), vatRates: c.vatRates, standardVat: c.standardVat, taxIdLabel: c.taxIdLabel, currency: c.currency }
+}
+
 export default async function workspaceRoutes(app: FastifyInstance) {
   app.get('/workspace', { preHandler: requireAuth }, async (req) => {
-    return { workspace: db.prepare(`SELECT ${FIELDS} FROM workspaces WHERE id = ?`).get(req.auth.workspaceId) }
+    return { workspace: load(req.auth.workspaceId) }
   })
 
   app.patch<{ Body: JsonBody }>('/workspace', { preHandler: requirePerm('adm.billing') }, async (req) => {
@@ -53,6 +60,10 @@ export default async function workspaceRoutes(app: FastifyInstance) {
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest('that email address is not valid')
       set.email = email
     }
+    if (b.country !== undefined) {
+      if (!Object.hasOwn(COUNTRIES, String(b.country))) throw badRequest(`country must be one of ${Object.keys(COUNTRIES).join(', ')}`)
+      set.country = String(b.country)
+    }
     if (b.address !== undefined) set.address = text(b.address, 300, 'the address')
     if (b.phone !== undefined) set.phone = text(b.phone, 40, 'the phone')
     if (b.invoiceNote !== undefined) set.invoice_note = text(b.invoiceNote, 600, 'the invoice note')
@@ -62,6 +73,6 @@ export default async function workspaceRoutes(app: FastifyInstance) {
         .run({ ...set, id: req.auth.workspaceId })
       logActivity(req.auth, { kind: 'workspace.updated', message: 'Company details updated' })
     }
-    return { workspace: db.prepare(`SELECT ${FIELDS} FROM workspaces WHERE id = ?`).get(req.auth.workspaceId) }
+    return { workspace: load(req.auth.workspaceId) }
   })
 }

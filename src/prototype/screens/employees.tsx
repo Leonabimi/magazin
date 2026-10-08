@@ -128,7 +128,7 @@ function EmployeeForm({ onSubmit, onClose }) {
     <Modal onClose={onClose} title="Invite employee" sub="You'll get a temporary password to send them.">
       <FormField label="Full name"><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Marc Duran" /></FormField>
       <FormField label="Work email"><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="marc@distribucionsvela.com" /></FormField>
-      <FormField label="Phone (optional)"><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+34 600 000 000" /></FormField>
+      <FormField label="Phone (optional)"><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+383 44 123 456" /></FormField>
       <FormField label="Role">
         <div className="role-pick">
           {ROLE_OPTIONS.map(r => (

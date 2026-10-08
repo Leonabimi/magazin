@@ -1,5 +1,7 @@
 // data.tsx — rich seed data for demos: Iberia-themed beverage distribution
 
+import { standardVat } from './country.ts'
+
 const STAGES = [
   { id: "pending",   label: "Pending approval",  dot: "var(--warn)" },
   { id: "approved",  label: "Approved",          dot: "var(--info)" },
@@ -119,13 +121,13 @@ const SEED_ACTIVITY = [
   { who: "Andreu Mas",    what: "delivered", obj: "ORD-30117", time: "3h ago"  },
 ];
 
-// Compute per-line VAT using each product's actual vat rate. Falls back to 21%
-// (Spanish standard) when the product lookup fails.
+// Compute per-line VAT using each product's actual vat rate. Falls back to the
+// workspace country's standard rate when the product lookup fails.
 function computeOrderTotals(order: { lines?: { sku: string; price?: number; qty?: number }[] }, products?: { sku: string; vat?: number }[]) {
   let subtotal = 0, vatTotal = 0;
   for (const l of order.lines || []) {
     const p = (products || []).find(p => p.sku === l.sku);
-    const rate = (p?.vat ?? 21) / 100;
+    const rate = (p?.vat ?? standardVat()) / 100;
     const lineTotal = (l.price || 0) * (l.qty || 0);
     // Order line price is the sale price (VAT-inclusive in the prototype model).
     // Extract subtotal = line / (1 + rate); VAT portion = line − subtotal.

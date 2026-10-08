@@ -1,8 +1,10 @@
 // screens/shared.tsx — reusable bits for the new flow
 
+import { useRef } from 'react'
 import type { ReactNode } from 'react'
 import { Icon } from '../ui.tsx'
 import { haptic } from '../../native.ts'
+import { useEscape } from '../use-escape.ts'
 
 function PageHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   return (
@@ -30,8 +32,10 @@ function EmptyState({ icon, title, body, cta, onCta }: EmptyStateProps) {
 }
 
 function Modal({ title, sub, onClose, children }: { title: ReactNode; sub?: ReactNode; onClose: () => void; children?: ReactNode }) {
+  const bg = useRef<HTMLDivElement>(null);
+  useEscape(bg, onClose);
   return (
-    <div className="modal-bg" onClick={onClose}>
+    <div className="modal-bg" ref={bg} onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
         <div className="modal-hd">
           <div>

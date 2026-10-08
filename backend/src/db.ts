@@ -32,6 +32,7 @@ export function migrate() {
   addColumn('workspaces', 'phone', 'TEXT')
   addColumn('workspaces', 'email', 'TEXT')
   addColumn('workspaces', 'invoice_note', 'TEXT')
+  addColumn('workspaces', 'country', "TEXT NOT NULL DEFAULT 'XK'")
   addColumn('businesses', 'vat_id', 'TEXT')
   return db
 }

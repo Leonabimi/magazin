@@ -7,6 +7,7 @@ import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from '
 import { Icon } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
 import { eur, int } from '../format.ts'
+import { standardVat, vatChoices } from '../country.ts'
 import { ExportProductsButton, ImportProductsModal } from './product-import.tsx'
 
 // Category glyphs (24×24 stroke paths). Unknown categories fall back to a box.
@@ -291,12 +292,6 @@ function CategoryManager({ products, onRename, onClose }) {
 
 const PROD_CATS = ["Beer", "Wine", "Spirits", "Soft drinks", "Water", "Juice", "Coffee & Tea", "Mixers", "Snacks", "Other"];
 const PROD_UNITS = ["bottle", "can", "case", "keg", "carton", "pallet", "box", "kg", "L"];
-const PROD_VATS = [
-  { v: 0, label: "0% — Zero-rated" },
-  { v: 4, label: "4% — Super-reduced" },
-  { v: 10, label: "10% — Reduced" },
-  { v: 21, label: "21% — Standard" },
-];
 
 function ProductForm({ initial, onSubmit, onClose }) {
   const isEdit = !!initial;
@@ -304,7 +299,7 @@ function ProductForm({ initial, onSubmit, onClose }) {
     name: "", brand: "", sku: "", barcode: "",
     cat: "Beer", unit: "bottle", unitsPerCase: 24, volume: "33cl",
     abv: "", supplier: "",
-    cost: "", price: "", vat: 21,
+    cost: "", price: "", vat: standardVat(),
     stock: 100, par: 50, minOrder: 1, reorderQty: 50,
     weight: "", width: "", height: "", depth: "",
     description: "", image: "",
@@ -379,7 +374,7 @@ function ProductForm({ initial, onSubmit, onClose }) {
               <FormField label="Sale price (€) *"><input type="number" min="0" step="0.01" value={f.price} onChange={e => set("price", e.target.value)} placeholder="18.40" /></FormField>
               <FormField label="VAT rate">
                 <select value={f.vat} onChange={e => set("vat", +e.target.value)}>
-                  {PROD_VATS.map(v => <option key={v.v} value={v.v}>{v.label}</option>)}
+                  {vatChoices(initial?.vat).map(v => <option key={v.v} value={v.v}>{v.label}</option>)}
                 </select>
               </FormField>
             </div>

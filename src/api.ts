@@ -32,7 +32,6 @@ export function normalizeServer(input: string): string {
 // Where syncOrders left off: the server's cursor and when the list was last loaded in full.
 const orderSync: { cursor: string | null; fullAt: number } = { cursor: null, fullAt: 0 }
 
-const VAT_RATES = [0, 4, 10, 21]
 
 const palette = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
 function colorFor(id: unknown): string {
@@ -80,6 +79,7 @@ export interface BusinessInput {
 export interface WorkspaceInfo {
   id?: string; name: string; vat_id?: string | null; address?: string | null; phone?: string | null
   email?: string | null; iban?: string | null; invoice_note?: string | null
+  country?: string; vatRates?: number[]; standardVat?: number; taxIdLabel?: string
 }
 export interface OrderLineInput { productId: string; qty: number }
 export interface EmployeeInput { name: string; email: string; phone?: string; role?: string }
@@ -228,11 +228,11 @@ const api = {
     // The backend requires a non-empty SKU; the form lets it be blank ("Auto").
     const sku = (p.sku && String(p.sku).trim())
       || `SKU-${Date.now().toString(36).toUpperCase()}`
-    const vat = p.vat != null ? Number(p.vat) : 21
     const body: Body = {
       sku, name: p.name,
       salePrice: Number(p.price) || 0,
-      vatRate: VAT_RATES.includes(vat) ? vat : 21,
+      // The server checks it against the workspace's country (and defaults to its standard rate).
+      ...(p.vat != null && p.vat !== '' ? { vatRate: Number(p.vat) } : {}),
       parLevel: Math.max(0, Math.round(Number(p.par) || 0)),
       openingStock: Math.max(0, Math.round(Number(p.stock) || 0)),
     }
@@ -260,7 +260,7 @@ const api = {
     if (p.name != null) body.name = p.name
     if (p.price != null) body.salePrice = Number(p.price)
     if (p.par != null) body.parLevel = Math.max(0, Math.round(Number(p.par)))
-    if (p.vat != null && VAT_RATES.includes(Number(p.vat))) body.vatRate = Number(p.vat)
+    if (p.vat != null && p.vat !== '') body.vatRate = Number(p.vat)
     if (p.cat != null) body.category = p.cat
     if (p.brand != null) body.brand = p.brand
     if (p.supplier != null) body.supplier = p.supplier
@@ -282,7 +282,7 @@ const api = {
 
   // ── Workspace (the supplier's company details) ──
   async workspace(): Promise<WorkspaceInfo> { return (await this.get('/workspace')).workspace },
-  async updateWorkspace(w: { name?: string; vatId?: string; address?: string; phone?: string; email?: string; iban?: string; invoiceNote?: string }): Promise<WorkspaceInfo> {
+  async updateWorkspace(w: { country?: string; name?: string; vatId?: string; address?: string; phone?: string; email?: string; iban?: string; invoiceNote?: string }): Promise<WorkspaceInfo> {
     return (await this.patch('/workspace', w)).workspace
   },
 
@@ -294,7 +294,7 @@ const api = {
     const s = (v: unknown) => { const t = (v == null ? '' : String(v)).trim(); return t || undefined }
     const terms = Number(b.paymentTerms)
     const body: Body = {
-      name: b.name, city: s(b.city) || 'Barcelona', tier: b.tier || 'Silver',
+      name: b.name, city: s(b.city) || '', tier: b.tier || 'Silver',
       creditLimit: Number(b.limit) || 0,
     }
     if (s(b.contact)) body.contactName = s(b.contact)

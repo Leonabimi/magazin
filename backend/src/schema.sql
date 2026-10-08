@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
   phone        TEXT,
   email        TEXT,
   invoice_note TEXT,          -- printed at the foot of every invoice (registry details, bank terms)
+  country      TEXT NOT NULL DEFAULT 'XK',  -- VAT rates + tax id label (countries.ts)
   owner_user_id TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
@@ -51,7 +52,7 @@ CREATE TABLE IF NOT EXISTS businesses (
   workspace_id       TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   code               TEXT NOT NULL,
   name               TEXT NOT NULL,
-  city               TEXT NOT NULL DEFAULT 'Barcelona',
+  city               TEXT NOT NULL DEFAULT '',
   address            TEXT,
   vat_id             TEXT,     -- customer's tax id (NIF/CIF/VAT), printed on their invoices
   contact_name       TEXT,

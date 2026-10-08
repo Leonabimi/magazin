@@ -346,6 +346,22 @@ describe("API integration", () => {
     ok(ex.sale_price === 99.9 && ex.name === existing.name && ex.on_hand === existing.on_hand, 'existing product: price updated, name and stock kept')
   })
 
+  test("country: new workspaces are Kosovo (VAT 18/8/0), switchable", async () => {
+    const tok = su.body.token
+    const me = (await api('GET', '/me', { tok })).body
+    eq(me.workspace.country, 'XK', 'a new workspace trades in Kosovo')
+    eq(me.workspace.vatRates.join(','), '0,8,18', 'Kosovo VAT rates')
+    eq(me.workspace.taxIdLabel, 'NUI', 'tax id is the NUI')
+    eq((await api('POST', '/products', { tok, body: { name: 'Lager 33cl', salePrice: 1.2, vatRate: 21 } })).status, 400, 'a Spanish rate is refused')
+    const p = (await api('POST', '/products', { tok, body: { name: 'Lager 33cl', salePrice: 1.2 } })).body.product
+    eq(p.vat_rate, 18, 'default VAT is the standard 18%')
+    eq((await api('PATCH', `/products/${p.id}`, { tok, body: { vatRate: 8 } })).body.product.vat_rate, 8, 'reduced 8% accepted')
+    eq((await api('PATCH', '/workspace', { tok, body: { country: 'XX' } })).status, 400, 'unknown country refused')
+    eq((await api('PATCH', '/workspace', { tok, body: { country: 'ES' } })).body.workspace.country, 'ES', 'owner switches to Spain')
+    eq((await api('PATCH', `/products/${p.id}`, { tok, body: { vatRate: 21 } })).body.product.vat_rate, 21, '21% is valid in Spain')
+    eq((await api('GET', '/me', { tok: owner })).body.workspace.country, 'ES', 'the Spanish fixture stays Spanish')
+  })
+
   test("passwords", async () => {
     const change = (tok: string, currentPassword: string, newPassword: string) =>
       api('POST', '/auth/password', { tok, body: { currentPassword, newPassword } })

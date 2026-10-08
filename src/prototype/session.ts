@@ -9,7 +9,10 @@ export const DEMO_MODE: boolean = import.meta.env?.VITE_DEMO !== '0'
 export async function sessionUser() {
   const me = await api.me();
   const email = me.user?.email || "";
-  const base = { live: true, email, role: me.role, permissions: me.permissions || [], company: me.workspace?.name || "" };
+  const w = me.workspace || {};
+  // The workspace's country: which VAT rates products may carry, what the tax id is called.
+  const base = { live: true, email, role: me.role, permissions: me.permissions || [], company: w.name || "",
+    country: w.country || "XK", vatRates: w.vatRates || [0, 8, 18], standardVat: w.standardVat ?? 18, taxIdLabel: w.taxIdLabel || "NUI" };
   if (me.memberType === "client_user") {
     let biz = me.business ? { ...me.business } : null;
     try {

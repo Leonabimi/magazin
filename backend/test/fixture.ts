@@ -114,7 +114,8 @@ function run() {
     const ownerId = uid()
     db.prepare("INSERT INTO users (id, email, password_hash, name, avatar_color, last_login_at) VALUES (?,?,?,?,?,datetime('now'))")
       .run(ownerId, 'owner@leon.es', hashPassword(PW), 'Pere Solà', '#2E3B6B')
-    db.prepare('INSERT INTO workspaces (id, name, vat_id, address, iban, owner_user_id) VALUES (?,?,?,?,?,?)')
+    // A Spanish workspace (21/10/4/0% VAT); new workspaces default to Kosovo.
+    db.prepare("INSERT INTO workspaces (id, name, vat_id, address, iban, owner_user_id, country) VALUES (?,?,?,?,?,?,'ES')")
       .run(wsId, 'Leon Distribució SL', 'ESB66123456', 'C/ Industria 142, 08025 Barcelona', 'ES76 0081 0123 4500 0123 4567', ownerId)
     db.prepare("INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, status, joined_at) VALUES (?,?,?,'owner','owner','active',datetime('now'))")
       .run(uid(), wsId, ownerId)

@@ -13,6 +13,8 @@ import { Avatar, Icon, Pill } from '../ui.tsx'
 import { current, mzApp, toast } from '../runtime.ts'
 import { daysBetween, eur, eur0, fmtDate, groupIban } from '../format.ts'
 import { downloadCsv, printInvoice } from '../invoice-print.ts'
+import { standardVat, taxIdLabel } from '../country.ts'
+import { useEscape } from '../use-escape.ts'
 
 function InvoicesScreen({ orders, setOrders, invoices: liveInvoices = [], live = false, onRefresh }) {
   if (live) return <LiveInvoices invoices={liveInvoices} onRefresh={onRefresh} />;
@@ -188,9 +190,11 @@ function invoiceMailto(inv, supplier: string) {
 }
 
 function LiveInvoiceDoc({ inv, company, onClose, onPay, onVoid }: { inv: any; company: WorkspaceInfo | null; onClose: () => void; onPay: () => void; onVoid: () => void }) {
+  const bg = React.useRef<HTMLDivElement>(null);
+  useEscape(bg, onClose);
   const supplier = company?.name || String(mzApp.current?.user?.company || "Your company");
   return (
-    <div className="modal-bg" onClick={onClose}>
+    <div className="modal-bg" ref={bg} onClick={onClose}>
       <div className="inv-doc" onClick={e => e.stopPropagation()}>
         <div className="inv-doc-hd">
           <div>
@@ -198,7 +202,7 @@ function LiveInvoiceDoc({ inv, company, onClose, onPay, onVoid }: { inv: any; co
             <div style={{ fontWeight: 700, fontSize: 16 }}>{supplier}</div>
             {company?.vat_id || company?.address ? (
               <div className="inv-doc-party">
-                {company.vat_id && <span>NIF {company.vat_id}</span>}
+                {company.vat_id && <span>{taxIdLabel()} {company.vat_id}</span>}
                 {company.address && <span>{company.address}</span>}
                 {(company.phone || company.email) && <span>{[company.phone, company.email].filter(Boolean).join(" · ")}</span>}
               </div>
@@ -217,7 +221,7 @@ function LiveInvoiceDoc({ inv, company, onClose, onPay, onVoid }: { inv: any; co
           <div style={{ fontWeight: 600, fontSize: 15, marginTop: 4 }}>{inv.customer}</div>
           {(inv.customerVat || inv.customerAddress) && (
             <div className="inv-doc-party">
-              {inv.customerVat && <span>NIF {inv.customerVat}</span>}
+              {inv.customerVat && <span>{taxIdLabel()} {inv.customerVat}</span>}
               {inv.customerAddress && <span>{inv.customerAddress}</span>}
             </div>
           )}
@@ -325,7 +329,7 @@ function InvoicePreview({ inv, onClose }) {
   const byRate: Record<string, number> = {};
   for (const l of o.lines) {
     const p = (current.PRODUCTS || []).find(p => p.sku === l.sku);
-    const rate = p?.vat ?? 21;
+    const rate = p?.vat ?? standardVat();
     const lineTotal = l.price * l.qty;
     const sub = lineTotal / (1 + rate / 100);
     byRate[rate] = (byRate[rate] || 0) + (lineTotal - sub);

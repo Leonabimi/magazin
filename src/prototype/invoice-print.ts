@@ -8,6 +8,7 @@ import { registerPlugin } from '@capacitor/core'
 import api from '../api.ts'
 import { isNative } from '../platform.ts'
 import { groupIban } from './format.ts'
+import { taxIdLabel } from './country.ts'
 
 const NativePrint = registerPlugin<{ printHtml(o: { html: string; name: string }): Promise<void> }>('MagazinPrint')
 // Phone app: files go to the system share sheet (the web view ignores downloads).
@@ -36,11 +37,11 @@ export async function printInvoice(invoiceId: string, supplier: string) {
     @media print{body{margin:0}button{display:none}}
   </style></head><body>
     <header><div><div style="font-weight:700;font-size:16px">${esc(from)}</div>
-      ${party(co.vat_id && `NIF ${co.vat_id}`, co.address, [co.phone, co.email].filter(Boolean).join(' · '))}
+      ${party(co.vat_id && `${taxIdLabel()} ${co.vat_id}`, co.address, [co.phone, co.email].filter(Boolean).join(' · '))}
       <h1 style="margin-top:20px">Invoice ${esc(inv.code)}</h1><div class="muted">Order ${esc(inv.order_code || '—')}</div></div>
     <div style="text-align:right"><span class="badge">${esc(inv.status)}</span><div style="margin-top:8px">Issued ${day(inv.issue_date)}</div><div>Due ${day(inv.due_date)}</div></div></header>
     <div class="muted">Bill to</div><div style="font-weight:600;font-size:16px">${esc(inv.business_name)}</div>
-    <div style="margin-bottom:24px">${party(inv.business_vat_id && `NIF ${inv.business_vat_id}`, [inv.business_address, inv.business_city].filter(Boolean).join(', '))}</div>
+    <div style="margin-bottom:24px">${party(inv.business_vat_id && `${taxIdLabel()} ${inv.business_vat_id}`, [inv.business_address, inv.business_city].filter(Boolean).join(', '))}</div>
     <table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Unit</th><th class="n">VAT</th><th class="n">Total</th></tr></thead><tbody>${rows}</tbody></table>
     <table class="tot"><tbody><tr><td>Subtotal</td><td class="n">${money(inv.subtotal)}</td></tr><tr><td>VAT</td><td class="n">${money(inv.vat_total)}</td></tr>
     <tr><td>Paid</td><td class="n">${money(inv.amount_paid)}</td></tr><tr><td>Balance due</td><td class="n">${money(inv.balance)}</td></tr></tbody></table>

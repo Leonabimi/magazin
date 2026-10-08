@@ -10,6 +10,7 @@ import {
 import { permsFor, ROLE_NAMES, isRoleKey } from '../permissions.ts'
 import type { MemberRow, UserRow } from '../types.ts'
 import { logActivity } from '../events.ts'
+import { countryOf } from '../countries.ts'
 import { assertNotLocked, clearFailures, recordFailure } from '../ratelimit.ts'
 
 const AVATAR_COLORS = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C']
@@ -25,6 +26,12 @@ const businessById = db.prepare('SELECT * FROM businesses WHERE id = ?')
 const workspaceById = db.prepare<[string], { id: string; name: string }>('SELECT * FROM workspaces WHERE id = ?')
 const memberById = db.prepare<[string], MemberRow>('SELECT * FROM workspace_members WHERE id = ?')
 
+/** What the app needs to know about the workspace's country (VAT choices, tax id label). */
+function countryInfo(workspaceId: string) {
+  const c = countryOf(workspaceId)
+  return { country: c.code, currency: c.currency, vatRates: c.vatRates, standardVat: c.standardVat, taxIdLabel: c.taxIdLabel }
+}
+
 function meBundle(member: MemberRow) {
   const user = db.prepare<[string], Pick<UserRow, 'id' | 'name' | 'email' | 'phone'>>('SELECT id, name, email, phone FROM users WHERE id = ?').get(member.user_id)
   const workspace = workspaceById.get(member.workspace_id)
@@ -38,7 +45,7 @@ function meBundle(member: MemberRow) {
   }
   return {
     user: { id: user.id, name: user.name, email: user.email, phone: user.phone || '' },
-    workspace: { id: workspace.id, name: workspace.name },
+    workspace: { id: workspace.id, name: workspace.name, ...countryInfo(workspace.id) },
     role: roleKey,
     roleName: isRoleKey(roleKey) ? ROLE_NAMES[roleKey] : roleKey,
     memberType: member.member_type,

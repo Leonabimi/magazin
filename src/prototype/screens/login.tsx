@@ -210,10 +210,10 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
                 {portal === "owner" && mode === "signup" && (
                   <>
                     <Field label="Full name" icon="user">
-                      <input value={name} onChange={e => setName(e.target.value)} placeholder="Anna Vidal" required />
+                      <input value={name} onChange={e => setName(e.target.value)} placeholder="Arta Krasniqi" required />
                     </Field>
                     <Field label="Company / workspace" icon="company">
-                      <input value={company} onChange={e => setCompany(e.target.value)} placeholder="Distribucions Vela SL" required />
+                      <input value={company} onChange={e => setCompany(e.target.value)} placeholder="Dardania Distribution SH.P.K." required />
                     </Field>
                   </>
                 )}

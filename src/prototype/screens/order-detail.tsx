@@ -10,6 +10,7 @@ import { eur, fmtDate } from '../format.ts'
 import { RouteMap } from './route-map.tsx'
 import { depotCity, fmtDuration, googleMapsStopUrl, usePlannedRoute } from './route-plan.ts'
 import { walkOrder, warehouseLayout } from './warehouse-layout.ts'
+import { standardVat } from '../country.ts'
 
 function OrderDetail(props) {
   return props.order ? <OrderDrawer {...props} /> : null;
@@ -281,7 +282,7 @@ function InvoiceTab({ order, client, products, invoice }) {
   const byRate: Record<string, number> = {};
   for (const l of order.lines) {
     const p = (products || []).find(p => p.sku === l.sku);
-    const rate = p?.vat ?? 21;
+    const rate = p?.vat ?? standardVat();
     const lineTotal = l.price * l.qty;
     byRate[rate] = (byRate[rate] || 0) + (lineTotal - lineTotal / (1 + rate / 100));
   }

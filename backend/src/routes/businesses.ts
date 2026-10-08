@@ -57,7 +57,7 @@ export default async function businessRoutes(app: FastifyInstance) {
          @credit_limit, @terms, @color, @notes)
     `).run({
       id, ws: req.auth.workspaceId, code, name,
-      city: String(b.city || '').trim() || 'Barcelona',
+      city: String(b.city || '').trim(),
       address: b.address || null,
       vat_id: String(b.vatId || '').trim().toUpperCase() || null,
       contact_name: b.contactName || null,

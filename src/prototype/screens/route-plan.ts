@@ -6,7 +6,7 @@ import * as React from 'react'
 export type LatLng = [number, number]
 
 // Businesses only store a city, so stops are placed from this table plus a
-// small stable offset per business (no two bars in Barcelona on one pixel).
+// small stable offset per business (no two bars in the same city on one pixel).
 const CITY: Record<string, LatLng> = {
   barcelona: [41.3874, 2.1686], sitges: [41.2371, 1.8059], badalona: [41.4500, 2.2474],
   terrassa: [41.5632, 2.0089], girona: [41.9794, 2.8214], mataró: [41.5381, 2.4447], mataro: [41.5381, 2.4447],
@@ -14,6 +14,17 @@ const CITY: Record<string, LatLng> = {
   madrid: [40.4168, -3.7038], 'alcalá de henares': [40.4818, -3.3635], getafe: [40.3057, -3.7329],
   valencia: [39.4699, -0.3763], gandia: [38.9670, -0.1814], sagunto: [39.6800, -0.2781], xàtiva: [38.9897, -0.5181],
   sevilla: [37.3891, -5.9845], bilbao: [43.2630, -2.9350], zaragoza: [41.6488, -0.8891], málaga: [36.7213, -4.4214],
+  // Kosovo (Albanian names, plus the spellings people type without ë/ç).
+  prishtinë: [42.6629, 21.1655], prishtina: [42.6629, 21.1655], prishtine: [42.6629, 21.1655], pristina: [42.6629, 21.1655],
+  prizren: [42.2139, 20.7397], pejë: [42.6591, 20.2883], peja: [42.6591, 20.2883], peje: [42.6591, 20.2883],
+  gjakovë: [42.3803, 20.4308], gjakova: [42.3803, 20.4308], gjakove: [42.3803, 20.4308],
+  ferizaj: [42.3702, 21.1553], gjilan: [42.4635, 21.4694], mitrovicë: [42.8914, 20.8660], mitrovica: [42.8914, 20.8660],
+  vushtrri: [42.8231, 20.9675], podujevë: [42.9106, 21.1931], podujeva: [42.9106, 21.1931],
+  'fushë kosovë': [42.6381, 21.0961], 'fushe kosove': [42.6381, 21.0961], lipjan: [42.5217, 21.1258],
+  suharekë: [42.3586, 20.8250], suhareka: [42.3586, 20.8250], rahovec: [42.3994, 20.6547], drenas: [42.6253, 20.8939],
+  malishevë: [42.4822, 20.7458], kamenicë: [42.5781, 21.5803], dragash: [42.0626, 20.6531], istog: [42.7808, 20.4875],
+  klinë: [42.6219, 20.5778], deçan: [42.5402, 20.2879], decan: [42.5402, 20.2879], skënderaj: [42.7381, 20.7897],
+  obiliq: [42.6869, 21.0703], shtime: [42.4331, 21.0397], kaçanik: [42.2319, 21.2592], viti: [42.3214, 21.3581],
 }
 const geoCache = new Map<string, LatLng | null>()
 
@@ -51,7 +62,7 @@ export interface PlannedRoute {
 export function depotCity(cities: string[]) {
   const n = new Map<string, number>();
   cities.forEach(c => n.set(c, (n.get(c) || 0) + 1));
-  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 'Barcelona';
+  return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 'Prishtinë';
 }
 
 const STOP_MINUTES = 8;

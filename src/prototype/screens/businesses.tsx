@@ -9,6 +9,7 @@ import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from '
 import { eur0 } from '../format.ts'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { activity, mzApp, toast } from '../runtime.ts'
+import { taxIdLabel } from '../country.ts'
 
 function BusinessesScreen({ businesses, setBusinesses }) {
   // open: false | true (new) | business object (edit)
@@ -222,15 +223,15 @@ function BusinessForm({ initial, onSubmit, onClose }) {
     <Modal onClose={onClose} title={isEdit ? `Edit ${initial.name}` : "Add business"} sub={isEdit ? `${initial.id} · changes apply immediately` : "A bar, restaurant, hotel or any client you supply."}>
       <FormField label="Business name *"><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Café Vela" /></FormField>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        <FormField label="City *"><input value={city} onChange={e => setCity(e.target.value)} placeholder="Barcelona" /></FormField>
+        <FormField label="City *"><input value={city} onChange={e => setCity(e.target.value)} placeholder="Prishtinë" /></FormField>
         <FormField label="Contact person"><input value={contact} onChange={e => setContact(e.target.value)} placeholder="Júlia Pons" /></FormField>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
         <FormField label="Contact email"><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="orders@cafevela.com" /></FormField>
-        <FormField label="Phone"><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+34 600 000 000" /></FormField>
+        <FormField label="Phone"><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+383 44 123 456" /></FormField>
       </div>
-      <FormField label="Delivery address"><input value={address} onChange={e => setAddress(e.target.value)} placeholder="Carrer de la Marina 24, 08005 Barcelona" /></FormField>
-      <FormField label="Tax ID (NIF / VAT) — printed on their invoices"><input value={vatId} onChange={e => setVatId(e.target.value)} placeholder="B12345678" autoCapitalize="characters" /></FormField>
+      <FormField label="Delivery address"><input value={address} onChange={e => setAddress(e.target.value)} placeholder="Rr. Nëna Terezë 12, 10000 Prishtinë" /></FormField>
+      <FormField label={`Tax ID (${taxIdLabel()}) — printed on their invoices`}><input value={vatId} onChange={e => setVatId(e.target.value)} placeholder="811234567" autoCapitalize="characters" /></FormField>
       <FormField label="Tier">
         <div className="seg" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3,1fr)" }}>
           {["Silver","Gold","Platinum"].map(tt => (
