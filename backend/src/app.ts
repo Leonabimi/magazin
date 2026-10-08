@@ -50,6 +50,34 @@ export async function buildApp({
     allowedHeaders: ['content-type', 'authorization', 'idempotency-key'],
   })
 
+  // Security headers on every response. The web app's HTML also gets a
+  // Content-Security-Policy: scripts only from this server, fonts from Google
+  // Fonts, map tiles/routing/geocoding from OpenStreetMap and OSRM, never framed.
+  const CSP = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https:",
+    "connect-src 'self' https://router.project-osrm.org https://nominatim.openstreetmap.org",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ')
+  app.addHook('onSend', async (req, reply, payload) => {
+    reply.header('x-content-type-options', 'nosniff')
+    reply.header('referrer-policy', 'strict-origin-when-cross-origin')
+    reply.header('x-frame-options', 'DENY')
+    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()')
+    reply.header('cross-origin-opener-policy', 'same-origin')
+    if (req.protocol === 'https') reply.header('strict-transport-security', 'max-age=15552000')
+    if (String(reply.getHeader('content-type') || '').startsWith('text/html')) reply.header('content-security-policy', CSP)
+    return payload
+  })
+
   // Tolerate an empty body on JSON requests — several transition endpoints
   // (approve/pick/invoice/void) legitimately take no payload.
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {

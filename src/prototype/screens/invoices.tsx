@@ -11,7 +11,7 @@ import { BrandMark, EmptyState, FormField, Modal, PageHead } from './shared.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { current, mzApp, toast } from '../runtime.ts'
 import { daysBetween, eur, eur0, fmtDate } from '../format.ts'
-import { downloadCsv } from '../invoice-print.ts'
+import { downloadCsv, printInvoice } from '../invoice-print.ts'
 
 function InvoicesScreen({ orders, setOrders, invoices: liveInvoices = [], live = false, onRefresh }) {
   if (live) return <LiveInvoices invoices={liveInvoices} onRefresh={onRefresh} />;
@@ -192,6 +192,7 @@ function LiveInvoiceDoc({ inv, onClose, onPay, onVoid }) {
           <div style={{ fontSize: 12, color: "var(--ink-3)" }}>Payment terms: NET 30</div>
           <div style={{ display: "flex", gap: 8 }}>
             <button className="btn" onClick={onClose}>Close</button>
+            <button className="btn" onClick={() => printInvoice(inv.id, String(mzApp.current?.user?.company || "")).catch(ex => toast(ex.message || "Could not print the invoice", { kind: "danger" }))}><Icon name="download" size={12} />Print / PDF</button>
             {inv.status !== "paid" && inv.status !== "void" && inv.paid === 0 && (
               <button className="btn" onClick={onVoid}><Icon name="x" size={12} />Void</button>
             )}

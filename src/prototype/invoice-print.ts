@@ -1,5 +1,7 @@
-// invoice-print.ts — open a clean, printable invoice in a new window
-// (the browser's "Save as PDF" turns it into a PDF).
+// invoice-print.ts — prints a clean invoice from a hidden frame (the print
+// dialog's "Save as PDF" turns it into a PDF). No pop-up window, so it works
+// with pop-up blockers and inside the desktop app, and no inline script, so it
+// works under the server's Content-Security-Policy.
 
 import api from '../api.ts'
 
@@ -8,16 +10,12 @@ const money = (n: unknown) => new Intl.NumberFormat('en-IE', { style: 'currency'
 const day = (d: unknown) => d ? new Date(String(d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 
 export async function printInvoice(invoiceId: string, supplier: string) {
-  const w = window.open('', '_blank')
-  if (!w) throw new Error('Allow pop-ups to print the invoice')
-  w.document.write('<p style="font:14px system-ui;padding:24px">Preparing invoice…</p>')
   const { invoice: inv, lines, payments } = await api.invoice(invoiceId)
   const rows = lines.map((l: { description: string; sku: string; qty: number; unit_price: number; vat_rate: number; line_total: number }) =>
     `<tr><td>${esc(l.description)}<small>${esc(l.sku)}</small></td><td class="n">${l.qty}</td><td class="n">${money(l.unit_price)}</td><td class="n">${l.vat_rate}%</td><td class="n">${money(l.line_total)}</td></tr>`).join('')
   const pays = payments.length ? `<h3>Payments</h3><table><tbody>${payments.map((p: { received_on: string; method: string; reference?: string; amount: number }) =>
     `<tr><td>${day(p.received_on)} · ${esc(p.method)}${p.reference ? ` · ${esc(p.reference)}` : ''}</td><td class="n">${money(p.amount)}</td></tr>`).join('')}</tbody></table>` : ''
-  w.document.open()
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(inv.code)}</title><style>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(inv.code)}</title><style>
     body{font:14px/1.5 "Geist",system-ui,sans-serif;color:#0F1424;max-width:760px;margin:40px auto;padding:0 24px}
     header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:32px}
     h1{font-size:28px;margin:0;letter-spacing:-.02em}h3{margin:28px 0 8px;font-size:14px}
@@ -34,10 +32,22 @@ export async function printInvoice(invoiceId: string, supplier: string) {
     <table class="tot"><tbody><tr><td>Subtotal</td><td class="n">${money(inv.subtotal)}</td></tr><tr><td>VAT</td><td class="n">${money(inv.vat_total)}</td></tr>
     <tr><td>Paid</td><td class="n">${money(inv.amount_paid)}</td></tr><tr><td>Balance due</td><td class="n">${money(inv.balance)}</td></tr></tbody></table>
     ${pays}
-    <p style="margin-top:32px"><button onclick="print()">Print / Save as PDF</button></p>
-    <script>setTimeout(()=>print(),300)</script>
-  </body></html>`)
-  w.document.close()
+  </body></html>`
+  const frame = document.createElement('iframe')
+  frame.setAttribute('aria-hidden', 'true')
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
+  document.body.appendChild(frame)
+  const doc = frame.contentDocument!
+  doc.open(); doc.write(html); doc.close()
+  await new Promise(r => setTimeout(r, 250))      // layout + web font
+  // "Save as PDF" names the file after the page title.
+  const title = document.title
+  document.title = `Invoice ${inv.code}`
+  const done = () => { document.title = title; frame.remove() }
+  frame.contentWindow!.addEventListener('afterprint', done, { once: true })
+  setTimeout(() => { if (frame.isConnected) done() }, 120_000)
+  frame.contentWindow!.focus()
+  frame.contentWindow!.print()
 }
 
 /**

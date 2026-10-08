@@ -312,7 +312,7 @@ function ClientInvoicesView({ biz, supplier }) {
     api.invoices().then(r => { if (alive) setRows(r.filter(i => i.status !== "void")); }).catch(ex => { if (alive) setErr(ex.message || "Could not load invoices"); });
     return () => { alive = false; };
   }, []);
-  const pdf = async (inv) => { try { await printInvoice(inv.id, supplier || "Your supplier"); } catch (ex) { notify(ex.message || "Could not open invoice", { kind: "danger" }); } };
+  const pdf = async (inv) => { try { await printInvoice(inv.id, supplier || "Your supplier"); } catch (ex) { notify(ex.message || "Could not print the invoice", { kind: "danger" }); } };
   if (err) return <PortEmpty icon="alert" title="Couldn't load invoices" body={err} />;
   if (!rows) return <PortHeader title="Invoices" sub="Loading…" />;
   if (rows.length === 0) return <PortEmpty icon="invoice" title="No invoices yet" body="An invoice is issued when your supplier's finance team processes an approved order." />;

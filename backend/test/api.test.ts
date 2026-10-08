@@ -47,6 +47,10 @@ describe("API integration", () => {
     eq((await api('GET', '/products')).status, 401, 'no token -> 401')
     eq((await api('GET', '/api/health')).body.name, 'magazin-api', 'GET /api/health (same-origin prefix)')
     eq((await api('GET', '/api/products')).status, 401, '/api prefix reaches the same routes')
+    const h = (await app.inject({ method: 'GET', url: '/health' })).headers
+    eq(h['x-frame-options'], 'DENY', 'responses forbid framing')
+    eq(h['x-content-type-options'], 'nosniff', 'responses forbid MIME sniffing')
+    eq(h['strict-transport-security'], undefined, 'no HSTS over plain http')
   })
 
   test("auth", async () => {
