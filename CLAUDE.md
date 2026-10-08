@@ -62,7 +62,11 @@ which screens that person gets in the Staff portal (see §2).
 ![Owner products](docs/screenshots/04-owner-products.png)
 The catalog every client sees. Each card shows price, stock on hand, and
 units reserved against open orders. "Add product" / clicking a card opens
-the product form (SKU, category, price, VAT, par level, image).
+the product form (SKU, category, price, VAT, par level, image). **Import**
+loads a whole catalog from a CSV (Excel/Sheets, English or Spanish headers;
+checked first, all-or-nothing, `POST /products/import`), and **Export** writes
+the same columns. In the phone app, exports open the share sheet
+(`MagazinFiles` plugin).
 
 ### Orders
 ![Owner orders](docs/screenshots/05-owner-orders.png)
@@ -84,7 +88,10 @@ deliveries, and "Auto-assign routes" to batch-assign drivers.
 ![Owner invoices](docs/screenshots/07-owner-invoices.png)
 One invoice is generated automatically per order at the finance step.
 Tracks outstanding / overdue / collected totals and lets the Owner (or
-Finance staff) record a payment against each invoice.
+Finance staff) record a payment against each invoice. Each invoice has
+**Print / PDF**: a hidden iframe in browsers and the desktop app, and the native
+`MagazinPrint` plugin (Android print service / iOS print sheet) in the phone
+app. It also has **Email customer** (`mailto:`). The list exports to CSV.
 
 ### Analytics
 ![Owner analytics](docs/screenshots/08-owner-analytics.png)
