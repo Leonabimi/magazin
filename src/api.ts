@@ -204,8 +204,8 @@ const api = {
   async roles() { return (await this.get('/roles')).roles },
 
   // ── Order lifecycle ──
-  placeOrder(businessId: string, lines: OrderLineInput[], idemKey?: string) {
-    return this.post('/orders', { businessId, lines },
+  placeOrder(businessId: string, lines: OrderLineInput[], idemKey?: string, notes?: string) {
+    return this.post('/orders', { businessId, lines, notes: notes || undefined },
       idemKey ? { 'idempotency-key': idemKey } : undefined)
   },
   approve(id: string) { return this.post(`/orders/${id}/approve`) },

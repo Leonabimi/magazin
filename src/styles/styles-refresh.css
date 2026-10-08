@@ -532,3 +532,10 @@ html, body {
 
 /* A screen that is still loading (lazy.ts): keep the page from collapsing. */
 .page-loading { min-height: 60vh; }
+
+/* Client cart: a note for the supplier under the lines. */
+.cp-cart-note { display: grid; gap: 6px; padding: 12px 16px 4px; font-size: 12px; color: var(--ink-3); font-weight: 500; }
+.cp-cart-note textarea { width: 100%; resize: vertical; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius, 10px); background: var(--surface); color: var(--ink); font: 400 14px/1.4 var(--font); }
+.cp-cart-note textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.cp-cart-foot .val { white-space: nowrap; }
+@media (max-width: 420px) { .cp-cart-foot { gap: 8px; padding: 12px 16px; } .cp-cart-foot .val { font-size: 17px; } }

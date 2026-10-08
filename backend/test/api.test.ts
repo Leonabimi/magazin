@@ -142,13 +142,14 @@ describe("API integration", () => {
     lines = [{ productId: a.id, qty: 3 }, { productId: b.id, qty: 2 }]
     aResBefore = a.reserved
 
-    place = await api('POST', '/orders', { tok: client, body: { businessId: 'ignored-forced-to-own', lines }, headers: { 'idempotency-key': 'itest-1' } })
+    place = await api('POST', '/orders', { tok: client, body: { businessId: 'ignored-forced-to-own', lines, notes: '  Deliver before 10:00 ' + 'x'.repeat(600) }, headers: { 'idempotency-key': 'itest-1' } })
     eq(place.status, 200, 'place order -> 200')
     eq(place.body.order.stage, 'pending', 'new order stage pending')
     eq(place.body.order.business_name, 'Bar Cremat', 'client order forced to own business')
     expTotal = Math.round((a.sale_price * 3 + b.sale_price * 2) * 100) / 100
     eq(place.body.order.total, expTotal, 'order total = sum(line price*qty)')
     oid = place.body.order.id
+    ok(place.body.order.notes.startsWith('Deliver before 10:00 x') && place.body.order.notes.length === 500, 'order note trimmed and capped at 500')
 
     replay = await api('POST', '/orders', { tok: client, body: { lines }, headers: { 'idempotency-key': 'itest-1' } })
     eq(replay.body.order.code, place.body.order.code, 'idempotency-key replays same order')

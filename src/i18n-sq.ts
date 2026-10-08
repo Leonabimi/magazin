@@ -1206,4 +1206,6 @@ export const SQ: Record<string, string> = {
   "VAT {rate}%": "TVSH {rate}%",
   "across 1 invoice": "nga 1 faturë",
   "across {n} invoices": "nga {n} fatura",
+  "Note for your supplier": "Shënim për furnitorin",
+  "Optional — e.g. deliver before 10:00, call on arrival": "Opsionale — p.sh. dërgojeni para orës 10:00, telefononi kur të arrini",
 }

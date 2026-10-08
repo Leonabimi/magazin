@@ -20,7 +20,13 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   const [pwOpen, setPwOpen] = React.useState(false);
   const [delOpen, setDelOpen] = React.useState(false);
   const [route, setRoute] = React.useState("dashboard");
-  const [cart, setCart] = React.useState([]);
+  // The cart and note survive the phone closing the app in the background.
+  const cartKey = `mz_cart_${biz?.id}`;
+  const [cart, setCart] = React.useState(() => { try { return JSON.parse(localStorage.getItem(cartKey) || "{}").lines || []; } catch { return []; } });
+  const [note, setNote] = React.useState(() => { try { return JSON.parse(localStorage.getItem(cartKey) || "{}").note || ""; } catch { return ""; } });
+  React.useEffect(() => {
+    try { if (cart.length || note) localStorage.setItem(cartKey, JSON.stringify({ lines: cart, note })); else localStorage.removeItem(cartKey); } catch { /* storage unavailable */ }
+  }, [cartKey, cart, note]);
   const [cartOpen, setCartOpen] = React.useState(false);
   const [toast, setToast] = React.useState(null);
   const [openOrder, setOpenOrder] = React.useState(null);
@@ -96,10 +102,10 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         if (!idemKeyRef.current) {
           idemKeyRef.current = window.crypto?.randomUUID?.() || `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`;
         }
-        const r = await api.placeOrder(biz.id, apiLines, idemKeyRef.current);
+        const r = await api.placeOrder(biz.id, apiLines, idemKeyRef.current, note.trim());
         idemKeyRef.current = null;
         await mzApp.current.reload();
-        setCart([]); setCartOpen(false); setRoute("orders");
+        setCart([]); setNote(""); setCartOpen(false); setRoute("orders");
         setToast(t("Order {code} placed — stock reserved", { code: r.order?.code || "" })); setTimeout(() => setToast(null), 2600);
       } catch (ex) {
         if (ex.code === "STOCK_SHORTAGE") { setToast(t("Some items are out of stock — adjust your cart.")); idemKeyRef.current = null; }
@@ -117,7 +123,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
     setOrders(prev => [...prev, {
       id, clientId: biz.id, client: biz, total: Math.round(total*100)/100, items: lines.reduce((s,l)=>s+l.qty,0),
       placed: hm(new Date()),
-      channel: "Portal", priority: "Normal", stage: "pending", driver: null, lines,
+      channel: "Portal", priority: "Normal", stage: "pending", driver: null, lines, notes: note.trim(),
     }]);
     // Reserve stock immediately (decrements available, leaves on-hand until pick)
     setProducts(prev => prev.map(p => {
@@ -125,7 +131,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
       if (!line) return p;
       return { ...p, reserved: (p.reserved || 0) + line.qty };
     }));
-    setCart([]); setCartOpen(false); setRoute("orders");
+    setCart([]); setNote(""); setCartOpen(false); setRoute("orders");
     setToast(t("Order {code} placed — stock reserved", { code: id })); setTimeout(() => setToast(null), 2600);
   };
 
@@ -211,6 +217,12 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
                   </div>
                 );
               })}
+              {cart.length > 0 && (
+                <label className="cp-cart-note">
+                  <span>{t("Note for your supplier")}</span>
+                  <textarea rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)} placeholder={t("Optional — e.g. deliver before 10:00, call on arrival")} />
+                </label>
+              )}
             </div>
             <div className="cp-cart-foot">
               <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{eur0(biz.limit||0)}</div></div>

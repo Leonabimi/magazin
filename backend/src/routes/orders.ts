@@ -191,7 +191,7 @@ export default async function orderRoutes(app: FastifyInstance) {
         INSERT INTO orders (id, workspace_id, code, business_id, channel, priority, stage, notes, subtotal, vat_total, total)
         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
       `).run(orderId, req.auth.workspaceId, code, businessId, channel, priority,
-        b.notes || null, money(subtotal), money(vatTotal), money(total))
+        typeof b.notes === 'string' ? b.notes.trim().slice(0, 500) || null : null, money(subtotal), money(vatTotal), money(total))
 
       const insLine = db.prepare(`
         INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total)
