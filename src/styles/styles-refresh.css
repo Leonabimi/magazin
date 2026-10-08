@@ -529,3 +529,6 @@ html, body {
 .emp-confirm span { flex: 1 1 160px; }
 .emp-card-actions { display: flex; justify-content: flex-end; padding-top: 10px; }
 .rank-item .reset-confirm, .rank-item .btn-sm { flex-shrink: 0; }
+
+/* A screen that is still loading (lazy.ts): keep the page from collapsing. */
+.page-loading { min-height: 60vh; }

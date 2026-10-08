@@ -5,23 +5,11 @@ import api from '../api.ts'
 import type { Order } from '../api.ts'
 import { ROLE_OPTIONS, SEED_CLIENTS, SEED_EMPLOYEES, SEED_ORDERS, SEED_PRODUCTS, applyOrderTransition } from './data.tsx'
 import { ActivityFeedDrawer, CommandPalette, WeeklyRecap } from './improvements.tsx'
-import { AnalyticsScreen } from './screens/analytics.tsx'
-import { BusinessesScreen } from './screens/businesses.tsx'
-import { ClientPortal } from './screens/client-portal.tsx'
-import { DeliveriesScreen } from './screens/deliveries.tsx'
-import { DemoTour } from './screens/demo-tour.tsx'
-import { EmployeeShell } from './screens/employee-shell.tsx'
-import { EmployeesScreen } from './screens/employees.tsx'
-import { InvoicesScreen } from './screens/invoices.tsx'
 import { LoginScreen } from './screens/login.tsx'
 import { OrderDetail } from './screens/order-detail.tsx'
-import { PermissionsScreen } from './screens/permissions.tsx'
-import { ProductsScreen } from './screens/products.tsx'
-import { AuditLogScreen } from './screens/audit.tsx'
-import { WorkspaceSettingsScreen } from './screens/settings.tsx'
 import { ChangePasswordModal } from './screens/account.tsx'
 import { OrderCards } from './screens/order-cards.tsx'
-import { delta, displayName, eur, eur0, fmtDate, int, pct1 } from './format.ts'
+import { delta, displayName, eur, eur0, fmtDate, hm, int, pct1 } from './format.ts'
 import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox, TabBar } from './screens/shared.tsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
 import { useTweaks } from './use-tweaks.ts'
@@ -34,6 +22,22 @@ import { setCountryFrom } from './country.ts'
 import { monthYear } from './format.ts'
 import { t as tr, tMsg, tn } from '../i18n.ts'
 import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
+import { lazyScreen, preload } from './lazy.ts'
+
+// Each portal and owner screen loads on first use (see lazy.ts).
+const ClientPortal = lazyScreen(() => import('./screens/client-portal.tsx'), 'ClientPortal')
+const EmployeeShell = lazyScreen(() => import('./screens/employee-shell.tsx'), 'EmployeeShell')
+const AnalyticsScreen = lazyScreen(() => import('./screens/analytics.tsx'), 'AnalyticsScreen')
+const BusinessesScreen = lazyScreen(() => import('./screens/businesses.tsx'), 'BusinessesScreen')
+const DeliveriesScreen = lazyScreen(() => import('./screens/deliveries.tsx'), 'DeliveriesScreen')
+const DemoTour = lazyScreen(() => import('./screens/demo-tour.tsx'), 'DemoTour')
+const EmployeesScreen = lazyScreen(() => import('./screens/employees.tsx'), 'EmployeesScreen')
+const InvoicesScreen = lazyScreen(() => import('./screens/invoices.tsx'), 'InvoicesScreen')
+const PermissionsScreen = lazyScreen(() => import('./screens/permissions.tsx'), 'PermissionsScreen')
+const ProductsScreen = lazyScreen(() => import('./screens/products.tsx'), 'ProductsScreen')
+const AuditLogScreen = lazyScreen(() => import('./screens/audit.tsx'), 'AuditLogScreen')
+const WorkspaceSettingsScreen = lazyScreen(() => import('./screens/settings.tsx'), 'WorkspaceSettingsScreen')
+const OWNER_SCREENS = [AnalyticsScreen, BusinessesScreen, DeliveriesScreen, EmployeesScreen, InvoicesScreen, PermissionsScreen, ProductsScreen, AuditLogScreen, WorkspaceSettingsScreen]
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   "dark": false,
@@ -201,6 +205,14 @@ function App() {
     }
   }, [t.dark, t.density, t.accent]);
 
+  // Fetch this person's screens in the background, so they open instantly
+  // and the installed web app has them offline.
+  const userType = user?.type;
+  React.useEffect(() => {
+    if (userType === "client") preload(ClientPortal);
+    else if (userType === "staff") preload(EmployeeShell);
+    else if (userType) preload(...OWNER_SCREENS);
+  }, [userType]);
   React.useEffect(() => { current.CLIENTS = businesses; current.PRODUCTS = products; current.ORDERS = orders; }, [businesses, products, orders]);
 
   // Guided demo — signs in as the demo owner (live if reachable, else offline)
@@ -255,7 +267,9 @@ function App() {
 
   if (user.type === "staff") {
     return (<>
-      <EmployeeShell user={user} orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} onSignOut={signOut} />
+      <React.Suspense fallback={<BootSplash />}>
+        <EmployeeShell user={user} orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} onSignOut={signOut} />
+      </React.Suspense>
       <TweaksPanel>
         <TweakSection label={tr("Appearance")} />
         <TweakToggle label={tr("Dark mode")} value={t.dark} onChange={v => setTweak("dark", v)} />
@@ -267,16 +281,18 @@ function App() {
 
   if (user.type === "client") {
     return (<>
-      <ClientPortal
-        user={user}
-        businesses={businesses}
-        setBusinesses={setBusinesses}
-        products={products}
-        setProducts={setProducts}
-        orders={orders}
-        setOrders={setOrders}
-        onSignOut={signOut}
-      />
+      <React.Suspense fallback={<BootSplash />}>
+        <ClientPortal
+          user={user}
+          businesses={businesses}
+          setBusinesses={setBusinesses}
+          products={products}
+          setProducts={setProducts}
+          orders={orders}
+          setOrders={setOrders}
+          onSignOut={signOut}
+        />
+      </React.Suspense>
       <TweaksPanel>
         <TweakSection label={tr("Appearance")} />
         <TweakToggle label={tr("Dark mode")} value={t.dark} onChange={v => setTweak("dark", v)} />
@@ -370,6 +386,7 @@ function App() {
         </div>
 
         <div className="page">
+          <React.Suspense fallback={<div className="page-loading" aria-busy="true" />}>
           {route === "dashboard"  && <OwnerDashboard isLive={live} user={user} businesses={businesses} employees={employees} products={products} orders={orders} invoices={invoices} onNav={setRoute} />}
           {route === "businesses" && <BusinessesScreen businesses={businesses} setBusinesses={setBusinesses} />}
           {route === "employees"  && <EmployeesScreen employees={employees} setEmployees={setEmployees} />}
@@ -381,6 +398,7 @@ function App() {
           {route === "permissions" && <PermissionsScreen onNav={setRoute} />}
           {route === "audit" && <AuditLogScreen />}
           {route === "settings" && <WorkspaceSettingsScreen live={live} onSaved={w => setUser({ ...user, company: w.name, country: w.country, vatRates: w.vatRates, standardVat: w.standardVat, taxIdLabel: w.taxIdLabel })} />}
+          </React.Suspense>
         </div>
       </main>
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
@@ -395,14 +413,16 @@ function App() {
       <ActivityFeedDrawer open={actOpen} onClose={() => setActOpen(false)} />
       <WeeklyRecap open={recapOpen} onClose={() => setRecapOpen(false)} businesses={businesses} products={products} orders={orders} />
 
-      {user.tour && (
-        <DemoTour
-          route={route}
-          setRoute={setRoute}
-          onExit={signOut}
-          onEnter={() => setUserState(u => ({ ...u, tour: false }))}
-        />
-      )}
+      <React.Suspense fallback={null}>
+        {user.tour && (
+          <DemoTour
+            route={route}
+            setRoute={setRoute}
+            onExit={signOut}
+            onEnter={() => setUserState(u => ({ ...u, tour: false }))}
+          />
+        )}
+      </React.Suspense>
 
       <TweaksPanel>
         <TweakSection label={tr("Appearance")} />
@@ -818,7 +838,7 @@ function RecentActivity({ live }) {
       {rows.map(r => (
         <div key={r.id} className={`act-row sev-${r.severity || "info"}`}>
           <span className="act-dot" />
-          <span className="act-txt"><span>{tMsg(r.message)}</span><small>{r.actor_name} · {fmtDate(r.at, { year: false })}, {new Date(r.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></span>
+          <span className="act-txt"><span>{tMsg(r.message)}</span><small>{r.actor_name} · {fmtDate(r.at, { year: false })}, {hm(r.at)}</small></span>
         </div>
       ))}
     </div>
