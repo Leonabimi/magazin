@@ -479,6 +479,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
   const [sel, setSel] = React.useState(new Set());
   const [openOrder, setOpenOrder] = React.useState(null);
   const [newOpen, setNewOpen] = React.useState(false);
+  const [editing, setEditing] = React.useState(null);
   useOrderFromPush(orders, setOpenOrder);
   const fn = SAVED_VIEWS.find(v => v.id === view)?.fn || (() => true);
   const visible = orders.filter(fn);
@@ -529,7 +530,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
   };
 
   const newOrder = mzApp.current?.live ? <button className="btn-accent btn" onClick={() => setNewOpen(true)}><Icon name="plus" size={13} />{tr("New order")}</button> : null;
-  const newModal = newOpen && <React.Suspense fallback={null}><NewOrderModal products={products} businesses={businesses} onClose={() => setNewOpen(false)} /></React.Suspense>;
+  const newModal = (newOpen || editing) && <React.Suspense fallback={null}><NewOrderModal products={products} businesses={businesses} editing={editing} onClose={() => { setNewOpen(false); setEditing(null); }} /></React.Suspense>;
   if (orders.length === 0) return <>{newModal}<SoftEmpty title={tr("Orders")} body={tr("When a client places an order from the portal it'll appear here.")} icon="cart" />{newOrder && <div className="page-body">{newOrder}</div>}</>;
 
   const ql = q.trim().toLowerCase();
@@ -607,6 +608,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
         onClose={() => setOpenOrder(null)}
         onAdvance={(id, proof) => advance(id, proof)}
         onCancel={["pending", "approved", "picking"].includes(openLive.stage) ? (() => cancel(openLive.id)) : null}
+        onEdit={mzApp.current?.live ? setEditing : null}
       />
     )}
   </>);

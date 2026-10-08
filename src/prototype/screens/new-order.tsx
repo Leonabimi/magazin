@@ -3,10 +3,14 @@
 // order-parse.ts turns into lines. Lines it is unsure about are marked for a
 // person to check before the order is created (POST /orders with the shop's
 // businessId; staff may promise any delivery day, see backend/src/delivery.ts).
+//
+// With `editing`, the same screen changes an existing order before it is
+// invoiced (PATCH /orders/:id): the shop is fixed, and `asShop` hides what
+// only staff choose (channel, same-day delivery).
 
 import * as React from 'react'
 import api from '../../api.ts'
-import type { Business, Product } from '../../api.ts'
+import type { Business, Order, Product } from '../../api.ts'
 import { findBusiness, parseOrderMessage } from '../order-parse.ts'
 import { Modal, FormField, SearchBox } from './shared.tsx'
 import { Icon } from '../ui.tsx'
@@ -26,17 +30,27 @@ const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${St
 let seq = 0;
 const key = () => `l${++seq}`;
 
-export function NewOrderModal({ products, businesses, onClose, onPlaced }: {
+export function NewOrderModal({ products, businesses, onClose, onPlaced, editing = null, asShop = false }: {
   products: Product[]; businesses: Business[]; onClose: () => void; onPlaced?: (code: string) => void
+  editing?: Order | null; asShop?: boolean
 }) {
   const sellable = React.useMemo(() => products.filter(p => p.active !== false), [products]);
   const shops = React.useMemo(() => businesses.filter(b => (b as Business & { status?: string }).status !== "archived").slice().sort((a, b) => a.name.localeCompare(b.name)), [businesses]);
-  const [bizId, setBizId] = React.useState("");
+  const [bizId, setBizId] = React.useState(editing?.clientId || "");
   const [message, setMessage] = React.useState("");
-  const [lines, setLines] = React.useState<Line[]>([]);
+  // Units this order already holds: they count as available when editing it.
+  const held = React.useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of editing?.lines || []) { const p = products.find(x => x.sku === l.sku); if (p) m.set(p.id, (m.get(p.id) || 0) + l.qty); }
+    return m;
+  }, [editing, products]);
+  const [lines, setLines] = React.useState<Line[]>(() => (editing?.lines || []).flatMap(l => {
+    const p = products.find(x => x.sku === l.sku);
+    return p ? [{ key: key(), productId: p.id, qty: l.qty, confidence: "high" as const }] : [];
+  }));
   const [q, setQ] = React.useState("");
   const [channel, setChannel] = React.useState("Phone");
-  const [note, setNote] = React.useState("");
+  const [note, setNote] = React.useState(editing?.notes || "");
   const [dates, setDates] = React.useState<string[]>([]);
   const [date, setDate] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -49,8 +63,9 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced }: {
     return () => { alive = false; };
   }, []);
   // Staff can also promise today (a rush order) on top of the shop's choices.
-  const dayOptions = [...new Set([localToday(), ...dates.slice(0, 5)])];
-  const chosenDate = date && dayOptions.includes(date) ? date : dates[0] || localToday();
+  const dayOptions = [...new Set([...(asShop ? [] : [localToday()]), ...(editing?.deliveryDate && editing.deliveryDate >= localToday() ? [editing.deliveryDate] : []), ...dates.slice(0, 5)])].sort();
+  const chosenDate = date && dayOptions.includes(date) ? date : editing?.deliveryDate && dayOptions.includes(editing.deliveryDate) ? editing.deliveryDate : dates[0] || localToday();
+  const availableOf = (p: Product) => p.available + (held.get(p.id) || 0);
 
   const byId = React.useMemo(() => new Map(sellable.map(p => [p.id, p])), [sellable]);
   const biz = shops.find(b => b.id === bizId) || null;
@@ -81,15 +96,23 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced }: {
   const unresolved = lines.filter(l => !l.productId).length;
   const toCheck = lines.filter(l => l.productId && l.confidence === "low").length;
   const total = ready.reduce((s, l) => s + (byId.get(l.productId!)?.price || 0) * l.qty, 0);
-  const short = ready.filter(l => l.qty > (byId.get(l.productId!)?.available ?? 0));
-  const overCredit = biz && biz.limit > 0 && biz.balance + total > biz.limit;
+  const short = ready.filter(l => { const p = byId.get(l.productId!); return !p || l.qty > availableOf(p); });
+  const overCredit = !asShop && biz && biz.limit > 0 && biz.balance + total - (editing?.total || 0) > biz.limit;
 
   const submit = async () => {
     if (!biz || !ready.length || busy) return;
     setBusy(true); setErr(null);
     idem.current ||= window.crypto?.randomUUID?.() || `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     try {
-      const r = await api.placeOrder(biz.id, ready.map(l => ({ productId: l.productId!, qty: l.qty })), idem.current, note.trim(), { deliveryDate: chosenDate, channel });
+      const apiLines = ready.map(l => ({ productId: l.productId!, qty: l.qty }));
+      if (editing) {
+        await api.editOrder(editing.apiId, { lines: apiLines, deliveryDate: chosenDate, notes: note.trim() });
+        await mzApp.current?.reload?.();
+        toast(t("Order {code} updated", { code: editing.id }), { kind: "ok" });
+        onClose();
+        return;
+      }
+      const r = await api.placeOrder(biz.id, apiLines, idem.current, note.trim(), { deliveryDate: chosenDate, channel });
       idem.current = null;
       await mzApp.current?.reload?.();
       toast(t("Order {code} created for {shop} — delivery {day}", { code: r.order?.code || "", shop: biz.name, day: dayLabel(r.order?.delivery_date || chosenDate) }), { kind: "ok" });
@@ -97,33 +120,35 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced }: {
       onClose();
     } catch (ex) {
       if (ex?.code === "STOCK_SHORTAGE") idem.current = null;
-      setErr(ex?.status === 0 ? t("Can't reach the server — try again when you're online.") : ex?.code === "STOCK_SHORTAGE" ? t("Not enough stock for some lines — lower the quantities marked in red.") : t(ex?.message || "Could not create the order"));
+      setErr(ex?.status === 0 ? t("Can't reach the server — try again when you're online.") : ex?.code === "STOCK_SHORTAGE" ? t("Not enough stock for some lines — lower the quantities marked in red.") : ex?.code === "BELOW_MINIMUM" ? t("This order is below the supplier's minimum.") : t(ex?.message || (editing ? "Could not change the order" : "Could not create the order")));
     } finally { setBusy(false); }
   };
 
   return (
-    <Modal title={t("New order")} sub={t("Taken by phone, or pasted from WhatsApp, Viber or email")} onClose={onClose}>
+    <Modal title={editing ? t("Change order {code}", { code: editing.id }) : t("New order")} sub={editing ? `${editing.client.name}${editing.stage === "approved" ? ` · ${t("already approved")}` : ""}` : t("Taken by phone, or pasted from WhatsApp, Viber or email")} onClose={onClose}>
       <div className="nord">
-        <FormField label={t("Shop")}>
-          <select value={bizId} onChange={e => setBizId(e.target.value)} required>
-            <option value="">{t("Choose a shop…")}</option>
-            {shops.map(b => <option key={b.id} value={b.id}>{b.name}{b.city ? ` · ${b.city}` : ""}</option>)}
-          </select>
-        </FormField>
+        {!editing && (
+          <FormField label={t("Shop")}>
+            <select value={bizId} onChange={e => setBizId(e.target.value)} required>
+              <option value="">{t("Choose a shop…")}</option>
+              {shops.map(b => <option key={b.id} value={b.id}>{b.name}{b.city ? ` · ${b.city}` : ""}</option>)}
+            </select>
+          </FormField>
+        )}
 
-        <div className="nord-paste">
+        {!asShop && <div className="nord-paste">
           <FormField label={t("Paste the message")}>
             <textarea rows={4} value={message} onChange={e => setMessage(e.target.value)}
               placeholder={t("e.g.\n20 arka peja\nuje rugove 0.5 x 10, 5 coca cola")} />
           </FormField>
           <button type="button" className="btn" disabled={!message.trim()} onClick={readMessage}><Icon name="sparkle" size={13} />{t("Read message")}</button>
-        </div>
+        </div>}
 
         {lines.length > 0 && (
           <div className="nord-lines" aria-label={t("Order lines")}>
             {lines.map(l => {
               const p = l.productId ? byId.get(l.productId) : null;
-              const over = p && l.qty > p.available;
+              const over = p && l.qty > availableOf(p);
               return (
                 <div key={l.key} className={`nord-line${!p ? " miss" : l.confidence === "low" ? " check" : ""}`}>
                   <div className="nord-line-main">
@@ -141,7 +166,7 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced }: {
                     {l.raw && <small className="nord-raw">“{l.raw}”{!p ? ` · ${t("not found")}` : l.confidence === "low" ? ` · ${t("check this match")}` : ""}</small>}
                   </div>
                   <input type="number" inputMode="numeric" min={1} value={l.qty} onChange={e => update(l.key, { qty: Math.max(0, Math.round(Number(e.target.value) || 0)) })} aria-label={t("Quantity")} className={over ? "bad" : undefined} />
-                  <div className="nord-line-total mono">{p ? eur(p.price * l.qty) : "—"}{over && <small>{t("{n} left", { n: p.available })}</small>}</div>
+                  <div className="nord-line-total mono">{p ? eur(p.price * l.qty) : "—"}{over && <small>{t("{n} left", { n: availableOf(p) })}</small>}</div>
                   <button type="button" className="iconbtn" onClick={() => remove(l.key)} aria-label={t("Remove line")}><Icon name="x" size={12} /></button>
                 </div>
               );
@@ -169,9 +194,9 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced }: {
           </div>
         </div>
         <div className="settings-pair">
-          <FormField label={t("Came in by")}>
+          {!editing && <FormField label={t("Came in by")}>
             <select value={channel} onChange={e => setChannel(e.target.value)}>{CHANNELS.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
-          </FormField>
+          </FormField>}
           <FormField label={t("Note (shown to the warehouse and driver)")}><input value={note} onChange={e => setNote(e.target.value)} maxLength={500} placeholder={t("Optional — e.g. deliver before 10:00")} /></FormField>
         </div>
 
@@ -191,7 +216,7 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced }: {
           <div><div className="lbl">{tn(ready.length, "1 line", "{n} lines")}</div><div className="val mono">{eur(total)}</div></div>
           <button type="button" className="btn" onClick={onClose}>{t("Cancel")}</button>
           <button type="button" className="btn-accent btn" disabled={!biz || !ready.length || busy || short.length > 0 || unresolved > 0} onClick={submit}>
-            <Icon name="check" size={13} />{busy ? t("Creating…") : t("Create order")}
+            <Icon name="check" size={13} />{busy ? (editing ? t("Saving…") : t("Creating…")) : editing ? t("Save changes") : t("Create order")}
           </button>
         </div>
       </div>

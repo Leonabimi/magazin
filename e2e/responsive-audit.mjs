@@ -75,8 +75,10 @@ async function openScreen(page, label) {
 }
 
 /** What is wrong with the screen as it is now. */
-const inspect = (page, touch) => page.evaluate((touch) => {
-  const W = window.innerWidth
+const inspect = (page, touch, width) => page.evaluate(({ touch, width }) => {
+  // Phones widen the layout to fit content that is too wide, so innerWidth
+  // can grow with the bug; compare against the device width instead.
+  const W = Math.min(window.innerWidth, width)
   const doc = document.documentElement
   const scrollsSideways = doc.scrollWidth > W + 1
   const sel = (el) => {
@@ -128,7 +130,7 @@ const inspect = (page, touch) => page.evaluate((touch) => {
     smallTargets: small.slice(0, 12), smallCount: small.length,
     spill: spill.slice(0, 8),
   }
-}, touch)
+}, { touch, width })
 
 const findings = []
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -160,7 +162,7 @@ for (const vp of VIEWPORTS) {
       let ok = false
       try { ok = await openScreen(page, label) } catch (e) { ok = false; if (process.env.DEBUG) console.log(String(e).slice(0, 1500)) }
       if (!ok) { findings.push({ vp: vp.name, role: role.key, screen: label, error: 'could not reach this screen from the navigation' }); continue }
-      const r = await inspect(page, vp.touch)
+      const r = await inspect(page, vp.touch, vp.width)
       await page.screenshot({ path: `${OUT}${vp.name}-${role.key}-${slug(label)}.png` })
       findings.push({ vp: vp.name, role: role.key, screen: label, ...r, errors: [...errors] })
     }

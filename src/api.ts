@@ -221,6 +221,8 @@ const api = {
     return this.post('/orders', { businessId, lines, notes: notes || undefined, deliveryDate: opts.deliveryDate || undefined, channel: opts.channel || undefined },
       idemKey ? { 'idempotency-key': idemKey } : undefined)
   },
+  /** Change an order before it is invoiced (shops: only while pending). Only the fields given change. */
+  editOrder(id: string, body: { lines?: OrderLineInput[]; deliveryDate?: string; notes?: string }) { return this.patch(`/orders/${id}`, body) },
   approve(id: string) { return this.post(`/orders/${id}/approve`) },
   invoiceOrder(id: string) { return this.post(`/orders/${id}/invoice`) },
   pick(id: string) { return this.post(`/orders/${id}/pick`) },

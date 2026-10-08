@@ -246,6 +246,110 @@ export default async function orderRoutes(app: FastifyInstance) {
     return result
   })
 
+  // ── PATCH /orders/:id ── change lines, delivery day or note before invoicing
+  // A shop may change its own order while it waits for approval; staff with
+  // ord.create may change it until it is invoiced (after that the invoice is
+  // fixed). The stock reservation moves by the difference only. Lines already
+  // on the order keep the price they were ordered at; new products take
+  // today's price.
+  app.patch<{ Params: IdParams; Body: JsonBody }>('/orders/:id', { preHandler: requirePerm('ord.create') }, async (req) => {
+    const o = loadOrder(req)
+    const b: JsonBody = req.body ?? {}
+    const isClient = req.auth.memberType === 'client_user'
+    const editable = isClient ? ['pending'] : ['pending', 'approved']
+    if (!editable.includes(o.stage)) {
+      throw unprocessable('WRONG_STAGE', isClient ? 'this order is already approved — call your supplier to change it' : `a ${o.stage} order can no longer be changed`)
+    }
+    const tz = countryOf(req.auth.workspaceId).timeZone
+    const rules = deliveryRules(req.auth.workspaceId)
+    let deliveryDate: string | undefined
+    if (b.deliveryDate !== undefined) {
+      const d = String(b.deliveryDate || '')
+      const options = deliveryDates(rules, new Date(), tz, 10)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) throw badRequest('deliveryDate must be YYYY-MM-DD')
+      if (d !== o.delivery_date && (isClient ? !options.includes(d) : d < localToday(new Date(), tz)))
+        throw unprocessable('DELIVERY_DATE', 'that day is not available for delivery', { options })
+      deliveryDate = d
+    }
+
+    const result = tx(() => {
+      const before = db.prepare('SELECT * FROM order_lines WHERE order_id = ?').all(o.id)
+      let changes: { sku: string; from: number; to: number }[] = []
+      if (Array.isArray(b.lines)) {
+        const want = new Map<string, number>()
+        for (const l of b.lines) {
+          const qty = Math.round(Number(l.qty) || 0)
+          if (!l.productId || qty < 0) continue
+          want.set(l.productId, (want.get(l.productId) || 0) + qty)
+        }
+        for (const [pid, q] of want) if (q === 0) want.delete(pid)
+        if (want.size === 0) throw badRequest('an order needs at least one line — cancel it instead')
+        const had = new Map(before.map((l) => [l.product_id, l]))
+        const shortages = []
+        const rows = []
+        for (const [pid, qty] of want) {
+          const p = db.prepare('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL').get(pid, req.auth.workspaceId)
+          const old = had.get(pid)
+          if (!p || (!p.active && !old)) { shortages.push({ product_id: pid, requested: qty, available: 0, reason: 'unavailable' }); continue }
+          const extra = qty - (old?.qty || 0)
+          const available = p.on_hand - p.reserved
+          if (extra > 0 && available < extra) shortages.push({ product_id: pid, sku: p.sku, requested: qty, available: available + (old?.qty || 0) })
+          rows.push({ p, qty, old })
+        }
+        if (shortages.length) throw conflict('STOCK_SHORTAGE', 'one or more lines exceed available stock', { shortages })
+
+        const bump = db.prepare('UPDATE products SET reserved = MAX(0, reserved + ?) WHERE id = ?')
+        const mv = db.prepare(`
+          INSERT INTO inventory_movements (id, workspace_id, product_id, kind, reserved_delta, ref_type, ref_id, performed_by, note)
+          VALUES (?, ?, ?, ?, ?, 'order', ?, ?, 'order changed')
+        `)
+        const move = (pid: string, delta: number) => {
+          if (!delta) return
+          bump.run(delta, pid)
+          mv.run(uid(), req.auth.workspaceId, pid, delta > 0 ? 'reserve' : 'release', delta, o.id, req.auth.userId)
+        }
+        for (const l of before) if (!want.has(l.product_id)) { move(l.product_id, -l.qty); changes.push({ sku: l.sku, from: l.qty, to: 0 }) }
+        for (const { p, qty, old } of rows) {
+          move(p.id, qty - (old?.qty || 0))
+          if (qty !== (old?.qty || 0)) changes.push({ sku: p.sku, from: old?.qty || 0, to: qty })
+        }
+
+        db.prepare('DELETE FROM order_lines WHERE order_id = ?').run(o.id)
+        const ins = db.prepare(`
+          INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `)
+        let subtotal = 0, vatTotal = 0, total = 0
+        for (const { p, qty, old } of rows) {
+          const price = old ? old.unit_price : p.sale_price
+          const vat = old ? old.vat_rate : p.vat_rate
+          const lineTotal = money(price * qty)
+          const sub = lineTotal / (1 + vat / 100)
+          subtotal += sub; vatTotal += lineTotal - sub; total += lineTotal
+          ins.run(uid(), o.id, p.id, old ? old.sku : p.sku, old ? old.name_at_purchase : p.name, qty, price, vat, lineTotal)
+        }
+        if (isClient && rules.minOrder > 0 && money(total) < rules.minOrder)
+          throw unprocessable('BELOW_MINIMUM', `the minimum order is €${rules.minOrder.toFixed(2)}`, { minimum: rules.minOrder, total: money(total) })
+        db.prepare('UPDATE orders SET subtotal = ?, vat_total = ?, total = ? WHERE id = ?').run(money(subtotal), money(vatTotal), money(total), o.id)
+      }
+      if (deliveryDate !== undefined) db.prepare('UPDATE orders SET delivery_date = ? WHERE id = ?').run(deliveryDate, o.id)
+      if (b.notes !== undefined) db.prepare('UPDATE orders SET notes = ? WHERE id = ?').run(String(b.notes ?? '').trim().slice(0, 500) || null, o.id)
+
+      const after = db.prepare('SELECT total, delivery_date FROM orders WHERE id = ?').get(o.id)!
+      changes = changes.slice(0, 20)
+      orderEvent(o.id, req.auth, { kind: 'edited', fromStage: o.stage, toStage: o.stage, payload: { changes, total_before: o.total, total: after.total, delivery_date: after.delivery_date } })
+      logActivity(req.auth, {
+        kind: 'order.edited',
+        message: Math.abs(after.total - o.total) > 0.004
+          ? `Order ${o.code} changed — €${o.total.toFixed(2)} → €${after.total.toFixed(2)}`
+          : `Order ${o.code} changed`,
+        ref: { type: 'order', id: o.id, code: o.code },
+      })
+      return { order: buildOrder(o.id) }
+    })
+    return result
+  })
+
   // ── POST /orders/:id/approve ── pending → approved
   app.post<{ Params: IdParams }>('/orders/:id/approve', { preHandler: requirePerm('ord.approve') }, async (req) => {
     const o = loadOrder(req)

@@ -12,6 +12,9 @@ import { mzApp, toast as notify } from '../runtime.ts'
 import { printInvoice } from '../invoice-print.ts'
 import { BrandMark, MobileBar, NavScrim, TabBar } from './shared.tsx'
 import { DeliveryDay } from './order-cards.tsx'
+import { lazyScreen } from '../lazy.ts'
+
+const NewOrderModal = lazyScreen(() => import('./new-order.tsx'), 'NewOrderModal')
 import { dayLabel, eur, eur0, fmtDate, hm } from '../format.ts'
 import { t, tn } from '../../i18n.ts'
 import { useOrderFromPush } from '../../native-push.ts'
@@ -32,6 +35,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   const [cartOpen, setCartOpen] = React.useState(false);
   const [toast, setToast] = React.useState(null);
   const [openOrder, setOpenOrder] = React.useState(null);
+  const [editing, setEditing] = React.useState(null);
   useOrderFromPush(orders, setOpenOrder);
   const [openProduct, setOpenProduct] = React.useState(null);
   const [placing, setPlacing] = React.useState(false);
@@ -272,7 +276,8 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         </div>
       )}
 
-      {openOrder && <OrderDetail order={openOrder} role="client" products={products} businesses={[biz]} onClose={() => setOpenOrder(null)} />}
+      {openOrder && <OrderDetail order={orders.find(o => o.id === openOrder.id) || openOrder} role="client" products={products} businesses={[biz]} onClose={() => setOpenOrder(null)} onEdit={mzApp.current?.live ? setEditing : null} />}
+      {editing && <React.Suspense fallback={null}><NewOrderModal products={products} businesses={[biz]} editing={editing} asShop onClose={() => setEditing(null)} /></React.Suspense>}
       {openProduct && <ProductDrawer product={openProduct} onClose={() => setOpenProduct(null)} addToCart={addToCart} cart={cart} products={products} orders={orders} biz={biz} onOpenProduct={setOpenProduct} />}
       {toast && <div className="cp-toast"><Icon name="check" size={13} />{toast}</div>}
     </div>

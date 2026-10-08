@@ -1300,4 +1300,11 @@ export const SQ: Record<string, string> = {
   "Orders every {n} days · nothing for {d} days · ≈{amount} missed": "Porosit çdo {n} ditë · asgjë prej {d} ditësh · ≈{amount} të humbura",
   "Shops that stopped ordering": "Dyqane që ndaluan porositë",
   "{shop}: usually every {n} days, nothing for {d}": "{shop}: zakonisht çdo {n} ditë, asgjë prej {d}",
+  // ── Changing an order before it is invoiced ───────────────────────────
+  "Change order": "Ndrysho porosinë",
+  "Change order {code}": "Ndrysho porosinë {code}",
+  "already approved": "tashmë e aprovuar",
+  "Order {code} updated": "Porosia {code} u përditësua",
+  "Could not change the order": "Porosia nuk u ndryshua",
+  "Could not create the order": "Porosia nuk u krijua",
 }

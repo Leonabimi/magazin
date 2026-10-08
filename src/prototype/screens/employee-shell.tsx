@@ -39,6 +39,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
   const orders = withOutbox<typeof rawOrders[number]>(rawOrders, outboxVer);
   const theme = ROLE_THEME[me.role] || ROLE_THEME.manager;
   const [newOpen, setNewOpen] = React.useState(false);
+  const [editing, setEditing] = React.useState(null);
   // Drivers see their own stops plus ones dispatch hasn't assigned yet.
   const mine = (o) => me.role !== "driver" || !o.driver || o.driver === me.name;
   const myQueue = orders.filter(o => o.stage === theme.from && mine(o));
@@ -145,7 +146,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
       </aside>
 
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
-      {newOpen && <NewOrderModal products={products} businesses={businesses} onClose={() => setNewOpen(false)} />}
+      {(newOpen || editing) && <NewOrderModal products={products} businesses={businesses} editing={editing} onClose={() => { setNewOpen(false); setEditing(null); }} />}
       <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
       <TabBar items={NAV} badges={["tasks"]} active={route} onSelect={id => { setRoute(id); setNavOpen(false); }} onMore={() => setNavOpen(true)} />
       <main className="port-main emp-main-x">
@@ -240,7 +241,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "history" && <AuditLogScreen embedded />}
       </main>
 
-      {open && <OrderDetail order={orders.find(o => o.id === open.id) || open} role={me.role} products={products} businesses={businesses} onClose={() => setOpen(null)} onAdvance={advance} />}
+      {open && <OrderDetail order={orders.find(o => o.id === open.id) || open} role={me.role} products={products} businesses={businesses} onClose={() => setOpen(null)} onAdvance={advance} onEdit={me.role === "manager" && mzApp.current?.live ? setEditing : null} />}
     </div>
   );
 }

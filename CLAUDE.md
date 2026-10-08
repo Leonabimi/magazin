@@ -80,7 +80,10 @@ from a WhatsApp / Viber / email message**: `src/prototype/order-parse.ts` reads
 quantities and product names in Albanian or English ("20 arka peja, dy raki"),
 tolerates typos and uses sizes ("0.5", "1,5L") to pick the right product. Lines
 it is unsure of are marked for a person to check (`screens/new-order.tsx`).
-Clicking a row opens the order detail modal:
+**Change order** (order detail) edits lines, delivery day and note until the
+order is invoiced; a shop can change its own order until it is approved
+(`PATCH /orders/:id`: the stock reservation moves by the difference, lines
+already ordered keep their price). Clicking a row opens the order detail modal:
 
 ![Order detail](docs/screenshots/12-owner-order-detail.png)
 Shows the pipeline stepper (Pending → Approved → Picking → Out → Delivered),
