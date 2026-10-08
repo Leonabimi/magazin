@@ -1,0 +1,47 @@
+# Magazin in production: the app (web + API, one container) behind Caddy,
+# which gets and renews the HTTPS certificate by itself and serves HTTP/2 and
+# HTTP/3. Data lives in the magazin-data volume (database + daily backups).
+#
+#   cp .env.example .env    # then fill it in
+#   docker compose up -d
+#
+# Guide: docs/DEPLOY.md
+services:
+  app:
+    image: ${MAGAZIN_IMAGE:-ghcr.io/leonabimi/magazin:latest}
+    build: ..                       # `docker compose build` builds from this checkout instead
+    restart: unless-stopped
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      CORS_ORIGIN: https://${DOMAIN:?set DOMAIN in .env}
+      TRUST_PROXY: "1"              # real client IPs for the login rate limit
+      SIGNUP: ${SIGNUP:-closed}
+      BACKUP_KEEP: ${BACKUP_KEEP:-30}
+      FCM_SERVICE_ACCOUNT: ${FCM_SERVICE_ACCOUNT:-}
+      APNS_KEY: ${APNS_KEY:-}
+      APNS_KEY_ID: ${APNS_KEY_ID:-}
+      APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+      APNS_TOPIC: ${APNS_TOPIC:-app.magazin.distribution}
+    volumes:
+      - magazin-data:/data
+    expose: ["3001"]
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+
+volumes:
+  magazin-data:
+  caddy-data:
+  caddy-config:

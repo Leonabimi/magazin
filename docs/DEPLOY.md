@@ -1,0 +1,154 @@
+# Putting Magazin in production
+
+This guide gets Magazin running at your own address (for example
+`https://app.yourcompany.com`) for real distributors. It covers the server,
+the domain, HTTPS, updates, backups and monitoring. It takes about an hour
+the first time.
+
+**What runs where.** One small Linux server runs two containers:
+- **app**: the web app, the API and the SQLite database.
+- **caddy**: HTTPS in front of the app.
+
+The phone and desktop apps connect to the same address.
+
+```
+phones / desktop / browsers ──HTTPS──▶ caddy (TLS, HTTP/2+3) ──▶ app :3001 ──▶ /data (database + daily backups)
+```
+
+## 1. What to buy
+
+| | Suggestion | Cost |
+|---|---|---|
+| Server | [Hetzner Cloud](https://www.hetzner.com/cloud) **CX22** (2 vCPU, 4 GB), Ubuntu 24.04, Germany (closest to Kosovo). DigitalOcean or AWS Lightsail work the same. | ≈ €4–6 / month |
+| Server backups | Turn on Hetzner **Backups** when you create the server: daily snapshots of the whole machine. | +20% |
+| Domain | Any registrar. [Cloudflare Registrar](https://www.cloudflare.com/products/registrar/) sells at cost and includes DNS. | ≈ €10 / year |
+
+One CX22 serves dozens of distributors. Move up a size when the CPU graph in
+the Hetzner console stays above about 60%.
+
+## 2. Domain and server
+
+1. **Create the server.** Choose Ubuntu 24.04 and add your SSH key; never use password login.
+   Under **Firewalls**, allow only TCP 22, 80, 443 and UDP 443.
+2. **Point the domain at it.** Create a DNS **A record** `app` → the server's IPv4, and an
+   **AAAA record** → its IPv6. With Cloudflare DNS, leave the proxy (orange cloud) **off**, because Caddy
+   gets the certificate itself.
+3. **Prepare the server** (as root over SSH):
+   ```sh
+   apt update && apt -y upgrade && apt -y install unattended-upgrades
+   curl -fsSL https://get.docker.com | sh
+   ```
+   `unattended-upgrades` installs Ubuntu security fixes by itself.
+
+## 3. Start Magazin
+
+The server needs only the `deploy/` folder: `docker-compose.yml`, `Caddyfile` and
+`.env.example`. The app arrives as a ready-made image that GitHub builds on every
+change to `main`.
+
+```sh
+mkdir -p /opt/magazin && cd /opt/magazin
+# copy deploy/docker-compose.yml, deploy/Caddyfile and deploy/.env.example here (scp, or git clone)
+cp .env.example .env && nano .env        # DOMAIN, ACME_EMAIL, JWT_SECRET (openssl rand -base64 48)
+```
+
+The image is private, so the server needs read access once. On GitHub, go to **Settings → Developer
+settings → Personal access tokens** and create a classic token with only `read:packages`. Then:
+
+```sh
+echo <token> | docker login ghcr.io -u <your-github-username> --password-stdin
+docker compose up -d
+docker compose logs -f        # Caddy reports the certificate; Ctrl+C to leave
+```
+
+Open `https://app.yourcompany.com`. You should see the sign-in screen, with a padlock.
+
+To build on the server instead of using the GitHub image, run `docker compose build`
+in a checkout of the repository.
+
+## 4. Set up a distributor
+
+Sign-up is **closed** in production, so strangers can't create workspaces. You create each
+distributor:
+
+```sh
+docker compose exec app npm run create-owner -- owner@distributor.com "Owner Name" "Distributor sh.p.k."
+```
+
+The command prints a temporary password. The owner signs in, changes it, and then:
+
+1. **Workspace settings:** company name, NUI, address (routes start there), IBAN.
+2. **Products → Import** the catalog from Excel/CSV.
+3. **Businesses:** add the shops, then **Portal logins** for each shop.
+4. **Team:** invite the manager, finance, warehouse and drivers.
+
+If someone forgets their password, the owner resets staff and shop passwords in the app. An owner who
+forgets theirs: `docker compose exec app npm run reset-password -- owner@distributor.com`.
+
+**Demo data for testers:** `docker compose exec app npm run demo:kosovo` adds the Kosovo demo
+workspace. All of its logins use one published password, so run it on a separate test server, not on
+the server real distributors use.
+
+## 5. Phone and desktop apps
+
+In GitHub, go to **Settings → Secrets and variables → Actions → Variables** and set:
+- `MZ_API_URL` = `https://app.yourcompany.com/api`
+- `MZ_DEMO` = `0`
+
+From then on, the Android app built by GitHub opens straight on your server, with no address to type.
+The desktop apps ask for the address once. Store releases: `docs/MOBILE.md`.
+
+## 6. Updates
+
+Merging to `main` runs the tests and publishes a new image. On the server:
+
+```sh
+cd /opt/magazin && docker compose pull && docker compose up -d
+```
+
+The update restarts the app in a few seconds. Sessions and data stay; database changes apply by
+themselves on start. To pin a version, tag a release (`v1.2.0`) and set
+`MAGAZIN_IMAGE=ghcr.io/leonabimi/magazin:1.2.0` in `.env`.
+
+## 7. Backups
+
+- **Every day** the app writes a consistent copy of the database to `/data/backups`, keeping
+  `BACKUP_KEEP` (30) copies. These are on the same server.
+- **Off the server:** Hetzner Backups (step 1) snapshot the whole machine daily. Also pull a copy now and
+  then:
+  ```sh
+  docker compose cp app:/data/backups ./backups-$(date +%F)
+  ```
+- **Restore:** stop the app, copy a backup over `/data/magazin.db`, and start it again:
+  ```sh
+  docker compose stop app
+  docker compose cp ./magazin-2026-10-08.db app:/data/magazin.db
+  docker compose start app
+  ```
+
+## 8. Monitoring
+
+- **Uptime:** a free [UptimeRobot](https://uptimerobot.com) check on `https://app.yourcompany.com/api/health`
+  every 5 minutes, emailing you when it fails.
+- **Logs:** `docker compose logs --since 1h app`. They are kept to about 50 MB per container.
+- **Server load:** the Hetzner console graphs CPU, disk and traffic.
+
+## 9. Security in place
+
+| Area | What is done |
+|---|---|
+| Transport | HTTPS only (HTTP redirects), HSTS for a year, TLS 1.2/1.3, certificates renewed automatically |
+| Browser | Strict Content-Security-Policy, `nosniff`, no framing (`frame-ancestors 'none'`), `strict-origin-when-cross-origin` referrers |
+| Accounts | Argon2id password hashing, login rate limit and lockout, sessions end on password change, closed sign-up |
+| Data | Every query is scoped to the signed-in workspace (tested in `backend/test/tenancy.test.ts`); shops see only their own business |
+| Server | The app container runs as a non-root user; only ports 22/80/443 open; Ubuntu security updates install automatically |
+| Code | CI runs the tests and fails on known high-severity vulnerabilities (`npm audit`); Dependabot opens weekly update PRs |
+
+## 10. Performance
+
+- Responses are compressed (zstd/gzip) and served over HTTP/2 and HTTP/3.
+- Hashed app files are cached for a year, so returning visitors download almost nothing.
+- The first download on a phone is about 155 kB gzip; screens load when first opened.
+- Order lists sync incrementally: only changes since the last sync.
+- SQLite in WAL mode handles many readers and one writer comfortably for this workload. When one
+  server holds hundreds of busy distributors, plan a move to PostgreSQL.

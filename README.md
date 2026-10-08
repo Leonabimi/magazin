@@ -49,10 +49,17 @@ listed in `e2e/report/SUMMARY.md`. See `e2e/README.md`.
 
 ## Deploy (one server)
 
+`deploy/` runs Magazin behind Caddy, which handles HTTPS automatically:
+
 ```sh
-docker build -t magazin .
-docker run -d -p 3001:3001 -v magazin-data:/data -e JWT_SECRET="$(openssl rand -base64 48)" magazin
+cd deploy && cp .env.example .env   # DOMAIN, ACME_EMAIL, JWT_SECRET
+docker compose up -d
+docker compose exec app npm run create-owner -- owner@distributor.com "Name" "Company"
 ```
+
+The step-by-step guide is in **`docs/DEPLOY.md`**. It covers the server, domain, updates, backups,
+monitoring and security. Sign-up is closed in production. GitHub publishes the image
+(`ghcr.io/<owner>/magazin`) on every push to `main`.
 
 The API serves the built web app at `/` and itself at `/api`. Put it behind
 HTTPS. The image is a client build (`VITE_DEMO=0`), so it has no demo

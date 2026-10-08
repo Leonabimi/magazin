@@ -132,7 +132,7 @@ export async function buildApp({
       root: webDist, index: false, cacheControl: false,
       // Hashed bundles never change; the shell and service worker must revalidate.
       setHeaders: (res, path) => {
-        res.setHeader('cache-control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache')
+        res.header('cache-control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache')
       },
     })
   }
