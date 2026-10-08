@@ -338,7 +338,13 @@ get 40 px controls from the `(pointer: coarse)` block in
 ```sh
 cd e2e && WEB_URL=http://localhost:5173 node responsive-audit.mjs
 ONLY=phone,tablet ROLES=owner,client node responsive-audit.mjs   # a subset
+BROWSER=webkit node responsive-audit.mjs                         # Safari's engine (iPhone/iPad)
 ```
+
+WebKit needs `npx playwright install webkit` and its system libraries
+(`sudo npx playwright install-deps`). Without sudo, set
+`PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1` and unpack any missing `.so`
+(`apt-get download` + `dpkg -x`) into WebKit's `minibrowser-wpe/sys/lib`.
 
 App unit tests (message parsing, insights) run with `npm test` (node --test).
 

@@ -8,12 +8,14 @@
 //   node responsive-audit.mjs                     # http://localhost:3002
 //   WEB_URL=http://localhost:5173 node responsive-audit.mjs
 //   ONLY=phone,desktop ROLES=owner,driver node responsive-audit.mjs
-import { chromium } from '@playwright/test'
+//   BROWSER=webkit node responsive-audit.mjs       # Safari's engine (iPhone, iPad, Mac)
+import { chromium, webkit } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 const BASE = process.env.WEB_URL || 'http://localhost:3002'
-const OUT = new URL('./report/responsive/', import.meta.url).pathname
-mkdirSync(OUT, { recursive: true })
+const ENGINE = process.env.BROWSER === 'webkit' ? webkit : chromium
+const OUT = new URL(`./report/responsive/${process.env.BROWSER === 'webkit' ? 'webkit-' : ''}`, import.meta.url).pathname
+mkdirSync(new URL('./report/responsive/', import.meta.url).pathname, { recursive: true })
 const PW = 'Dardania-2026'
 const D = '@dardania-demo.com'
 
@@ -135,7 +137,7 @@ const inspect = (page, touch, width) => page.evaluate(({ touch, width }) => {
 const findings = []
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
-const browser = await chromium.launch({ args: ['--no-sandbox'] })
+const browser = await ENGINE.launch(ENGINE === chromium ? { args: ['--no-sandbox'] } : {})
 for (const vp of VIEWPORTS) {
   for (const role of ROLES) {
     const ctx = await browser.newContext({
