@@ -31,7 +31,7 @@ function LiveInvoices({ invoices, onRefresh }) {
     if (status !== "void" && status !== "paid") status = paid > 0 ? "partial" : (i.overdue ? "overdue" : "open");
     return {
       id: i.id, code: i.code, orderId: i.order_id, orderCode: i.order_code,
-      customer: i.business_name || "—",
+      customer: i.business_name || "—", email: i.business_email || "",
       issued: i.issue_date, due: i.due_date,
       subtotal: Number(i.subtotal) || 0, vat: Number(i.vat_total) || 0,
       total, paid, balance: total - paid, status, raw: i,
@@ -162,6 +162,27 @@ function PaymentModal({ inv, onClose, onDone }) {
   );
 }
 
+/** A ready-to-send email about one invoice, opened in the person's own mail app. */
+function invoiceMailto(inv, supplier: string) {
+  const subject = `Invoice ${inv.code}${supplier ? ` from ${supplier}` : ""}`;
+  const due = inv.balance > 0
+    ? `Balance due: ${eur(inv.balance)} by ${fmtDate(inv.due)}.`
+    : "This invoice is paid in full. Thank you!";
+  const body = [
+    `Hello ${inv.customer},`,
+    "",
+    `Here are the details of invoice ${inv.code}${inv.orderCode ? ` for order ${inv.orderCode}` : ""}:`,
+    `Total: ${eur(inv.total)} (VAT included)`,
+    due,
+    "",
+    "You can download the PDF any time from the Invoices screen of your Magazin app.",
+    "",
+    "Thank you,",
+    supplier,
+  ].join("\n");
+  return `mailto:${encodeURIComponent(inv.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
 function LiveInvoiceDoc({ inv, onClose, onPay, onVoid }) {
   return (
     <div className="modal-bg" onClick={onClose}>
@@ -193,6 +214,7 @@ function LiveInvoiceDoc({ inv, onClose, onPay, onVoid }) {
           <div style={{ display: "flex", gap: 8 }}>
             <button className="btn" onClick={onClose}>Close</button>
             <button className="btn" onClick={() => printInvoice(inv.id, String(mzApp.current?.user?.company || "")).catch(ex => toast(ex.message || "Could not print the invoice", { kind: "danger" }))}><Icon name="download" size={12} />Print / PDF</button>
+            {inv.email && inv.status !== "void" && <a className="btn" href={invoiceMailto(inv, String(mzApp.current?.user?.company || ""))}><Icon name="msg" size={12} />Email customer</a>}
             {inv.status !== "paid" && inv.status !== "void" && inv.paid === 0 && (
               <button className="btn" onClick={onVoid}><Icon name="x" size={12} />Void</button>
             )}

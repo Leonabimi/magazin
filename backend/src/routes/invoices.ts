@@ -36,7 +36,7 @@ function outInvoice(row: Row) {
 }
 
 const JOINED = `
-  SELECT i.*, b.name AS business_name, o.code AS order_code
+  SELECT i.*, b.name AS business_name, b.email AS business_email, o.code AS order_code
   FROM invoices i JOIN businesses b ON b.id = i.business_id
   LEFT JOIN orders o ON o.id = i.order_id
   WHERE i.workspace_id = ?
