@@ -165,6 +165,16 @@ try {
   await shot('client-invoice-print')
   await device.shell('input keyevent KEYCODE_BACK')
   await p.waitForTimeout(1000)
+
+  step('the app in Albanian (shqip)')
+  await p.evaluate(() => localStorage.setItem('mz_lang', 'sq'))
+  await p.reload()
+  await p.waitForSelector('.tabbar', { timeout: 30000 })
+  await p.waitForTimeout(1500)
+  const tabs = await p.locator('.tab .tab-lbl').allInnerTexts()
+  check(tabs.includes('Katalogu') && tabs.includes('Porositë'), `tab bar in Albanian (${tabs.join(', ')})`)
+  await shot('client-albanian')
+  await p.evaluate(() => localStorage.setItem('mz_lang', 'en'))
 } catch (e) {
   failures.push(String(e?.message || e).split('\n')[0])
   console.error(e)
