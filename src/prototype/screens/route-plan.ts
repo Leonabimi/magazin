@@ -3,6 +3,8 @@
 
 import * as React from 'react'
 import { t } from '../../i18n.ts'
+import { fold } from '../format.ts'
+import { mzApp } from '../runtime.ts'
 
 export type LatLng = [number, number]
 
@@ -37,6 +39,8 @@ function jitter(seed: string, [lat, lng]: LatLng): LatLng {
 
 async function cityCoords(city: string): Promise<LatLng | null> {
   const k = (city || '').trim().toLowerCase();
+  const known = Object.keys(CITY).find(c => fold(c) === fold(k));
+  if (known) return CITY[known];
   if (CITY[k]) return CITY[k];
   if (geoCache.has(k)) return geoCache.get(k) ?? null;
   try {
@@ -53,7 +57,17 @@ function km(a: LatLng, b: LatLng) {
   return 2 * R * Math.asin(Math.sqrt(s));
 }
 
-export interface RouteStop { id: string; name: string; city: string; seed: string; address?: string }
+export interface RouteStop { id: string; name: string; city: string; seed: string; address?: string; ids?: string[] }
+
+/** One stop per shop: orders for the same business are delivered together (ids lists them). */
+export function groupStops<S extends RouteStop>(stops: S[]): S[] {
+  const by = new Map<string, S>();
+  for (const s of stops) {
+    const g = by.get(s.seed);
+    if (g) g.ids!.push(s.id); else by.set(s.seed, { ...s, ids: [s.id] });
+  }
+  return [...by.values()];
+}
 
 /** A delivery stop for an order, with the shop's street address when the business has one. */
 export function orderStop(o: { id: string; clientId?: string; client: { name: string; city: string } }, businesses?: { id: string; name: string; address?: string }[]): RouteStop {
@@ -65,8 +79,18 @@ export interface PlannedRoute {
   path: LatLng[]; km: number; minutes: number; road: boolean;
 }
 
-// Depot = the city most of this workspace's clients are in.
+// The company's address (Settings), as signed-in data; routes start and end there.
+const companyAddress = (): string => String(mzApp.current?.user?.companyAddress || '').trim();
+
+// Depot = the town in the company's address, else the address itself (looked up
+// on the map), else the town most of this workspace's clients are in.
 export function depotCity(cities: string[]) {
+  const addr = companyAddress();
+  if (addr) {
+    const f = fold(addr);
+    const town = Object.keys(CITY).filter(k => f.includes(fold(k))).sort((a, b) => b.length - a.length)[0];
+    return town ? town.charAt(0).toUpperCase() + town.slice(1) : addr;
+  }
   const n = new Map<string, number>();
   cities.forEach(c => n.set(c, (n.get(c) || 0) + 1));
   return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || 'Prishtinë';
@@ -78,7 +102,7 @@ const STOP_MINUTES = 8;
 export async function planRoute(stops: RouteStop[], depotName: string): Promise<PlannedRoute | null> {
   const depot = await cityCoords(depotName);
   if (!depot) return null;
-  const located = (await Promise.all(stops.map(async s => {
+  const located = (await Promise.all(groupStops(stops).map(async s => {
     const c = await cityCoords(s.city);
     return c ? { ...s, at: jitter(s.seed, c) } : null;
   }))).filter(Boolean) as (RouteStop & { at: LatLng })[];
@@ -134,7 +158,8 @@ const target = (s: { at: LatLng; address?: string; city?: string }) =>
 /** Google Maps turn-by-turn link for the whole route: from where the driver is, through the stops, back to the warehouse. */
 export function googleMapsUrl(route: PlannedRoute) {
   const way = route.stops.map(target).join('|');
-  return `https://www.google.com/maps/dir/?api=1&destination=${p(route.depot)}&waypoints=${encodeURIComponent(way)}&travelmode=driving`;
+  const home = companyAddress() || p(route.depot);
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(home)}&waypoints=${encodeURIComponent(way)}&travelmode=driving`;
 }
 export function googleMapsStopUrl(stop: { at: LatLng; address?: string; city?: string }) {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(target(stop))}&travelmode=driving`;

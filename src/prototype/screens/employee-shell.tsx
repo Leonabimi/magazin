@@ -15,7 +15,8 @@ import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox, TabBar } from '
 import { CatIcon } from './products.tsx'
 import { AuditLogScreen } from './audit.tsx'
 import { RouteMap } from './route-map.tsx'
-import { depotCity, fmtDuration, googleMapsStopUrl, googleMapsUrl, orderStop, usePlannedRoute } from './route-plan.ts'
+import { depotCity, fmtDuration, googleMapsStopUrl, googleMapsUrl, groupStops, orderStop, usePlannedRoute } from './route-plan.ts'
+import type { RouteStop } from './route-plan.ts'
 import { displayName, eur, eur0, fmtDate, initials, int, km, matches } from '../format.ts'
 import { t, tn } from '../../i18n.ts'
 import { useOrderFromPush } from '../../native-push.ts'
@@ -456,12 +457,13 @@ function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
   const route = usePlannedRoute(stops, depot);
   const byId = new Map<string, Order>(orders.map(o => [o.id, o]));
   const items = orders.reduce((n, o) => n + o.items, 0);
+  const groups: RouteStop[] = route ? route.stops : groupStops(stops);
 
   if (orders.length === 0) return <PortEmpty icon="truck" title={t("No stops right now")} body={t("Picked orders assigned to you (or not yet assigned) show up here as a route.")} />;
   return (
     <div className="drv-route">
       <div className="drv-summary">
-        <div><span className="lbl">{t("Stops")}</span><b className="tnum">{orders.length}</b></div>
+        <div><span className="lbl">{t("Stops")}</span><b className="tnum">{groups.length}</b></div>
         <div><span className="lbl">{t("Items")}</span><b className="tnum">{items}</b></div>
         <div><span className="lbl">{t("Distance")}</span><b className="tnum">{route ? km(route.km) : "…"}</b></div>
         <div><span className="lbl">{t("Drive + stops")}</span><b className="tnum">{route ? fmtDuration(route.minutes) : "…"}</b></div>
@@ -473,24 +475,33 @@ function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
       {route && !route.road && <div className="fmeta">{t("Road routing unavailable — showing straight-line estimate.")}</div>}
       <ol className="drv-stops">
         <li className="drv-stop drv-depot"><span className="route-stop-n"><Icon name="boxes" size={12} /></span><div style={{ flex: 1 }}><b>{t("Warehouse")}</b><div className="drv-sub">{t("Start")} · {depot}</div></div></li>
-        {(route ? route.stops : stops).map((s, i) => {
-          const o = byId.get(s.id);
-          if (!o) return null;
+        {groups.map((s, i) => {
+          const os = (s.ids || [s.id]).map(id => byId.get(id)).filter(Boolean) as Order[];
+          if (!os.length) return null;
+          const o = os[0], one = os.length === 1;
           const phone = businesses?.find(b => b.id === o.clientId || b.name === o.client.name)?.phone;
           return (
             <li key={s.id} className="drv-stop">
               <span className="route-stop-n">{i + 1}</span>
-              <div style={{ flex: 1, minWidth: 0 }} onClick={() => onOpen(o)} role="button">
-                <b>{o.client.name}</b>
-                {s.address && <div className="drv-sub">{s.address}</div>}
-                <div className="drv-sub">{o.client.city} · <span className="mono">{o.id}</span> · {tn(o.items, "1 item", "{n} items")} · {eur(o.total)}</div>
-                {o.notes && <div className="ocard-note"><Icon name="book" size={12} /><span>{o.notes}</span></div>}
-                {!o.driver && <Pill kind="warn">{t("Unassigned")}</Pill>}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div onClick={() => one && onOpen(o)} role={one ? "button" : undefined}>
+                  <b>{o.client.name}</b>
+                  {s.address && <div className="drv-sub">{s.address}</div>}
+                  <div className="drv-sub">{o.client.city}{one ? <> · <span className="mono">{o.id}</span> · {tn(o.items, "1 item", "{n} items")} · {eur(o.total)}</> : <> · {tn(os.length, "1 order", "{n} orders")} · {eur(os.reduce((n, x) => n + x.total, 0))}</>}</div>
+                </div>
+                {os.map(x => (
+                  <div key={x.id} className={one ? undefined : "drv-order"}>
+                    {!one && <div className="drv-order-row" onClick={() => onOpen(x)} role="button"><span className="mono">{x.id}</span> · {tn(x.items, "1 item", "{n} items")} · {eur(x.total)}
+                      <button className="btn-accent btn btn-sm" onClick={e => { e.stopPropagation(); onDeliver(x.id); }}><Icon name="check" size={11} />{t("Delivered")}</button></div>}
+                    {x.notes && <div className="ocard-note"><Icon name="book" size={12} /><span>{x.notes}</span></div>}
+                    {!x.driver && <Pill kind="warn">{t("Unassigned")}</Pill>}
+                  </div>
+                ))}
               </div>
               <div className="drv-actions">
                 {phone && <a className="btn btn-sm" href={`tel:${phone.replace(/[^\d+]/g, "")}`} aria-label={t("Call {name}", { name: o.client.name })}><Icon name="phone" size={11} />{t("Call")}</a>}
-                {"at" in s && <a className="btn btn-sm" href={googleMapsStopUrl(s)} target="_blank" rel="noreferrer"><Icon name="chevron" size={11} />{t("Directions")}</a>}
-                <button className="btn-accent btn btn-sm" onClick={() => onDeliver(o.id)}><Icon name="check" size={11} />{t("Delivered")}</button>
+                {"at" in s && <a className="btn btn-sm" href={googleMapsStopUrl(s as RouteStop & { at: [number, number] })} target="_blank" rel="noreferrer"><Icon name="chevron" size={11} />{t("Directions")}</a>}
+                {one && <button className="btn-accent btn btn-sm" onClick={() => onDeliver(o.id)}><Icon name="check" size={11} />{t("Delivered")}</button>}
               </div>
             </li>
           );

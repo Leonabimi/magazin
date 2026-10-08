@@ -24,7 +24,7 @@ const membersForUser = db.prepare<[string], MemberRow & { workspace_name: string
   ORDER BY CASE wm.member_type WHEN 'owner' THEN 0 WHEN 'employee' THEN 1 ELSE 2 END
 `)
 const businessById = db.prepare('SELECT * FROM businesses WHERE id = ?')
-const workspaceById = db.prepare<[string], { id: string; name: string }>('SELECT * FROM workspaces WHERE id = ?')
+const workspaceById = db.prepare<[string], { id: string; name: string; address: string | null }>('SELECT * FROM workspaces WHERE id = ?')
 const memberById = db.prepare<[string], MemberRow>('SELECT * FROM workspace_members WHERE id = ?')
 
 /** What the app needs to know about the workspace's country (VAT choices, tax id label). */
@@ -46,7 +46,7 @@ function meBundle(member: MemberRow) {
   }
   return {
     user: { id: user.id, name: user.name, email: user.email, phone: user.phone || '' },
-    workspace: { id: workspace.id, name: workspace.name, ...countryInfo(workspace.id) },
+    workspace: { id: workspace.id, name: workspace.name, address: workspace.address || '', ...countryInfo(workspace.id) },   // address: where routes start
     role: roleKey,
     roleName: isRoleKey(roleKey) ? ROLE_NAMES[roleKey] : roleKey,
     memberType: member.member_type,

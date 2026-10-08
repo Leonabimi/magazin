@@ -144,7 +144,9 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
 
 function DriverRouteCard({ driver, stops, depot, businesses, onOpen }) {
   const route = usePlannedRoute(stops.map(o => orderStop(o, businesses)), depot);
-  const ordered = route ? route.stops.map(s => stops.find(o => o.id === s.id)).filter(Boolean) : stops;
+  // Route order; a shop with several orders is one stop, its orders listed together.
+  const ordered = route ? route.stops.flatMap(s => (s.ids || [s.id]).map(id => stops.find(o => o.id === id))).filter(Boolean) : stops;
+  const shops = new Set(stops.map(o => o.clientId || o.client.name)).size;
   return (
     <div className="dispatch-route dsp-card">
       <div className="dispatch-route-hd">
@@ -152,7 +154,7 @@ function DriverRouteCard({ driver, stops, depot, businesses, onOpen }) {
           <div className="role-av" style={{ background: driver.color, width: 38, height: 38, borderRadius: 10, fontSize: 12 }}>{initials(driver.name)}</div>
           <div>
             <div style={{ fontWeight: 600, fontSize: 14 }}>{driver.name}</div>
-            <div style={{ fontSize: 12.5, color: "var(--ink-3)" }}>{tn(stops.length, "1 stop", "{n} stops")}{route ? ` · ${km(route.km)} · ${fmtDuration(route.minutes)}` : ` · ${t("planning…")}`}</div>
+            <div style={{ fontSize: 12.5, color: "var(--ink-3)" }}>{tn(shops, "1 stop", "{n} stops")}{route ? ` · ${km(route.km)} · ${fmtDuration(route.minutes)}` : ` · ${t("planning…")}`}</div>
           </div>
         </div>
         {route && <a className="btn btn-sm" href={googleMapsUrl(route)} target="_blank" rel="noreferrer"><Icon name="truck" size={11} />{t("Open in Maps")}</a>}
