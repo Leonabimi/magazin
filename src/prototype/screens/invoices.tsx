@@ -6,11 +6,12 @@
 
 import * as React from 'react'
 import api from '../../api.ts'
+import type { WorkspaceInfo } from '../../api.ts'
 import { computeOrderTotals } from '../data.tsx'
 import { BrandMark, EmptyState, FormField, Modal, PageHead } from './shared.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { current, mzApp, toast } from '../runtime.ts'
-import { daysBetween, eur, eur0, fmtDate } from '../format.ts'
+import { daysBetween, eur, eur0, fmtDate, groupIban } from '../format.ts'
 import { downloadCsv, printInvoice } from '../invoice-print.ts'
 
 function InvoicesScreen({ orders, setOrders, invoices: liveInvoices = [], live = false, onRefresh }) {
@@ -20,6 +21,8 @@ function InvoicesScreen({ orders, setOrders, invoices: liveInvoices = [], live =
 
 // ── Live ────────────────────────────────────────────────────────────────
 function LiveInvoices({ invoices, onRefresh }) {
+  const [company, setCompany] = React.useState<WorkspaceInfo | null>(null);
+  React.useEffect(() => { api.workspace().then(setCompany).catch(() => {}); }, []);
   const [tab, setTab] = React.useState("all");
   const [openInv, setOpenInv] = React.useState(null);
   const [payFor, setPayFor] = React.useState(null);
@@ -32,6 +35,7 @@ function LiveInvoices({ invoices, onRefresh }) {
     return {
       id: i.id, code: i.code, orderId: i.order_id, orderCode: i.order_code,
       customer: i.business_name || "—", email: i.business_email || "",
+      customerVat: i.business_vat_id || "", customerAddress: [i.business_address, i.business_city].filter(Boolean).join(", "),
       issued: i.issue_date, due: i.due_date,
       subtotal: Number(i.subtotal) || 0, vat: Number(i.vat_total) || 0,
       total, paid, balance: total - paid, status, raw: i,
@@ -121,7 +125,7 @@ function LiveInvoices({ invoices, onRefresh }) {
       )}
     </div>
 
-    {openInv && <LiveInvoiceDoc inv={openInv} onClose={() => setOpenInv(null)} onPay={() => { setPayFor(openInv); setOpenInv(null); }} onVoid={async () => {
+    {openInv && <LiveInvoiceDoc inv={openInv} company={company} onClose={() => setOpenInv(null)} onPay={() => { setPayFor(openInv); setOpenInv(null); }} onVoid={async () => {
       try { await api.voidInvoice(openInv.id); toast(`${openInv.code} voided`, { kind: "warn" }); setOpenInv(null); onRefresh?.(); }
       catch (ex) { toast(ex.message || "Void failed", { kind: "danger" }); }
     }} />}
@@ -183,15 +187,24 @@ function invoiceMailto(inv, supplier: string) {
   return `mailto:${encodeURIComponent(inv.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-function LiveInvoiceDoc({ inv, onClose, onPay, onVoid }) {
+function LiveInvoiceDoc({ inv, company, onClose, onPay, onVoid }: { inv: any; company: WorkspaceInfo | null; onClose: () => void; onPay: () => void; onVoid: () => void }) {
+  const supplier = company?.name || String(mzApp.current?.user?.company || "Your company");
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="inv-doc" onClick={e => e.stopPropagation()}>
         <div className="inv-doc-hd">
           <div>
             <div style={{ marginBottom: 8 }}><BrandMark size={40} /></div>
-            <div style={{ fontWeight: 700, fontSize: 16 }}>{mzApp.current?.user?.company || "Your company"}</div>
-            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>Add your address and VAT number in Workspace settings</div>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>{supplier}</div>
+            {company?.vat_id || company?.address ? (
+              <div className="inv-doc-party">
+                {company.vat_id && <span>NIF {company.vat_id}</span>}
+                {company.address && <span>{company.address}</span>}
+                {(company.phone || company.email) && <span>{[company.phone, company.email].filter(Boolean).join(" · ")}</span>}
+              </div>
+            ) : (
+              <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>Add your address and tax ID in Workspace settings</div>
+            )}
           </div>
           <div style={{ textAlign: "right" }}>
             <div style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-3)" }}>Invoice</div>
@@ -202,6 +215,12 @@ function LiveInvoiceDoc({ inv, onClose, onPay, onVoid }) {
         <div className="inv-doc-billto">
           <div style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-3)" }}>Bill to</div>
           <div style={{ fontWeight: 600, fontSize: 15, marginTop: 4 }}>{inv.customer}</div>
+          {(inv.customerVat || inv.customerAddress) && (
+            <div className="inv-doc-party">
+              {inv.customerVat && <span>NIF {inv.customerVat}</span>}
+              {inv.customerAddress && <span>{inv.customerAddress}</span>}
+            </div>
+          )}
         </div>
         <div className="inv-doc-totals" style={{ marginTop: 20 }}>
           <div><span>Subtotal</span><span className="tnum">{eur(inv.subtotal)}</span></div>
@@ -210,11 +229,11 @@ function LiveInvoiceDoc({ inv, onClose, onPay, onVoid }) {
           <div className="grand"><span>Balance due</span><span className="tnum">{eur(inv.balance)}</span></div>
         </div>
         <div className="inv-doc-foot">
-          <div style={{ fontSize: 12, color: "var(--ink-3)" }}>Payment terms: NET 30</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{company?.iban ? <>Bank transfer · <span className="mono">IBAN {groupIban(company.iban)}</span></> : "Payment terms: NET 30"}</div>
           <div style={{ display: "flex", gap: 8 }}>
             <button className="btn" onClick={onClose}>Close</button>
-            <button className="btn" onClick={() => printInvoice(inv.id, String(mzApp.current?.user?.company || "")).catch(ex => toast(ex.message || "Could not print the invoice", { kind: "danger" }))}><Icon name="download" size={12} />Print / PDF</button>
-            {inv.email && inv.status !== "void" && <a className="btn" href={invoiceMailto(inv, String(mzApp.current?.user?.company || ""))}><Icon name="msg" size={12} />Email customer</a>}
+            <button className="btn" onClick={() => printInvoice(inv.id, supplier).catch(ex => toast(ex.message || "Could not print the invoice", { kind: "danger" }))}><Icon name="download" size={12} />Print / PDF</button>
+            {inv.email && inv.status !== "void" && <a className="btn" href={invoiceMailto(inv, supplier)}><Icon name="msg" size={12} />Email customer</a>}
             {inv.status !== "paid" && inv.status !== "void" && inv.paid === 0 && (
               <button className="btn" onClick={onVoid}><Icon name="x" size={12} />Void</button>
             )}
@@ -318,7 +337,7 @@ function InvoicePreview({ inv, onClose }) {
           <div>
             <div style={{ marginBottom: 8 }}><BrandMark size={40} /></div>
             <div style={{ fontWeight: 700, fontSize: 16 }}>{mzApp.current?.user?.company || "Your company"}</div>
-            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>Add your address and VAT number in Workspace settings</div>
+            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>Add your address and tax ID in Workspace settings</div>
           </div>
           <div style={{ textAlign: "right" }}>
             <div style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-3)" }}>Invoice</div>

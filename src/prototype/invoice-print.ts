@@ -7,6 +7,7 @@
 import { registerPlugin } from '@capacitor/core'
 import api from '../api.ts'
 import { isNative } from '../platform.ts'
+import { groupIban } from './format.ts'
 
 const NativePrint = registerPlugin<{ printHtml(o: { html: string; name: string }): Promise<void> }>('MagazinPrint')
 
@@ -15,7 +16,9 @@ const money = (n: unknown) => new Intl.NumberFormat('en-IE', { style: 'currency'
 const day = (d: unknown) => d ? new Date(String(d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 
 export async function printInvoice(invoiceId: string, supplier: string) {
-  const { invoice: inv, lines, payments } = await api.invoice(invoiceId)
+  const { invoice: inv, lines, payments, supplier: co = {} } = await api.invoice(invoiceId)
+  const from = co.name || supplier
+  const party = (...rows: (string | null | undefined)[]) => rows.filter(Boolean).map(r => `<div class="muted">${esc(r)}</div>`).join('')
   const rows = lines.map((l: { description: string; sku: string; qty: number; unit_price: number; vat_rate: number; line_total: number }) =>
     `<tr><td>${esc(l.description)}<small>${esc(l.sku)}</small></td><td class="n">${l.qty}</td><td class="n">${money(l.unit_price)}</td><td class="n">${l.vat_rate}%</td><td class="n">${money(l.line_total)}</td></tr>`).join('')
   const pays = payments.length ? `<h3>Payments</h3><table><tbody>${payments.map((p: { received_on: string; method: string; reference?: string; amount: number }) =>
@@ -30,13 +33,18 @@ export async function printInvoice(invoiceId: string, supplier: string) {
     .tot{margin-left:auto;width:280px;margin-top:12px}.tot td{border:0;padding:4px 8px}.tot tr:last-child td{font-weight:700;font-size:16px;border-top:2px solid #0F1424;padding-top:10px}
     @media print{body{margin:0}button{display:none}}
   </style></head><body>
-    <header><div><div class="muted">${esc(supplier)}</div><h1>Invoice ${esc(inv.code)}</h1><div class="muted">Order ${esc(inv.order_code || '—')}</div></div>
+    <header><div><div style="font-weight:700;font-size:16px">${esc(from)}</div>
+      ${party(co.vat_id && `NIF ${co.vat_id}`, co.address, [co.phone, co.email].filter(Boolean).join(' · '))}
+      <h1 style="margin-top:20px">Invoice ${esc(inv.code)}</h1><div class="muted">Order ${esc(inv.order_code || '—')}</div></div>
     <div style="text-align:right"><span class="badge">${esc(inv.status)}</span><div style="margin-top:8px">Issued ${day(inv.issue_date)}</div><div>Due ${day(inv.due_date)}</div></div></header>
-    <div class="muted">Bill to</div><div style="font-weight:600;font-size:16px;margin-bottom:24px">${esc(inv.business_name)}</div>
+    <div class="muted">Bill to</div><div style="font-weight:600;font-size:16px">${esc(inv.business_name)}</div>
+    <div style="margin-bottom:24px">${party(inv.business_vat_id && `NIF ${inv.business_vat_id}`, [inv.business_address, inv.business_city].filter(Boolean).join(', '))}</div>
     <table><thead><tr><th>Item</th><th class="n">Qty</th><th class="n">Unit</th><th class="n">VAT</th><th class="n">Total</th></tr></thead><tbody>${rows}</tbody></table>
     <table class="tot"><tbody><tr><td>Subtotal</td><td class="n">${money(inv.subtotal)}</td></tr><tr><td>VAT</td><td class="n">${money(inv.vat_total)}</td></tr>
     <tr><td>Paid</td><td class="n">${money(inv.amount_paid)}</td></tr><tr><td>Balance due</td><td class="n">${money(inv.balance)}</td></tr></tbody></table>
     ${pays}
+    ${co.iban && Number(inv.balance) > 0 ? `<p style="margin-top:28px">Please pay by bank transfer to <b>IBAN ${esc(groupIban(co.iban))}</b>, quoting <b>${esc(inv.code)}</b>.</p>` : ''}
+    ${co.invoice_note ? `<p class="muted" style="margin-top:28px;font-size:12px;white-space:pre-line">${esc(co.invoice_note)}</p>` : ''}
   </body></html>`
   if (isNative()) return NativePrint.printHtml({ html, name: `Invoice ${inv.code}` })
   const frame = document.createElement('iframe')

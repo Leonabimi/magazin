@@ -290,6 +290,33 @@ describe("API integration", () => {
     eq((await api('GET', `/orders/${old.id}`, { tok: owner })).status, 200, 'and they open by id')
   })
 
+  test("workspace settings head every invoice", async () => {
+    const ws = (await api('GET', '/workspace', { tok: owner })).body.workspace
+    ok(ws.name, 'owner reads the company details')
+    eq((await api('GET', '/workspace', { tok: client })).status, 200, 'a client may read them too (they head the invoices)')
+    eq((await api('PATCH', '/workspace', { tok: client, body: { vatId: 'X' } })).status, 403, 'a client cannot change them')
+    eq((await api('PATCH', '/workspace', { tok: finance, body: { vatId: 'X' } })).status, 403, 'nor can staff without adm.billing')
+    eq((await api('PATCH', '/workspace', { tok: owner, body: { iban: 'ES91 2100 0418 4502 0005 1333' } })).status, 400, 'an IBAN with a typo is refused')
+    eq((await api('PATCH', '/workspace', { tok: owner, body: { name: '  ' } })).status, 400, 'the name cannot be blanked')
+    const saved = await api('PATCH', '/workspace', { tok: owner, body: {
+      vatId: 'b-6123 4567', iban: 'es91 2100 0418 4502 0005 1332', address: 'C/ Indústria 12, 08025 Barcelona',
+      email: 'facturas@leon.es', phone: '+34 932 000 000', invoiceNote: 'Registro Mercantil de Barcelona, T. 1, F. 1',
+    } })
+    eq(saved.status, 200, 'owner saves the details')
+    eq(saved.body.workspace.vat_id, 'B-61234567', 'tax id normalised')
+    eq(saved.body.workspace.iban, 'ES9121000418450200051332', 'IBAN normalised')
+
+    const biz = (await api('GET', '/businesses', { tok: owner })).body.businesses[0]
+    eq((await api('PATCH', `/businesses/${biz.id}`, { tok: owner, body: { vatId: 'b12345678' } })).body.business.vat_id, 'B12345678', "customer's tax id saved")
+    const inv = (await api('GET', '/invoices', { tok: owner })).body.invoices.find((i: Json) => i.business_id === biz.id)
+    if (inv) {
+      const d = (await api('GET', `/invoices/${inv.id}`, { tok: owner })).body
+      eq(d.supplier.vat_id, 'B-61234567', "the invoice carries the supplier's tax id")
+      eq(d.supplier.iban, 'ES9121000418450200051332', '…and the bank account')
+      eq(d.invoice.business_vat_id, 'B12345678', "…and the customer's tax id")
+    }
+  })
+
   test("passwords", async () => {
     const change = (tok: string, currentPassword: string, newPassword: string) =>
       api('POST', '/auth/password', { tok, body: { currentPassword, newPassword } })

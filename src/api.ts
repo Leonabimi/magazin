@@ -74,7 +74,12 @@ export interface ProductInput {
 /** Form fields the business editor sends. */
 export interface BusinessInput {
   name?: string; city?: string; tier?: string; contact?: string; email?: string; phone?: string
-  address?: string; notes?: string; limit?: number | string; paymentTerms?: number | string
+  address?: string; vatId?: string; notes?: string; limit?: number | string; paymentTerms?: number | string
+}
+/** The supplier's own details (Workspace settings); they head every invoice. */
+export interface WorkspaceInfo {
+  id?: string; name: string; vat_id?: string | null; address?: string | null; phone?: string | null
+  email?: string | null; iban?: string | null; invoice_note?: string | null
 }
 export interface OrderLineInput { productId: string; qty: number }
 export interface EmployeeInput { name: string; email: string; phone?: string; role?: string }
@@ -275,6 +280,12 @@ const api = {
   deleteProduct(id: string) { return this.del(`/products/${id}`) },
   receiveStock(id: string, qty: number | string, note?: string) { return this.post(`/products/${id}/receive`, { qty: Number(qty), note }) },
 
+  // ── Workspace (the supplier's company details) ──
+  async workspace(): Promise<WorkspaceInfo> { return (await this.get('/workspace')).workspace },
+  async updateWorkspace(w: { name?: string; vatId?: string; address?: string; phone?: string; email?: string; iban?: string; invoiceNote?: string }): Promise<WorkspaceInfo> {
+    return (await this.patch('/workspace', w)).workspace
+  },
+
   // ── Business writes ──
   createBusiness(b: BusinessInput) {
     const s = (v: unknown) => { const t = (v == null ? '' : String(v)).trim(); return t || undefined }
@@ -287,6 +298,7 @@ const api = {
     if (s(b.email)) body.email = s(b.email)
     if (s(b.phone)) body.phone = s(b.phone)
     if (s(b.address)) body.address = s(b.address)
+    if (s(b.vatId)) body.vatId = s(b.vatId)
     if (s(b.notes)) body.notes = s(b.notes)
     if ([0, 7, 14, 30, 60, 90].includes(terms)) body.paymentTermsDays = terms
     return this.post('/businesses', body)
@@ -303,6 +315,7 @@ const api = {
     if (s(b.email)) body.email = s(b.email)
     if (b.phone != null) body.phone = s(b.phone) ?? ''
     if (b.address != null) body.address = s(b.address) ?? ''
+    if (b.vatId != null) body.vatId = s(b.vatId) ?? ''
     if (b.notes != null) body.notes = s(b.notes) ?? ''
     if (b.limit != null) body.creditLimit = Number(b.limit)
     const terms = Number(b.paymentTerms)
@@ -367,7 +380,7 @@ function adaptBusiness(r: Json) {
   return {
     id: r.id, code: r.code, name: r.name, city: r.city,
     tier: r.tier, contact: r.contactName || r.contact_name || '',
-    address: r.address || '', terms: Number(r.paymentTermsDays ?? r.payment_terms_days ?? 30),
+    address: r.address || '', vatId: r.vat_id || '', terms: Number(r.paymentTermsDays ?? r.payment_terms_days ?? 30),
     email: r.email || '', phone: r.phone || '',
     limit: Number(r.creditLimit ?? r.credit_limit ?? 0),
     balance: Number(r.balance ?? 0),

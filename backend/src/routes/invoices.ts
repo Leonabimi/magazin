@@ -22,6 +22,10 @@ function outInvoice(row: Row) {
     order_code: row.order_code || null,
     business_id: row.business_id,
     business_name: row.business_name,
+    business_email: row.business_email || null,
+    business_address: row.business_address || null,
+    business_city: row.business_city || null,
+    business_vat_id: row.business_vat_id || null,
     issue_date: row.issue_date,
     due_date: row.due_date,
     subtotal: row.subtotal,
@@ -36,7 +40,8 @@ function outInvoice(row: Row) {
 }
 
 const JOINED = `
-  SELECT i.*, b.name AS business_name, b.email AS business_email, o.code AS order_code
+  SELECT i.*, b.name AS business_name, b.email AS business_email, b.address AS business_address,
+         b.city AS business_city, b.vat_id AS business_vat_id, o.code AS order_code
   FROM invoices i JOIN businesses b ON b.id = i.business_id
   LEFT JOIN orders o ON o.id = i.order_id
   WHERE i.workspace_id = ?
@@ -75,7 +80,10 @@ export default async function invoiceRoutes(app: FastifyInstance) {
     `).all(row.order_id || '')
     const payments = db.prepare('SELECT id, method, amount, received_on, reference FROM payments WHERE invoice_id = ? ORDER BY created_at')
       .all(row.id)
-    return { invoice: outInvoice(row), lines, payments }
+    // Who issued it: printed at the top of the invoice.
+    const supplier = db.prepare('SELECT name, vat_id, address, phone, email, iban, invoice_note FROM workspaces WHERE id = ?')
+      .get(req.auth.workspaceId)
+    return { invoice: outInvoice(row), lines, payments, supplier }
   })
 
   // ── POST /invoices/:id/payments ──

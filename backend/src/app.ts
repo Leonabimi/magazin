@@ -18,6 +18,7 @@ import teamRoutes from './routes/team.ts'
 import invoiceRoutes from './routes/invoices.ts'
 import miscRoutes from './routes/misc.ts'
 import dbViewerRoutes from './routes/db-viewer.ts'
+import workspaceRoutes from './routes/workspace.ts'
 
 export async function buildApp({
   logger = { level: process.env.LOG_LEVEL || 'info' },
@@ -161,6 +162,7 @@ export async function buildApp({
   await app.register(invoiceRoutes)
   await app.register(miscRoutes)
   await app.register(dbViewerRoutes)
+  await app.register(workspaceRoutes)
 
   return app
 }

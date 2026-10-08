@@ -29,6 +29,10 @@ export function migrate() {
   // Columns added after a database was first created (CREATE TABLE IF NOT EXISTS
   // leaves existing tables alone).
   addColumn('users', 'token_version', 'INTEGER NOT NULL DEFAULT 0')
+  addColumn('workspaces', 'phone', 'TEXT')
+  addColumn('workspaces', 'email', 'TEXT')
+  addColumn('workspaces', 'invoice_note', 'TEXT')
+  addColumn('businesses', 'vat_id', 'TEXT')
   return db
 }
 

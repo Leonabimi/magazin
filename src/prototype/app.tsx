@@ -18,6 +18,7 @@ import { OrderDetail } from './screens/order-detail.tsx'
 import { PermissionsScreen } from './screens/permissions.tsx'
 import { ProductsScreen } from './screens/products.tsx'
 import { AuditLogScreen } from './screens/audit.tsx'
+import { WorkspaceSettingsScreen } from './screens/settings.tsx'
 import { ChangePasswordModal } from './screens/account.tsx'
 import { OrderCards } from './screens/order-cards.tsx'
 import { delta, displayName, eur, eur0, fmtDate, int } from './format.ts'
@@ -292,8 +293,9 @@ function App() {
     { id: "analytics", label: "Analytics",  icon: "chart" },
   ];
   const NAV2 = [
-    { id: "permissions", label: "Roles & permissions", icon: "settings" },
+    { id: "permissions", label: "Roles & permissions", icon: "lock" },
     { id: "audit",       label: "Audit log",           icon: "history" },
+    { id: "settings",    label: "Workspace settings",  icon: "settings" },
   ];
   const routeLabel = ([...NAV, ...NAV2].find(n => n.id === route))?.label || "Dashboard";
 
@@ -374,6 +376,7 @@ function App() {
           {route === "analytics"  && <AnalyticsScreen orders={orders} products={products} businesses={businesses} />}
           {route === "permissions" && <PermissionsScreen onNav={setRoute} />}
           {route === "audit" && <AuditLogScreen />}
+          {route === "settings" && <WorkspaceSettingsScreen live={live} onSaved={w => setUser({ ...user, company: w.name })} />}
         </div>
       </main>
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}

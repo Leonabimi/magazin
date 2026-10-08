@@ -55,3 +55,6 @@ export function productArt(p: { image?: string } | null | undefined): React.CSSP
     ? { backgroundImage: `url(${p.image})`, backgroundSize: 'cover', backgroundPosition: 'center' }
     : { background: 'linear-gradient(160deg, var(--accent-soft), color-mix(in srgb, var(--accent-soft) 35%, var(--surface)))' }
 }
+
+/** "ES9121000418450200051332" → "ES91 2100 0418 4502 0005 1332" */
+export const groupIban = (iban?: string | null): string => String(iban || '').replace(/\s/g, '').toUpperCase().replace(/(.{4})(?=.)/g, '$1 ')

@@ -211,6 +211,7 @@ function BusinessForm({ initial, onSubmit, onClose }) {
   const [email, setEmail] = React.useState(initial?.email || "");
   const [phone, setPhone] = React.useState(initial?.phone || "");
   const [address, setAddress] = React.useState(initial?.address || "");
+  const [vatId, setVatId] = React.useState(initial?.vatId || "");
   const [tier, setTier] = React.useState(initial?.tier || "Silver");
   const [limit, setLimit] = React.useState(initial?.limit ?? 5000);
   const [notes, setNotes] = React.useState(initial?.notes || "");
@@ -229,6 +230,7 @@ function BusinessForm({ initial, onSubmit, onClose }) {
         <FormField label="Phone"><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+34 600 000 000" /></FormField>
       </div>
       <FormField label="Delivery address"><input value={address} onChange={e => setAddress(e.target.value)} placeholder="Carrer de la Marina 24, 08005 Barcelona" /></FormField>
+      <FormField label="Tax ID (NIF / VAT) — printed on their invoices"><input value={vatId} onChange={e => setVatId(e.target.value)} placeholder="B12345678" autoCapitalize="characters" /></FormField>
       <FormField label="Tier">
         <div className="seg" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3,1fr)" }}>
           {["Silver","Gold","Platinum"].map(tt => (
@@ -255,7 +257,7 @@ function BusinessForm({ initial, onSubmit, onClose }) {
       <div className="modal-foot">
         <span style={{ marginRight: "auto", fontSize: 12, color: "var(--ink-3)" }}>{ok ? (isEdit ? "Ready to save" : "Ready to add") : "Name and city are required"}</span>
         <button className="btn" onClick={onClose}>Cancel</button>
-        <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({ name, city, contact, email, phone, address, tier, limit, notes, paymentTerms })}><Icon name="check" size={13} />{isEdit ? "Save changes" : "Add business"}</button>
+        <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({ name, city, contact, email, phone, address, vatId, tier, limit, notes, paymentTerms })}><Icon name="check" size={13} />{isEdit ? "Save changes" : "Add business"}</button>
       </div>
     </Modal>
   );

@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS workspaces (
   vat_id       TEXT,
   address      TEXT,
   iban         TEXT,
+  phone        TEXT,
+  email        TEXT,
+  invoice_note TEXT,          -- printed at the foot of every invoice (registry details, bank terms)
   owner_user_id TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
@@ -50,6 +53,7 @@ CREATE TABLE IF NOT EXISTS businesses (
   name               TEXT NOT NULL,
   city               TEXT NOT NULL DEFAULT 'Barcelona',
   address            TEXT,
+  vat_id             TEXT,     -- customer's tax id (NIF/CIF/VAT), printed on their invoices
   contact_name       TEXT,
   email              TEXT,
   phone              TEXT,

@@ -105,8 +105,12 @@ Who did what, when — every mutation across the workspace.
 
 ### Workspace settings *(Owner-only)*
 ![Owner settings](docs/screenshots/11-owner-settings.png)
-Workspace-level configuration (company profile, billing, API keys —
-`adm.billing` / `adm.api` permissions).
+The supplier's company details: legal name, tax ID (NIF/VAT), address,
+phone, billing email, IBAN and an invoice footer. They head every invoice,
+on screen and printed, next to the customer's tax ID and address (Businesses
+→ edit). `GET/PATCH /workspace` (`routes/workspace.ts`). Editing needs
+`adm.billing`, and IBANs are checksum-validated. *(The screenshot predates
+the real screen.)*
 
 ---
 

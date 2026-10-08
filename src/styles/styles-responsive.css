@@ -418,3 +418,16 @@ img, svg, video { max-width: 100%; }
   padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
 .login-link.danger-link { color: var(--danger); font-size: 12.5px; }
+
+/* Workspace settings */
+.settings-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.settings-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.settings-col .od-section { display: flex; flex-direction: column; gap: 10px; }
+.settings-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.settings-preview { position: sticky; top: 12px; }
+.settings-inv { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
+.settings-inv b { font-size: 15px; color: var(--ink); }
+.settings-inv small { color: var(--ink-3); margin-top: 6px; white-space: pre-line; }
+@media (max-width: 900px) { .settings-grid { grid-template-columns: 1fr; } .settings-preview { position: static; } }
+@media (max-width: 640px) { .settings-pair { grid-template-columns: 1fr; } }
+.inv-doc-party { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; font-size: 12px; color: var(--ink-3); line-height: 1.45; }
