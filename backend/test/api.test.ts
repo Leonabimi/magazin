@@ -68,12 +68,12 @@ describe("API integration", () => {
     eq(cme.body.business.name, 'Bar Cremat', '/me client business')
 
     // signup -> fresh empty workspace
-    su = await api('POST', '/auth/signup', { body: { email: 'founder@newco.test', password: 'secret1', name: 'Sam', company: 'NewCo SL' } })
+    su = await api('POST', '/auth/signup', { body: { email: 'founder@newco.test', password: 'secret-12', name: 'Sam', company: 'NewCo SL' } })
     eq(su.status, 200, 'signup -> 200')
     eq(su.body.workspace.name, 'NewCo SL', 'signup workspace name')
     eq((await api('GET', '/products', { tok: su.body.token })).body.products.length, 0, 'signup workspace has no products')
     eq((await api('GET', '/orders', { tok: su.body.token })).body.orders.length, 0, 'signup workspace has no orders')
-    eq((await api('POST', '/auth/signup', { body: { email: 'founder@newco.test', password: 'secret1' } })).status, 400, 'duplicate signup -> 400')
+    eq((await api('POST', '/auth/signup', { body: { email: 'founder@newco.test', password: 'secret-12' } })).status, 400, 'duplicate signup -> 400')
     eq((await api('POST', '/auth/signup', { body: { email: 'x@y.test', password: '123' } })).status, 400, 'short password -> 400')
   })
 
@@ -249,7 +249,13 @@ describe("API integration", () => {
       api('POST', '/auth/password', { tok, body: { currentPassword, newPassword } })
     eq((await change(finance, 'wrong-one', 'longer-pass-1')).status, 400, 'wrong current password -> 400')
     eq((await change(finance, 'demo1234', 'short')).status, 400, 'too-short new password -> 400')
-    eq((await change(finance, 'demo1234', 'nuria-new-pass')).status, 200, 'change own password')
+    const oldFinance = finance
+    const changed = await change(finance, 'demo1234', 'nuria-new-pass')
+    eq(changed.status, 200, 'change own password')
+    ok(changed.body.token, 'the device that changed it gets a fresh token')
+    eq((await api('GET', '/me', { tok: oldFinance })).status, 401, 'the old session is signed out')
+    finance = changed.body.token
+    eq((await api('GET', '/me', { tok: finance })).status, 200, 'the fresh token works')
     eq((await api('POST', '/auth/login', { body: { email: 'nuria@leon.es', password: 'demo1234' } })).status, 401, 'old password stops working')
     eq((await api('POST', '/auth/login', { body: { email: 'nuria@leon.es', password: 'nuria-new-pass' } })).status, 200, 'new password works')
 
@@ -259,7 +265,14 @@ describe("API integration", () => {
     eq((await api('POST', `/members/${andreu.id}/reset-password`, { tok: finance })).status, 403, 'staff without adm.users cannot reset')
     const reset = await api('POST', `/members/${andreu.id}/reset-password`, { tok: owner })
     ok(reset.status === 200 && reset.body.tempPassword, 'owner resets a driver password')
+    ok(/^[a-z]+-[a-z]+-\d{4}$/.test(reset.body.tempPassword), 'temp password is word-word-digits')
     eq((await api('POST', '/auth/login', { body: { email: 'andreu@leon.es', password: reset.body.tempPassword } })).status, 200, 'temp password signs in')
+    const driverTok = (await api('POST', '/auth/login', { body: { email: 'andreu@leon.es', password: reset.body.tempPassword, portal: 'staff' } })).body.token
+    eq((await api('GET', '/me', { tok: driverTok })).status, 200, 'driver signed in')
+    await api('POST', `/members/${andreu.id}/reset-password`, { tok: owner })
+    eq((await api('GET', '/me', { tok: driverTok })).status, 401, 'a reset signs out the devices that were signed in')
+    eq((await api('POST', '/team', { tok: owner, body: { name: 'Short Pw', email: 'shortpw@leon.es', role: 'driver', password: 'abc' } })).status, 400,
+      'an admin-chosen password that is too short is refused, not silently replaced')
     eq((await api('POST', `/members/${ownerMember.id}/reset-password`, { tok: owner })).status, 403, 'owner login cannot be reset this way')
   })
 

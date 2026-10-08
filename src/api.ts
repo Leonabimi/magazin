@@ -121,6 +121,12 @@ const api = {
     const json = text ? JSON.parse(text) : {}
     if (!res.ok) {
       const err = json.error || {}
+      // A signed-in request refused as unauthenticated means this session is over
+      // (password changed or reset, membership disabled, token expired): the app
+      // listens for this and returns to sign-in instead of failing screen by screen.
+      if (res.status === 401 && t && !path.startsWith('/auth/') && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('mz:session-ended', { detail: err.message }))
+      }
       throw new ApiError(res.status, err.code, err.message, err.details)
     }
     return json
@@ -143,7 +149,12 @@ const api = {
     return r
   },
   me() { return this.get('/me') },
-  changePassword(currentPassword: string, newPassword: string) { return this.post('/auth/password', { currentPassword, newPassword }) },
+  async changePassword(currentPassword: string, newPassword: string) {
+    // The server signs out every other device and hands this one a fresh token.
+    const r = await this.post('/auth/password', { currentPassword, newPassword })
+    if (r?.token) this.token = r.token
+    return r
+  },
   /** New temporary password for a staff or client login (owner / adm.users). */
   async resetPassword(memberId: string): Promise<{ email: string; tempPassword: string }> { return this.post(`/members/${memberId}/reset-password`) },
   logout() { this.token = null },

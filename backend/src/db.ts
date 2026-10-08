@@ -26,7 +26,15 @@ db.pragma('foreign_keys = ON')
 export function migrate() {
   const sql = readFileSync(resolve(__dirname, 'schema.sql'), 'utf8')
   db.exec(sql)
+  // Columns added after a database was first created (CREATE TABLE IF NOT EXISTS
+  // leaves existing tables alone).
+  addColumn('users', 'token_version', 'INTEGER NOT NULL DEFAULT 0')
   return db
+}
+
+function addColumn(table: string, column: string, decl: string) {
+  const cols = db.prepare<[], { name: string }>(`PRAGMA table_info(${table})`).all()
+  if (!cols.some(c => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${decl}`)
 }
 
 // Apply the (idempotent) schema on open, so modules that prepare statements at

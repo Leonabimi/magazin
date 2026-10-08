@@ -125,7 +125,7 @@ function EmployeeForm({ onSubmit, onClose }) {
   const ok = name.trim() && email.includes("@");
 
   return (
-    <Modal onClose={onClose} title="Invite employee" sub="They'll receive an email to set their password.">
+    <Modal onClose={onClose} title="Invite employee" sub="You'll get a temporary password to send them.">
       <FormField label="Full name"><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Marc Duran" /></FormField>
       <FormField label="Work email"><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="marc@distribucionsvela.com" /></FormField>
       <FormField label="Phone (optional)"><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+34 600 000 000" /></FormField>

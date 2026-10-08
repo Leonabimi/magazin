@@ -5,7 +5,7 @@ import {
   uid, nowIso, badRequest, unauthorized,
 } from '../util.ts'
 import {
-  hashPassword, verifyPassword, needsRehash, signToken, requireAuth,
+  hashPassword, verifyPassword, needsRehash, signToken, requireAuth, setPassword, MIN_PASSWORD,
 } from '../auth.ts'
 import { permsFor, ROLE_NAMES, isRoleKey } from '../permissions.ts'
 import type { MemberRow, UserRow } from '../types.ts'
@@ -61,7 +61,7 @@ export default async function authRoutes(app: FastifyInstance) {
   app.post<{ Body: SignupBody }>('/auth/signup', async (req) => {
     const { email, password, name, company } = req.body || {}
     if (!email || !password) throw badRequest('email and password are required')
-    if (String(password).length < 6) throw badRequest('password must be at least 6 characters')
+    if (String(password).length < MIN_PASSWORD) throw badRequest(`password must be at least ${MIN_PASSWORD} characters`)
     if (userByEmail.get(String(email).toLowerCase())) {
       throw badRequest('an account with this email already exists')
     }
@@ -128,7 +128,7 @@ export default async function authRoutes(app: FastifyInstance) {
   app.post<{ Body: { currentPassword?: string; newPassword?: string } }>('/auth/password', { preHandler: requireAuth }, async (req) => {
     const { currentPassword, newPassword } = req.body || {}
     if (!currentPassword || !newPassword) throw badRequest('current and new password are required')
-    if (String(newPassword).length < 8) throw badRequest('the new password must be at least 8 characters')
+    if (String(newPassword).length < MIN_PASSWORD) throw badRequest(`the new password must be at least ${MIN_PASSWORD} characters`)
     if (newPassword === currentPassword) throw badRequest('the new password must be different')
     assertNotLocked(req.ip, `pw:${req.auth.userId}`)
     const user = db.prepare<[string], UserRow>('SELECT * FROM users WHERE id = ?').get(req.auth.userId)
@@ -137,9 +137,11 @@ export default async function authRoutes(app: FastifyInstance) {
       throw badRequest('current password is incorrect')
     }
     clearFailures(req.ip, `pw:${req.auth.userId}`)
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), user.id)
+    setPassword(user.id, newPassword)
     logActivity(req.auth, { kind: 'account.password_changed', message: `${user.name} changed their password` })
-    return { ok: true }
+    // Every other device is now signed out; this one gets a fresh token.
+    const member = memberById.get(req.auth.memberId)
+    return { ok: true, token: member ? signToken(member) : null }
   })
 
   // ── POST /auth/logout ── (stateless JWT; client just drops the token)

@@ -200,6 +200,17 @@ function App() {
     setUser(null);
   }
 
+  // The server ended this session (see api.request) — sign out once, and say why.
+  React.useEffect(() => {
+    const onEnded = (e: Event) => {
+      if (!api.token) return;
+      toast((e as CustomEvent<string>).detail || "Your session ended — sign in again", { kind: "danger" });
+      signOut();
+    };
+    window.addEventListener("mz:session-ended", onEnded);
+    return () => window.removeEventListener("mz:session-ended", onEnded);
+  });
+
   if (booting && !user) return <BootSplash />;
 
   if (!user) {

@@ -4,7 +4,7 @@ import type { IdParams, JsonBody } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
   uid, money, businessCode, nowIso, badRequest, notFound, oneOf } from '../util.ts'
-import { requirePerm, hashPassword } from '../auth.ts'
+import { requirePerm, hashPassword, tempPassword, MIN_PASSWORD } from '../auth.ts'
 import { logActivity } from '../events.ts'
 
 const PALETTE = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
@@ -151,14 +151,13 @@ export default async function businessRoutes(app: FastifyInstance) {
     const name = String(b.name || '').trim() || biz.contact_name || `${biz.name} contact`
     const email = String(b.email || biz.email || '').trim().toLowerCase()
     if (!email.includes('@')) throw badRequest('a valid email is required')
+    if (b.password && String(b.password).length < MIN_PASSWORD) throw badRequest(`the password must be at least ${MIN_PASSWORD} characters`)
 
     const out = tx(() => {
       let user = db.prepare('SELECT * FROM users WHERE email = ?').get(email)
       let temp = null
       if (!user) {
-        const initial = b.password && String(b.password).length >= 6
-          ? String(b.password)
-          : `client-${Math.floor(1000 + Math.random() * 9000)}`
+        const initial = b.password ? String(b.password) : tempPassword()
         temp = b.password ? null : initial
         const userId = uid()
         db.prepare('INSERT INTO users (id, email, password_hash, name, phone, avatar_color) VALUES (?,?,?,?,?,?)')

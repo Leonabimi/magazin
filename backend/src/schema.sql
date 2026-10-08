@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS users (
   phone         TEXT,
   avatar_color  TEXT,
   last_login_at TEXT,
+  token_version INTEGER NOT NULL DEFAULT 0,  -- bumped on password change/reset; older tokens are refused
   created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
 

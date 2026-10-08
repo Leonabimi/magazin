@@ -19,6 +19,7 @@ export interface UserRow {
   phone: string | null
   avatar_color: string | null
   last_login_at: string | null
+  token_version: number
   created_at: string
 }
 

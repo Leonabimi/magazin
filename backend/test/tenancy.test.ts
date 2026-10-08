@@ -43,8 +43,8 @@ describe("Tenant isolation", () => {
   test("setup", async () => {
 
     // Two independent workspaces, each created from scratch via signup.
-    A = (await api('POST', '/auth/signup', { body: { email: `a-${Date.now()}@t.test`, password: 'secret1', name: 'Ana', company: 'Alpha Distribució' } })).body
-    B = (await api('POST', '/auth/signup', { body: { email: `b-${Date.now()}@t.test`, password: 'secret1', name: 'Bru', company: 'Beta Distribució' } })).body
+    A = (await api('POST', '/auth/signup', { body: { email: `a-${Date.now()}@t.test`, password: 'secret-12', name: 'Ana', company: 'Alpha Distribució' } })).body
+    B = (await api('POST', '/auth/signup', { body: { email: `b-${Date.now()}@t.test`, password: 'secret-12', name: 'Bru', company: 'Beta Distribució' } })).body
     ok(A.token && B.token && A.workspace.id !== B.workspace.id, 'two separate workspaces created')
 
     // Each workspace builds its own product + business + order.

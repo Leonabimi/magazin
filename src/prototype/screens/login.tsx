@@ -41,12 +41,13 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState(null);
   const [offline, setOffline] = React.useState(false);
+  const [forgot, setForgot] = React.useState(false);
   // The phone app has no same-origin server, so it asks where the API lives.
   const [serverOpen, setServerOpen] = React.useState(() => isNative() && api.base.startsWith("/"));
 
   // Picking a door pre-fills that door's demo account.
   const choosePortal = (p) => {
-    setPortal(p); setErr(null);
+    setPortal(p); setErr(null); setForgot(false);
     if (!DEMO_MODE) return;
     if (p === "client") {
       setEmail("client+c-005@nw.test"); setPassword("NWclient-2026");
@@ -217,11 +218,27 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
                   </>
                 )}
                 <Field label={portal === "client" ? "Contact email" : "Work email"} icon="user">
-                  <input type="email" value={email} onChange={e => setEmail(e.target.value)} required />
+                  <input type="email" autoComplete="username" inputMode="email" autoCapitalize="off" value={email} onChange={e => setEmail(e.target.value)} required />
                 </Field>
-                <Field label="Password" icon="settings">
-                  <input type="password" value={password} onChange={e => setPassword(e.target.value)} required />
+                <Field label="Password" icon="lock">
+                  {portal === "owner" && mode === "signup"
+                    ? <input type="password" autoComplete="new-password" minLength={8} placeholder="At least 8 characters" value={password} onChange={e => setPassword(e.target.value)} required />
+                    : <input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />}
                 </Field>
+                {!(portal === "owner" && mode === "signup") && (
+                  <div className="login-forgot">
+                    <button type="button" className="login-link" onClick={() => setForgot(f => !f)} aria-expanded={forgot}>Forgot password?</button>
+                    {forgot && (
+                      <div className="login-forgot-help">
+                        {portal === "client"
+                          ? "Ask your supplier to reset it — they can issue a new temporary password from Businesses → Portal logins."
+                          : portal === "staff"
+                          ? "Ask the workspace owner to reset it — they can issue a new temporary password from Team."
+                          : "Whoever runs your Magazin server can issue a new temporary password with: npm run reset-password -- your@email"}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {err && (
                   <div className="hint-box" style={{ borderColor: "var(--danger, #c0392b)" }}>

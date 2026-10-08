@@ -185,7 +185,7 @@ function PortalLogins({ biz, onClose }) {
           <FormField label="Name"><input value={name} onChange={e => setName(e.target.value)} placeholder="Júlia Pons" /></FormField>
           <FormField label="Email"><input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="orders@bar.com" /></FormField>
         </div>
-        <FormField label="Password (optional)"><input type="text" minLength={6} value={password} onChange={e => setPassword(e.target.value)} placeholder="Leave empty to generate one" /></FormField>
+        <FormField label="Password (optional)"><input type="text" minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder="Leave empty to generate one" /></FormField>
         {err && <div className="hint-box" style={{ borderColor: "var(--danger)" }}><Icon name="alert" size={14} /><div style={{ fontSize: 13 }}>{err}</div></div>}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <button type="button" className="btn" onClick={onClose}>Done</button>

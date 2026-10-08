@@ -77,6 +77,14 @@ The order pipeline runs end-to-end against the real API:
 with atomic stock reservation on placement and a real invoice created on the
 finance step.
 
+### Forgotten passwords
+
+- **Staff / client logins:** the owner opens **Team** (or **Businesses → Portal logins**) → **Reset password**, and sends the temporary password privately.
+- **The owner:** whoever runs the server issues one: `cd backend && npm run reset-password -- owner@company.com`
+  (Docker: `docker exec <container> npm run reset-password -- owner@company.com`).
+
+Every reset or password change signs out the devices that were signed in with the old password (a lost phone, a former employee's laptop).
+
 ## Guided demo
 
 The login screen has a **"Watch the 60-second demo"** button (no sign-in
