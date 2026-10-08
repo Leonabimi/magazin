@@ -58,7 +58,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
       catch (ex) {
         if (ex?.status === 0 && order.stage === "delivery") {
           // No signal at the door: keep the delivery on the phone and sync it later.
-          queueDelivery({ apiId: order.apiId, code: order.id, signedByName: proof?.signedByName || order.client?.contact, notes: proof?.notes, at: new Date().toISOString() });
+          queueDelivery({ apiId: order.apiId, code: order.id, signedByName: proof?.signedByName || order.client?.contact, notes: proof?.notes, cash: Number(proof?.cash) || 0, at: new Date().toISOString() });
           toast(t("{code} saved on this phone — it will sync when you're back online", { code: order.id }), { kind: "ok", ttl: 7000 });
         } else if (ex?.status === 0) {
           toast(t("You're offline — try again when you have a connection"), { kind: "warn" });

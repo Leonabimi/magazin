@@ -214,17 +214,18 @@ const api = {
   approve(id: string) { return this.post(`/orders/${id}/approve`) },
   invoiceOrder(id: string) { return this.post(`/orders/${id}/invoice`) },
   pick(id: string) { return this.post(`/orders/${id}/pick`) },
-  deliver(id: string, signedByName?: string, notes?: string) { return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery', notes: notes || undefined }) },
+  /** cash: money the driver collected at the door, recorded as a cash payment on the invoice. */
+  deliver(id: string, signedByName?: string, notes?: string, cash?: number) { return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery', notes: notes || undefined, cashCollected: cash || undefined }) },
   cancel(id: string, reason?: string) { return this.post(`/orders/${id}/cancel`, { reason: reason || 'cancelled' }) },
   assignDriver(id: string, driverUserId: string) { return this.post(`/orders/${id}/assign-driver`, { driverUserId }) },
 
   // Advance one stage based on current stage. Returns the API response.
-  advanceOrder(order: Pick<Order, 'stage' | 'apiId'> & { client?: { contact?: string } }, proof?: { signedByName?: string; notes?: string }): Promise<Json> {
+  advanceOrder(order: Pick<Order, 'stage' | 'apiId'> & { client?: { contact?: string } }, proof?: { signedByName?: string; notes?: string; cash?: string | number }): Promise<Json> {
     switch (order.stage) {
       case 'pending':  return this.approve(order.apiId)
       case 'approved': return this.invoiceOrder(order.apiId)
       case 'picking':  return this.pick(order.apiId)
-      case 'delivery': return this.deliver(order.apiId, proof?.signedByName || order.client?.contact, proof?.notes)
+      case 'delivery': return this.deliver(order.apiId, proof?.signedByName || order.client?.contact, proof?.notes, Number(proof?.cash) || 0)
       default: return Promise.reject(new ApiError(422, 'WRONG_STAGE', `cannot advance from ${order.stage}`))
     }
   },

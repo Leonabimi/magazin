@@ -10,6 +10,7 @@ import {
   badRequest, notFound, conflict, unprocessable, oneOf } from '../util.ts'
 import { requirePerm } from '../auth.ts'
 import { logActivity, orderEvent } from '../events.ts'
+import { applyPayment } from '../payments.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
 
@@ -337,6 +338,12 @@ export default async function orderRoutes(app: FastifyInstance) {
           exception = excluded.exception, delivered_at = datetime('now')
       `).run(o.id, body.signedByName || 'Signed on delivery', body.notes || null,
         oneOf(['none', 'damaged', 'refused', 'partial'], body.exception) ? body.exception : 'none', driver)
+      // Cash the driver collected at the door is paid against this order's invoice.
+      const cash = money(Number(body.cashCollected) || 0)
+      if (cash > 0) {
+        const inv = db.prepare("SELECT * FROM invoices WHERE order_id = ? AND status NOT IN ('void', 'paid')").get(o.id)
+        if (inv) applyPayment(req.auth, inv, Math.min(cash, money(inv.total - inv.amount_paid)), 'cash', `${o.code} · delivery`)
+      }
       orderEvent(o.id, req.auth, {
         kind: 'delivered', fromStage: 'delivery', toStage: 'delivered',
         payload: { signed_by: body.signedByName || 'Signed on delivery' },

@@ -4,7 +4,7 @@
 
 import * as React from 'react'
 import { STAGES, computeOrderTotals } from '../data.tsx'
-import { FormField } from './shared.tsx'
+import { DecimalInput, FormField } from './shared.tsx'
 import { Icon, Pill, Pipeline } from '../ui.tsx'
 import { eur, fmtDate, hm, km } from '../format.ts'
 import { RouteMap } from './route-map.tsx'
@@ -61,7 +61,7 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, pr
   ];
   const [tab, setTab] = React.useState(tabs[0]);
   const [now] = React.useState(() => Date.now());
-  const [proof, setProof] = React.useState({ signedByName: client.contact || "", notes: "" });
+  const [proof, setProof] = React.useState({ signedByName: client.contact || "", notes: "", cash: "" });
 
   React.useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
@@ -381,7 +381,9 @@ function ProofTab({ proof, setProof }) {
       <div className="od-grid-2">
         <FormField label={t("Signed by")}><input placeholder={t("Recipient name")} value={proof.signedByName} onChange={e => setProof(p => ({ ...p, signedByName: e.target.value }))} /></FormField>
         <FormField label={t("Delivery notes")}><input placeholder={t("Optional — missing items, left at back door…")} value={proof.notes} onChange={e => setProof(p => ({ ...p, notes: e.target.value }))} /></FormField>
+        <FormField label={t("Cash received (€)")}><DecimalInput value={proof.cash} onChange={v => setProof(p => ({ ...p, cash: v }))} placeholder={t("Only if paid in cash")} /></FormField>
       </div>
+      <div className="fmeta">{t("Cash is recorded as a payment on this order's invoice.")}</div>
     </div>
   );
 }

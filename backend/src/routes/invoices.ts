@@ -3,10 +3,11 @@ import type { FastifyInstance } from 'fastify'
 import type { IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
-  uid, money, today, badRequest, notFound, unprocessable, oneOf } from '../util.ts'
+  money, today, badRequest, notFound, unprocessable, oneOf } from '../util.ts'
 import type { FastifyRequest } from 'fastify'
 import { authenticate, requirePerm } from '../auth.ts'
 import { logActivity } from '../events.ts'
+import { applyPayment } from '../payments.ts'
 
 const METHODS = ['transfer', 'cash', 'card', 'cheque', 'direct_debit', 'other']
 
@@ -101,20 +102,7 @@ export default async function invoiceRoutes(app: FastifyInstance) {
     const method = oneOf(METHODS, b.method) ? b.method : 'transfer'
 
     const result = tx(() => {
-      db.prepare(`
-        INSERT INTO payments (id, workspace_id, invoice_id, business_id, method, amount, received_on, reference, recorded_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(uid(), req.auth.workspaceId, inv.id, inv.business_id, method, amount, today(), b.reference || null, req.auth.userId)
-      const paid = money(inv.amount_paid + amount)
-      const status = paid >= inv.total - 0.001 ? 'paid' : inv.status
-      db.prepare('UPDATE invoices SET amount_paid = ?, status = ? WHERE id = ?').run(paid, status, inv.id)
-      db.prepare('UPDATE businesses SET balance = MAX(0, balance - ?) WHERE id = ?').run(amount, inv.business_id)
-      const biz = db.prepare('SELECT name FROM businesses WHERE id = ?').get(inv.business_id)
-      logActivity(req.auth, {
-        kind: 'payment.recorded', severity: 'ok',
-        message: `Payment €${amount.toFixed(2)} recorded for ${inv.code} (${biz?.name})`,
-        ref: { type: 'invoice', id: inv.id, code: inv.code },
-      })
+      applyPayment(req.auth, inv, amount, method, b.reference ? String(b.reference) : null)
       return db.prepare(`${JOINED} AND i.id = ?`).get(req.auth.workspaceId, inv.id)!
     })
     return { ok: true, invoice: outInvoice(result) }

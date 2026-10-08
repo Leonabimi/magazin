@@ -1229,4 +1229,10 @@ export const SQ: Record<string, string> = {
   "Cash": "Para në dorë",
   "Card": "Kartelë",
   "Cheque": "Çek",
+  "Cash received (€)": "Para të marra në dorë (€)",
+  "Only if paid in cash": "Vetëm nëse u pagua me para në dorë",
+  "Cash is recorded as a payment on this order's invoice.": "Paratë regjistrohen si pagesë në faturën e kësaj porosie.",
+  "{code} couldn't be synced: {reason}": "{code} nuk u sinkronizua: {reason}",
+  "1 offline delivery synced": "1 dorëzim jashtë linje u sinkronizua",
+  "{n} offline deliveries synced": "{n} dorëzime jashtë linje u sinkronizuan",
 }
