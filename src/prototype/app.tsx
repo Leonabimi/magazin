@@ -637,7 +637,16 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   const topProd = [...prodTotals.values()].sort((a, b) => b.v - a.v).slice(0, 5);
   const topMax = Math.max(1, ...topProd.map(p => p.v));
 
-  const setupPct = 20 + (employees.length > 0 ? 20 : 0) + (businesses.length > 0 ? 20 : 0) + (products.length > 0 ? 20 : 0) + (orders.length > 0 ? 20 : 0);
+  // Invoices need the company's tax ID and address (Workspace settings).
+  const [companyReady, setCompanyReady] = React.useState(!isLive);
+  React.useEffect(() => {
+    if (!isLive) return;
+    let alive = true;
+    api.workspace().then(w => { if (alive) setCompanyReady(!!(w.vat_id && w.address)); }).catch(() => {});
+    return () => { alive = false; };
+  }, [isLive]);
+  const steps = [true, companyReady, employees.length > 0, businesses.length > 0, products.length > 0, orders.length > 0];
+  const setupPct = Math.round(steps.filter(Boolean).length / steps.length * 100);
   const hour = new Date(now).getHours();
   const greet = hour < 12 ? "Good morning" : hour < 19 ? "Good afternoon" : "Good evening";
 
@@ -645,7 +654,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
     <div className="page-hd">
       <div>
         <h1>{greet}, {user.name.split(" ")[0]}</h1>
-        <div className="sub">{user.company} · {setupPct < 100 ? "Finish setting up to start taking orders." : attention.length ? `${attention.length} thing${attention.length === 1 ? "" : "s"} need${attention.length === 1 ? "s" : ""} your attention` : "Everything is on track"}</div>
+        <div className="sub">{user.company} · {setupPct < 100 && !orders.length ? "Finish setting up to start taking orders." : attention.length ? `${attention.length} thing${attention.length === 1 ? "" : "s"} need${attention.length === 1 ? "s" : ""} your attention` : "Everything is on track"}</div>
       </div>
       <div className="actions">
         <button className="btn" onClick={() => onNav("employees")}><Icon name="users" size={13} />Invite team</button>
@@ -670,16 +679,17 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
           <div>
             <div className="setup-eyebrow"><span className="dot" /> Getting started</div>
             <h2>Set up your workspace</h2>
-            <p>Five steps from an empty workspace to taking orders.</p>
+            <p>Six steps from an empty workspace to taking orders.</p>
           </div>
           <div className="setup-progress"><ProgressRing pct={setupPct} /></div>
         </div>
         <div className="setup-steps">
           <SetupStep n="1" done={true} title="Create owner account" body="You're signed in as the Owner." />
-          <SetupStep n="2" done={employees.length > 0} title="Invite your team" body="Add managers, warehouse staff, drivers and accountants." cta="Invite" onCta={() => onNav("employees")} />
-          <SetupStep n="3" done={businesses.length > 0} title="Add businesses you supply" body="Bars, restaurants, hotels — anyone you deliver to." cta="Add" onCta={() => onNav("businesses")} />
-          <SetupStep n="4" done={products.length > 0} title="Add products & SKUs" body="Build your catalog so orders can flow." cta="Add product" onCta={() => onNav("inventory")} />
-          <SetupStep n="5" done={orders.length > 0} title="Receive your first order" body={businesses.length > 0 ? "Sign in as a client to test ordering." : "Add a business first, then test ordering."} />
+          <SetupStep n="2" done={companyReady} title="Add your company details" body="Tax ID, address and IBAN — printed on every invoice." cta="Open settings" onCta={() => onNav("settings")} />
+          <SetupStep n="3" done={employees.length > 0} title="Invite your team" body="Add managers, warehouse staff, drivers and accountants." cta="Invite" onCta={() => onNav("employees")} />
+          <SetupStep n="4" done={businesses.length > 0} title="Add businesses you supply" body="Bars, restaurants, hotels — anyone you deliver to." cta="Add" onCta={() => onNav("businesses")} />
+          <SetupStep n="5" done={products.length > 0} title="Add products & SKUs" body="Build your catalog so orders can flow." cta="Add product" onCta={() => onNav("inventory")} />
+          <SetupStep n="6" done={orders.length > 0} title="Receive your first order" body={businesses.length > 0 ? "Give a business a portal login (Businesses → Portal logins) and place a test order." : "Add a business first, then test ordering."} />
         </div>
       </div>
       )}
