@@ -13,6 +13,7 @@
     "migrate": "node src/migrate.ts",
     "seed": "node src/seed.ts",
     "seed:reset": "node src/seed.ts --reset",
+    "demo:kosovo": "node src/demo-kosovo.ts",
     "db:reset": "node src/seed.ts --reset",
     "db:tables": "node src/db-view.ts tables",
     "db:dump": "node src/db-view.ts dump",
