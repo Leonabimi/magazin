@@ -86,6 +86,21 @@ try {
     check(await page.locator('.main').count() === 1, 'app still open after back')
   }
 
+  step('owner exports the catalog (Android share sheet)')
+  await page.locator('.tab:has-text("Products")').click()
+  await page.waitForTimeout(1500)
+  await page.locator('button:has-text("Export")').first().click()
+  let sharing = false
+  for (let i = 0; i < 10 && !sharing; i++) {
+    await page.waitForTimeout(1000)
+    const ui = String(await device.shell('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml'))
+    sharing = /com\.android\.intentresolver|chooser|resolver_list/i.test(ui) || /products-\d{4}-\d\d-\d\d\.csv/.test(ui)
+  }
+  check(sharing, "Export opened Android's share sheet")
+  await shot('owner-export-share')
+  await device.shell('input keyevent KEYCODE_BACK')
+  await page.waitForTimeout(800)
+
   step('session survives an app restart')
   await device.shell(`am force-stop ${PKG}`)
   await device.shell(`am start -n ${PKG}/.MainActivity`)

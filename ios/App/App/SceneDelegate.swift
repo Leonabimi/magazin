@@ -27,6 +27,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 class MagazinBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(MagazinPrintPlugin())
+        bridge?.registerPluginInstance(MagazinFilesPlugin())
     }
 }
 
@@ -57,6 +58,46 @@ public class MagazinPrintPlugin: CAPPlugin, CAPBridgedPlugin {
                 if let error = error { call.reject(error.localizedDescription) }
                 else { call.resolve(["completed": completed]) }
             }
+        }
+    }
+}
+
+/// Hands a generated file (a CSV export, the import template) to the iOS
+/// share sheet: Save to Files, Mail, AirDrop… WKWebView can't download blobs.
+@objc(MagazinFilesPlugin)
+public class MagazinFilesPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "MagazinFilesPlugin"
+    public let jsName = "MagazinFiles"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func share(_ call: CAPPluginCall) {
+        guard let text = call.getString("text") else {
+            call.reject("text is required")
+            return
+        }
+        let name = (call.getString("name") ?? "export.csv").replacingOccurrences(of: "/", with: "_")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            call.reject("Could not write the file")
+            return
+        }
+        DispatchQueue.main.async {
+            guard let host = self.bridge?.viewController else {
+                call.reject("No window to share from")
+                return
+            }
+            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            // iPad shows the sheet as a popover, which needs an anchor.
+            if let pop = sheet.popoverPresentationController {
+                pop.sourceView = host.view
+                pop.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.midY, width: 0, height: 0)
+                pop.permittedArrowDirections = []
+            }
+            host.present(sheet, animated: true) { call.resolve() }
         }
     }
 }

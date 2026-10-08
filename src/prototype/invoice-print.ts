@@ -10,6 +10,8 @@ import { isNative } from '../platform.ts'
 import { groupIban } from './format.ts'
 
 const NativePrint = registerPlugin<{ printHtml(o: { html: string; name: string }): Promise<void> }>('MagazinPrint')
+// Phone app: files go to the system share sheet (the web view ignores downloads).
+const NativeFiles = registerPlugin<{ share(o: { name: string; mime: string; text: string }): Promise<void> }>('MagazinFiles')
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 const money = (n: unknown) => new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' }).format(Number(n) || 0)
@@ -75,6 +77,7 @@ export function downloadCsv(filename: string, rows: (string | number | null | un
     if (typeof v === 'string' && (/^[=+@\t\r]/.test(s) || /^-(?!\d)/.test(s))) s = `'${s}`
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }).join(',')).join('\r\n')
+  if (isNative()) { NativeFiles.share({ name: filename, mime: 'text/csv', text: '\uFEFF' + csv }).catch(() => {}); return }
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }))
   a.download = filename; a.click()
