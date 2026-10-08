@@ -108,9 +108,9 @@ function createWindow() {
   win.loadURL(DEV_URL || `${ORIGIN}/`)
 }
 
-/** Only what the app uses: location (driver route), notifications, clipboard. */
+/** Only what the app uses: notifications, clipboard, full screen. */
 function lockDownPermissions() {
-  const allowed = new Set(['geolocation', 'notifications', 'clipboard-sanitized-write', 'fullscreen'])
+  const allowed = new Set(['notifications', 'clipboard-sanitized-write', 'fullscreen'])
   session.defaultSession.setPermissionRequestHandler((wc, perm, done) => done(allowed.has(perm) && isAppUrl(wc.getURL())))
 }
 

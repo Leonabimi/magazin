@@ -80,8 +80,7 @@ from a Mac, and Linux packages from Linux. CI does all three.
 - **Links leave the app:** websites, `mailto:` and `tel:` links open in the
   browser, mail app or phone app. The app window only ever shows Magazin.
 - **Locked down:** the page has no Node.js or file access (`contextIsolation`,
-  `sandbox`). It can only use location (driver route), notifications and the
-  clipboard.
+  `sandbox`). It can only use notifications, the clipboard and full screen.
 
 ## How it works
 

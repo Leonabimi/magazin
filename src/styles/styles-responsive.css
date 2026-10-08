@@ -417,3 +417,4 @@ img, svg, video { max-width: 100%; }
   align-self: stretch; font-size: 12.5px; line-height: 1.5; color: var(--ink-2);
   padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
+.login-link.danger-link { color: var(--danger); font-size: 12.5px; }

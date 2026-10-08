@@ -56,6 +56,42 @@ interface LoginBody { email?: string; password?: string; portal?: 'owner' | 'sta
 
 const PORTAL_MEMBER_TYPE = { owner: 'owner', staff: 'employee', client: 'client_user' } as const
 
+/** Everything a workspace owns, children before parents. */
+function deleteWorkspace(wsId: string) {
+  const orders = "SELECT id FROM orders WHERE workspace_id = ?"
+  for (const sql of [
+    'DELETE FROM payments WHERE workspace_id = ?',
+    'DELETE FROM invoices WHERE workspace_id = ?',
+    `DELETE FROM deliveries WHERE order_id IN (${orders})`,
+    `DELETE FROM order_events WHERE order_id IN (${orders})`,
+    `DELETE FROM order_lines WHERE order_id IN (${orders})`,
+    'DELETE FROM orders WHERE workspace_id = ?',
+    'DELETE FROM inventory_movements WHERE workspace_id = ?',
+    'DELETE FROM products WHERE workspace_id = ?',
+    'DELETE FROM activity_log WHERE workspace_id = ?',
+    'DELETE FROM workspace_members WHERE workspace_id = ?',
+    'DELETE FROM businesses WHERE workspace_id = ?',
+    'DELETE FROM counters WHERE workspace_id = ?',
+    'DELETE FROM idempotency_keys WHERE workspace_id = ?',
+    'DELETE FROM workspaces WHERE id = ?',
+  ]) db.prepare(sql).run(wsId)
+}
+
+/** Strips a login of everything personal and makes it unusable (rows that point at it keep working). */
+function anonymiseLogin(userId: string) {
+  db.prepare(`
+    UPDATE users SET email = 'deleted-' || id || '@deleted.invalid', name = 'Deleted user', phone = NULL,
+      avatar_color = NULL, password_hash = '!', token_version = token_version + 1, last_login_at = NULL
+    WHERE id = ?
+  `).run(userId)
+}
+
+/** Deletes a login outright, or anonymises it when another workspace's records still point at it. */
+function removeLogin(userId: string) {
+  try { db.prepare('DELETE FROM users WHERE id = ?').run(userId) }
+  catch { anonymiseLogin(userId) }
+}
+
 export default async function authRoutes(app: FastifyInstance) {
   // ── POST /auth/signup ── owner + fresh workspace
   app.post<{ Body: SignupBody }>('/auth/signup', async (req) => {
@@ -142,6 +178,49 @@ export default async function authRoutes(app: FastifyInstance) {
     // Every other device is now signed out; this one gets a fresh token.
     const member = memberById.get(req.auth.memberId)
     return { ok: true, token: member ? signToken(member) : null }
+  })
+
+  // ── POST /auth/delete-account ── the app-store "delete my account" path.
+  // Owner: deletes the whole workspace (everything in it) and their login;
+  // they must also type the workspace name. Staff / client: their login is
+  // anonymised and every membership disabled. Orders and invoices they handled
+  // stay with the supplier as business records, but no longer name them.
+  app.post<{ Body: { password?: string; confirm?: string } }>('/auth/delete-account', { preHandler: requireAuth }, async (req) => {
+    const { password, confirm } = req.body || {}
+    if (!password) throw badRequest('your password is required')
+    assertNotLocked(req.ip, `pw:${req.auth.userId}`)
+    const user = db.prepare<[string], UserRow>('SELECT * FROM users WHERE id = ?').get(req.auth.userId)
+    if (!user || !verifyPassword(password, user.password_hash)) {
+      recordFailure(req.ip, `pw:${req.auth.userId}`)
+      throw badRequest('password is incorrect')
+    }
+    clearFailures(req.ip, `pw:${req.auth.userId}`)
+
+    if (req.auth.memberType === 'owner') {
+      const ws = db.prepare<[string], { id: string; name: string }>('SELECT id, name FROM workspaces WHERE id = ?').get(req.auth.workspaceId)!
+      if (String(confirm || '').trim().toLowerCase() !== ws.name.trim().toLowerCase()) {
+        throw badRequest('type the workspace name exactly to confirm')
+      }
+      tx(() => {
+        const members = db.prepare<[string], { user_id: string }>('SELECT user_id FROM workspace_members WHERE workspace_id = ?').all(ws.id)
+        deleteWorkspace(ws.id)
+        // Logins that belonged only to this workspace go too.
+        for (const { user_id } of members) {
+          const elsewhere = db.prepare<[string], { c: number }>('SELECT COUNT(*) c FROM workspace_members WHERE user_id = ?').get(user_id)!.c
+          if (elsewhere === 0) removeLogin(user_id)
+        }
+        if (user.id && db.prepare('SELECT 1 FROM users WHERE id = ?').get(user.id)) anonymiseLogin(user.id)
+      })
+      req.log.warn({ workspace: ws.id }, 'workspace deleted by its owner')
+      return { ok: true, deleted: 'workspace' }
+    }
+
+    tx(() => {
+      logActivity(req.auth, { kind: 'account.deleted', severity: 'warning', message: `${user.name} deleted their login` })
+      db.prepare("UPDATE workspace_members SET status = 'disabled' WHERE user_id = ?").run(user.id)
+      anonymiseLogin(user.id)
+    })
+    return { ok: true, deleted: 'login' }
   })
 
   // ── POST /auth/logout ── (stateless JWT; client just drops the token)

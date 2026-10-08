@@ -118,3 +118,21 @@ open the site in Safari → Share → **Add to Home Screen**.
 - **Splash screen and launcher icons:** generated from `resources/`. After changing the artwork, regenerate them with
   `npx @capacitor/assets generate --iconBackgroundColor '#131A35' --splashBackgroundColor '#131A35'`.
 - **App id:** `app.magazin.distribution`. Change it in `capacitor.config.ts` and `android/app/build.gradle` before the first store upload. It can't change afterwards.
+- **Live updates:** while the app is open, new work for the signed-in person
+  shows up within 30 seconds, with a toast and a short vibration (see
+  `src/prototype/live.ts`). The app stops checking in the background to save
+  battery. Push notifications to a closed app need Firebase (Android) or APNs
+  (iOS) and are not set up yet.
+
+## 5. Before submitting to Google Play or the App Store
+
+Both stores reject apps with sign-up that lack in-app account deletion, a
+privacy policy, or a way for the reviewer to sign in.
+
+| Requirement | Where it is |
+|---|---|
+| **Delete account in the app** (Apple 5.1.1(v), Google Play user-data policy) | Every role: **Change password → Delete my account…**. Clients also have **Account → Delete account**. The owner deletes the whole workspace and must type its name. Staff and clients have their login anonymised, while orders and invoices stay with the supplier. API: `POST /auth/delete-account`. |
+| **Delete account on the web** (Google Play asks for a URL) | The same screens in the web app at your server's address. Point the Play Console field to it. |
+| **Privacy policy URL** | Not in this repo. It must name what is stored (name, email and phone of each login, the business's orders and invoices, and the name of whoever signed for a delivery), where (your server), and how to delete it (above). |
+| **Reviewer sign-in** | Give the reviewer a client and a driver login on a server they can reach, with the server address in the review notes. The app asks for it on first launch. |
+| **Data safety / App privacy forms** | Collected: contact info (name, email, phone) and user content (orders, invoices). No location, no tracking, nothing sold or used for ads. |

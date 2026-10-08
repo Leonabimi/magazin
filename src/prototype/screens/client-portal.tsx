@@ -6,7 +6,7 @@ import { STAGES } from '../data.tsx'
 import { ClientCatalog, ProductDrawer } from './client-catalog.tsx'
 import { ClientDashboard } from './client-dashboard.tsx'
 import { OrderDetail } from './order-detail.tsx'
-import { ChangePasswordModal } from './account.tsx'
+import { ChangePasswordModal, DeleteAccountModal } from './account.tsx'
 import { Avatar, Icon, Pill, Pipeline } from '../ui.tsx'
 import { mzApp, toast as notify } from '../runtime.ts'
 import { printInvoice } from '../invoice-print.ts'
@@ -17,6 +17,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   const biz = user.biz || businesses[0];
   const [navOpen, setNavOpen] = React.useState(false);
   const [pwOpen, setPwOpen] = React.useState(false);
+  const [delOpen, setDelOpen] = React.useState(false);
   const [route, setRoute] = React.useState("dashboard");
   const [cart, setCart] = React.useState([]);
   const [cartOpen, setCartOpen] = React.useState(false);
@@ -178,6 +179,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
       </aside>
 
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
+      {delOpen && <DeleteAccountModal onClose={() => setDelOpen(false)} />}
       <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
       <TabBar items={NAV} badges={["tracking"]} active={route} onSelect={id => { setRoute(id); setNavOpen(false); }} onMore={() => setNavOpen(true)} />
       <main className="port-main port-main-hubfit">
@@ -187,7 +189,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         {route === "orders" && <MyOrdersView orders={myOrders} onOpen={setOpenOrder} />}
         {route === "tracking" && <TrackingView orders={active} onOpen={setOpenOrder} />}
         {route === "invoices" && <ClientInvoicesView biz={biz} supplier={user.company} />}
-        {route === "account" && <ClientAccountView biz={biz} orders={myOrders} user={user} onChangePassword={() => setPwOpen(true)} />}
+        {route === "account" && <ClientAccountView biz={biz} orders={myOrders} user={user} onChangePassword={() => setPwOpen(true)} onDeleteAccount={() => setDelOpen(true)} />}
       </main>
 
       {cartOpen && (
@@ -341,10 +343,13 @@ function ClientInvoicesView({ biz, supplier }) {
   );
 }
 
-function ClientAccountView({ biz, orders, user, onChangePassword }) {
+function ClientAccountView({ biz, orders, user, onChangePassword, onDeleteAccount }) {
   return (
     <>
-      <PortHeader title="Account" sub={biz.name} actions={user?.live ? <button className="btn" onClick={onChangePassword}><Icon name="lock" size={13} />Change password</button> : null} />
+      <PortHeader title="Account" sub={biz.name} actions={user?.live ? <>
+        <button className="btn" onClick={onChangePassword}><Icon name="lock" size={13} />Change password</button>
+        <button className="btn btn-danger-soft" onClick={onDeleteAccount}><Icon name="trash" size={13} />Delete account</button>
+      </> : null} />
       {user?.email && <div className="fmeta" style={{ margin: "0 0 12px" }}>Signed in as <b>{user.email}</b></div>}
       <div className="od-grid-2">
         <div className="od-section"><h3>Business</h3><div className="od-kv">

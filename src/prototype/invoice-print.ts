@@ -40,14 +40,19 @@ export async function printInvoice(invoiceId: string, supplier: string) {
   w.document.close()
 }
 
-/** Download rows as a CSV file. */
+/**
+ * Download rows as a CSV file. Starts with a UTF-8 BOM so Excel shows accents
+ * (Distribució) correctly, and text that would run as a spreadsheet formula
+ * (=, +, @, or - not followed by a number) is prefixed with an apostrophe.
+ */
 export function downloadCsv(filename: string, rows: (string | number | null | undefined)[][]) {
   const csv = rows.map(r => r.map(v => {
-    const s = String(v ?? '')
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-  }).join(',')).join('\n')
+    let s = String(v ?? '')
+    if (typeof v === 'string' && (/^[=+@\t\r]/.test(s) || /^-(?!\d)/.test(s))) s = `'${s}`
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }).join(',')).join('\r\n')
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }))
   a.download = filename; a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }

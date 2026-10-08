@@ -224,7 +224,9 @@ function App() {
   React.useEffect(() => {
     const onEnded = (e: Event) => {
       if (!api.token) return;
-      toast((e as CustomEvent<string>).detail || "Your session ended — sign in again", { kind: "danger" });
+      const d = (e as CustomEvent<string | { message: string; kind: "ok" | "danger" }>).detail;
+      const msg = typeof d === "string" ? d : d?.message;
+      toast(msg || "Your session ended — sign in again", { kind: typeof d === "object" && d?.kind ? d.kind : "danger" });
       signOut();
     };
     window.addEventListener("mz:session-ended", onEnded);

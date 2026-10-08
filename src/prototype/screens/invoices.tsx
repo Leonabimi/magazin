@@ -11,6 +11,7 @@ import { BrandMark, EmptyState, FormField, Modal, PageHead } from './shared.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { current, mzApp, toast } from '../runtime.ts'
 import { daysBetween, eur, eur0, fmtDate } from '../format.ts'
+import { downloadCsv } from '../invoice-print.ts'
 
 function InvoicesScreen({ orders, setOrders, invoices: liveInvoices = [], live = false, onRefresh }) {
   if (live) return <LiveInvoices invoices={liveInvoices} onRefresh={onRefresh} />;
@@ -65,9 +66,13 @@ function LiveInvoices({ invoices, onRefresh }) {
     : <Pill kind="warn" dot>Open</Pill>;
 
   return (<>
-    <PageHead title="Invoices" sub={`${rows.length} invoice${rows.length === 1 ? "" : "s"} · overdue first · one invoice per order`} actions={
+    <PageHead title="Invoices" sub={`${rows.length} invoice${rows.length === 1 ? "" : "s"} · overdue first · one invoice per order`} actions={<>
+      <button className="btn" disabled={!rows.length} onClick={() => downloadCsv(`invoices-${new Date().toISOString().slice(0, 10)}.csv`, [
+        ["Invoice", "Order", "Customer", "Issued", "Due", "Subtotal", "VAT", "Total", "Paid", "Balance", "Status"],
+        ...rows.map(r => [r.code, r.orderCode, r.customer, r.issued, r.due, r.subtotal.toFixed(2), r.vat.toFixed(2), r.total.toFixed(2), r.paid.toFixed(2), r.balance.toFixed(2), r.status]),
+      ])}><Icon name="download" size={13} />Export CSV</button>
       <button className="btn" onClick={() => onRefresh?.()}><Icon name="history" size={13} />Refresh</button>
-    } />
+    </>} />
     <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div className="kpi-grid">
         <div className="kpi"><div className="kpi-lbl">Outstanding</div><div className="kpi-val tnum">{eur0(outstanding)}</div><div className="kpi-foot">awaiting payment</div><div className="kpi-ic"><Icon name="invoice" size={20} /></div></div>
@@ -222,7 +227,7 @@ function MockInvoices({ orders, setOrders }) {
   return (<>
     <PageHead title="Invoices" sub={`${invoices.length} invoice${invoices.length === 1 ? "" : "s"} · NET 30 terms`} actions={
       <>
-        <button className="btn"><Icon name="download" />Export CSV</button>
+        <button className="btn" disabled={!invoices.length} onClick={() => downloadCsv("invoices.csv", [["Invoice", "Order", "Customer", "Issued", "Due", "Total", "Status"], ...invoices.map(i => [i.id, i.order.id, i.order.client?.name, i.issued, i.due, i.order.total, i.status])])}><Icon name="download" />Export CSV</button>
         <button className="btn-accent btn"><Icon name="bolt" />Auto-invoice queue</button>
       </>
     } />

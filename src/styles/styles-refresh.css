@@ -193,6 +193,12 @@ html, body {
 }
 .btn-accent:hover, .btn.btn-accent:hover { background: var(--accent-ink) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 1px 2px rgba(16, 24, 40, .14), 0 6px 14px -4px color-mix(in srgb, var(--accent) 45%, transparent) !important; }
 .btn-ghost { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+/* Destructive actions: solid for the final confirm, soft for the entry point. */
+.btn.btn-danger { background: var(--danger) !important; border-color: var(--danger) !important; color: #fff !important; }
+.btn.btn-danger:hover { filter: brightness(.94); }
+.btn.btn-danger:disabled { opacity: .5; cursor: not-allowed; filter: none; }
+.btn.btn-danger-soft { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--line-strong)); }
+.btn.btn-danger-soft:hover { background: color-mix(in srgb, var(--danger) 7%, var(--surface)); }
 .btn-ghost:hover { background: color-mix(in srgb, var(--ink) 5%, transparent) !important; }
 .iconbtn { border-radius: 9px !important; border: 1px solid var(--line) !important; background: var(--surface) !important; box-shadow: var(--sh-xs); color: var(--ink-3); transition: color .15s, background .15s; }
 .iconbtn:hover { color: var(--ink) !important; background: var(--surface-2) !important; }
