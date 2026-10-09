@@ -153,6 +153,11 @@ Finance staff) record a payment against each invoice. Each invoice has
 `MagazinPrint` plugin (Android print service / iOS print sheet) in the phone
 app. It also has **Email customer** (`mailto:`). The list exports to CSV.
 
+### Sales book
+**Invoices → Sales book** is the month's sales book (libri i shitjeve) for the
+VAT declaration: totals per rate on screen, every invoice and credit note as CSV.
+See [FISCAL.md](FISCAL.md) §2a.
+
 ### Analytics
 ![Owner analytics](screenshots/08-owner-analytics.png)
 Revenue trend, category mix, top products, top customers, and operational

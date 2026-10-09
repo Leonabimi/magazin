@@ -68,6 +68,7 @@ src/
   empties.ts       returnable crates and kegs: the movements ledger and each shop's balance
   fiscal-docs.ts   tax invoices and credit notes: sequential numbers, frozen parties, the sealed register
   fiscal-receipts.ts  receipts for final consumers: content per ATK's spec, test signing, queue, cancellation
+  sales-book.ts    the monthly sales book: invoices and credit notes, buyer NUI, taxable amount and VAT per rate
   push.ts          FCM / APNs: who to notify for each order event, in their language
   ratelimit.ts     sign-in failure counting and lockout
   backup.ts        online SQLite backups
@@ -133,6 +134,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days |
 | `GET /promotions` | signed in | staff: all; a shop: only those that apply to it today |
 | `POST /promotions` · `PATCH/DELETE /promotions/:id` | `ord.discount` | product / category / all, `minQty`, `discountPct` (≤ 90), `tiers`, dates |
+| `GET /fiscal/sales-book?month=YYYY-MM` (or `from`/`to`) | `fin.vat` | the sales book: one row per invoice and credit note (negative), VAT per rate, totals |
 | `GET /empties` · `GET /empties/history` | `ord.view` | crates/kegs each shop holds; a shop sees only its own; staff `?businessId=` (`&productId=` for history) |
 | `POST /empties/adjust` | `inv.receive` | `{ businessId, productId, count }` (the counted balance) or `qty` (a change), optional `note` |
 | `GET /invoices` · `GET /invoices/:id` | `fin.view` or the shop's own | |
