@@ -90,6 +90,25 @@ Shows the pipeline stepper (Pending → Approved → Picking → Out → Deliver
 customer + order totals, and a pre-flight checklist (stock available, credit
 OK, no overdue invoices, delivery zone covered) before the Owner can approve.
 
+### Barcode scanning
+Products carry a barcode (EAN/UPC; the Kosovo demo gives each one an in-store
+`20…` code). Three ways to read one (`src/prototype/barcode.ts`):
+- a USB or Bluetooth scanner, including those built into warehouse phones
+  (they type the code and press Enter)
+- the camera: the browser's own reader where there is one, else a WebAssembly
+  reader the app loads only then
+- typing it
+
+Where it is used:
+- **Receive stock** (Products, and Warehouse → Inventory): scan each product
+  that arrived, enter how many, and it is added to stock.
+- **Pick list** (order detail): each scan ticks off one unit, and a product
+  that isn't in the order is flagged straight away.
+- **Shop catalog → Scan**: each scan adds one to the cart.
+
+The camera is allowed for the app's own pages only (`Permissions-Policy`,
+Android `CAMERA`, iOS `NSCameraUsageDescription`, Electron `media`).
+
 ### Promotions
 Volume discounts: "10+ cases of Birra Peja → 8% off". A promotion targets one
 product, a category or the whole catalog, optionally only some tiers

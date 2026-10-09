@@ -273,6 +273,7 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
 | `prototype/insights.ts` | shops that stopped ordering (silent for twice their usual gap between orders) |
 | `screens/route-plan.ts` | delivery route: city table + nearest-neighbour + OSRM road time + Google Maps links |
 | `screens/warehouse-layout.ts` | aisles from categories, bays from SKUs, serpentine pick walk |
+| `prototype/barcode.ts` | barcode reading: hardware scanners, camera (native `BarcodeDetector` or lazy zxing WebAssembly, needs CSP `'wasm-unsafe-eval'`), product lookup |
 | `prototype/csv.ts` | spreadsheet import (BOM, `;`/`,`/tab, quotes, accents in headers) |
 
 ---

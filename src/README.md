@@ -36,6 +36,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `csv.ts` | spreadsheet (CSV) parsing for catalog import |
 | `order-parse.ts` | WhatsApp/Viber/email text → order lines; shop named in the message |
 | `insights.ts` | shops that stopped ordering (`atRiskShops`) |
+| `barcode.ts` | barcodes: hardware scanners (`useScannerWedge`), camera (`startCameraScan`), `findByCode`, `validEan` |
 | `promotions.ts` | volume discount rules (`bestPromo`, `nextPromo`); identical copy of `backend/src/promotions.ts` |
 | `invoice-print.ts` | printable invoice (iframe on web/desktop, native plugin on phones) |
 | `improvements.tsx` | toast host, command palette (Ctrl/⌘+K), activity drawer |
@@ -56,6 +57,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `new-order.tsx` | Owner, Manager, Shop | New order (paste a message) and Change order |
 | `standing.tsx` | Owner, Shop | standing orders: `RepeatPicker`, `StandingOrdersList` |
 | `promotions.tsx` | Owner | volume discounts: list, pause, the promotion form |
+| `scanner.tsx` | Owner, Manager, Warehouse, Shop | the scan dialog (camera + code field); `ReceiveStockDialog` |
 | `products.tsx`, `product-import.tsx` | Owner, Manager | catalog and product form; CSV import/export |
 | `businesses.tsx` | Owner | shops, credit, portal logins |
 | `employees.tsx` | Owner | team, invite, reset password |

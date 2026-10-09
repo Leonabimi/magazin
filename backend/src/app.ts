@@ -62,9 +62,11 @@ export async function buildApp({
   // Security headers on every response. The web app's HTML also gets a
   // Content-Security-Policy: scripts only from this server, fonts from Google
   // Fonts, map tiles/routing/geocoding from OpenStreetMap and OSRM, never framed.
+  // 'wasm-unsafe-eval' lets the barcode reader compile its WebAssembly (it
+  // allows WebAssembly only, not JavaScript eval).
   const CSP = [
     "default-src 'self'",
-    "script-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https:",
@@ -80,7 +82,8 @@ export async function buildApp({
     reply.header('x-content-type-options', 'nosniff')
     reply.header('referrer-policy', 'strict-origin-when-cross-origin')
     reply.header('x-frame-options', 'DENY')
-    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()')
+    // The camera is for scanning barcodes, and only for this app's own pages.
+    reply.header('permissions-policy', 'camera=(self), microphone=(), geolocation=(), payment=()')
     reply.header('cross-origin-opener-policy', 'same-origin')
     if (req.protocol === 'https') reply.header('strict-transport-security', 'max-age=15552000')
     if (String(reply.getHeader('content-type') || '').startsWith('text/html')) reply.header('content-security-policy', CSP)

@@ -110,9 +110,16 @@ await call('PATCH', '/workspace', owner, {
 
 for (const s of STAFF) await call('POST', '/team', owner, { name: s.name, email: s.email, roleKey: s.role, phone: s.phone, password: PW })
 
+// Barcodes for scanning: EAN-13 in the 20–29 range GS1 keeps for in-store
+// codes, so they never collide with a real product's.
+const ean13 = (i: number) => {
+  const body = `20${String(1000000000 + i * 7919).slice(-10)}`
+  const sum = [...body].reduce((n, d, k) => n + Number(d) * (k % 2 ? 3 : 1), 0)
+  return body + ((10 - (sum % 10)) % 10)
+}
 const imported = await call('POST', '/products/import', owner, {
-  rows: PRODUCTS.map(([sku, name, category, salePrice, vatRate, costPrice, openingStock, parLevel, unit, unitsPerCase, brand, volume]) =>
-    ({ sku, name, category, salePrice, vatRate, costPrice, openingStock, parLevel, unit, unitsPerCase, brand, volume })),
+  rows: PRODUCTS.map(([sku, name, category, salePrice, vatRate, costPrice, openingStock, parLevel, unit, unitsPerCase, brand, volume], i) =>
+    ({ sku, name, category, salePrice, vatRate, costPrice, openingStock, parLevel, unit, unitsPerCase, brand, volume, barcode: ean13(i + 1) })),
 })
 if (!imported.applied) throw new Error(`product import failed: ${JSON.stringify(imported.errors)}`)
 

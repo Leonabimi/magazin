@@ -9,6 +9,7 @@ import { STAGES, applyOrderTransition } from '../data.tsx'
 import { OrderDetail } from './order-detail.tsx'
 import { DeliveryDay, OrderCards } from './order-cards.tsx'
 import { NewOrderModal } from './new-order.tsx'
+import { ReceiveStockDialog } from './scanner.tsx'
 import { atRiskShops } from '../insights.ts'
 import { ChangePasswordModal } from './account.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
@@ -370,6 +371,7 @@ function ManagerAlerts({ orders, products, businesses }) {
   );
 }
 function WarehouseInventory({ products }) {
+  const [receiveOpen, setReceiveOpen] = React.useState(false);
   const [q, setQ] = React.useState("");
   const [cat, setCat] = React.useState("All");
   const [status, setStatus] = React.useState("all");
@@ -382,8 +384,10 @@ function WarehouseInventory({ products }) {
     .filter(p => matches(ql, p.name, p.sku, p.brand, p.barcode))
     .sort((x, y) => (x.stock / (x.par || 1)) - (y.stock / (y.par || 1)));
   return (<>
+    {receiveOpen && <ReceiveStockDialog products={products} onClose={() => setReceiveOpen(false)} />}
     <div className="fbar">
       <SearchBox value={q} onChange={setQ} placeholder={t("Search name or SKU")} width={240} />
+      {mzApp.current?.live && <button className="btn-accent btn" onClick={() => setReceiveOpen(true)}><Icon name="scan" size={13} />{t("Receive stock")}</button>}
       <div className="fseg" role="group" aria-label="Stock status">
         {[["all", t("All")], ["low", t("Low")], ["out", t("Out of stock")], ["ok", t("Healthy")]].map(([id, label]) => (
           <button key={id} type="button" aria-pressed={status === id} onClick={() => setStatus(id)}>{label}{id !== "all" && <span className="fchip-n">{inCat.filter(p => state(p) === id).length}</span>}</button>

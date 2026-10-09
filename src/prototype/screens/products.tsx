@@ -9,6 +9,7 @@ import { mzApp, toast } from '../runtime.ts'
 import { eur, eur0, int, matches } from '../format.ts'
 import { standardVat, vatChoices } from '../country.ts'
 import { ExportProductsButton, ImportProductsModal } from './product-import.tsx'
+import { ReceiveStockDialog } from './scanner.tsx'
 import { lang, t, tn } from '../../i18n.ts'
 
 // Placeholder numbers with the language's decimal separator.
@@ -78,6 +79,7 @@ function stockTone(p) {
 function ProductsScreen({ products, setProducts, open, setOpen }) {
   const live = !!mzApp.current?.live;
   const [importOpen, setImportOpen] = React.useState(false);
+  const [receiveOpen, setReceiveOpen] = React.useState(false);
   // open: false | true (new) | product object (edit)
   const editing = open && typeof open === "object" ? open : null;
   const [f, setFilters] = React.useState(readParams);
@@ -168,11 +170,13 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
   return (<>
     <PageHead title={t("Products")} sub={`${tn(products.length, "1 product", "{n} products")} · ${tn(cats.length, "1 category", "{n} categories")}${lowCount ? ` · ${t("{n} low or out of stock", { n: lowCount })}` : ""}`} actions={<>
       <button className="btn" onClick={() => setCatsOpen(true)}><Icon name="layers" size={14} />{t("Categories")}</button>
+      {live && <button className="btn" onClick={() => setReceiveOpen(true)}><Icon name="scan" size={14} />{t("Receive stock")}</button>}
       {live && <button className="btn" onClick={() => setImportOpen(true)}><Icon name="upload" size={14} />{t("Import")}</button>}
       <ExportProductsButton products={products} />
       <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />{t("Add product")}</button>
     </>} />
     {importOpen && <ImportProductsModal onClose={() => setImportOpen(false)} />}
+    {receiveOpen && <ReceiveStockDialog products={products} onClose={() => setReceiveOpen(false)} />}
     <div className="page-body">
       <div className="fbar">
         <SearchBox value={f.q} onChange={v => setF("q", v)} placeholder={t("Search name, SKU or brand")} width={260} />
