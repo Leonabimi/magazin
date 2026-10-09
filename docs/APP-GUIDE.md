@@ -117,7 +117,8 @@ best promotion (they don't add up), priced by the server
 (`backend/src/promotions.ts`; the app's copy `src/prototype/promotions.ts`
 must stay identical, a test checks it). Shops see a badge on each product, the
 cart shows the saving and nudges "Add 2 more for −8%", and orders and invoices
-show the discount per line. Managing them needs `ord.discount`.
+show the discount per line. Managing them needs `ord.discount`. When a
+promotion goes live, the shops it is for get a push notification, once.
 
 ### Empties (crates and kegs)
 Glass-bottle beer and kegs go out full and come back empty. Mark a product
@@ -334,7 +335,8 @@ app (`android/`, `ios/`). The full guide is [`docs/MOBILE.md`](MOBILE.md). What 
   background, and an app-icon badge. Phones pause polling in the background.
 - **Closed apps get push notifications** (`backend/src/push.ts`, `src/native-push.ts`):
   whoever acts next on an order is notified (Firebase on Android, APNs on iPhone),
-  in their phone's language. Tapping one opens the order. It is off until the server has
+  in their phone's language. Tapping one opens the order. Shops also hear about a new
+  promotion once, when it goes live. It is off until the server has
   `FCM_SERVICE_ACCOUNT` / `APNS_*`; see `docs/MOBILE.md`.
 - **The shop's cart survives the app closing**, and the cart has a note for the supplier.
   Staff see it on order cards and driver stops.

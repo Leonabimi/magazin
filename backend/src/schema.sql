@@ -320,6 +320,7 @@ CREATE TABLE IF NOT EXISTS promotions (
   starts_on    TEXT,
   ends_on      TEXT,
   active       INTEGER NOT NULL DEFAULT 1,
+  announced_at TEXT,                       -- pushed to the shops (push.ts), once
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
