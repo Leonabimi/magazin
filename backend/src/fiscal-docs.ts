@@ -15,7 +15,7 @@
 //     to an issued document shows up. ATK's technical requirements ask fiscal
 //     software for exactly this: unchangeable records, auditable corrections.
 // Fiscal receipts for final consumers (ATK's Electronic Fiscal Software) are
-// in fiscal-receipts.ts.
+// in fiscal-receipts.ts; they are sealed in the same register.
 import { createHash } from 'node:crypto'
 import { db } from './db.ts'
 import type { Actor, Row } from './types.ts'
@@ -116,6 +116,10 @@ export function verifyJournal(workspaceId: string) {
     } else {
       const c = db.prepare('SELECT cn.*, i.code AS invoice_code FROM credit_notes cn JOIN invoices i ON i.id = cn.invoice_id WHERE cn.id = ?').get(e.doc_id)
       if (c) content = canonical({ kind: 'credit_note', code: c.code, issue_date: c.issue_date, seller: JSON.parse(c.seller_json), buyer: JSON.parse(c.buyer_json), lines: JSON.parse(c.lines_json), subtotal: c.subtotal, vat_total: c.vat_total, total: c.total, ref: c.invoice_code })
+    }
+    if (e.doc_type === 'receipt') {
+      const r = db.prepare('SELECT payload_json FROM fiscal_receipts WHERE id = ?').get(e.doc_id) as { payload_json: string } | undefined
+      if (r) content = r.payload_json
     }
     if (content == null) problems.push(`${e.code}: the document is missing`)
     else if (sha(e.prev_hash + content) !== e.hash) problems.push(`${e.code}: the document was changed after it was issued`)

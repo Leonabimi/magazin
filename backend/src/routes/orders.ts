@@ -17,6 +17,7 @@ import { deliveryRules } from './workspace.ts'
 import { activePromos } from './promotions.ts'
 import { bestPromo, discounted } from '../promotions.ts'
 import { issueCreditNote, issueInvoice } from '../fiscal-docs.ts'
+import { flushReceipts, issueReceipt } from '../fiscal-receipts.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
 
@@ -494,7 +495,11 @@ export default async function orderRoutes(app: FastifyInstance) {
         kind: 'order.delivered', message: `Order ${o.code} delivered`,
         severity: 'ok', ref: { type: 'order', id: o.id, code: o.code },
       })
+      // A final consumer gets a fiscal receipt at the moment of supply (fiscal-receipts.ts).
+      const kind = (db.prepare('SELECT kind FROM businesses WHERE id = ?').get(o.business_id) as { kind?: string })?.kind
+      if (kind === 'consumer') issueReceipt(req.auth, o, cash)
     })
+    flushReceipts(req.auth.workspaceId) // report it now; a failure stays queued and is retried
     return { order: buildOrder(o.id) }
   })
 

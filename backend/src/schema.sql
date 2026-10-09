@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS workspaces (
   order_cutoff TEXT NOT NULL DEFAULT '16:00',       -- orders after this local time miss the next delivery day
   min_order    REAL NOT NULL DEFAULT 0,             -- smallest order total a shop may place; 0 = none
   vat_number   TEXT,         -- VAT registration number (Nr. TVSH), separate from the NUI in vat_id
+  fiscal_mode  TEXT NOT NULL DEFAULT 'off',  -- consumer receipts: off | test | atk (fiscal-receipts.ts)
+  fiscal_unit  TEXT,         -- ATK unit (business unit) number
+  fiscal_pos   TEXT,         -- ATK POS number
+  fiscal_key   TEXT,         -- test-mode signing key (never sent to the app)
   exempt_note  TEXT,         -- legal basis printed on invoices with 0% VAT lines (VAT law Art. 45 §1.11)
   owner_user_id TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
@@ -61,6 +65,7 @@ CREATE TABLE IF NOT EXISTS businesses (
   address            TEXT,
   vat_id             TEXT,     -- customer's tax id (NUI / NIF), printed on their invoices
   vat_number         TEXT,     -- customer's VAT registration number (Nr. TVSH), if VAT-registered
+  kind               TEXT NOT NULL DEFAULT 'business',  -- 'consumer' = an individual: deliveries get a fiscal receipt
   contact_name       TEXT,
   email              TEXT,
   phone              TEXT,
@@ -359,3 +364,31 @@ CREATE TRIGGER IF NOT EXISTS fiscal_journal_no_update BEFORE UPDATE ON fiscal_jo
 CREATE TRIGGER IF NOT EXISTS fiscal_journal_no_delete BEFORE DELETE ON fiscal_journal
   WHEN (SELECT COUNT(*) FROM workspaces WHERE id = OLD.workspace_id) > 0
   BEGIN SELECT RAISE(ABORT, 'the fiscal register is append-only'); END;
+
+-- Fiscal receipts for sales to final consumers (fiscal-receipts.ts). Sealed in
+-- fiscal_journal like invoices; never edited: a cancellation receipt cancels one.
+CREATE TABLE IF NOT EXISTS fiscal_receipts (
+  id             TEXT PRIMARY KEY,
+  workspace_id   TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  order_id       TEXT REFERENCES orders(id),
+  business_id    TEXT REFERENCES businesses(id),
+  kind           TEXT NOT NULL CHECK (kind IN ('regular','cancellation')),
+  ref_receipt_id TEXT REFERENCES fiscal_receipts(id),
+  cancelled_by   TEXT,
+  number         INTEGER NOT NULL,             -- running number (FR-00000001)
+  daily_no       INTEGER NOT NULL,             -- receipt number of the day
+  issued_at      TEXT NOT NULL,                -- local time, YYYY-MM-DDTHH:MM:SS
+  payload_json   TEXT NOT NULL,                -- the receipt as issued
+  total          REAL NOT NULL,
+  mode           TEXT NOT NULL CHECK (mode IN ('test','atk')),
+  status         TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','fiscalized')),
+  nuikf          TEXT,                         -- ATK's unique receipt number (TEST-… in test mode)
+  qr             TEXT,
+  signature      TEXT,
+  attempts       INTEGER NOT NULL DEFAULT 0,
+  last_error     TEXT,
+  fiscalized_at  TEXT,
+  created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (workspace_id, number)
+);
+CREATE INDEX IF NOT EXISTS idx_receipts_ws ON fiscal_receipts (workspace_id, status);

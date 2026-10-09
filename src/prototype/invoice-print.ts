@@ -111,7 +111,7 @@ export function creditNoteHtml({ creditNote: cn, lines, seller: co, buyer: to }:
   return html
 }
 
-async function printHtml(html: string, name: string) {
+export async function printHtml(html: string, name: string) {
   if (isNative()) return NativePrint.printHtml({ html, name })
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')

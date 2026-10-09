@@ -76,7 +76,7 @@ export interface ProductInput {
 /** Form fields the business editor sends. */
 export interface BusinessInput {
   name?: string; city?: string; tier?: string; contact?: string; email?: string; phone?: string
-  address?: string; vatId?: string; vatNumber?: string; notes?: string; limit?: number | string; paymentTerms?: number | string
+  address?: string; vatId?: string; vatNumber?: string; kind?: 'business' | 'consumer'; notes?: string; limit?: number | string; paymentTerms?: number | string
 }
 /** The supplier's own details (Workspace settings); they head every invoice. */
 export interface WorkspaceInfo {
@@ -86,6 +86,8 @@ export interface WorkspaceInfo {
   vat_number?: string | null
   /** Legal basis printed on invoices that have 0% VAT lines. */
   exempt_note?: string | null
+  /** Consumer receipts (backend/src/fiscal-receipts.ts): off | test | atk; ATK unit and POS numbers. */
+  fiscal_mode?: 'off' | 'test' | 'atk'; fiscal_unit?: string | null; fiscal_pos?: string | null
   country?: string; vatRates?: number[]; standardVat?: number; taxIdLabel?: string
   /** Delivery schedule (backend/src/delivery.ts): ISO weekdays 1 = Mon, "HH:MM" cut-off, minimum order €. */
   timeZone?: string; deliveryDays?: number[]; orderCutoff?: string; minOrder?: number
@@ -97,6 +99,20 @@ export interface OrderLineInput { productId: string; qty: number }
 export interface Promotion {
   id: string; name: string; productId: string | null; productName?: string | null; category: string | null
   minQty: number; discountPct: number; tiers: string[]; startsOn: string | null; endsOn: string | null; active: boolean
+}
+/** A fiscal receipt as issued (backend/src/fiscal-receipts.ts → Receipt). */
+export interface FiscalReceipt {
+  id: string; code: string; number: number; daily_no: number; kind: 'regular' | 'cancellation'; order_id: string | null
+  issued_at: string; total: number; mode: 'test' | 'atk'; status: 'pending' | 'fiscalized'; nuikf: string | null; qr: string | null
+  attempts: number; last_error: string | null; cancelled_by: string | null; ref_receipt_id: string | null
+  receipt: {
+    type: string; seller: { nui: string | null; vatNumber: string | null; name: string; address: string | null; unit: string | null; pos: string | null }
+    operator: { name: string; id: string | null }
+    items: { name: string; sku: string; qty: number; unitPrice: number; value: number; vatLetter: string; vatRate: number; discountPct: number }[]
+    vat: { letter: string; rate: number; base: number; amount: number }[]; totalExclVat: number; total: number
+    payments: { method: 'cash' | 'later'; amount: number }[]; issuedAt: string; dailyNo: number; number: number
+    references: { number: number; issuedAt: string; reason: string } | null; efs: string; test: boolean
+  }
 }
 export type PromotionInput = Partial<Omit<Promotion, 'id' | 'productName'>>
 /** "Every Monday and Thursday, these lines" (backend/src/routes/standing.ts). */
@@ -235,6 +251,9 @@ const api = {
   async creditNotes() { return (await this.get('/credit-notes')).creditNotes },
   /** Recompute the fiscal register: has any issued invoice or credit note changed? */
   async fiscalJournal(): Promise<{ ok: boolean; documents: number; problems: string[]; beforeRegister: number }> { return (await this.get('/fiscal/journal')).journal },
+  /** Fiscal receipts for deliveries to final consumers; orderId narrows to one order. */
+  async fiscalReceipts(orderId?: string): Promise<FiscalReceipt[]> { return (await this.get(`/fiscal/receipts${orderId ? `?orderId=${encodeURIComponent(orderId)}` : ''}`)).receipts },
+  async cancelReceipt(id: string, reason: string): Promise<FiscalReceipt> { return (await this.post(`/fiscal/receipts/${id}/cancel`, { reason })).receipt },
   voidInvoice(id: string, reason: string) { return this.post(`/invoices/${id}/void`, { reason }) },
   async dashboard() { return this.get('/analytics/dashboard') },
   async activity(limit = 50): Promise<Json[]> { return (await this.get(`/activity?limit=${limit}`)).activity },
@@ -341,7 +360,7 @@ const api = {
 
   // ── Workspace (the supplier's company details) ──
   async workspace(): Promise<WorkspaceInfo> { return (await this.get('/workspace')).workspace },
-  async updateWorkspace(w: { country?: string; name?: string; vatId?: string; vatNumber?: string; exemptNote?: string; address?: string; phone?: string; email?: string; iban?: string; invoiceNote?: string; deliveryDays?: number[]; orderCutoff?: string; minOrder?: number }): Promise<WorkspaceInfo> {
+  async updateWorkspace(w: { country?: string; name?: string; vatId?: string; vatNumber?: string; exemptNote?: string; fiscalMode?: string; fiscalUnit?: string; fiscalPos?: string; address?: string; phone?: string; email?: string; iban?: string; invoiceNote?: string; deliveryDays?: number[]; orderCutoff?: string; minOrder?: number }): Promise<WorkspaceInfo> {
     return (await this.patch('/workspace', w)).workspace
   },
 
@@ -362,6 +381,7 @@ const api = {
     if (s(b.address)) body.address = s(b.address)
     if (s(b.vatId)) body.vatId = s(b.vatId)
     if (s(b.vatNumber)) body.vatNumber = s(b.vatNumber)
+    if (b.kind) body.kind = b.kind
     if (s(b.notes)) body.notes = s(b.notes)
     if ([0, 7, 14, 30, 60, 90].includes(terms)) body.paymentTermsDays = terms
     return this.post('/businesses', body)
@@ -380,6 +400,7 @@ const api = {
     if (b.address != null) body.address = s(b.address) ?? ''
     if (b.vatId != null) body.vatId = s(b.vatId) ?? ''
     if (b.vatNumber != null) body.vatNumber = s(b.vatNumber) ?? ''
+    if (b.kind) body.kind = b.kind
     if (b.notes != null) body.notes = s(b.notes) ?? ''
     if (b.limit != null) body.creditLimit = Number(b.limit)
     const terms = Number(b.paymentTerms)
@@ -445,7 +466,7 @@ function adaptBusiness(r: Json) {
   return {
     id: r.id, code: r.code, name: r.name, city: r.city,
     tier: r.tier, contact: r.contactName || r.contact_name || '',
-    address: r.address || '', vatId: r.vat_id || '', vatNumber: r.vat_number || '', terms: Number(r.paymentTermsDays ?? r.payment_terms_days ?? 30),
+    address: r.address || '', vatId: r.vat_id || '', vatNumber: r.vat_number || '', kind: (r.kind || 'business') as 'business' | 'consumer', terms: Number(r.paymentTermsDays ?? r.payment_terms_days ?? 30),
     email: r.email || '', phone: r.phone || '',
     limit: Number(r.creditLimit ?? r.credit_limit ?? 0),
     balance: Number(r.balance ?? 0),

@@ -39,10 +39,36 @@ Invoices issued before this feature have no seal and are reported as "issued
 before the register started". Deleting a whole workspace (the owner's
 delete-account right) removes its register with it.
 
-## 3. Fiscal receipts for consumer sales: needs ATK certification
+## 3. Fiscal receipts for consumer sales: built, waiting for ATK certification
 
-ATK requires the following of EFS. None of it can be completed inside the code
-alone:
+**Built** (`backend/src/fiscal-receipts.ts`, `routes/fiscal.ts`, `src/prototype/receipt-print.ts`):
+- A customer can be marked **Individual (final consumer)** (Businesses → edit).
+  Delivering to one issues a fiscal receipt at the moment of supply
+  (Instruction Art. 6), in the same transaction as the delivery.
+- The receipt carries what the specification lists:
+  - seller NUI and VAT number, unit and POS number, the operator;
+  - one line per item: "qty X unit price" (4 decimals), the name, the value
+    with its VAT letter (A exempt, C 0%, D 8%, E 18%) and any discount;
+  - the total, payments (cash at the door / to pay later), VAT per letter
+    and the total excluding VAT;
+  - a running number (`FR-00000001`) and the daily receipt number, date and time;
+  - the EFS identification, a QR code ("receipt data | ECDSA signature"),
+    the NUIKF, and "e-receipt".
+- **TEST** mode: Workspace settings → Receipts for individual customers →
+  Test. Receipts are signed with this workspace's own P-256 key, print
+  "TEST — NOT A VALID FISCAL RECEIPT", and are never reported to ATK. A test
+  checks that the signature verifies; a browser test scans the printed QR
+  back and gets the exact stored text.
+- **Cancellation receipts** (spec item 11): linked to the original, with the
+  reason, and only once.
+- **Queue:** a receipt not yet accepted stays "OFFLINE" and is retried every
+  minute.
+- Receipts are **sealed in the fiscal register** with the invoices and credit
+  notes.
+- Printout in 58–80 mm thermal format, laid out like ATK's Annex B examples.
+- **ATK mode is refused** (`FISCAL_NOT_CERTIFIED`) until the items below exist.
+
+**Needs ATK.** None of the following can be completed inside the code alone:
 
 1. **Certification by the ATK Commission** (Art. 36). The software
    developer applies, the Commission tests it and decides within 15 working
@@ -70,6 +96,14 @@ Receipt rules from the specification, so the work is planned:
 
 **Until Magazin is certified**, a distributor that also sells to individuals
 must issue those consumer receipts on its certified fiscal device or software.
+Leave Magazin's receipts **Off**, or on **Test** for trying the flow.
+
+Still to build for certification:
+- the ATK driver (Protocol Buffers payload, ATK's QR format, certificate signing);
+- AES encryption of the offline queue;
+- X/Z reports;
+- the auditor account;
+- 12-character minimum passwords for EFS operators.
 
 ## 4. Path to certification
 

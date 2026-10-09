@@ -38,7 +38,8 @@ one-line header saying what it is; this list mirrors those headers.
 | `insights.ts` | shops that stopped ordering (`atRiskShops`) |
 | `barcode.ts` | barcodes: hardware scanners (`useScannerWedge`), camera (`startCameraScan`), `findByCode`, `validEan` |
 | `promotions.ts` | volume discount rules (`bestPromo`, `nextPromo`); identical copy of `backend/src/promotions.ts` |
-| `invoice-print.ts` | printable invoice (iframe on web/desktop, native plugin on phones) |
+| `invoice-print.ts` | printable tax invoice and credit note (`invoiceHtml`, `creditNoteHtml`); `printHtml` (iframe on web/desktop, native plugin on phones) |
+| `receipt-print.ts` | fiscal receipt on 58–80 mm paper, laid out like ATK's examples, with the QR drawn by zxing's writer |
 | `improvements.tsx` | toast host, command palette (Ctrl/⌘+K), activity drawer |
 | `tweaks-panel.tsx`, `use-tweaks.ts` | the design tweaks panel: dark mode, density, accent colour, sidebar width, assistant button |
 | `ui.tsx` | icons and small atoms: `Icon`, `Avatar`, `Pill`, `Pipeline`, `StockBar` |

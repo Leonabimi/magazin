@@ -142,6 +142,7 @@ export function WorkspaceSettingsScreen({ live, onSaved }: { live: boolean; onSa
           </div>
         </section>
         <FiscalRegister />
+        <ConsumerReceipts />
       </aside>
     </form>
   </>);
@@ -167,6 +168,50 @@ function FiscalRegister() {
         ? <div className="pick-last ok" role="status"><Icon name="check" size={12} />{t("Intact: {n} documents, none changed since issue.", { n: r.documents })}{r.beforeRegister ? ` ${t("{n} older invoices were issued before the register started.", { n: r.beforeRegister })}` : ""}</div>
         : <div className="pick-last warn" role="status"><Icon name="alert" size={12} /><div>{t("Changed after issue:")}<ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{r.problems.slice(0, 8).map(p => <li key={p}>{p}</li>)}</ul></div></div>)}
       <div><button type="button" className="btn btn-sm" disabled={busy} onClick={check}><Icon name="lock" size={11} />{busy ? t("Checking…") : t("Check the register")}</button></div>
+    </section>
+  );
+}
+
+/** Receipts for deliveries to final consumers (backend/src/fiscal-receipts.ts).
+ *  Reporting them to ATK needs certified software first (docs/FISCAL.md). */
+function ConsumerReceipts() {
+  const [w, setW] = React.useState<WorkspaceInfo | null>(null);
+  const [mode, setMode] = React.useState("off");
+  const [unit, setUnit] = React.useState("");
+  const [pos, setPos] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  React.useEffect(() => {
+    let alive = true;
+    api.workspace().then(x => { if (alive) { setW(x); setMode(x.fiscal_mode || "off"); setUnit(x.fiscal_unit || ""); setPos(x.fiscal_pos || ""); } }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  if (!w || w.country !== "XK") return null;
+  const dirty = mode !== (w.fiscal_mode || "off") || unit !== (w.fiscal_unit || "") || pos !== (w.fiscal_pos || "");
+  const save = async () => {
+    setBusy(true);
+    try { const x = await api.updateWorkspace({ fiscalMode: mode, fiscalUnit: unit, fiscalPos: pos }); setW(x); toast(t("Settings saved"), { kind: "ok" }); }
+    catch (ex) { toast(t(ex?.message || "Could not save"), { kind: "danger" }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className="od-section">
+      <h3>{t("Receipts for individual customers")}</h3>
+      <div style={{ fontSize: 12.5, color: "var(--ink-3)", lineHeight: 1.5 }}>
+        {t("Sales to businesses need only the tax invoice. Deliveries to customers marked as individuals get a fiscal receipt, which ATK requires to come from certified fiscal software.")}
+      </div>
+      <FormField label={t("Fiscal receipts")}>
+        <select value={mode} onChange={e => setMode(e.target.value)}>
+          <option value="off">{t("Off — I issue them on my certified fiscal device")}</option>
+          <option value="test">{t("Test — signed locally, marked TEST, not valid for real sales")}</option>
+          <option value="atk" disabled>{t("ATK — reported live (needs certification)")}</option>
+        </select>
+      </FormField>
+      <div className="settings-pair">
+        <FormField label={t("Unit number (ATK)")}><input value={unit} onChange={e => setUnit(e.target.value)} placeholder="01" maxLength={20} /></FormField>
+        <FormField label={t("POS number (ATK)")}><input value={pos} onChange={e => setPos(e.target.value)} placeholder="01" maxLength={20} /></FormField>
+      </div>
+      {mode === "test" && <div className="pick-last warn" role="status"><Icon name="alert" size={12} />{t("Test receipts are for trying the flow. They are not reported to ATK and don't replace your fiscal device.")}</div>}
+      <div><button type="button" className="btn btn-sm" disabled={!dirty || busy} onClick={save}><Icon name="check" size={11} />{busy ? t("Saving…") : t("Save receipt settings")}</button></div>
     </section>
   );
 }

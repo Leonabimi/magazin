@@ -7,6 +7,10 @@ export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
     fileParallelism: false,
+    // Each file's setup re-seeds the database and signs several people in
+    // (Argon2 is slow on purpose); a busy laptop or CI runner needs the room.
+    hookTimeout: 60_000,
+    testTimeout: 30_000,
     env: {
       DATABASE_PATH: new URL('./data/magazin-test.db', import.meta.url).pathname,
       JWT_SECRET: 'vitest-only-signing-key-not-for-any-real-deployment',

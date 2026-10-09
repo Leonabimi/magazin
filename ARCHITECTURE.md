@@ -106,6 +106,7 @@ in place.
 | `order_events` | an order's timeline | append-only; `kind` placed/approved/invoiced/picked/delivered/cancelled/edited/… |
 | `invoices` / `payments` | receivables | one invoice per order, created at the Finance step (`fiscal-docs.ts`: `INV-<year>-NNNNN`, parties frozen in `seller_json`/`buyer_json`, `supply_date`, `hash`); payments update `amount_paid` and the shop's `balance` (`payments.ts`) |
 | `credit_notes` | invoice cancellations | `CN-<year>-NNNNN`, reason, frozen copy of the invoice's parties and lines |
+| `fiscal_receipts` | consumer receipts (`fiscal-receipts.ts`) | `FR-<running no>`, daily number, payload as issued, mode test/atk, status pending/fiscalized, NUIKF, QR; cancellation receipts reference the original |
 | `fiscal_journal` | the fiscal register | append-only (triggers refuse UPDATE/DELETE), SHA-256 chain over each issued document; `verifyJournal()` |
 | `deliveries` | proof of delivery | who signed, notes; cash at the door becomes a payment |
 | `activity_log` | the workspace feed / audit log | append-only, English text (the app translates it, `tMsg`) |

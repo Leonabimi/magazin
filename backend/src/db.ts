@@ -50,6 +50,12 @@ export function migrate() {
   addColumn('invoices', 'seller_json', 'TEXT')
   addColumn('invoices', 'buyer_json', 'TEXT')
   addColumn('invoices', 'hash', 'TEXT')
+  // Consumer receipts (fiscal-receipts.ts)
+  addColumn('businesses', 'kind', "TEXT NOT NULL DEFAULT 'business'")
+  addColumn('workspaces', 'fiscal_mode', "TEXT NOT NULL DEFAULT 'off'")
+  addColumn('workspaces', 'fiscal_unit', 'TEXT')
+  addColumn('workspaces', 'fiscal_pos', 'TEXT')
+  addColumn('workspaces', 'fiscal_key', 'TEXT')
   return db
 }
 

@@ -31,7 +31,7 @@ async function signIn(portal: 'Owner' | 'Staff' | 'Client', email?: string) {
   fireEvent.click(await screen.findByText(portal, { selector: '.portal-card *' }))
   if (email) fireEvent.change(document.querySelector('input[type=email]')!, { target: { value: email } })
   fireEvent.submit(document.querySelector('input[type=password]')!.closest('form')!)
-  await waitFor(() => expect(document.querySelector('.sb-nav, .port-nav')).toBeTruthy(), { timeout: 5000 })
+  await waitFor(() => expect(document.querySelector('.sb-nav, .port-nav')).toBeTruthy(), { timeout: 25_000 })
 }
 
 const navLabels = () => [...document.querySelectorAll('.sb-item, .port-nav-item')].map((e) => e.textContent!.replace(/[\d★]+$/, '').trim())
@@ -46,7 +46,7 @@ async function visitEverything() {
     await waitFor(() => {
       expect(document.querySelector('.page-loading, .boot-splash')).toBeNull()
       expect(document.querySelector('.page-hd h1, .port-hd h1, .page-body, .port-main > :not(.mbar)')).toBeTruthy()
-    }, { timeout: 8000 })
+    }, { timeout: 25_000 })
     await act(async () => { await new Promise((r) => setTimeout(r, 20)) }) // effects that load data
     expect(document.body.textContent, `${label} crashed`).not.toMatch(/Something went wrong|Diçka shkoi keq/)
     expect(errors.filter((e) => !/act\(|not wrapped in act|ReactDOMTestUtils/.test(e)), `${label} logged errors`).toEqual([])
@@ -74,7 +74,7 @@ async function openOrderTabs() {
 const goTo = async (label: string) => {
   const item = [...document.querySelectorAll<HTMLElement>('.sb-item, .port-nav-item')].find((e) => e.textContent!.startsWith(label))!
   await act(async () => { fireEvent.click(item) })
-  await waitFor(() => expect(document.querySelector('.page-loading')).toBeNull())
+  await waitFor(() => expect(document.querySelector('.page-loading')).toBeNull(), { timeout: 25_000 })
 }
 
 describe('every screen opens', () => {
@@ -84,7 +84,7 @@ describe('every screen opens', () => {
     expect(seen).toEqual(expect.arrayContaining(['Dashboard', 'Businesses', 'Products', 'Orders', 'Dispatch', 'Invoices', 'Analytics', 'Workspace settings']))
     await goTo('Orders')
     expect(await openOrderTabs()).toEqual(expect.arrayContaining(['Overview', 'Lines', 'Customer', 'Timeline']))
-  }, 30_000)
+  }, 120_000)
 
   test('Owner dialogs: add business, invite employee, add product, invoice + payment, add/edit flows', async () => {
     await signIn('Owner')
@@ -117,7 +117,7 @@ describe('every screen opens', () => {
     }
     const pay = screen.queryAllByRole('button', { name: /^Record payment$/ })[0]
     if (pay) await dialog(/^Record payment$/)
-  }, 40_000)
+  }, 120_000)
 
   for (const role of ['manager', 'finance', 'warehouse', 'driver']) {
     test(`Staff · ${role}`, async () => {
@@ -127,12 +127,12 @@ describe('every screen opens', () => {
       expect(seen.length).toBeGreaterThanOrEqual(3)
       await goTo('My tasks')
       await openOrderTabs()
-    }, 30_000)
+    }, 120_000)
   }
 
   test('Client (shop)', async () => {
     await signIn('Client')
     const seen = await visitEverything()
     expect(seen).toEqual(expect.arrayContaining(['Dashboard', 'Catalog', 'My orders', 'Invoices', 'Account']))
-  }, 30_000)
+  }, 120_000)
 })
