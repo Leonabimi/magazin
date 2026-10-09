@@ -11,7 +11,7 @@ const PALETTE = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C
 const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum']
 const TERMS = [0, 7, 14, 30, 60, 90]
 
-const COLS = `id, code, name, city, address, vat_id, contact_name, email, phone, tier,
+const COLS = `id, code, name, city, address, vat_id, vat_number, kind, contact_name, email, phone, tier,
   credit_limit, balance, payment_terms_days, color, notes, status, created_at, updated_at`
 
 const canWrite = requirePerm('adm.users', 'ord.approve', 'fin.credit')
@@ -51,15 +51,17 @@ export default async function businessRoutes(app: FastifyInstance) {
     const code = businessCode(req.auth.workspaceId)
     db.prepare(`
       INSERT INTO businesses
-        (id, workspace_id, code, name, city, address, vat_id, contact_name, email, phone, tier,
+        (id, workspace_id, code, name, city, address, vat_id, vat_number, kind, contact_name, email, phone, tier,
          credit_limit, payment_terms_days, color, notes)
-      VALUES (@id, @ws, @code, @name, @city, @address, @vat_id, @contact_name, @email, @phone, @tier,
+      VALUES (@id, @ws, @code, @name, @city, @address, @vat_id, @vat_number, @kind, @contact_name, @email, @phone, @tier,
          @credit_limit, @terms, @color, @notes)
     `).run({
       id, ws: req.auth.workspaceId, code, name,
       city: String(b.city || '').trim(),
       address: b.address || null,
       vat_id: String(b.vatId || '').trim().toUpperCase() || null,
+      vat_number: String(b.vatNumber || '').replace(/\s/g, '').toUpperCase() || null,
+      kind: b.kind === 'consumer' ? 'consumer' : 'business',
       contact_name: b.contactName || null,
       email: b.email || null,
       phone: b.phone || null,
@@ -86,6 +88,8 @@ export default async function businessRoutes(app: FastifyInstance) {
     const map: Record<string, unknown> = {
       name: b.name, city: b.city, address: b.address,
       vat_id: b.vatId != null ? String(b.vatId).trim().toUpperCase() : null,
+      vat_number: b.vatNumber != null ? String(b.vatNumber).replace(/\s/g, '').toUpperCase() : null,
+      kind: b.kind === 'consumer' || b.kind === 'business' ? b.kind : null,
       contact_name: b.contactName, email: b.email, phone: b.phone, notes: b.notes,
     }
     const sets: string[] = []

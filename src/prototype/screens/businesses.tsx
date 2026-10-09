@@ -214,6 +214,8 @@ function BusinessForm({ initial, onSubmit, onClose }) {
   const [phone, setPhone] = React.useState(initial?.phone || "");
   const [address, setAddress] = React.useState(initial?.address || "");
   const [vatId, setVatId] = React.useState(initial?.vatId || "");
+  const [vatNumber, setVatNumber] = React.useState(initial?.vatNumber || "");
+  const [kind, setKind] = React.useState(initial?.kind || "business");
   const [tier, setTier] = React.useState(initial?.tier || "Silver");
   const [limit, setLimit] = React.useState(initial?.limit ?? 5000);
   const [notes, setNotes] = React.useState(initial?.notes || "");
@@ -233,6 +235,13 @@ function BusinessForm({ initial, onSubmit, onClose }) {
       </div>
       <FormField label={t("Delivery address")}><input value={address} onChange={e => setAddress(e.target.value)} placeholder={t("Rr. Nëna Terezë 12, 10000 Prishtinë")} /></FormField>
       <FormField label={t("Tax ID ({label}) — printed on their invoices", { label: taxIdLabel() })}><input value={vatId} onChange={e => setVatId(e.target.value)} placeholder="811234567" autoCapitalize="characters" /></FormField>
+      <FormField label={t("VAT number (Nr. TVSH), if VAT-registered")}><input value={vatNumber} onChange={e => setVatNumber(e.target.value)} placeholder="330123456" autoCapitalize="characters" /></FormField>
+      <FormField label={t("Customer type")}>
+        <select value={kind} onChange={e => setKind(e.target.value)}>
+          <option value="business">{t("Business — tax invoice")}</option>
+          <option value="consumer">{t("Individual (final consumer) — tax invoice and fiscal receipt")}</option>
+        </select>
+      </FormField>
       <FormField label={t("Tier")}>
         <div className="seg" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3,1fr)" }}>
           {["Silver","Gold","Platinum"].map(tt => (
@@ -259,7 +268,7 @@ function BusinessForm({ initial, onSubmit, onClose }) {
       <div className="modal-foot">
         <span style={{ marginRight: "auto", fontSize: 12, color: "var(--ink-3)" }}>{ok ? (isEdit ? t("Ready to save") : t("Ready to add")) : t("Name and city are required")}</span>
         <button className="btn" onClick={onClose}>{t("Cancel")}</button>
-        <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({ name, city, contact, email, phone, address, vatId, tier, limit, notes, paymentTerms })}><Icon name="check" size={13} />{isEdit ? t("Save changes") : t("Add business")}</button>
+        <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({ name, city, contact, email, phone, address, vatId, vatNumber, kind, tier, limit, notes, paymentTerms })}><Icon name="check" size={13} />{isEdit ? t("Save changes") : t("Add business")}</button>
       </div>
     </Modal>
   );

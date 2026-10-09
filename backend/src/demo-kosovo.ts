@@ -12,7 +12,9 @@
 import { randomInt } from 'node:crypto'
 import type { InjectOptions } from 'fastify'
 import { buildApp } from './app.ts'
-import { db } from './db.ts'
+import { db, migrate } from './db.ts'
+import { createHash } from 'node:crypto'
+import { canonical } from './fiscal-docs.ts'
 
 const PW = 'Dardania-2026'
 const DOMAIN = 'dardania-demo.com'
@@ -210,6 +212,24 @@ await call('POST', '/standing-orders', liria.token, {
   lines: favourites(0).filter((p) => ['Beer', 'Water', 'Soft drinks'].includes(p.category)).slice(0, 4).map((p) => ({ productId: p.id, qty: 4 })),
 })
 
+// The invoices were backdated above, which the fiscal register rightly sees as
+// "changed after issue". Demo data only: rebuild this workspace's register in
+// issue order. (Real documents are sealed once, when issued, and never again.)
+{
+  const wsId = (db.prepare('SELECT workspace_id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE u.email = ?').get(OWNER.email) as { workspace_id: string }).workspace_id
+  db.exec('DROP TRIGGER IF EXISTS fiscal_journal_no_delete')
+  db.prepare('DELETE FROM fiscal_journal WHERE workspace_id = ?').run(wsId)
+  migrate() // puts the trigger back
+  let prev = '0'.repeat(64)
+  const lines = (orderId: string) => db.prepare('SELECT sku, name_at_purchase AS description, qty, unit_price, vat_rate, line_total, discount_pct FROM order_lines WHERE order_id = ?').all(orderId) as never[]
+  for (const i of db.prepare('SELECT * FROM invoices WHERE workspace_id = ? ORDER BY issue_date, code').all(wsId) as Json[]) {
+    const hash = createHash('sha256').update(prev + canonical({ kind: 'invoice', code: i.code, issue_date: i.issue_date, supply_date: i.supply_date, seller: JSON.parse(i.seller_json), buyer: JSON.parse(i.buyer_json), lines: lines(i.order_id), subtotal: i.subtotal, vat_total: i.vat_total, total: i.total })).digest('hex')
+    db.prepare("INSERT INTO fiscal_journal (workspace_id, doc_type, doc_id, code, hash, prev_hash) VALUES (?, 'invoice', ?, ?, ?, ?)").run(wsId, i.id, i.code, hash, prev)
+    db.prepare('UPDATE invoices SET hash = ? WHERE id = ?').run(hash, i.id)
+    prev = hash
+  }
+}
+
 await app.close()
 console.log(`Done: ${STAFF.length} staff, ${SHOPS.length} shops, ${PRODUCTS.length} products, ${n} orders.\n`)
 printLogins()
@@ -227,15 +247,17 @@ function backdate(orderId: string, t: Partial<Record<Stop, Date>>) {
   const inv = db.prepare('SELECT i.id, b.payment_terms_days AS terms FROM invoices i JOIN businesses b ON b.id = i.business_id WHERE i.order_id = ?').get(orderId) as { id: string; terms: number } | undefined
   if (inv && t.picking) {
     const due = new Date(t.picking.getTime() + inv.terms * 86400_000)
-    db.prepare('UPDATE invoices SET issue_date = ?, due_date = ?, created_at = ? WHERE id = ?').run(sqlDate(t.picking), sqlDate(due), sqlTime(t.picking), inv.id)
+    const supply = t.delivered && sqlDate(t.delivered) !== sqlDate(t.picking) ? sqlDate(t.delivered) : null
+    db.prepare('UPDATE invoices SET issue_date = ?, due_date = ?, supply_date = ?, created_at = ? WHERE id = ?').run(sqlDate(t.picking), sqlDate(due), supply, sqlTime(t.picking), inv.id)
   }
   // The activity feed follows the same timeline.
   const code = (db.prepare('SELECT code FROM orders WHERE id = ?').get(orderId) as { code: string }).code
+  const invoiceCode = (db.prepare('SELECT code FROM invoices WHERE order_id = ?').get(orderId) as { code: string } | undefined)?.code
   const feed: [string, Stop][] = [['order.placed', 'pending'], ['order.approved', 'approved'], ['order.invoiced', 'picking'], ['order.picked', 'delivery'], ['order.dispatched', 'delivery'], ['order.delivered', 'delivered']]
   for (const [kind, st] of feed) {
     if (!t[st]) continue
     db.prepare(`UPDATE activity_log SET at = ? WHERE kind = ? AND (ref LIKE ? OR message LIKE ?)`)
-      .run(sqlTime(t[st]!), kind, `%"${orderId}"%`, `%${code.replace('ORD-', 'INV-')}%`)
+      .run(sqlTime(t[st]!), kind, `%"${orderId}"%`, `%${invoiceCode ?? code}%`)
   }
 }
 

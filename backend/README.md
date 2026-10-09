@@ -65,6 +65,8 @@ src/
   delivery.ts      delivery days, cut-off and the next delivery dates (pure)
   promotions.ts    volume discount rules (pure; the app has an identical copy)
   payments.ts      applyPayment(): invoice amount_paid + shop balance
+  fiscal-docs.ts   tax invoices and credit notes: sequential numbers, frozen parties, the sealed register
+  fiscal-receipts.ts  receipts for final consumers: content per ATK's spec, test signing, queue, cancellation
   push.ts          FCM / APNs: who to notify for each order event, in their language
   ratelimit.ts     sign-in failure counting and lockout
   backup.ts        online SQLite backups
@@ -75,6 +77,7 @@ src/
     orders.ts      the pipeline; insertOrder() shared with standing orders; PATCH (change order)
     standing.ts    standing orders + runStandingOrders()
     promotions.ts  volume discounts; activePromos() used to price orders
+    fiscal.ts      fiscal receipts: list, read, cancel
     products.ts    catalog, stock receive, CSV import
     businesses.ts  shops, their portal logins
     team.ts        staff members, password reset
@@ -109,7 +112,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /pulse` | signed in | version stamp for live refresh |
 | `POST /push/devices` · `/push/devices/forget` | signed in | phone push tokens |
 | `GET /workspace` | signed in | company details, delivery schedule, next delivery dates |
-| `PATCH /workspace` | `adm.billing` | IBAN checked; `deliveryDays`, `orderCutoff`, `minOrder` |
+| `PATCH /workspace` | `adm.billing` | IBAN checked; `deliveryDays`, `orderCutoff`, `minOrder`; `vatNumber`, `exemptNote`; `fiscalMode` (off/test; atk refused), `fiscalUnit`, `fiscalPos` |
 | `GET /products` · `GET /products/:id` | `inv.view` | |
 | `POST /products` · `PATCH/DELETE /products/:id` · `POST /products/import` | `inv.edit` | import is checked first, all-or-nothing (`dryRun`) |
 | `POST /products/:id/receive` | `inv.receive` | adds stock |
@@ -130,7 +133,11 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /promotions` · `PATCH/DELETE /promotions/:id` | `ord.discount` | product / category / all, `minQty`, `discountPct` (≤ 90), `tiers`, dates |
 | `GET /invoices` · `GET /invoices/:id` | `fin.view` or the shop's own | |
 | `POST /invoices/:id/payments` | `fin.payment` | |
-| `POST /invoices/:id/void` | `fin.invoice` | |
+| `POST /invoices/:id/void` | `fin.invoice` | cancels by credit note; `reason` goes on it |
+| `GET /credit-notes` · `GET /credit-notes/:id` | `fin.view` or the shop's own | with frozen parties and lines |
+| `GET /fiscal/receipts` · `GET /fiscal/receipts/:id` | `fin.view` or the shop's own | `?orderId=` narrows to one order |
+| `POST /fiscal/receipts/:id/cancel` | `fin.invoice` | cancellation receipt; `reason` required |
+| `GET /fiscal/journal` | `fin.view` | recomputes the register: `{ ok, documents, problems, beforeRegister }` |
 | `GET /receivables/aging` | `fin.view` | 0–30 / 31–60 / 61–90 / 90+ |
 | `GET /team` | `adm.users`, `ord.view` or `log.view` | |
 | `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | |

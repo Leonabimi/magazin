@@ -12,7 +12,7 @@ import { BrandMark, DecimalInput, EmptyState, FormField, Modal, PageHead } from 
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { current, mzApp, toast } from '../runtime.ts'
 import { daysBetween, eur, eur0, fmtDate, groupIban } from '../format.ts'
-import { downloadCsv, printInvoice } from '../invoice-print.ts'
+import { downloadCsv, printCreditNote, printInvoice } from '../invoice-print.ts'
 import { standardVat, taxIdLabel } from '../country.ts'
 import { useEscape } from '../use-escape.ts'
 import { t, tn } from '../../i18n.ts'
@@ -39,9 +39,10 @@ function LiveInvoices({ invoices, onRefresh }) {
       id: i.id, code: i.code, orderId: i.order_id, orderCode: i.order_code,
       customer: i.business_name || "—", email: i.business_email || "",
       customerVat: i.business_vat_id || "", customerAddress: [i.business_address, i.business_city].filter(Boolean).join(", "),
-      issued: i.issue_date, due: i.due_date,
+      issued: i.issue_date, due: i.due_date, supplied: i.supply_date || null,
+      creditNote: i.credit_note || null, sealed: !!i.sealed,
       subtotal: Number(i.subtotal) || 0, vat: Number(i.vat_total) || 0,
-      total, paid, balance: total - paid, status, raw: i,
+      total, paid, balance: status === "void" ? 0 : total - paid, status, raw: i,
     };
   };
   // Overdue first (oldest due date first), then open, then paid/void.
@@ -129,7 +130,10 @@ function LiveInvoices({ invoices, onRefresh }) {
     </div>
 
     {openInv && <LiveInvoiceDoc inv={openInv} company={company} onClose={() => setOpenInv(null)} onPay={() => { setPayFor(openInv); setOpenInv(null); }} onVoid={async () => {
-      try { await api.voidInvoice(openInv.id); toast(t("{code} voided", { code: openInv.code }), { kind: "warn" }); setOpenInv(null); onRefresh?.(); }
+      // An issued invoice is never deleted: a credit note cancels it, with the reason on it.
+      const reason = window.prompt(t("Why is {code} being cancelled? This goes on the credit note.", { code: openInv.code }));
+      if (reason == null) return;
+      try { const r = await api.voidInvoice(openInv.id, reason.trim() || t("cancelled")); toast(t("{code} cancelled by credit note {credit}", { code: openInv.code, credit: r.creditNote?.code || "" }), { kind: "warn" }); setOpenInv(null); onRefresh?.(); }
       catch (ex) { toast(t(ex.message || "Void failed"), { kind: "danger" }); }
     }} />}
 
@@ -197,6 +201,15 @@ function invoiceMailto(inv, supplier: string) {
 function LiveInvoiceDoc({ inv, company, onClose, onPay, onVoid }: { inv: any; company: WorkspaceInfo | null; onClose: () => void; onPay: () => void; onVoid: () => void }) {
   const bg = React.useRef<HTMLDivElement>(null);
   useEscape(bg, onClose);
+  // Show the parties as frozen on the invoice when it was issued, like the printout.
+  const [frozen, setFrozen] = React.useState<{ supplier?: WorkspaceInfo; customer?: { name: string; address?: string; city?: string; nui?: string; vatNumber?: string } } | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    api.invoice(inv.id).then(r => { if (alive) setFrozen({ supplier: r.supplier, customer: r.customer }); }).catch(() => {});
+    return () => { alive = false; };
+  }, [inv.id]);
+  if (frozen?.supplier) company = { ...company, ...frozen.supplier } as WorkspaceInfo;
+  const billTo = frozen?.customer ? { name: frozen.customer.name, vat: frozen.customer.nui, vatNumber: frozen.customer.vatNumber, address: [frozen.customer.address, frozen.customer.city].filter(Boolean).join(", ") } : { name: inv.customer, vat: inv.customerVat, vatNumber: "", address: inv.customerAddress };
   const supplier = company?.name || String(mzApp.current?.user?.company || t("Your company"));
   return (
     <div className="modal-bg" ref={bg} onClick={onClose}>
@@ -208,6 +221,7 @@ function LiveInvoiceDoc({ inv, company, onClose, onPay, onVoid }: { inv: any; co
             {company?.vat_id || company?.address ? (
               <div className="inv-doc-party">
                 {company.vat_id && <span>{taxIdLabel()} {company.vat_id}</span>}
+                {company.vat_number && <span>{t("VAT no.")} {company.vat_number}</span>}
                 {company.address && <span>{company.address}</span>}
                 {(company.phone || company.email) && <span>{[company.phone, company.email].filter(Boolean).join(" · ")}</span>}
               </div>
@@ -218,16 +232,25 @@ function LiveInvoiceDoc({ inv, company, onClose, onPay, onVoid }: { inv: any; co
           <div style={{ textAlign: "right" }}>
             <div style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-3)" }}>{t("Invoice")}</div>
             <div className="mono" style={{ fontSize: 24, fontWeight: 600, letterSpacing: "-0.02em" }}>{inv.code}</div>
-            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4 }}>{t("Issued")} {fmtDate(inv.issued)} · {t("Due")} {fmtDate(inv.due)}</div>
+            <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4 }}>{t("Issued")} {fmtDate(inv.issued)}{inv.supplied ? ` · ${t("Date of supply")} ${fmtDate(inv.supplied)}` : ""} · {t("Due")} {fmtDate(inv.due)}</div>
+            {inv.sealed && <div className="inv-sealed" title={t("Sealed in the fiscal register when it was issued; it can't be changed, only cancelled by a credit note.")}><Icon name="lock" size={10} />{t("Sealed")}</div>}
           </div>
         </div>
+        {inv.creditNote && (
+          <div className="inv-credit">
+            <Icon name="alert" size={13} />
+            <span>{t("Cancelled by credit note {code} on {date}: {reason}", { code: inv.creditNote.code, date: fmtDate(inv.creditNote.issue_date), reason: inv.creditNote.reason })}</span>
+            <button type="button" className="btn btn-sm" onClick={() => printCreditNote(inv.creditNote.id).catch(ex => toast(t(ex.message || "Could not print"), { kind: "danger" }))}><Icon name="download" size={11} />{t("Credit note")}</button>
+          </div>
+        )}
         <div className="inv-doc-billto">
           <div style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-3)" }}>{t("Bill to")}</div>
-          <div style={{ fontWeight: 600, fontSize: 15, marginTop: 4 }}>{inv.customer}</div>
-          {(inv.customerVat || inv.customerAddress) && (
+          <div style={{ fontWeight: 600, fontSize: 15, marginTop: 4 }}>{billTo.name}</div>
+          {(billTo.vat || billTo.vatNumber || billTo.address) && (
             <div className="inv-doc-party">
-              {inv.customerVat && <span>{taxIdLabel()} {inv.customerVat}</span>}
-              {inv.customerAddress && <span>{inv.customerAddress}</span>}
+              {billTo.vat && <span>{taxIdLabel()} {billTo.vat}</span>}
+              {billTo.vatNumber && <span>{t("VAT no.")} {billTo.vatNumber}</span>}
+              {billTo.address && <span>{billTo.address}</span>}
             </div>
           )}
         </div>
@@ -244,7 +267,7 @@ function LiveInvoiceDoc({ inv, company, onClose, onPay, onVoid }: { inv: any; co
             <button className="btn" onClick={() => printInvoice(inv.id, supplier).catch(ex => toast(t(ex.message || "Could not print the invoice"), { kind: "danger" }))}><Icon name="download" size={12} />{t("Print / PDF")}</button>
             {inv.email && inv.status !== "void" && <a className="btn" href={invoiceMailto(inv, supplier)}><Icon name="msg" size={12} />{t("Email customer")}</a>}
             {inv.status !== "paid" && inv.status !== "void" && inv.paid === 0 && (
-              <button className="btn" onClick={onVoid}><Icon name="x" size={12} />{t("Void")}</button>
+              <button className="btn" onClick={onVoid}><Icon name="x" size={12} />{t("Cancel with credit note")}</button>
             )}
             {inv.status !== "paid" && inv.status !== "void" && (
               <button className="btn-accent btn" onClick={onPay}><Icon name="check" size={12} />{t("Record payment")}</button>

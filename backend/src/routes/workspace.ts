@@ -6,13 +6,13 @@
 import type { FastifyInstance } from 'fastify'
 import type { JsonBody } from '../types.ts'
 import { db } from '../db.ts'
-import { badRequest } from '../util.ts'
+import { badRequest, unprocessable } from '../util.ts'
 import { requireAuth, requirePerm } from '../auth.ts'
 import { logActivity } from '../events.ts'
 import { COUNTRIES, countryOf } from '../countries.ts'
 import { deliveryDates, parseDays, validCutoff, type DeliveryRules } from '../delivery.ts'
 
-const FIELDS = 'id, name, vat_id, address, phone, email, iban, invoice_note, country, updated_at'
+const FIELDS = 'id, name, vat_id, vat_number, address, phone, email, iban, invoice_note, exempt_note, country, fiscal_mode, fiscal_unit, fiscal_pos, updated_at'
 
 const rulesStmt = db.prepare<[string], { delivery_days: string; order_cutoff: string; min_order: number }>(
   'SELECT delivery_days, order_cutoff, min_order FROM workspaces WHERE id = ?')
@@ -67,6 +67,20 @@ export default async function workspaceRoutes(app: FastifyInstance) {
       if (vat && !/^[A-Z0-9-]{5,20}$/.test(vat)) throw badRequest('the tax id may only contain letters, digits and dashes')
       set.vat_id = vat
     }
+    if (b.vatNumber !== undefined) {
+      const n = text(b.vatNumber, 24, 'the VAT number')?.replace(/[\s.]/g, '').toUpperCase() ?? null
+      if (n && !/^[A-Z0-9-]{5,20}$/.test(n)) throw badRequest('the VAT number may only contain letters, digits and dashes')
+      set.vat_number = n
+    }
+    if (b.exemptNote !== undefined) set.exempt_note = text(b.exemptNote, 300, 'the VAT exemption note')
+    // Consumer receipts (fiscal-receipts.ts): reporting to ATK itself needs certification first.
+    if (b.fiscalMode !== undefined) {
+      if (!['off', 'test', 'atk'].includes(String(b.fiscalMode))) throw badRequest('fiscalMode must be off, test or atk')
+      if (b.fiscalMode === 'atk') throw unprocessable('FISCAL_NOT_CERTIFIED', 'reporting to ATK needs a certified EFS and this device\'s certificate — see docs/FISCAL.md')
+      set.fiscal_mode = b.fiscalMode
+    }
+    if (b.fiscalUnit !== undefined) set.fiscal_unit = text(b.fiscalUnit, 20, 'the unit number')
+    if (b.fiscalPos !== undefined) set.fiscal_pos = text(b.fiscalPos, 20, 'the POS number')
     if (b.iban !== undefined) {
       const iban = text(b.iban, 42, 'the IBAN')?.replace(/\s/g, '').toUpperCase() ?? null
       if (iban && !validIban(iban)) throw badRequest('that IBAN is not valid — check for a typo')

@@ -37,6 +37,8 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `edit.test.ts` | changing an order: reservation deltas, kept prices, who may edit when; no cancel once out for delivery |
 | `standing.test.ts` | standing orders: once per delivery day, short stock, shop on hold, paused, validation, isolation |
 | `promotions.test.ts` | volume discounts: best-one-wins, tiers, dates, "add N more", order and invoice prices, re-pricing on change, what a shop sees, validation, permissions; the app's copy of the rules is identical |
+| `fiscal.test.ts` | invoice numbers without gaps, frozen parties, credit notes (void and cancel), the register detects changes and refuses edits, shops see only their own credit notes |
+| `receipts.test.ts` | consumer receipts: VAT letters, ATK fields, signature verifies, numbering, cancellation, the register, ATK mode refused, isolation |
 | `cash.test.ts` | cash collected at the door becomes a payment |
 | `account.test.ts` | deleting an account: the owner's removes the workspace; staff/shop logins are anonymised |
 | `passwords.test.ts` | Argon2id hashing, legacy bcrypt logins upgraded on sign-in |
@@ -69,6 +71,8 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/screens/route-plan.test.ts`, `warehouse-layout.test.ts` | delivery routes, pick walk |
 | `prototype/screens.smoke.test.tsx` | **every screen for every role** opens without a crash or React error, plus every order-detail tab and the Owner's main dialogs (uses the offline demo data) |
 | `prototype/screens/new-order.test.tsx` | New order from a pasted message; Change order (staff and shop); volume discount pricing |
+| `prototype/invoice-print.test.ts` | the printed invoice and credit note carry what VAT law Art. 45 requires |
+| `prototype/receipt-print.test.ts` | the printed receipt has ATK's fields, TEST / OFFLINE / CANCELLATION |
 | `prototype/barcode.test.ts` | check digits, code → product (barcode, SKU, UPC vs EAN), scanner keystrokes vs typing |
 | `prototype/screens/scanner.test.tsx` | scan to pick (hardware scanner and dialog), receive stock |
 | `prototype/screens/promotions.test.tsx` | the Owner's Promotions screen: list, pause, create (exact payload, price example) |

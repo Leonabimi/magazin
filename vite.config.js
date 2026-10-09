@@ -12,6 +12,8 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.{ts,tsx}'],
     environment: 'node',
+    // Screens load lazily; on a busy laptop or CI runner that takes a while.
+    testTimeout: 30_000,
     // npm run test:coverage; CI fails below these. Raise them as tests grow.
     coverage: {
       include: ['src/**/*.{ts,tsx}'], exclude: ['src/**/*.test.*', 'src/i18n-sq.ts', 'src/main.tsx'],

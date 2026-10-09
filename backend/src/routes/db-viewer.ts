@@ -6,7 +6,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { JsonBody, PageQuery, Row } from '../types.ts'
 import { db, DB_PATH } from '../db.ts'
 
-const REDACT = new Set(['password_hash', 'mfa_secret'])
+const REDACT = new Set(['password_hash', 'mfa_secret', 'fiscal_key'])
 
 const listTables = () =>
   db.prepare<[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)

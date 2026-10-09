@@ -15,6 +15,10 @@ import { findByCode, useScannerWedge } from '../barcode.ts'
 import { haptic } from '../../native.ts'
 import { standardVat } from '../country.ts'
 import { t, tn } from '../../i18n.ts'
+import api from '../../api.ts'
+import type { FiscalReceipt } from '../../api.ts'
+import { mzApp, toast } from '../runtime.ts'
+import { printReceipt } from '../receipt-print.ts'
 
 function OrderDetail(props) {
   return props.order ? <OrderDrawer {...props} /> : null;
@@ -129,6 +133,7 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, on
         </nav>
 
         <div className="od-body">
+          {order.stage === "delivered" && order.apiId && <OrderReceipts order={order} canCancel={role === "finance" || mzApp.current?.user?.type === "owner"} />}
           {tab === "Overview" && <OverviewTab order={order} client={client} products={products} stockOk={stockOk} shortLines={shortLines} overCredit={overCredit} exposure={exposure} limit={limit} overdue={overdue} />}
           {tab === "Lines"    && <LinesTab order={order} products={products} />}
           {tab === "Pick list"&& <PickTab order={order} products={products} />}
@@ -462,3 +467,36 @@ function CheckRow({ ok, ok_text, warn_text, detail }: { ok: boolean; ok_text: Re
 }
 
 export { OrderDetail };
+
+/** Fiscal receipts of a delivery to a final consumer (backend/src/fiscal-receipts.ts). */
+function OrderReceipts({ order, canCancel }) {
+  const [list, setList] = React.useState<FiscalReceipt[]>([]);
+  const load = React.useCallback(() => api.fiscalReceipts(order.apiId).then(setList).catch(() => {}), [order.apiId]);
+  React.useEffect(() => { if (mzApp.current?.live) load(); }, [load]);
+  if (!list.length) return null;
+  const cancel = async (r: FiscalReceipt) => {
+    const reason = window.prompt(t("Why is receipt {code} being cancelled?", { code: r.code }));
+    if (!reason || reason.trim().length < 3) return;
+    try { await api.cancelReceipt(r.id, reason.trim()); await load(); toast(t("Receipt {code} cancelled", { code: r.code }), { kind: "warn" }); }
+    catch (ex) { toast(t(ex?.message || "Could not cancel the receipt"), { kind: "danger" }); }
+  };
+  return (
+    <div className="od-receipts">
+      {list.map(r => (
+        <div key={r.id} className="od-receipt">
+          <Icon name="invoice" size={14} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <b>{r.kind === "cancellation" ? t("Cancellation receipt") : t("Fiscal receipt")} {r.code}</b>
+            <small>{t("No. {n} of the day", { n: r.daily_no })} · {eur(r.total)}{r.nuikf ? ` · NUIKF ${r.nuikf}` : ""}</small>
+          </div>
+          {r.mode === "test" && <Pill kind="warn">TEST</Pill>}
+          {r.status !== "fiscalized" && <Pill kind="danger">OFFLINE</Pill>}
+          {r.cancelled_by && <Pill>{t("Cancelled")}</Pill>}
+          <button type="button" className="btn btn-sm" onClick={() => printReceipt(r).catch(ex => toast(t(ex?.message || "Could not print"), { kind: "danger" }))}><Icon name="download" size={11} />{t("Print")}</button>
+          {canCancel && r.kind === "regular" && !r.cancelled_by && <button type="button" className="btn btn-sm" onClick={() => cancel(r)}><Icon name="x" size={11} />{t("Cancel")}</button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+

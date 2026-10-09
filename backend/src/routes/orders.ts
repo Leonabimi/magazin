@@ -6,7 +6,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Actor, IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
-  uid, money, orderCode, invoiceCodeFromOrder, today, addDays,
+  uid, money, orderCode,
   badRequest, notFound, conflict, unprocessable, oneOf } from '../util.ts'
 import { requirePerm } from '../auth.ts'
 import { logActivity, orderEvent } from '../events.ts'
@@ -16,6 +16,8 @@ import { deliveryDates, localToday } from '../delivery.ts'
 import { deliveryRules } from './workspace.ts'
 import { activePromos } from './promotions.ts'
 import { bestPromo, discounted } from '../promotions.ts'
+import { issueCreditNote, issueInvoice } from '../fiscal-docs.ts'
+import { flushReceipts, issueReceipt } from '../fiscal-receipts.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
 
@@ -395,23 +397,16 @@ export default async function orderRoutes(app: FastifyInstance) {
     assertStage(o, 'approved')
     const invoice = tx(() => {
       const biz = db.prepare('SELECT * FROM businesses WHERE id = ?').get(o.business_id)!
-      const invId = uid()
-      const code = invoiceCodeFromOrder(o.code)
-      const issue = today()
-      const due = addDays(issue, biz.payment_terms_days ?? 30)
-      db.prepare(`
-        INSERT INTO invoices (id, workspace_id, code, business_id, order_id, status, issue_date, due_date, subtotal, vat_total, total)
-        VALUES (?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)
-      `).run(invId, req.auth.workspaceId, code, o.business_id, o.id, issue, due, o.subtotal, o.vat_total, o.total)
+      const inv = issueInvoice(req.auth, o) // sequential number, frozen parties, sealed (fiscal-docs.ts)
       db.prepare('UPDATE businesses SET balance = balance + ? WHERE id = ?').run(o.total, o.business_id)
       db.prepare("UPDATE orders SET stage = 'picking', invoiced_by = ?, invoiced_at = datetime('now') WHERE id = ?")
         .run(req.auth.userId, o.id)
-      orderEvent(o.id, req.auth, { kind: 'invoiced', fromStage: 'approved', toStage: 'picking', payload: { invoice_code: code } })
+      orderEvent(o.id, req.auth, { kind: 'invoiced', fromStage: 'approved', toStage: 'picking', payload: { invoice_code: inv.code } })
       logActivity(req.auth, {
-        kind: 'order.invoiced', message: `Invoice ${code} issued for ${biz.name} — €${o.total.toFixed(2)}`,
-        ref: { type: 'invoice', id: invId, code },
+        kind: 'order.invoiced', message: `Invoice ${inv.code} issued for ${biz.name} — €${o.total.toFixed(2)}`,
+        ref: { type: 'invoice', id: inv.id, code: inv.code },
       })
-      return { id: invId, code }
+      return inv
     })
     return { order: buildOrder(o.id), invoice }
   })
@@ -500,7 +495,11 @@ export default async function orderRoutes(app: FastifyInstance) {
         kind: 'order.delivered', message: `Order ${o.code} delivered`,
         severity: 'ok', ref: { type: 'order', id: o.id, code: o.code },
       })
+      // A final consumer gets a fiscal receipt at the moment of supply (fiscal-receipts.ts).
+      const kind = (db.prepare('SELECT kind FROM businesses WHERE id = ?').get(o.business_id) as { kind?: string })?.kind
+      if (kind === 'consumer') issueReceipt(req.auth, o, cash)
     })
+    flushReceipts(req.auth.workspaceId) // report it now; a failure stays queued and is retried
     return { order: buildOrder(o.id) }
   })
 
@@ -527,12 +526,11 @@ export default async function orderRoutes(app: FastifyInstance) {
       }
       db.prepare("UPDATE orders SET stage = 'cancelled', cancelled_by = ?, cancelled_at = datetime('now'), cancel_reason = ? WHERE id = ?")
         .run(req.auth.userId, req.body?.reason || 'cancelled', o.id)
-      // Void any linked, unpaid invoice and roll back the AR balance.
+      // An issued invoice is cancelled by a credit note, never deleted (fiscal-docs.ts).
       const inv = db.prepare("SELECT * FROM invoices WHERE order_id = ? AND status IN ('draft','open')").get(o.id)
       if (inv) {
-        db.prepare("UPDATE invoices SET status = 'void' WHERE id = ?").run(inv.id)
-        db.prepare('UPDATE businesses SET balance = MAX(0, balance - ?) WHERE id = ?')
-          .run(inv.total - inv.amount_paid, o.business_id)
+        if (inv.amount_paid > 0) throw unprocessable('INVOICE_HAS_PAYMENTS', 'this order is partly paid — refund the payment before cancelling it')
+        issueCreditNote(req.auth, inv, `order ${o.code} cancelled: ${String(req.body?.reason || 'cancelled').slice(0, 200)}`)
       }
       orderEvent(o.id, req.auth, { kind: 'cancelled', fromStage: o.stage, toStage: 'cancelled' })
       logActivity(req.auth, {
