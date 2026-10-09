@@ -314,7 +314,7 @@ function ProductForm({ initial, onSubmit, onClose }) {
     stock: 100, par: 50, minOrder: 1, reorderQty: 50,
     weight: "", width: "", height: "", depth: "",
     description: "", image: "",
-    active: true, featured: false, perishable: false, requiresAge: false,
+    active: true, featured: false, perishable: false, requiresAge: false, returnable: false, deposit: "",
     ...(initial || {}),
   }));
   const set = (k, v) => setF(s => ({ ...s, [k]: v }));
@@ -417,7 +417,9 @@ function ProductForm({ initial, onSubmit, onClose }) {
               <PfToggle on={f.featured}    onChange={v => set("featured", v)}    label={t("Feature on dashboard")} sub={t("Promotes on client homepage")} />
               <PfToggle on={f.perishable}  onChange={v => set("perishable", v)}  label={t("Perishable")}          sub={t("Flag for FEFO picking")} />
               <PfToggle on={f.requiresAge} onChange={v => set("requiresAge", v)} label={t("Age restricted (18+)")} sub={t("Driver verifies ID on delivery")} />
+              <PfToggle on={f.returnable}  onChange={v => set("returnable", v)}  label={t("Returnable crate or keg")} sub={t("Counted as empties the shop gives back")} />
             </div>
+            {f.returnable && <FormField label={t("Value of one crate or keg (€)")}><DecimalInput value={f.deposit || ""} onChange={v => set("deposit", v)} placeholder={dec("3.00")} /></FormField>}
           </div>
         </div>
       </div>

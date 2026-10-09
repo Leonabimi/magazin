@@ -56,6 +56,9 @@ export function migrate() {
   addColumn('workspaces', 'fiscal_unit', 'TEXT')
   addColumn('workspaces', 'fiscal_pos', 'TEXT')
   addColumn('workspaces', 'fiscal_key', 'TEXT')
+  // Returnable crates and kegs (empties.ts)
+  addColumn('products', 'returnable', 'INTEGER NOT NULL DEFAULT 0')
+  addColumn('products', 'deposit', 'REAL NOT NULL DEFAULT 0')
   return db
 }
 

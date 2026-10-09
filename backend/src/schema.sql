@@ -112,6 +112,8 @@ CREATE TABLE IF NOT EXISTS products (
   featured       INTEGER NOT NULL DEFAULT 0,
   perishable     INTEGER NOT NULL DEFAULT 0,
   age_restricted INTEGER NOT NULL DEFAULT 0,
+  returnable     INTEGER NOT NULL DEFAULT 0,   -- comes in a crate/keg the shop gives back (empties.ts)
+  deposit        REAL NOT NULL DEFAULT 0,      -- value of that crate/keg, for what a shop's empties are worth
   on_hand        INTEGER NOT NULL DEFAULT 0,
   reserved       INTEGER NOT NULL DEFAULT 0,
   deleted_at     TEXT,
@@ -392,3 +394,20 @@ CREATE TABLE IF NOT EXISTS fiscal_receipts (
   UNIQUE (workspace_id, number)
 );
 CREATE INDEX IF NOT EXISTS idx_receipts_ws ON fiscal_receipts (workspace_id, status);
+
+-- Returnable packaging (empties.ts): crates and kegs a shop holds. One row per
+-- change: +qty delivered full, -qty given back empty, +/- a counted correction.
+-- A shop's balance per product is the sum; rows are never edited.
+CREATE TABLE IF NOT EXISTS empties_movements (
+  id           TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  business_id  TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  product_id   TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  order_id     TEXT REFERENCES orders(id) ON DELETE SET NULL,
+  kind         TEXT NOT NULL CHECK (kind IN ('delivered','returned','adjusted')),
+  qty          INTEGER NOT NULL,
+  note         TEXT,
+  performed_by TEXT REFERENCES users(id),
+  at           TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_empties_biz ON empties_movements (workspace_id, business_id, product_id);

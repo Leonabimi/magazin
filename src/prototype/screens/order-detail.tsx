@@ -68,7 +68,7 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, on
   ];
   const [tab, setTab] = React.useState(tabs[0]);
   const [now] = React.useState(() => Date.now());
-  const [proof, setProof] = React.useState({ signedByName: client.contact || "", notes: "", cash: "" });
+  const [proof, setProof] = React.useState({ signedByName: client.contact || "", notes: "", cash: "", empties: {} });
 
   React.useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
@@ -141,7 +141,7 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, on
           {tab === "Invoice"  && <InvoiceTab order={order} client={client} products={products} invoice={myInvoices?.find(i => i.order_id === order.apiId)} />}
           {tab === "Customer" && <CustomerTab client={client} invoices={myInvoices} overdue={overdue} />}
           {tab === "Route"    && <RouteTab order={order} businesses={businesses} />}
-          {tab === "Proof"    && <ProofTab proof={proof} setProof={setProof} />}
+          {tab === "Proof"    && <ProofTab proof={proof} setProof={setProof} order={order} products={products} />}
           {tab === "Timeline" && <TimelineTab order={order} />}
         </div>
       </div>
@@ -415,7 +415,44 @@ function RouteTab({ order, businesses }) {
   );
 }
 
-function ProofTab({ proof, setProof }) {
+/** Crates and kegs: what this delivery brings, what the shop already holds, and how many it gives back. */
+function EmptiesReturned({ order, products, value, onChange }) {
+  const [held, setHeld] = React.useState([]);
+  React.useEffect(() => {
+    if (!mzApp.current?.live || !order.clientId) return;
+    let live = true;
+    api.empties(order.clientId).then(r => { if (live) setHeld(r.balances); }).catch(() => { /* offline: the order's own lines still show */ });
+    return () => { live = false; };
+  }, [order.clientId]);
+  const bySku = new Map<string, { id: string; name: string; returnable?: boolean }>((products || []).map(p => [p.sku, p]));
+  const rows = new Map();
+  for (const l of order.lines || []) {
+    const p = bySku.get(l.sku);
+    if (p?.returnable) rows.set(p.id, { id: p.id, name: p.name, held: 0, now: (rows.get(p.id)?.now || 0) + l.qty });
+  }
+  for (const b of held) rows.set(b.product_id, { id: b.product_id, name: b.name, now: 0, ...rows.get(b.product_id), held: b.qty });
+  if (!rows.size) return null;
+  return (
+    <div className="od-section">
+      <h3>{t("Empties")}</h3>
+      <div className="fmeta">{t("Count the empty crates and kegs the shop gives back.")}</div>
+      {[...rows.values()].map(r => (
+        <div key={r.id} className="od-grid-2" style={{ alignItems: "end" }}>
+          <div>
+            <div style={{ fontWeight: 600 }}>{r.name}</div>
+            <div className="fmeta">{t("Shop holds {n}", { n: r.held })}{r.now ? ` · ${t("+{n} with this delivery", { n: r.now })}` : ""}</div>
+          </div>
+          <FormField label={t("Empties returned")}>
+            <input type="number" inputMode="numeric" min="0" step="1" value={value?.[r.id] ?? ""} placeholder="0"
+              onChange={e => onChange({ ...value, [r.id]: e.target.value })} aria-label={t("Empties returned: {name}", { name: r.name })} />
+          </FormField>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ProofTab({ proof, setProof, order, products }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div className="fmeta">{t("Saved with the delivery when you press")} <b>{t("Confirm delivery")}</b>.</div>
@@ -425,6 +462,7 @@ function ProofTab({ proof, setProof }) {
         <FormField label={t("Cash received (€)")}><DecimalInput value={proof.cash} onChange={v => setProof(p => ({ ...p, cash: v }))} placeholder={t("Only if paid in cash")} /></FormField>
       </div>
       <div className="fmeta">{t("Cash is recorded as a payment on this order's invoice.")}</div>
+      <EmptiesReturned order={order} products={products} value={proof.empties} onChange={v => setProof(p => ({ ...p, empties: v }))} />
     </div>
   );
 }

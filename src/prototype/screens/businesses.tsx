@@ -10,9 +10,11 @@ import { eur0, matches } from '../format.ts'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { activity, mzApp, toast } from '../runtime.ts'
 import { taxIdLabel } from '../country.ts'
+import { EmptiesDialog } from './empties.tsx'
+import { emptiesTotal, useEmpties } from '../empties.ts'
 import { t, tn } from '../../i18n.ts'
 
-function BusinessesScreen({ businesses, setBusinesses }) {
+function BusinessesScreen({ businesses, setBusinesses, products = [] }) {
   // open: false | true (new) | business object (edit)
   const [open, setOpen] = React.useState<boolean | Business>(false);
   const editing = open && typeof open === "object" ? open : null;
@@ -21,6 +23,9 @@ function BusinessesScreen({ businesses, setBusinesses }) {
   const [sort, setSort] = React.useState("name");
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
   const [loginsFor, setLoginsFor] = React.useState<Business | null>(null);
+  const [emptiesFor, setEmptiesFor] = React.useState<Business | null>(null);
+  const empties = useEmpties();
+  const returnable = products.filter(p => p.returnable);
 
   const save = async (b) => {
     if (mzApp.current?.live) {
@@ -113,10 +118,12 @@ function BusinessesScreen({ businesses, setBusinesses }) {
               <div className="credit">
                 <div className="credit-row"><span>{t("Credit used")}</span><b className="tnum">{eur0(used(b))} <small>{t("of {amount}", { amount: eur0(b.limit) })}</small></b></div>
                 <div className="credit-bar"><i className={pct(b) >= 90 ? "is-bad" : pct(b) >= 70 ? "is-warn" : ""} style={{ width: `${Math.max(pct(b), used(b) > 0 ? 2 : 0)}%` }} /></div>
+                {(() => { const e = emptiesTotal(empties.balances.filter(x => x.business_id === b.id)); return e.qty ? <div className="credit-row"><span>{t("Empties out")}</span><b className="tnum">{e.qty}{e.value ? <small> · {eur0(e.value)}</small> : null}</b></div> : null; })()}
               </div>
               <div className="biz-actions" onClick={e => e.stopPropagation()}>
                 <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setOpen(b)}><Icon name="edit" size={12} />{t("Edit")}</button>
                 {mzApp.current?.live && <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setLoginsFor(b)}><Icon name="user" size={12} />{t("Portal logins")}</button>}
+                {mzApp.current?.live && (returnable.length > 0 || empties.balances.some(x => x.business_id === b.id)) && <button className="btn btn-sm" onClick={() => setEmptiesFor(b)} title={t("Empties")}><Icon name="boxes" size={12} />{t("Empties")}</button>}
                 {confirmId === b.id
                   ? <><button className="btn btn-sm" onClick={() => setConfirmId(null)}>{t("Keep")}</button><button className="btn btn-sm btn-danger" onClick={(e) => { setConfirmId(null); remove(b, e); }}>{t("Remove")}</button></>
                   : <button className="iconbtn" onClick={() => setConfirmId(b.id)} aria-label={t("Remove {name}", { name: b.name })} title={t("Remove")}><Icon name="x" size={12} /></button>}
@@ -133,6 +140,7 @@ function BusinessesScreen({ businesses, setBusinesses }) {
       </div>
       {open && <BusinessForm initial={editing} onSubmit={save} onClose={() => setOpen(false)} />}
       {loginsFor && <PortalLogins biz={loginsFor} onClose={() => setLoginsFor(null)} />}
+      {emptiesFor && <EmptiesDialog biz={emptiesFor} returnable={returnable} onClose={() => setEmptiesFor(null)} onChanged={empties.reload} />}
     </>
   );
 }

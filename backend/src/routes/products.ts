@@ -13,11 +13,11 @@ const SELECT_COLS = `
   id, sku, name, brand, supplier, category, description, image_url, barcode, abv,
   unit, units_per_case, volume, cost_price, sale_price, vat_rate,
   min_order_qty, reorder_qty, par_level, weight_kg, width_cm, height_cm, depth_cm,
-  active, featured, perishable, age_restricted,
+  active, featured, perishable, age_restricted, returnable, deposit,
   on_hand, reserved, (on_hand - reserved) AS available,
   created_at, updated_at
 `
-const BOOL_KEYS = ['active', 'featured', 'perishable', 'age_restricted']
+const BOOL_KEYS = ['active', 'featured', 'perishable', 'age_restricted', 'returnable']
 
 function outProduct(row: Row | undefined) {
   return jsonBools(row, BOOL_KEYS)
@@ -32,11 +32,11 @@ function insertProduct(auth: { workspaceId: string; userId: string }, b: JsonBod
     INSERT INTO products
       (id, workspace_id, sku, name, brand, supplier, category, description, image_url, barcode,
        abv, unit, units_per_case, volume, cost_price, sale_price, vat_rate,
-       min_order_qty, reorder_qty, par_level, active, featured, perishable, age_restricted, on_hand)
+       min_order_qty, reorder_qty, par_level, active, featured, perishable, age_restricted, returnable, deposit, on_hand)
     VALUES
       (@id, @ws, @sku, @name, @brand, @supplier, @category, @description, @image_url, @barcode,
        @abv, @unit, @units_per_case, @volume, @cost_price, @sale_price, @vat_rate,
-       @min_order_qty, @reorder_qty, @par_level, @active, @featured, @perishable, @age_restricted, @on_hand)
+       @min_order_qty, @reorder_qty, @par_level, @active, @featured, @perishable, @age_restricted, @returnable, @deposit, @on_hand)
   `).run({
     id, ws: auth.workspaceId, sku, name,
     brand: b.brand || null, supplier: b.supplier || null,
@@ -55,6 +55,8 @@ function insertProduct(auth: { workspaceId: string; userId: string }, b: JsonBod
     featured: bool(b.featured),
     perishable: bool(b.perishable),
     age_restricted: bool(b.ageRestricted),
+    returnable: bool(b.returnable),
+    deposit: Number(b.deposit) > 0 ? money(b.deposit) : 0,
     on_hand: opening,
   })
   if (opening > 0) {
@@ -234,6 +236,8 @@ export default async function productRoutes(app: FastifyInstance) {
     if (typeof b.featured === 'boolean') { sets.push('featured = @featured'); vals.featured = bool(b.featured) }
     if (typeof b.perishable === 'boolean') { sets.push('perishable = @perishable'); vals.perishable = bool(b.perishable) }
     if (typeof b.ageRestricted === 'boolean') { sets.push('age_restricted = @age_restricted'); vals.age_restricted = bool(b.ageRestricted) }
+    if (typeof b.returnable === 'boolean') { sets.push('returnable = @returnable'); vals.returnable = bool(b.returnable) }
+    if (b.deposit != null && b.deposit !== '' && Number(b.deposit) >= 0) { sets.push('deposit = @deposit'); vals.deposit = money(b.deposit) }
 
     if (sets.length) {
       sets.push("updated_at = datetime('now')")

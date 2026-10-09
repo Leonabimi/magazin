@@ -39,6 +39,13 @@ describe('flushOutbox', () => {
     expect(queued()).toEqual([])
     expect(mzApp.current!.reload).toHaveBeenCalled()
   })
+  test('empty crates counted offline travel with the delivery', async () => {
+    const post = vi.spyOn(api, 'post').mockResolvedValue({})
+    mzApp.current = { reload: vi.fn() } as never
+    queueDelivery({ ...d('o3'), empties: { crate: '3', keg: '0' } })
+    await flushOutbox()
+    expect(post.mock.calls[0][1]).toMatchObject({ emptiesReturned: { crate: 3 } })
+  })
   test('still offline: keeps everything for later', async () => {
     vi.spyOn(api, 'post').mockRejectedValue(new ApiError(0, 'NETWORK'))
     queueDelivery(d('o1')); queueDelivery(d('o2'))

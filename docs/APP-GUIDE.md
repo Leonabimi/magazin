@@ -119,6 +119,17 @@ must stay identical, a test checks it). Shops see a badge on each product, the
 cart shows the saving and nudges "Add 2 more for −8%", and orders and invoices
 show the discount per line. Managing them needs `ord.discount`.
 
+### Empties (crates and kegs)
+Glass-bottle beer and kegs go out full and come back empty. Mark a product
+**Returnable crate or keg** (product form → Flags), with the value of one
+crate. Every delivery then adds its returnable units to the shop's balance,
+and the driver counts the empties the shop gives back on the **Proof** tab
+(this works offline too). Each business card shows **Empties out** (count and
+value), and **Empties** opens the balance per product, its history, and a
+**count** to correct it (`inv.receive`: owner, managers, warehouse). The shop
+sees "Empties to give back" under Account. It is a count, not money: nothing
+is added to invoices (`backend/src/empties.ts`).
+
 ### Dispatch
 ![Owner dispatch](screenshots/06-owner-dispatch.png)
 Logistics view: orders ready to dispatch, active routes, completed
@@ -254,7 +265,9 @@ done.
 ![Driver route](screenshots/51-driver-route.png)
 **Today's route** — an optimized stop sequence with map + ETA per stop, the
 narrowest role in the system (`ord.view`, `log.view`, `log.assign` only —
-drivers can't see finance or inventory at all).
+drivers can't see finance or inventory at all). On each stop's **Proof** tab
+the driver records the signature, cash received and the empty crates the shop
+gives back.
 
 ![Driver completed](screenshots/52-driver-completed.png) ![Driver activity](screenshots/53-driver-activity.png)
 

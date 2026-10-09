@@ -75,6 +75,10 @@ describe('requests', () => {
     expect((await step('approved')).url).toMatch(/invoice$/)
     expect((await step('picking')).url).toMatch(/pick$/)
     expect(await step('delivery')).toMatchObject({ body: { signedByName: 'Besnik', cashCollected: 12.5 } })
+    expect((await step('delivery')).body.emptiesReturned).toBeUndefined()
+    serve({ body: {} })
+    await api.advanceOrder({ stage: 'delivery', apiId: 'o1' }, { empties: { crate: '4', keg: '', other: 0 } })
+    expect(sent().body.emptiesReturned).toEqual({ crate: 4 })   // whole positive counts only
     await expect(api.advanceOrder({ stage: 'delivered', apiId: 'o1' })).rejects.toMatchObject({ code: 'WRONG_STAGE' })
   })
 })

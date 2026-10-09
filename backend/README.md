@@ -65,6 +65,7 @@ src/
   delivery.ts      delivery days, cut-off and the next delivery dates (pure)
   promotions.ts    volume discount rules (pure; the app has an identical copy)
   payments.ts      applyPayment(): invoice amount_paid + shop balance
+  empties.ts       returnable crates and kegs: the movements ledger and each shop's balance
   fiscal-docs.ts   tax invoices and credit notes: sequential numbers, frozen parties, the sealed register
   fiscal-receipts.ts  receipts for final consumers: content per ATK's spec, test signing, queue, cancellation
   push.ts          FCM / APNs: who to notify for each order event, in their language
@@ -78,6 +79,7 @@ src/
     standing.ts    standing orders + runStandingOrders()
     promotions.ts  volume discounts; activePromos() used to price orders
     fiscal.ts      fiscal receipts: list, read, cancel
+    empties.ts     empties balances, history, counted corrections
     products.ts    catalog, stock receive, CSV import
     businesses.ts  shops, their portal logins
     team.ts        staff members, password reset
@@ -131,6 +133,8 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days |
 | `GET /promotions` | signed in | staff: all; a shop: only those that apply to it today |
 | `POST /promotions` · `PATCH/DELETE /promotions/:id` | `ord.discount` | product / category / all, `minQty`, `discountPct` (≤ 90), `tiers`, dates |
+| `GET /empties` · `GET /empties/history` | `ord.view` | crates/kegs each shop holds; a shop sees only its own; staff `?businessId=` (`&productId=` for history) |
+| `POST /empties/adjust` | `inv.receive` | `{ businessId, productId, count }` (the counted balance) or `qty` (a change), optional `note` |
 | `GET /invoices` · `GET /invoices/:id` | `fin.view` or the shop's own | |
 | `POST /invoices/:id/payments` | `fin.payment` | |
 | `POST /invoices/:id/void` | `fin.invoice` | cancels by credit note; `reason` goes on it |
