@@ -19,7 +19,7 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test:coverage
-      - run: node scripts/i18n-check.mjs   # every t() text has Albanian
+      - run: node scripts/i18n-check.mjs   # every t() text has Albanian and Serbian
       - run: node scripts/docs-check.mjs   # file headers, README maps, Markdown links
       - run: npm run build
       # Known high-severity vulnerabilities in what ships to users fail the build.

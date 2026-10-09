@@ -9,12 +9,17 @@
 //   WEB_URL=http://localhost:5173 node responsive-audit.mjs
 //   ONLY=phone,desktop ROLES=owner,driver node responsive-audit.mjs
 //   BROWSER=webkit node responsive-audit.mjs       # Safari's engine (iPhone, iPad, Mac)
+//   APP_LANG=sr node responsive-audit.mjs          # in Serbian (or sq): longer words, same checks
 import { chromium, webkit } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
 const BASE = process.env.WEB_URL || 'http://localhost:3002'
+const APP_LANG = process.env.APP_LANG || 'en'
+// The app's own dictionaries, to find buttons by their translated names.
+const DICT = APP_LANG === 'en' ? {} : (await import(`../src/i18n-${APP_LANG}.ts`))[APP_LANG.toUpperCase()]
+const tr = (s) => DICT[s] ?? s
 const ENGINE = process.env.BROWSER === 'webkit' ? webkit : chromium
-const OUT = new URL(`./report/responsive/${process.env.BROWSER === 'webkit' ? 'webkit-' : ''}`, import.meta.url).pathname
+const OUT = new URL(`./report/responsive/${process.env.BROWSER === 'webkit' ? 'webkit-' : ''}${APP_LANG === 'en' ? '' : APP_LANG + '-'}`, import.meta.url).pathname
 mkdirSync(new URL('./report/responsive/', import.meta.url).pathname, { recursive: true })
 const PW = 'Dardania-2026'
 const D = '@dardania-demo.com'
@@ -40,7 +45,7 @@ const NAV = '.sb-item, .port-nav-item'
 
 async function login(page, role) {
   await page.goto(BASE + '/')
-  await page.locator('.portal-card', { hasText: role.portal }).click()
+  await page.locator('.portal-card', { hasText: tr(role.portal) }).click()
   await page.locator('input[type=email]').fill(role.email)
   await page.locator('input[type=password]').fill(PW)
   await page.locator('input[type=password]').press('Enter')
@@ -64,8 +69,8 @@ async function openScreen(page, label) {
   if (!(await onScreen(item))) {
     const tab = page.locator('.tabbar .tab').filter({ hasText: label }).first()
     if (await onScreen(tab)) { await tab.click(); await page.waitForTimeout(500); return true }
-    const more = page.locator('.tabbar .tab').filter({ hasText: /More|Më shumë/ }).first()
-    const burger = page.locator('button[aria-label="Open menu"]').first()
+    const more = page.locator('.tabbar .tab').filter({ hasText: tr('More') }).first()
+    const burger = page.locator(`button[aria-label="${tr('Open menu')}"]`).first()
     if (await onScreen(more)) await more.click()
     else if (await onScreen(burger)) await burger.click()
     await page.waitForTimeout(400)
@@ -146,6 +151,7 @@ for (const vp of VIEWPORTS) {
     })
     ctx.setDefaultTimeout(8000)
     const page = await ctx.newPage()
+    if (APP_LANG !== 'en') await page.addInitScript((l) => localStorage.setItem('mz_lang', l), APP_LANG)
     console.log(`… ${vp.name} ${role.key}`)
     const errors = []
     page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))

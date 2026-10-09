@@ -253,6 +253,7 @@ function routeSub(r, role, q, d) {
   if (r === "tasks") return `${tn(q.length, "1 waiting", "{n} waiting")} · ${t("{n} completed", { n: d.length })}`;
   if (r === "done") return t("{n} completed", { n: d.length });
   if (r === "team") return t("Orders at each step, live");
+  if (r === "catalog") return t("What your shops see and order from");
   if (r === "alerts") return t("What needs a look today");
   if (r === "inventory") return t("Stock against par levels, lowest first");
   if (r === "ar") return t("Unpaid invoices by days past due");

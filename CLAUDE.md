@@ -25,7 +25,7 @@ Capacitor, desktop through Electron) on one Fastify + SQLite server.
 ```
 src/                 React app (TypeScript). src/README.md lists every file.
   api.ts             the only place that talks HTTP; adapters to app shapes
-  i18n.ts, i18n-sq.ts  English → Albanian
+  i18n.ts, i18n-sq.ts, i18n-sr.ts  English → Albanian, Serbian
   prototype/         app shell, state, helpers (format, live sync, offline outbox, order parsing…)
   prototype/screens/ one file per screen or dialog
   styles/            plain CSS, loaded in the order listed in main.tsx
@@ -89,8 +89,9 @@ caught one before.
 **App**
 - All visible text goes through `t("English text")` (`src/i18n.ts`). Counts use
   `tn(n, "1 order", "{n} orders")`.
-- Add the Albanian to `src/i18n-sq.ts`, keyed by the same English. Then run
-  `node scripts/i18n-check.mjs`, which must print 0 missing.
+- Add the Albanian to `src/i18n-sq.ts` and the Serbian (Latin) to `src/i18n-sr.ts`,
+  keyed by the same English. Then run `node scripts/i18n-check.mjs`, which must
+  print 0 missing for both.
 - Never name a local variable `t`: it hides the translator, and lint fails.
 - Money, dates and search always use `format.ts`:
   - money: `eur()` / `eur0()`; never build "€" by hand

@@ -399,9 +399,16 @@ img, svg, video { max-width: 100%; }
   /* The floating AI button would cover list content above the tab bar. */
   .ai:not(:has(.ai-pnl)) { display: none; }
   /* Segmented controls scroll sideways instead of wrapping their counts. */
-  .seg { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .seg { max-width: 100%; overflow-x: auto !important; flex-wrap: nowrap; scrollbar-width: none; }
   .seg::-webkit-scrollbar { display: none; }
   .seg > button { white-space: nowrap; flex-shrink: 0; }
+  /* Filter bars: the same for their segmented filters, and a select never
+     wider than the screen (Albanian and Serbian labels run long). */
+  .fseg { max-width: 100%; overflow-x: auto !important; scrollbar-width: none; }
+  .fseg::-webkit-scrollbar { display: none; }
+  .fseg > button { white-space: nowrap; flex-shrink: 0; }
+  .fselect { max-width: 100%; min-width: 0; }
+  .fselect select { min-width: 0; flex: 1; text-overflow: ellipsis; }
 }
 
 /* The desktop "sidebar on the canvas" look makes the sidebar transparent;
@@ -434,7 +441,7 @@ img, svg, video { max-width: 100%; }
 .import-pick { justify-content: center; height: 44px; border-style: dashed !important; cursor: pointer; }
 .import-errors { margin: 6px 0 0; padding-left: 18px; max-height: 180px; overflow: auto; }
 
-/* Language switch (Shqip / English) */
+/* Language switch (Shqip / Srpski / English) */
 .lang-switch { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .lang-switch button { border: 0; background: none; font: inherit; font-size: 12px; font-weight: 550; color: var(--ink-3); padding: 4px 10px; border-radius: 999px; cursor: pointer; }
 .lang-switch button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--sh-xs, 0 1px 2px rgba(16,24,40,.08)); }

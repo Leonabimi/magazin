@@ -132,7 +132,7 @@ export function registerDevice(userId: string, workspaceId: string, token: strin
     INSERT INTO push_devices (token, user_id, workspace_id, platform, lang) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT (token) DO UPDATE SET user_id = excluded.user_id, workspace_id = excluded.workspace_id,
       platform = excluded.platform, lang = excluded.lang, updated_at = datetime('now')
-  `).run(token, userId, workspaceId, platform, lang === 'sq' ? 'sq' : 'en')
+  `).run(token, userId, workspaceId, platform, Object.hasOwn(TEXT, lang) ? lang : 'en')
 }
 export const forgetDevice = (token: string, userId: string) =>
   db.prepare('DELETE FROM push_devices WHERE token = ? AND user_id = ?').run(token, userId)
@@ -153,9 +153,15 @@ const TEXT = {
     stop: 'Ndalesë e re dërgimi', onWay: 'Porosia {code} është në rrugë', onWayBody: 'Ndiqeni te Ndjekja live.',
     delivered: 'Porosia {code} u dorëzua', deliveredBody: 'Faleminderit! Fatura është te Faturat.',
   },
+  sr: {
+    placed: 'Nova porudžbina za odobrenje', approved: 'Porudžbina spremna za fakturisanje', invoiced: 'Porudžbina spremna za pripremu',
+    stop: 'Nova stanica za dostavu', onWay: 'Porudžbina {code} je na putu', onWayBody: 'Pratite je u Praćenju uživo.',
+    delivered: 'Porudžbina {code} je dostavljena', deliveredBody: 'Hvala! Faktura je u Fakturama.',
+  },
 }
+type Lang = keyof typeof TEXT
 type Key = keyof typeof TEXT.en
-const euro = (n: number, lang: 'en' | 'sq') => lang === 'sq'
+const euro = (n: number, lang: Lang) => lang !== 'en'
   ? `${n.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.')} €`
   : `€${n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`
 
@@ -174,7 +180,7 @@ const CLIENT_FOR: Record<string, { key: Key; body: Key; stage: string }> = {
   delivered: { key: 'delivered', body: 'deliveredBody', stage: 'delivered' },
 }
 
-interface Device { token: string; platform: Platform; lang: 'en' | 'sq'; user_id: string }
+interface Device { token: string; platform: Platform; lang: Lang; user_id: string }
 
 function recipients(o: OrderRow, kind: string, actorId: string | null): { device: Device; title: string; body: string }[] {
   const out: { device: Device; title: string; body: string }[] = []

@@ -14,6 +14,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `api.ts` | the only HTTP client: auth token, `ApiError`, every endpoint, adapters (`adaptOrder`…), delta order sync |
 | `i18n.ts` | `t()`, `tn()`, `tMsg()`, the current `lang` (device or saved choice) |
 | `i18n-sq.ts` | Albanian, keyed by the English text; `SQ_ACTIVITY` patterns for the activity feed |
+| `i18n-sr.ts` | Serbian (Latin script), same shape; `SR_ACTIVITY` patterns. Machine-assisted, awaiting a native speaker's review |
 | `platform.ts` | where the app runs: browser, installed PWA, Capacitor (`isNative`), Electron (`isDesktop`) |
 | `native.ts` | phone-app-only setup: system bars, Android back button, haptics, splash |
 | `native-push.ts` | push registration and "tap opens the order" (`useOrderFromPush`) |
@@ -68,7 +69,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `analytics.tsx` | Owner | revenue, mix, top products/customers |
 | `permissions.tsx`, `audit.tsx`, `settings.tsx` | Owner | roles & permissions, audit log, Workspace settings (company, deliveries) |
 | `account.tsx` | all | change password, delete account |
-| `lang-switch.tsx` | all | Shqip / English |
+| `lang-switch.tsx` | all | Shqip / Srpski / English |
 | `demo-tour.tsx` | visitors | the 60-second product tour |
 | `shared.tsx` | — | `PageHead`, `Modal`, `FormField`, `DecimalInput`, `FilterChips`, `SearchBox`, `TabBar`, `MobileBar` |
 

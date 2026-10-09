@@ -2,11 +2,11 @@
 // Rules: whole euros on KPI tiles, cents in tables/invoices, "10 Sep 2026" dates.
 
 import type React from 'react'
-import { lang, locale, t } from '../i18n.ts'
+import { decimalComma, lang, locale, t } from '../i18n.ts'
 
-// Albanian (Kosovo) style is built in rather than taken from Intl: some
-// browsers and web views ship without Albanian locale data and would print
-// "€ 0.00". Kosovo writes 1.234,50 €.
+// Albanian and Serbian (Kosovo) style is built in rather than taken from
+// Intl: some browsers and web views ship without that locale data and would
+// print "€ 0.00". Kosovo writes 1.234,50 €.
 const sqNum = (n: number, decimals: number) => {
   const [whole, frac] = Math.abs(n).toFixed(decimals).split('.')
   return `${n < 0 ? '−' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${frac ? ',' + frac : ''}`
@@ -15,17 +15,19 @@ const EUR0 = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR',
 const EUR2 = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const INT = new Intl.NumberFormat(locale)
 
-export const eur = (n: unknown) => lang === 'sq' ? `${sqNum(Number(n) || 0, 2)} €` : EUR2.format(Number(n) || 0)
-export const eur0 = (n: unknown) => lang === 'sq' ? `${sqNum(Math.round(Number(n) || 0), 0)} €` : EUR0.format(Math.round(Number(n) || 0))
+export const eur = (n: unknown) => decimalComma ? `${sqNum(Number(n) || 0, 2)} €` : EUR2.format(Number(n) || 0)
+export const eur0 = (n: unknown) => decimalComma ? `${sqNum(Math.round(Number(n) || 0), 0)} €` : EUR0.format(Math.round(Number(n) || 0))
 /** "202.9 km" / "202,9 km". */
-export const km = (n: number) => `${lang === 'sq' ? n.toFixed(1).replace('.', ',') : n.toFixed(1)} km`
+export const km = (n: number) => `${decimalComma ? n.toFixed(1).replace('.', ',') : n.toFixed(1)} km`
 /** "40.3%" / "40,3%". */
-export const pct1 = (n: number) => `${lang === 'sq' ? n.toFixed(1).replace('.', ',') : n.toFixed(1)}%`
-export const int = (n: unknown) => lang === 'sq' ? sqNum(Math.round(Number(n) || 0), 0) : INT.format(Math.round(Number(n) || 0))
+export const pct1 = (n: number) => `${decimalComma ? n.toFixed(1).replace('.', ',') : n.toFixed(1)}%`
+export const int = (n: unknown) => decimalComma ? sqNum(Math.round(Number(n) || 0), 0) : INT.format(Math.round(Number(n) || 0))
 
-const MONTHS = lang === 'sq'
-  ? ['jan', 'shk', 'mar', 'pri', 'maj', 'qer', 'korr', 'gush', 'sht', 'tet', 'nën', 'dhj']
-  : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const MONTHS = {
+  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+  sq: ['jan', 'shk', 'mar', 'pri', 'maj', 'qer', 'korr', 'gush', 'sht', 'tet', 'nën', 'dhj'],
+  sr: ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'avg', 'sep', 'okt', 'nov', 'dec'],
+}[lang]
 // Accepts ISO strings ("2026-09-10" or full timestamps) or Date. Unparseable → returned as-is.
 type DateLike = Date | string | number | null | undefined
 const toDate = (v: Exclude<DateLike, null | undefined>) =>
@@ -56,9 +58,11 @@ export function hm(v: DateLike): string {
   return isNaN(d.getTime()) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-const WEEKDAYS = lang === 'sq'
-  ? ['die', 'hën', 'mar', 'mër', 'enj', 'pre', 'sht']
-  : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const WEEKDAYS = {
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  sq: ['die', 'hën', 'mar', 'mër', 'enj', 'pre', 'sht'],
+  sr: ['ned', 'pon', 'uto', 'sre', 'čet', 'pet', 'sub'],
+}[lang]
 /** A delivery day: "Today", "Tomorrow", or "Thu 10 Oct" / "enj 10 tet". */
 export function dayLabel(v: DateLike, now: Date = new Date()): string {
   if (!v) return '—'
@@ -75,11 +79,13 @@ export const weekdayNames = (days: number[]) => days.map(d => t(['', 'Mon', 'Tue
 
 /** A volume discount as a badge: "10+ → −8%", or "−3%" when it starts at one unit. */
 export const promoLabel = (p: { minQty: number; discountPct: number }) =>
-  `${p.minQty > 1 ? `${p.minQty}+ → ` : ''}−${lang === 'sq' ? String(p.discountPct).replace('.', ',') : p.discountPct}%`
+  `${p.minQty > 1 ? `${p.minQty}+ → ` : ''}−${decimalComma ? String(p.discountPct).replace('.', ',') : p.discountPct}%`
 
-const MONTHS_LONG = lang === 'sq'
-  ? ['janar', 'shkurt', 'mars', 'prill', 'maj', 'qershor', 'korrik', 'gusht', 'shtator', 'tetor', 'nëntor', 'dhjetor']
-  : ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const MONTHS_LONG = {
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  sq: ['janar', 'shkurt', 'mars', 'prill', 'maj', 'qershor', 'korrik', 'gusht', 'shtator', 'tetor', 'nëntor', 'dhjetor'],
+  sr: ['januar', 'februar', 'mart', 'april', 'maj', 'jun', 'jul', 'avgust', 'septembar', 'oktobar', 'novembar', 'decembar'],
+}[lang]
 /** "October 2026" / "tetor 2026". */
 export const monthYear = (d: Date = new Date()) => `${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`
 
@@ -104,7 +110,7 @@ export const displayName = (name: string | null | undefined) => String(name || '
 export function delta(cur: number, prev: number): { flat?: boolean; up?: boolean; label: string } {
   if (!prev) return { flat: true, label: '—' }
   const pct = ((cur - prev) / prev) * 100
-  if (Math.abs(pct) < 0.05) return { flat: true, label: lang === 'sq' ? 'pa ndryshim' : 'no change' }
+  if (Math.abs(pct) < 0.05) return { flat: true, label: t('no change') }
   return { up: pct > 0, label: `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct).toFixed(1)}%` }
 }
 

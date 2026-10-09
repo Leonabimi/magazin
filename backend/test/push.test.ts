@@ -47,10 +47,12 @@ describe('push notifications', () => {
 
   test('phones register; /me says which platforms the server can reach', async () => {
     expect((await api('POST', '/push/devices', { tok: manager, body: { token: tokenFor('manager'), platform: 'android', lang: 'sq' } })).status).toBe(200)
-    expect((await api('POST', '/push/devices', { tok: warehouse, body: { token: tokenFor('warehouse'), platform: 'android', lang: 'en' } })).status).toBe(200)
+    expect((await api('POST', '/push/devices', { tok: warehouse, body: { token: tokenFor('warehouse'), platform: 'android', lang: 'sr' } })).status).toBe(200)
     expect((await api('POST', '/push/devices', { tok: client, body: { token: tokenFor('client'), platform: 'ios', lang: 'en' } })).status).toBe(200)
     expect((await api('POST', '/push/devices', { tok: client, body: { token: 'short', platform: 'ios' } })).status).toBe(400)
     expect((await api('POST', '/push/devices', { tok: client, body: { token: tokenFor('x'), platform: 'web' } })).status).toBe(400)
+    expect((await api('POST', '/push/devices', { tok: owner, body: { token: tokenFor('owner'), platform: 'android', lang: 'constructor' } })).status).toBe(200)
+    expect(db.prepare('SELECT lang FROM push_devices WHERE token = ?').get(tokenFor('owner'))).toEqual({ lang: 'en' }) // unknown languages read English
     expect((await api('GET', '/me', { tok: client })).body.push).toBeInstanceOf(Array)
   })
 
@@ -78,7 +80,7 @@ describe('push notifications', () => {
     expect(sent).toHaveLength(0)                                    // finance has no phone registered
     await api('POST', `/orders/${id}/invoice`, { tok: finance })
     await settle()
-    expect(sent.map((s) => [s.token, s.msg.title])).toEqual([[tokenFor('warehouse'), 'Order ready to pick']])
+    expect(sent.map((s) => [s.token, s.msg.title])).toEqual([[tokenFor('warehouse'), 'Porudžbina spremna za pripremu']])
     sent.length = 0
     await api('POST', `/orders/${id}/pick`, { tok: warehouse })
     await settle()

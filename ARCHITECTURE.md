@@ -243,8 +243,8 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
 
 ### 3.4 Language and formatting
 
-- Screens write English inside `t("…")` (`i18n.ts`). Albanian is looked up by that
-  English text in `i18n-sq.ts`.
+- Screens write English inside `t("…")` (`i18n.ts`). Albanian and Serbian are looked
+  up by that English text in `i18n-sq.ts` and `i18n-sr.ts`.
   - `tn(n, one, many)` handles counts. `tMsg()` translates activity entries
     (the server stores them in English).
 - The language follows the device until someone picks one; it is fixed when
@@ -326,7 +326,7 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
 2. Load it with `lazyScreen` from its shell, and add the nav item (sidebar and
    `TabBar` list).
 3. Wrap text in `t()`, run `node scripts/i18n-check.mjs`, and add the Albanian
-   to `i18n-sq.ts`.
+   and Serbian to `i18n-sq.ts` and `i18n-sr.ts`.
 4. Check phone and tablet sizes: `e2e/responsive-audit.mjs`. The smoke test
    (`screens.smoke.test.tsx`) picks the new nav item up automatically.
 

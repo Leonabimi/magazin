@@ -30,6 +30,15 @@ Faleminderit!`
   assert.deepEqual(read(msg).map(([q, s]) => [q, s]), [[20, 'BIR-001'], [10, 'UJE-001'], [5, 'PIJ-001'], [2, 'ALK-001']])
 })
 
+test('the same order in Serbian (Latin)', () => {
+  const msg = `Zdravo, za sutra:
+20 gajbi peja
+rugove 0.5 x 10, 5 komada coca cola
+dve rakije
+Hvala!`
+  assert.deepEqual(read(msg).map(([q, s]) => [q, s]), [[20, 'BIR-001'], [10, 'UJE-001'], [5, 'PIJ-001'], [2, 'ALK-001']])
+})
+
 test('the volume picks the right size', () => {
   assert.equal(read('6 rugove 1,5L')[0][1], 'UJE-002')
   assert.equal(read('6 rugove 0.5')[0][1], 'UJE-001')
