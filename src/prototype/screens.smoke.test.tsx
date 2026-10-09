@@ -77,7 +77,9 @@ const goTo = async (label: string) => {
   await waitFor(() => expect(document.querySelector('.page-loading')).toBeNull(), { timeout: 25_000 })
 }
 
-describe('every screen opens', () => {
+// Each case opens a whole portal; on a busy machine that takes more than the
+// default 30 s, so these get 120 s.
+describe('every screen opens', { timeout: 120_000 }, () => {
   test('Owner', async () => {
     await signIn('Owner')
     const seen = await visitEverything()

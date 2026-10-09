@@ -52,8 +52,9 @@ under **Server**.
 ## 2. Android app
 
 ### Get an APK (no tools needed)
-Every push to `main` builds the app in GitHub Actions (the **Android app**
-workflow):
+Each release tag (`v*`) builds the app in GitHub Actions (the **Android app**
+workflow). To build one in between, open **Actions → Android app → Run workflow**.
+It isn't run on every push, to save GitHub minutes.
 
 1. Open **GitHub → Actions → Android app → the latest run**.
 2. Download `magazin-android-…` from the **Artifacts** section and unzip it.

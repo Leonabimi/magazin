@@ -14,8 +14,9 @@ icon, and keyboard shortcuts, without browser tabs.
 
 ## Get the installers (no tools needed)
 
-Every push to `main` builds all three in GitHub Actions (the **Desktop app**
-workflow):
+Each release tag (`v*`) builds all three in GitHub Actions (the **Desktop app**
+workflow). To build them in between, open **Actions → Desktop app → Run workflow**.
+It isn't run on every push: macOS minutes count 10× against GitHub's free minutes.
 
 1. Open **GitHub → Actions → Desktop app → the latest run**.
 2. Download `magazin-desktop-Windows-…`, `…-macOS-…` or `…-Linux-…` from **Artifacts** and unzip it.
