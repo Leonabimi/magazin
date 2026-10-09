@@ -6,14 +6,23 @@ updates:
     directory: /
     schedule: { interval: weekly }
     groups: { web: { patterns: ['*'] } }
+    ignore:   # @types/node follows the Node runtime (24 LTS); move it with Node
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: npm
     directory: /backend
     schedule: { interval: weekly }
     groups: { api: { patterns: ['*'] } }
+    ignore:   # @types/node follows the Node runtime (24 LTS); move it with Node
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: npm
     directory: /desktop
     schedule: { interval: weekly }
     groups: { desktop: { patterns: ['*'] } }
+    ignore:   # @types/node follows the Node runtime (24 LTS); move it with Node
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
