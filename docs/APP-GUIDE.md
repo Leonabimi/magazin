@@ -90,6 +90,16 @@ Shows the pipeline stepper (Pending → Approved → Picking → Out → Deliver
 customer + order totals, and a pre-flight checklist (stock available, credit
 OK, no overdue invoices, delivery zone covered) before the Owner can approve.
 
+### Promotions
+Volume discounts: "10+ cases of Birra Peja → 8% off". A promotion targets one
+product, a category or the whole catalog, optionally only some tiers
+(Bronze/Silver/Gold/Platinum) and dates. Each order line gets its single
+best promotion (they don't add up), priced by the server
+(`backend/src/promotions.ts`; the app's copy `src/prototype/promotions.ts`
+must stay identical, a test checks it). Shops see a badge on each product, the
+cart shows the saving and nudges "Add 2 more for −8%", and orders and invoices
+show the discount per line. Managing them needs `ord.discount`.
+
 ### Dispatch
 ![Owner dispatch](screenshots/06-owner-dispatch.png)
 Logistics view: orders ready to dispatch, active routes, completed

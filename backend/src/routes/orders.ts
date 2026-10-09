@@ -14,6 +14,8 @@ import { applyPayment } from '../payments.ts'
 import { countryOf } from '../countries.ts'
 import { deliveryDates, localToday } from '../delivery.ts'
 import { deliveryRules } from './workspace.ts'
+import { activePromos } from './promotions.ts'
+import { bestPromo, discounted } from '../promotions.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
 
@@ -23,7 +25,7 @@ const ORDER_SELECT = `
   FROM orders o
   JOIN businesses b ON b.id = o.business_id
   LEFT JOIN users u ON u.id = o.driver_user_id`
-const LINE_COLS = 'order_id, sku, name_at_purchase AS name, qty, unit_price AS price, vat_rate'
+const LINE_COLS = 'order_id, sku, name_at_purchase AS name, qty, unit_price AS price, vat_rate, COALESCE(list_price, unit_price) AS list_price, discount_pct'
 const orderByIdStmt = db.prepare<[string], Row>(`${ORDER_SELECT} WHERE o.id = ?`)
 const linesByOrderStmt = db.prepare<[string], Row>(`SELECT ${LINE_COLS} FROM order_lines WHERE order_id = ?`)
 
@@ -86,16 +88,22 @@ export function insertOrder(actor: Actor, biz: Row, merged: Map<string, number>,
   }
   if (shortages.length) throw conflict('STOCK_SHORTAGE', 'one or more lines exceed available stock', { shortages })
 
+  // Volume discounts: each line gets its best promotion for this shop's tier, today.
+  const promos = activePromos(actor.workspaceId)
+  const today = localToday(new Date(), countryOf(actor.workspaceId).timeZone)
   let subtotal = 0
   let vatTotal = 0
   let total = 0
   const lineRows = products.map(({ p, qty }) => {
-    const lineTotal = money(p.sale_price * qty) // sale_price is VAT-inclusive
+    const promo = bestPromo(promos, { productId: p.id, category: p.category, qty }, { tier: biz.tier, date: today })
+    const unit = promo ? discounted(p.sale_price, promo.discountPct) : p.sale_price
+    const lineTotal = money(unit * qty) // prices are VAT-inclusive
     const sub = lineTotal / (1 + p.vat_rate / 100)
     subtotal += sub
     vatTotal += lineTotal - sub
     total += lineTotal
-    return { id: uid(), product_id: p.id, sku: p.sku, name: p.name, qty, unit_price: p.sale_price, vat_rate: p.vat_rate, line_total: lineTotal }
+    return { id: uid(), product_id: p.id, sku: p.sku, name: p.name, qty, unit_price: unit, vat_rate: p.vat_rate, line_total: lineTotal,
+      list_price: p.sale_price, discount_pct: promo?.discountPct ?? 0, promotion_id: promo?.id ?? null }
   })
   if (o.minOrder && o.minOrder > 0 && money(total) < o.minOrder)
     throw unprocessable('BELOW_MINIMUM', `the minimum order is €${o.minOrder.toFixed(2)}`, { minimum: o.minOrder, total: money(total) })
@@ -108,8 +116,8 @@ export function insertOrder(actor: Actor, biz: Row, merged: Map<string, number>,
   `).run(orderId, actor.workspaceId, code, biz.id, o.channel, o.priority, o.notes, money(subtotal), money(vatTotal), money(total), o.deliveryDate, o.standingOrderId ?? null)
 
   const insLine = db.prepare(`
-    INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total)
-    VALUES (@id, @order_id, @product_id, @sku, @name, @qty, @unit_price, @vat_rate, @line_total)
+    INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total, list_price, discount_pct, promotion_id)
+    VALUES (@id, @order_id, @product_id, @sku, @name, @qty, @unit_price, @vat_rate, @line_total, @list_price, @discount_pct, @promotion_id)
   `)
   const bumpReserved = db.prepare('UPDATE products SET reserved = reserved + ? WHERE id = ?')
   const insMove = db.prepare(`
@@ -325,17 +333,23 @@ export default async function orderRoutes(app: FastifyInstance) {
 
         db.prepare('DELETE FROM order_lines WHERE order_id = ?').run(o.id)
         const ins = db.prepare(`
-          INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total, list_price, discount_pct, promotion_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
+        // Lines already ordered keep their list price; the volume discount follows the new quantity.
+        const promos = activePromos(req.auth.workspaceId)
+        const biz = db.prepare('SELECT tier FROM businesses WHERE id = ?').get(o.business_id)
+        const today = localToday(new Date(), tz)
         let subtotal = 0, vatTotal = 0, total = 0
         for (const { p, qty, old } of rows) {
-          const price = old ? old.unit_price : p.sale_price
+          const list = old ? (old.list_price ?? old.unit_price) : p.sale_price
+          const promo = bestPromo(promos, { productId: p.id, category: p.category, qty }, { tier: biz?.tier, date: today })
+          const price = promo ? discounted(list, promo.discountPct) : list
           const vat = old ? old.vat_rate : p.vat_rate
           const lineTotal = money(price * qty)
           const sub = lineTotal / (1 + vat / 100)
           subtotal += sub; vatTotal += lineTotal - sub; total += lineTotal
-          ins.run(uid(), o.id, p.id, old ? old.sku : p.sku, old ? old.name_at_purchase : p.name, qty, price, vat, lineTotal)
+          ins.run(uid(), o.id, p.id, old ? old.sku : p.sku, old ? old.name_at_purchase : p.name, qty, price, vat, lineTotal, list, promo?.discountPct ?? 0, promo?.id ?? null)
         }
         if (isClient && rules.minOrder > 0 && money(total) < rules.minOrder)
           throw unprocessable('BELOW_MINIMUM', `the minimum order is €${rules.minOrder.toFixed(2)}`, { minimum: rules.minOrder, total: money(total) })

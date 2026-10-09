@@ -21,6 +21,7 @@ import miscRoutes from './routes/misc.ts'
 import dbViewerRoutes from './routes/db-viewer.ts'
 import workspaceRoutes from './routes/workspace.ts'
 import standingRoutes from './routes/standing.ts'
+import promotionRoutes from './routes/promotions.ts'
 
 export async function buildApp({
   logger = { level: process.env.LOG_LEVEL || 'info' },
@@ -167,6 +168,7 @@ export async function buildApp({
   await app.register(dbViewerRoutes)
   await app.register(workspaceRoutes)
   await app.register(standingRoutes)
+  await app.register(promotionRoutes)
 
   return app
 }

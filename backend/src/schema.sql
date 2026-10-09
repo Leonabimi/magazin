@@ -164,7 +164,10 @@ CREATE TABLE IF NOT EXISTS order_lines (
   qty              INTEGER NOT NULL CHECK (qty > 0),
   unit_price       REAL NOT NULL,
   vat_rate         REAL NOT NULL DEFAULT 21,
-  line_total       REAL NOT NULL
+  line_total       REAL NOT NULL,
+  list_price       REAL,                 -- catalog price before a promotion (NULL on old rows = unit_price)
+  discount_pct     REAL NOT NULL DEFAULT 0,
+  promotion_id     TEXT                  -- the promotion that set the discount, if any
 );
 CREATE INDEX IF NOT EXISTS idx_lines_ord ON order_lines (order_id);
 
@@ -288,3 +291,22 @@ CREATE TABLE IF NOT EXISTS standing_order_runs (
   at                TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (standing_order_id, delivery_date)
 );
+
+-- Volume discounts (promotions.ts): a product, a category or the whole
+-- catalog; "min_qty or more → discount_pct off"; optional tiers and dates.
+CREATE TABLE IF NOT EXISTS promotions (
+  id           TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  name         TEXT NOT NULL,
+  product_id   TEXT REFERENCES products(id) ON DELETE CASCADE,
+  category     TEXT,
+  min_qty      INTEGER NOT NULL DEFAULT 1,
+  discount_pct REAL NOT NULL CHECK (discount_pct > 0 AND discount_pct <= 90),
+  tiers        TEXT NOT NULL DEFAULT '',   -- "Gold,Platinum"; empty = every shop
+  starts_on    TEXT,
+  ends_on      TEXT,
+  active       INTEGER NOT NULL DEFAULT 1,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_promos_ws ON promotions (workspace_id, active);

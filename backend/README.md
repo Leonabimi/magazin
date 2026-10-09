@@ -63,6 +63,7 @@ src/
   util.ts          ids, money(), order/business codes, ApiError helpers, oneOf()
   countries.ts     per-country VAT rates, tax-id label, time zone (Kosovo, Spain)
   delivery.ts      delivery days, cut-off and the next delivery dates (pure)
+  promotions.ts    volume discount rules (pure; the app has an identical copy)
   payments.ts      applyPayment(): invoice amount_paid + shop balance
   push.ts          FCM / APNs: who to notify for each order event, in their language
   ratelimit.ts     sign-in failure counting and lockout
@@ -73,6 +74,7 @@ src/
     auth.ts        sign-up, login, logout, /me, password change, delete account
     orders.ts      the pipeline; insertOrder() shared with standing orders; PATCH (change order)
     standing.ts    standing orders + runStandingOrders()
+    promotions.ts  volume discounts; activePromos() used to price orders
     products.ts    catalog, stock receive, CSV import
     businesses.ts  shops, their portal logins
     team.ts        staff members, password reset
@@ -124,6 +126,8 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /orders/:id/deliver` | `log.view` | proof, `cashCollected`, `deliveredAt` (offline) |
 | `GET /standing-orders` | `ord.view` | shops see their own; staff `?businessId=` |
 | `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days |
+| `GET /promotions` | signed in | staff: all; a shop: only those that apply to it today |
+| `POST /promotions` · `PATCH/DELETE /promotions/:id` | `ord.discount` | product / category / all, `minQty`, `discountPct` (≤ 90), `tiers`, dates |
 | `GET /invoices` · `GET /invoices/:id` | `fin.view` or the shop's own | |
 | `POST /invoices/:id/payments` | `fin.payment` | |
 | `POST /invoices/:id/void` | `fin.invoice` | |

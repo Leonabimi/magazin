@@ -3,7 +3,8 @@
 import * as React from 'react'
 import { Icon } from '../ui.tsx'
 import { CatIcon } from './products.tsx'
-import { eur, matches, productArt } from '../format.ts'
+import { eur, matches, productArt, promoLabel } from '../format.ts'
+import { promosFor } from '../promotions.ts'
 import { t, tn } from '../../i18n.ts'
 
 const CAT_ICONS = {
@@ -18,7 +19,10 @@ const CAT_ICONS = {
   "Default": "pkg",
 };
 
-function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
+function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos = [] }) {
+  const today = new Date().toISOString().slice(0, 10);
+  // The best deal on each product for this shop, shown as a badge.
+  const dealOf = (p) => promosFor(promos, { productId: p.id, category: p.cat }, { tier: biz?.tier, date: today }).sort((a, b) => b.discountPct - a.discountPct)[0];
   const [q, setQ] = React.useState("");
   const [cat, setCat] = React.useState("All");
   const [sort, setSort] = React.useState("popular");
@@ -105,6 +109,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
                     <Icon name="heart" size={13} />
                   </button>
                   {!p.image && <div className="cat-card-glyph"><CatIcon cat={p.cat} size={56} /></div>}
+                  {dealOf(p) && <span className="promo-badge cat-card-promo">{promoLabel(dealOf(p))}</span>}
                   {inCart && <div className="cat-card-incart"><Icon name="check" size={10} />{t("{n} in cart", { n: inCart.qty })}</div>}
                   <div className="cat-card-overlay">
                     <span>{t("View details")}</span>

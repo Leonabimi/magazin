@@ -23,6 +23,7 @@ const shops = [
 
 beforeEach(() => {
   vi.spyOn(api, 'workspace').mockResolvedValue({ name: 'Dardania', deliveryDates: ['2099-01-02', '2099-01-03'], deliveryDays: [1, 4] })
+  vi.spyOn(api, 'promotions').mockResolvedValue([])
   mzApp.current = { live: true, reload: vi.fn(async () => {}) } as never
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); mzApp.current = null })
@@ -82,6 +83,20 @@ describe('New order', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Thu' }))
     fireEvent.click(screen.getByRole('button', { name: 'Create order' }))
     await waitFor(() => expect(standing).toHaveBeenCalledWith({ businessId: 'b1', days: [4], lines: [{ productId: 'BIR-001', qty: 2 }], notes: undefined }))
+  })
+})
+
+describe('volume discounts', () => {
+  test('lines at or above a promotion minimum show the discounted price and total', async () => {
+    vi.mocked(api.promotions).mockResolvedValue([{ id: 'p1', name: 'Peja 10+', productId: 'BIR-001', category: null, minQty: 10, discountPct: 10, tiers: [], startsOn: null, endsOn: null, active: true }])
+    render(<NewOrderModal products={products} businesses={shops} onClose={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Shop', { selector: 'select' }), { target: { value: 'b1' } })
+    paste('9 peja')
+    await waitFor(() => expect(api.promotions).toHaveBeenCalled())
+    expect(document.querySelector('.nord-foot .val')!.textContent).toBe('€129.60') // 9 × 14.40, no discount yet
+    fireEvent.change(document.querySelector('.nord-line input')!, { target: { value: '11' } })
+    expect(screen.getByText('10+ → −10%')).toBeTruthy()
+    expect(document.querySelector('.nord-foot .val')!.textContent).toBe('€142.56') // 11 × 12.96, not 11 × 14.40 = €158.40
   })
 })
 

@@ -190,6 +190,12 @@ for (const inv of invoices) {
   db.prepare('UPDATE payments SET received_on = ?, created_at = ? WHERE invoice_id = ?').run(sqlDate(paidOn), sqlTime(paidOn), inv.id)
 }
 
+// Volume discounts the shops see in their catalog (routes/promotions.ts).
+const bySku = (sku: string) => products.find((p) => p.sku === sku)!.id
+await call('POST', '/promotions', owner, { name: 'Birra Peja 10+', productId: bySku('BIR-001'), minQty: 10, discountPct: 8 })
+await call('POST', '/promotions', owner, { name: 'Ujë me shumicë', category: 'Water', minQty: 20, discountPct: 5 })
+await call('POST', '/promotions', owner, { name: 'Klientët Gold & Platinum', minQty: 1, discountPct: 2, tiers: ['Gold', 'Platinum'] })
+
 // Market Liria restocks every Monday and Thursday without asking (routes/standing.ts).
 const liria = shops[SHOPS.findIndex((x) => x.login === 'liria')]
 await call('POST', '/standing-orders', liria.token, {

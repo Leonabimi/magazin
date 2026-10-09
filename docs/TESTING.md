@@ -36,6 +36,7 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `delivery.test.ts` | delivery days, cut-off in the workspace time zone, shop vs staff dates, minimum order, settings validation |
 | `edit.test.ts` | changing an order: reservation deltas, kept prices, who may edit when; no cancel once out for delivery |
 | `standing.test.ts` | standing orders: once per delivery day, short stock, shop on hold, paused, validation, isolation |
+| `promotions.test.ts` | volume discounts: best-one-wins, tiers, dates, "add N more", order and invoice prices, re-pricing on change, what a shop sees, validation, permissions; the app's copy of the rules is identical |
 | `cash.test.ts` | cash collected at the door becomes a payment |
 | `account.test.ts` | deleting an account: the owner's removes the workspace; staff/shop logins are anonymised |
 | `passwords.test.ts` | Argon2id hashing, legacy bcrypt logins upgraded on sign-in |
@@ -67,7 +68,8 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/csv.test.ts`, `data.test.ts`, `live.test.ts`, `outbox.test.ts` | catalog import, demo pipeline/VAT, who an order waits on, offline deliveries |
 | `prototype/screens/route-plan.test.ts`, `warehouse-layout.test.ts` | delivery routes, pick walk |
 | `prototype/screens.smoke.test.tsx` | **every screen for every role** opens without a crash or React error, plus every order-detail tab and the Owner's main dialogs (uses the offline demo data) |
-| `prototype/screens/new-order.test.tsx` | New order from a pasted message; Change order (staff and shop) |
+| `prototype/screens/new-order.test.tsx` | New order from a pasted message; Change order (staff and shop); volume discount pricing |
+| `prototype/screens/promotions.test.tsx` | the Owner's Promotions screen: list, pause, create (exact payload, price example) |
 | `prototype/screens/delivery-ui.test.tsx` | Workspace settings → Deliveries, the Late badge, standing orders list |
 
 **Writing one.**

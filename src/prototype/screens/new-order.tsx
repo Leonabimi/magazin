@@ -10,12 +10,13 @@
 
 import * as React from 'react'
 import api from '../../api.ts'
-import type { Business, Order, Product } from '../../api.ts'
+import type { Business, Order, Product, Promotion } from '../../api.ts'
+import { bestPromo, discounted } from '../promotions.ts'
 import { findBusiness, parseOrderMessage } from '../order-parse.ts'
 import { Modal, FormField, SearchBox } from './shared.tsx'
 import { RepeatPicker } from './standing.tsx'
 import { Icon } from '../ui.tsx'
-import { dayLabel, eur, matches, weekdayNames as weekdays } from '../format.ts'
+import { dayLabel, eur, matches, promoLabel, weekdayNames as weekdays } from '../format.ts'
 import { mzApp, toast } from '../runtime.ts'
 import { t, tn } from '../../i18n.ts'
 
@@ -55,6 +56,7 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
   const [dates, setDates] = React.useState<string[]>([]);
   const [allowedDays, setAllowedDays] = React.useState<number[]>([]);
   const [repeat, setRepeat] = React.useState<number[]>([]);
+  const [promos, setPromos] = React.useState<Promotion[]>([]);
   const [date, setDate] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
@@ -63,6 +65,7 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
   React.useEffect(() => {
     let alive = true;
     api.workspace().then(w => { if (alive) { setDates(w.deliveryDates || []); setAllowedDays(w.deliveryDays || []); } }).catch(() => {});
+    api.promotions().then(p => { if (alive) setPromos(p); }).catch(() => {});
     return () => { alive = false; };
   }, []);
   // Staff can also promise today (a rush order) on top of the shop's choices.
@@ -98,7 +101,10 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
   const ready = lines.filter(l => l.productId && l.qty > 0);
   const unresolved = lines.filter(l => !l.productId).length;
   const toCheck = lines.filter(l => l.productId && l.confidence === "low").length;
-  const total = ready.reduce((s, l) => s + (byId.get(l.productId!)?.price || 0) * l.qty, 0);
+  // Same volume discounts the server will apply (prototype/promotions.ts).
+  const today = localToday();
+  const priced = (p: Product, qty: number) => { const pr = bestPromo(promos, { productId: p.id, category: p.cat, qty }, { tier: biz?.tier, date: today }); return { unit: pr ? discounted(p.price, pr.discountPct) : p.price, promo: pr }; };
+  const total = ready.reduce((s, l) => { const p = byId.get(l.productId!); return s + (p ? priced(p, l.qty).unit * l.qty : 0); }, 0);
   const short = ready.filter(l => { const p = byId.get(l.productId!); return !p || l.qty > availableOf(p); });
   const overCredit = !asShop && biz && biz.limit > 0 && biz.balance + total - (editing?.total || 0) > biz.limit;
 
@@ -157,6 +163,7 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
             {lines.map(l => {
               const p = l.productId ? byId.get(l.productId) : null;
               const over = p && l.qty > availableOf(p);
+              const price = p ? priced(p, l.qty) : null;
               return (
                 <div key={l.key} className={`nord-line${!p ? " miss" : l.confidence === "low" ? " check" : ""}`}>
                   <div className="nord-line-main">
@@ -174,7 +181,7 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
                     {l.raw && <small className="nord-raw">“{l.raw}”{!p ? ` · ${t("not found")}` : l.confidence === "low" ? ` · ${t("check this match")}` : ""}</small>}
                   </div>
                   <input type="number" inputMode="numeric" min={1} value={l.qty} onChange={e => update(l.key, { qty: Math.max(0, Math.round(Number(e.target.value) || 0)) })} aria-label={t("Quantity")} className={over ? "bad" : undefined} />
-                  <div className="nord-line-total mono">{p ? eur(p.price * l.qty) : "—"}{over && <small>{t("{n} left", { n: availableOf(p) })}</small>}</div>
+                  <div className="nord-line-total mono">{price ? eur(price.unit * l.qty) : "—"}{price?.promo && <small className="cart-save">{promoLabel(price.promo)}</small>}{over && <small>{t("{n} left", { n: availableOf(p) })}</small>}</div>
                   <button type="button" className="iconbtn" onClick={() => remove(l.key)} aria-label={t("Remove line")}><Icon name="x" size={12} /></button>
                 </div>
               );

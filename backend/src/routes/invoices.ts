@@ -76,7 +76,7 @@ export default async function invoiceRoutes(app: FastifyInstance) {
     if (!row) throw notFound('invoice not found')
     if (req.auth.memberType === 'client_user' && row.business_id !== req.auth.businessId) throw notFound('invoice not found')
     const lines = db.prepare(`
-      SELECT sku, name_at_purchase AS description, qty, unit_price, vat_rate, line_total
+      SELECT sku, name_at_purchase AS description, qty, unit_price, vat_rate, line_total, discount_pct
       FROM order_lines WHERE order_id = ?
     `).all(row.order_id || '')
     const payments = db.prepare('SELECT id, method, amount, received_on, reference FROM payments WHERE invoice_id = ? ORDER BY created_at')

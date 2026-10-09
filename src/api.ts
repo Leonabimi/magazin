@@ -89,6 +89,12 @@ export interface WorkspaceInfo {
   deliveryDates?: string[]
 }
 export interface OrderLineInput { productId: string; qty: number }
+/** A volume discount (backend/src/routes/promotions.ts; rules in prototype/promotions.ts). */
+export interface Promotion {
+  id: string; name: string; productId: string | null; productName?: string | null; category: string | null
+  minQty: number; discountPct: number; tiers: string[]; startsOn: string | null; endsOn: string | null; active: boolean
+}
+export type PromotionInput = Partial<Omit<Promotion, 'id' | 'productName'>>
 /** "Every Monday and Thursday, these lines" (backend/src/routes/standing.ts). */
 export interface StandingOrder {
   id: string; business_id: string; business_name: string
@@ -235,6 +241,13 @@ const api = {
   /** Change an order before it is invoiced (shops: only while pending). Only the fields given change. */
   editOrder(id: string, body: { lines?: OrderLineInput[]; deliveryDate?: string; notes?: string }) { return this.patch(`/orders/${id}`, body) },
   approve(id: string) { return this.post(`/orders/${id}/approve`) },
+
+  // ── Promotions (volume discounts) ──
+  /** Staff: all of them. A shop: only those that apply to it today. */
+  async promotions(): Promise<Promotion[]> { return (await this.get('/promotions')).promotions },
+  async createPromotion(p: PromotionInput): Promise<Promotion> { return (await this.post('/promotions', p)).promotion },
+  async updatePromotion(id: string, p: PromotionInput): Promise<Promotion> { return (await this.patch(`/promotions/${id}`, p)).promotion },
+  deletePromotion(id: string) { return this.del(`/promotions/${id}`) },
 
   // ── Standing orders ──
   async standingOrders(businessId?: string): Promise<StandingOrder[]> { return (await this.get(`/standing-orders${businessId ? `?businessId=${encodeURIComponent(businessId)}` : ''}`)).standingOrders },
@@ -432,6 +445,7 @@ function adaptBusiness(r: Json) {
 function adaptOrder(r: Json) {
   const lines: OrderLine[] = (r.lines || []).map((l: Json) => ({
     sku: l.sku, name: l.name, qty: Number(l.qty), price: Number(l.price),
+    ...(Number(l.discount_pct) > 0 ? { listPrice: Number(l.list_price), discountPct: Number(l.discount_pct) } : {}),
   }))
   return {
     id: r.code,            // human code for display + matching in the UI
@@ -460,7 +474,8 @@ function adaptOrder(r: Json) {
 /** Frontend domain shapes — exactly what the adapters produce. */
 export type Product = ReturnType<typeof adaptProduct>
 export type Business = ReturnType<typeof adaptBusiness>
-export interface OrderLine { sku: string; name: string; qty: number; price: number }
+/** price is what the shop pays per unit; listPrice + discountPct only when a promotion applied. */
+export interface OrderLine { sku: string; name: string; qty: number; price: number; listPrice?: number; discountPct?: number }
 export type Order = ReturnType<typeof adaptOrder>
 export type Stage = 'pending' | 'approved' | 'picking' | 'delivery' | 'delivered' | 'cancelled'
 

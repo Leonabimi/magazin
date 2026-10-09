@@ -200,7 +200,7 @@ function LinesTab({ order, products }) {
                 <td className="mono">{l.sku}</td>
                 <td>{l.name}</td>
                 <td style={{textAlign:"right"}} className="mono">{l.qty}</td>
-                <td style={{textAlign:"right"}} className="mono">{eur(l.price)}</td>
+                <td style={{textAlign:"right"}} className="mono">{l.discountPct ? <><s style={{ color: "var(--ink-3)" }}>{eur(l.listPrice)}</s> {eur(l.price)}<div className="cart-save">−{l.discountPct}%</div></> : eur(l.price)}</td>
                 <td style={{textAlign:"right"}} className="mono"><b>{eur(l.price * l.qty)}</b></td>
                 <td>{!p ? "—" : low ? <Pill kind="warn" dot>Low · {p.stock}</Pill> : <Pill kind="ok" dot>{p.stock}</Pill>}</td>
               </tr>
