@@ -11,6 +11,10 @@ CREATE TABLE IF NOT EXISTS workspaces (
   vat_id       TEXT,
   address      TEXT,
   iban         TEXT,
+  phone        TEXT,
+  email        TEXT,
+  invoice_note TEXT,          -- printed at the foot of every invoice (registry details, bank terms)
+  country      TEXT NOT NULL DEFAULT 'XK',  -- VAT rates + tax id label (countries.ts)
   owner_user_id TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
@@ -24,6 +28,7 @@ CREATE TABLE IF NOT EXISTS users (
   phone         TEXT,
   avatar_color  TEXT,
   last_login_at TEXT,
+  token_version INTEGER NOT NULL DEFAULT 0,  -- bumped on password change/reset; older tokens are refused
   created_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -47,8 +52,9 @@ CREATE TABLE IF NOT EXISTS businesses (
   workspace_id       TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   code               TEXT NOT NULL,
   name               TEXT NOT NULL,
-  city               TEXT NOT NULL DEFAULT 'Barcelona',
+  city               TEXT NOT NULL DEFAULT '',
   address            TEXT,
+  vat_id             TEXT,     -- customer's tax id (NIF/CIF/VAT), printed on their invoices
   contact_name       TEXT,
   email              TEXT,
   phone              TEXT,
@@ -168,6 +174,7 @@ CREATE TABLE IF NOT EXISTS order_events (
   at            TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_events_ord ON order_events (order_id, at);
+CREATE INDEX IF NOT EXISTS idx_events_at ON order_events (at);  -- GET /orders?since=
 
 CREATE TABLE IF NOT EXISTS invoices (
   id           TEXT PRIMARY KEY,
@@ -237,3 +244,14 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (workspace_id, key, scope)
 );
+
+-- Phones that get notifications while the app is closed (push.ts).
+CREATE TABLE IF NOT EXISTS push_devices (
+  token        TEXT PRIMARY KEY,
+  user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  platform     TEXT NOT NULL CHECK (platform IN ('android','ios')),
+  lang         TEXT NOT NULL DEFAULT 'en',
+  updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_push_user ON push_devices (workspace_id, user_id);

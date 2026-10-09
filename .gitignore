@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Secrets for the production server (deploy/.env.example is the template)
+.env
+deploy/.env

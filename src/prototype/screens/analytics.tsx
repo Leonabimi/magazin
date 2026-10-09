@@ -4,8 +4,9 @@ import * as React from 'react'
 import { PageHead } from './shared.tsx'
 import { Avatar, Icon } from '../ui.tsx'
 import { delta, eur0, fmtDate } from '../format.ts'
+import { t, tn } from '../../i18n.ts'
 
-const PERIODS = [{ id: "14", label: "14d", days: 14 }, { id: "30", label: "30d", days: 30 }, { id: "90", label: "90d", days: 90 }, { id: "ytd", label: "YTD" }];
+const PERIODS = [{ id: "14", label: "14d", days: 14 }, { id: "30", label: "30d", days: 30 }, { id: "90", label: "90d", days: 90 }, { id: "ytd", label: t("YTD") }];
 const DAY = 86400000;
 const ts = (o) => o.placedAt ? Date.parse(String(o.placedAt).replace(" ", "T") + (String(o.placedAt).endsWith("Z") ? "" : "Z")) : null;
 
@@ -17,8 +18,8 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
   const span = now - start;
   const dated = allOrders.some(o => ts(o) != null);
   const live = allOrders.filter(o => o.stage !== "cancelled");
-  const orders = dated ? live.filter(o => { const t = ts(o); return t != null && t >= start && t <= now; }) : live;
-  const prevOrders = dated ? live.filter(o => { const t = ts(o); return t != null && t >= start - span && t < start; }) : [];
+  const orders = dated ? live.filter(o => { const at = ts(o); return at != null && at >= start && at <= now; }) : live;
+  const prevOrders = dated ? live.filter(o => { const at = ts(o); return at != null && at >= start - span && at < start; }) : [];
 
   const totalRev = orders.reduce((s,o)=>s+o.total,0);
   const prevRev = prevOrders.reduce((s,o)=>s+o.total,0);
@@ -30,7 +31,7 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
   const bucketDays = P.id === "ytd" || P.id === "90" ? 7 : 1;
   const nB = Math.max(1, Math.ceil(span / (bucketDays * DAY)));
   const buckets = Array.from({ length: nB }, (_, i) => ({ t: start + i * bucketDays * DAY, rev: 0 }));
-  orders.forEach(o => { const t = ts(o); if (t == null) return; const i = Math.min(nB - 1, Math.floor((t - start) / (bucketDays * DAY))); buckets[i].rev += o.total; });
+  orders.forEach(o => { const at = ts(o); if (at == null) return; const i = Math.min(nB - 1, Math.floor((at - start) / (bucketDays * DAY))); buckets[i].rev += o.total; });
   const maxRev = Math.max(1, ...buckets.map(d => d.rev));
   const niceMax = Math.ceil(maxRev / 50) * 50 || 50;
   const X = (i) => 40 + (nB === 1 ? 0 : (i / (nB - 1)) * 640);
@@ -56,29 +57,29 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
   const cancelled = allOrders.filter(o => o.stage === "cancelled" && (!dated || (ts(o) >= start && ts(o) <= now))).length;
   const avgItems = orders.length ? orders.reduce((s, o) => s + o.items, 0) / orders.length : 0;
   const ops = [
-    { lbl: "Delivered", val: orders.length ? (delivered.length / orders.length) * 100 : 0, fmt: v => `${v.toFixed(0)}%`, sub: `${delivered.length} of ${orders.length} orders` },
-    { lbl: "Cancelled", val: (orders.length + cancelled) ? (cancelled / (orders.length + cancelled)) * 100 : 0, fmt: v => `${v.toFixed(0)}%`, sub: `${cancelled} order${cancelled === 1 ? "" : "s"}`, bad: true },
-    { lbl: "Items per order", val: avgItems, fmt: v => v.toFixed(1), sub: "average", noBar: true },
-    { lbl: "Active customers", val: businesses.length ? (Object.keys(custTotals).length / businesses.length) * 100 : 0, fmt: v => `${v.toFixed(0)}%`, sub: `${Object.keys(custTotals).length} of ${businesses.length} ordered` },
+    { lbl: t("Delivered"), val: orders.length ? (delivered.length / orders.length) * 100 : 0, fmt: v => `${v.toFixed(0)}%`, sub: t("{n} of {total} orders", { n: delivered.length, total: orders.length }) },
+    { lbl: t("Cancelled"), val: (orders.length + cancelled) ? (cancelled / (orders.length + cancelled)) * 100 : 0, fmt: v => `${v.toFixed(0)}%`, sub: tn(cancelled, "1 order", "{n} orders"), bad: true },
+    { lbl: t("Items per order"), val: avgItems, fmt: v => v.toFixed(1), sub: t("average"), noBar: true },
+    { lbl: t("Active customers"), val: businesses.length ? (Object.keys(custTotals).length / businesses.length) * 100 : 0, fmt: v => `${v.toFixed(0)}%`, sub: t("{n} of {total} ordered", { n: Object.keys(custTotals).length, total: businesses.length }) },
   ];
 
   return (<>
-    <PageHead title="Analytics" sub={`${fmtDate(start)} – ${fmtDate(now)} · cancelled orders excluded`} actions={
-      <div className="seg seg-pill" role="group" aria-label="Period">{PERIODS.map(x => <button key={x.id} aria-pressed={period === x.id} onClick={() => setPeriod(x.id)}>{x.label}</button>)}</div>
+    <PageHead title={t("Analytics")} sub={`${fmtDate(start)} – ${fmtDate(now)} · ${t("cancelled orders excluded")}`} actions={
+      <div className="seg seg-pill" role="group" aria-label={t("Period")}>{PERIODS.map(x => <button key={x.id} aria-pressed={period === x.id} onClick={() => setPeriod(x.id)}>{x.label}</button>)}</div>
     } />
     <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div className="kpi-grid">
-        <div className="kpi"><div className="kpi-lbl">Revenue</div><div className="kpi-val tnum">{eur0(totalRev)}</div><div className={`kpi-foot${growth.flat ? " delta-flat" : ""}`} style={growth.flat ? null : { color: growth.up ? "var(--ok)" : "var(--danger)" }}>{growth.label}{dated && !growth.flat ? " vs previous period" : growth.label === "—" ? " no earlier data" : ""}</div><div className="kpi-ic"><Icon name="chart" size={20} /></div></div>
-        <div className="kpi"><div className="kpi-lbl">Orders</div><div className="kpi-val tnum">{orders.length}</div><div className="kpi-foot">{delivered.length} delivered</div><div className="kpi-ic"><Icon name="cart" size={20} /></div></div>
-        <div className="kpi"><div className="kpi-lbl">Avg basket</div><div className="kpi-val tnum">{eur0(avgBasket)}</div><div className="kpi-foot">across all customers</div><div className="kpi-ic"><Icon name="boxes" size={20} /></div></div>
-        <div className="kpi"><div className="kpi-lbl">Active customers</div><div className="kpi-val tnum">{Object.keys(custTotals).length}</div><div className="kpi-foot">of {businesses.length} total</div><div className="kpi-ic"><Icon name="company" size={20} /></div></div>
+        <div className="kpi"><div className="kpi-lbl">{t("Revenue")}</div><div className="kpi-val tnum">{eur0(totalRev)}</div><div className={`kpi-foot${growth.flat ? " delta-flat" : ""}`} style={growth.flat ? null : { color: growth.up ? "var(--ok)" : "var(--danger)" }}>{growth.label}{dated && !growth.flat ? ` ${t("vs previous period")}` : growth.label === "—" ? ` ${t("no earlier data")}` : ""}</div><div className="kpi-ic"><Icon name="chart" size={20} /></div></div>
+        <div className="kpi"><div className="kpi-lbl">{t("Orders")}</div><div className="kpi-val tnum">{orders.length}</div><div className="kpi-foot">{t("{n} delivered", { n: delivered.length })}</div><div className="kpi-ic"><Icon name="cart" size={20} /></div></div>
+        <div className="kpi"><div className="kpi-lbl">{t("Avg basket")}</div><div className="kpi-val tnum">{eur0(avgBasket)}</div><div className="kpi-foot">{t("across all customers")}</div><div className="kpi-ic"><Icon name="boxes" size={20} /></div></div>
+        <div className="kpi"><div className="kpi-lbl">{t("Active customers")}</div><div className="kpi-val tnum">{Object.keys(custTotals).length}</div><div className="kpi-foot">{t("of {n} total", { n: businesses.length })}</div><div className="kpi-ic"><Icon name="company" size={20} /></div></div>
       </div>
 
       <div className="analytics-grid">
         <div className="card-x" style={{ gridColumn: "span 2" }}>
-          <div className="card-x-hd"><h3>Revenue {bucketDays === 7 ? "per week" : "per day"}</h3><span style={{ fontSize: 13, color: "var(--ink-3)" }}>{dated ? `${orders.length} orders` : "order dates unavailable"}</span></div>
+          <div className="card-x-hd"><h3>{bucketDays === 7 ? t("Revenue per week") : t("Revenue per day")}</h3><span style={{ fontSize: 13, color: "var(--ink-3)" }}>{dated ? tn(orders.length, "1 order", "{n} orders") : t("order dates unavailable")}</span></div>
           <div className="rev-chart">
-            <svg width="100%" height="230" viewBox="0 0 700 230" preserveAspectRatio="none" role="img" aria-label="Revenue chart">
+            <svg width="100%" height="230" viewBox="0 0 700 230" preserveAspectRatio="none" role="img" aria-label={t("Revenue chart")}>
               <defs>
                 <linearGradient id="revFill" x1="0" x2="0" y1="0" y2="1">
                   <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.28" />
@@ -95,9 +96,9 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
         </div>
 
         <div className="card-x">
-          <div className="card-x-hd"><h3>Category mix</h3></div>
+          <div className="card-x-hd"><h3>{t("Category mix")}</h3></div>
           <div className="cat-mix">
-            <svg viewBox="0 0 36 36" width="140" height="140" role="img" aria-label="Category mix">
+            <svg viewBox="0 0 36 36" width="140" height="140" role="img" aria-label={t("Category mix")}>
               {catEntries.map(([cat, val], i) => {
                 const pct = (val / catTotal) * 100;
                 const before = catEntries.slice(0, i).reduce((a, [, v]) => a + (v / catTotal) * 100, 0);
@@ -107,14 +108,14 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
             </svg>
             <div className="cat-list">
               {catEntries.map(([cat, val], i) => (
-                <div key={cat} className="cat-row"><span className="dot" style={{ background: catColors[i % catColors.length] }} /><span style={{ flex: 1 }}>{cat}</span><span className="tnum">{((val/catTotal)*100).toFixed(0)}%</span></div>
+                <div key={cat} className="cat-row"><span className="dot" style={{ background: catColors[i % catColors.length] }} /><span style={{ flex: 1 }}>{t(cat)}</span><span className="tnum">{((val/catTotal)*100).toFixed(0)}%</span></div>
               ))}
             </div>
           </div>
         </div>
 
         <div className="card-x">
-          <div className="card-x-hd"><h3>Top products</h3><span style={{ fontSize: 13, color: "var(--ink-3)" }}>by revenue</span></div>
+          <div className="card-x-hd"><h3>{t("Top products")}</h3><span style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("by revenue")}</span></div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {topSkus.map(({sku, val, p}) => (
               <div key={sku} className="rank-row">
@@ -129,14 +130,14 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
         </div>
 
         <div className="card-x">
-          <div className="card-x-hd"><h3>Top customers</h3><span style={{ fontSize: 13, color: "var(--ink-3)" }}>by revenue</span></div>
+          <div className="card-x-hd"><h3>{t("Top customers")}</h3><span style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("by revenue")}</span></div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {topCust.map(({client, total, count}) => (
               <div key={client.id} className="rank-row">
                 <Avatar name={client.name} color={client.color} size={28} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 500, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{client.name}</div>
-                  <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{count} order{count===1?"":"s"} · {client.city}</div>
+                  <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{tn(count, "1 order", "{n} orders")} · {client.city}</div>
                 </div>
                 <div className="tnum" style={{ fontWeight: 600, minWidth: 70, textAlign: "right" }}>{eur0(total)}</div>
               </div>
@@ -145,7 +146,7 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
         </div>
 
         <div className="card-x">
-          <div className="card-x-hd"><h3>Operations</h3></div>
+          <div className="card-x-hd"><h3>{t("Operations")}</h3></div>
           <div className="op-stats">
             {ops.map(o => (
               <div key={o.lbl}><div className="lbl">{o.lbl}</div><div className="val">{o.fmt(o.val)} <small style={{ fontSize: 12, fontWeight: 400, color: "var(--ink-3)" }}>{o.sub}</small></div>{!o.noBar && <div className="bar"><i style={{ width: `${Math.min(100, o.val)}%`, background: o.bad && o.val > 0 ? "var(--danger)" : undefined }} /></div>}</div>

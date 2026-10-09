@@ -3,6 +3,7 @@
 import Fastify from 'fastify'
 import type { FastifyError, FastifyServerOptions } from 'fastify'
 import cors from '@fastify/cors'
+import compress from '@fastify/compress'
 import fastifyStatic from '@fastify/static'
 import { existsSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
@@ -10,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { ApiError } from './util.ts'
 
 import authRoutes from './routes/auth.ts'
+import { SIGNUP_OPEN } from './auth.ts'
 import productRoutes from './routes/products.ts'
 import businessRoutes from './routes/businesses.ts'
 import orderRoutes from './routes/orders.ts'
@@ -17,6 +19,7 @@ import teamRoutes from './routes/team.ts'
 import invoiceRoutes from './routes/invoices.ts'
 import miscRoutes from './routes/misc.ts'
 import dbViewerRoutes from './routes/db-viewer.ts'
+import workspaceRoutes from './routes/workspace.ts'
 
 export async function buildApp({
   logger = { level: process.env.LOG_LEVEL || 'info' },
@@ -38,8 +41,9 @@ export async function buildApp({
   // browser origins that may call the API. Unset -> reflect any origin (dev).
   // Auth is bearer-token, not cookies, so CORS is a hardening layer, not the
   // tenant boundary — that's the JWT + per-workspace query scoping.
-  // The phone app's web view always calls from these origins (Android / iOS).
-  const APP_ORIGINS = ['https://localhost', 'capacitor://localhost', 'http://localhost']
+  // The phone app's web view (Android / iOS) and the desktop app always call
+  // from these origins.
+  const APP_ORIGINS = ['https://localhost', 'capacitor://localhost', 'http://localhost', 'app://magazin']
   const corsOrigin = process.env.CORS_ORIGIN
     ? [...process.env.CORS_ORIGIN.split(',').map((s) => s.trim()), ...APP_ORIGINS]
     : true
@@ -47,6 +51,38 @@ export async function buildApp({
     origin: corsOrigin,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['content-type', 'authorization', 'idempotency-key'],
+  })
+
+  // gzip responses over 1 KB: the order list is large, repetitive JSON
+  // (~10x smaller), and phones on mobile data load it on every sign-in.
+  await app.register(compress, { encodings: ['gzip', 'deflate'], threshold: 1024 })
+
+  // Security headers on every response. The web app's HTML also gets a
+  // Content-Security-Policy: scripts only from this server, fonts from Google
+  // Fonts, map tiles/routing/geocoding from OpenStreetMap and OSRM, never framed.
+  const CSP = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https:",
+    "connect-src 'self' https://router.project-osrm.org https://nominatim.openstreetmap.org",
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ')
+  app.addHook('onSend', async (req, reply, payload) => {
+    reply.header('x-content-type-options', 'nosniff')
+    reply.header('referrer-policy', 'strict-origin-when-cross-origin')
+    reply.header('x-frame-options', 'DENY')
+    reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()')
+    reply.header('cross-origin-opener-policy', 'same-origin')
+    if (req.protocol === 'https') reply.header('strict-transport-security', 'max-age=15552000')
+    if (String(reply.getHeader('content-type') || '').startsWith('text/html')) reply.header('content-security-policy', CSP)
+    return payload
   })
 
   // Tolerate an empty body on JSON requests — several transition endpoints
@@ -96,7 +132,7 @@ export async function buildApp({
       root: webDist, index: false, cacheControl: false,
       // Hashed bundles never change; the shell and service worker must revalidate.
       setHeaders: (res, path) => {
-        res.setHeader('cache-control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache')
+        res.header('cache-control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache')
       },
     })
   }
@@ -117,7 +153,8 @@ export async function buildApp({
     }
     return { name: 'magazin-api', status: 'ok' }
   })
-  app.get('/health', async () => ({ ok: true, name: 'magazin-api', ts: new Date().toISOString() }))
+  // signup: whether the sign-in screen offers "Create workspace" (SIGNUP_OPEN).
+  app.get('/health', async () => ({ ok: true, name: 'magazin-api', signup: SIGNUP_OPEN, ts: new Date().toISOString() }))
 
   await app.register(authRoutes)
   await app.register(productRoutes)
@@ -127,6 +164,7 @@ export async function buildApp({
   await app.register(invoiceRoutes)
   await app.register(miscRoutes)
   await app.register(dbViewerRoutes)
+  await app.register(workspaceRoutes)
 
   return app
 }

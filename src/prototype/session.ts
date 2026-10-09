@@ -9,7 +9,10 @@ export const DEMO_MODE: boolean = import.meta.env?.VITE_DEMO !== '0'
 export async function sessionUser() {
   const me = await api.me();
   const email = me.user?.email || "";
-  const base = { live: true, email, role: me.role, permissions: me.permissions || [], company: me.workspace?.name || "" };
+  const w = me.workspace || {};
+  // The workspace's country: which VAT rates products may carry, what the tax id is called.
+  const base = { live: true, email, role: me.role, permissions: me.permissions || [], company: w.name || "", companyAddress: w.address || "",
+    push: me.push || [], country: w.country || "XK", vatRates: w.vatRates || [0, 8, 18], standardVat: w.standardVat ?? 18, taxIdLabel: w.taxIdLabel || "NUI" };
   if (me.memberType === "client_user") {
     let biz = me.business ? { ...me.business } : null;
     try {
@@ -54,5 +57,23 @@ export function cacheGet<T>(email: string | undefined, kind: string): T | null {
 }
 export function cachePut(email: string | undefined, kind: string, data: unknown) {
   if (!email) return
-  try { localStorage.setItem(cacheKey(email, kind), JSON.stringify(data)) } catch { /* over quota — skip caching */ }
+  const key = cacheKey(email, kind)
+  try { localStorage.setItem(key, JSON.stringify(kind === 'orders' && Array.isArray(data) ? ordersForDevice(data) : data)) }
+  catch {
+    // Over quota: drop the stale copy rather than show last month's data offline.
+    try { localStorage.removeItem(key) } catch { /* storage blocked */ }
+  }
+}
+
+/**
+ * What an offline device needs from the order list: everything still open
+ * (the driver's stops, the picking queue) and the most recent closed orders.
+ * A year of history would overflow the ~5 MB browser storage.
+ */
+const RECENT_CLOSED = 300
+function ordersForDevice<T extends { stage?: string }>(orders: T[]): T[] {
+  const closed = (o: T) => o.stage === 'delivered' || o.stage === 'cancelled'
+  if (orders.filter(closed).length <= RECENT_CLOSED) return orders
+  const keep = new Set(orders.filter(closed).slice(-RECENT_CLOSED))
+  return orders.filter(o => !closed(o) || keep.has(o))
 }

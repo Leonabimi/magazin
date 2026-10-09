@@ -3,8 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import type { IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import { uid, nowIso, badRequest, notFound, forbidden, oneOf } from '../util.ts'
-import { requirePerm } from '../auth.ts'
-import { hashPassword } from '../auth.ts'
+import { requirePerm, hashPassword, setPassword, tempPassword, MIN_PASSWORD } from '../auth.ts'
 import { logActivity } from '../events.ts'
 
 const EMP_ROLES = ['manager', 'finance', 'warehouse', 'driver']
@@ -40,11 +39,6 @@ function outMember(m: Row) {
   }
 }
 
-function tempPassword() {
-  const w = ['amber', 'basil', 'cedar', 'delta', 'ember', 'flint', 'grove', 'harbor']
-  return `${w[Math.floor(Math.random() * w.length)]}-${Math.floor(1000 + Math.random() * 9000)}`
-}
-
 export default async function teamRoutes(app: FastifyInstance) {
   // ── GET /team ── any staff/owner may see colleague names (dispatch, hand-offs);
   // client-portal users may not.
@@ -63,13 +57,14 @@ export default async function teamRoutes(app: FastifyInstance) {
     if (!name) throw badRequest('name is required')
     if (!email.includes('@')) throw badRequest('a valid email is required')
     if (!oneOf(EMP_ROLES, roleKey)) throw badRequest(`role must be one of ${EMP_ROLES.join(', ')}`)
+    if (b.password && String(b.password).length < MIN_PASSWORD) throw badRequest(`the password must be at least ${MIN_PASSWORD} characters`)
 
     const out = tx(() => {
       let user = db.prepare('SELECT * FROM users WHERE email = ?').get(email)
       let temp = null
       if (!user) {
         // The admin may set an initial password; otherwise generate a temp one.
-        const initial = b.password && String(b.password).length >= 6 ? String(b.password) : tempPassword()
+        const initial = b.password ? String(b.password) : tempPassword()
         temp = b.password ? null : initial
         const userId = uid()
         db.prepare(`
@@ -113,7 +108,7 @@ export default async function teamRoutes(app: FastifyInstance) {
       .get(m.user_id, req.auth.workspaceId)!.c
     if (elsewhere > 0) throw forbidden('this login also belongs to another workspace — ask them to change it themselves')
     const temp = tempPassword()
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(temp), m.user_id)
+    setPassword(m.user_id, temp)
     const u = db.prepare('SELECT name, email FROM users WHERE id = ?').get(m.user_id)
     logActivity(req.auth, {
       kind: 'team.password_reset', severity: 'warning',

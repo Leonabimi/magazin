@@ -1,0 +1,117 @@
+# Desktop app — Windows installer (.exe), macOS disk image (.dmg) and Linux
+# AppImage + .deb, built from desktop/ (Electron). Download them from the
+# run's "Artifacts" section; a v* tag also attaches them to the GitHub release.
+#
+# Optional repository settings (same as the Android build):
+#   vars.MZ_API_URL   server the app connects to out of the box
+#                     (otherwise the app asks on first launch)
+#   vars.MZ_DEMO      "0" hides the demo accounts in client builds
+#   secrets.WIN_CSC_LINK / WIN_CSC_KEY_PASSWORD
+#                     Windows code-signing certificate (base64 .pfx) — removes
+#                     the SmartScreen "unknown publisher" warning
+#   secrets.MAC_CSC_LINK / MAC_CSC_KEY_PASSWORD / APPLE_ID /
+#   APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID
+#                     Developer ID certificate + notarization for macOS
+name: Desktop app
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    paths: ['desktop/**', 'src/**', 'public/**', 'index.html', 'package*.json', 'e2e/desktop-smoke.mjs', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      VITE_API_URL: ${{ vars.MZ_API_URL }}
+      VITE_DEMO: ${{ vars.MZ_DEMO || '1' }}
+      MZ_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v1.0.{0}', github.run_number) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+
+      - run: npm ci
+      - name: Desktop dependencies
+        working-directory: desktop
+        shell: bash
+        run: |
+          npm ci
+          npm version "${MZ_VERSION#v}" --no-git-tag-version --allow-same-version
+
+      - name: Installers
+        working-directory: desktop
+        shell: bash
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # No certificate → build unsigned instead of failing.
+          if [ -z "$CSC_LINK" ] && [ -z "$WIN_CSC_LINK" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
+          [ -z "$CSC_LINK" ] && unset CSC_LINK CSC_KEY_PASSWORD
+          [ -z "$WIN_CSC_LINK" ] && unset WIN_CSC_LINK WIN_CSC_KEY_PASSWORD
+          [ -z "$APPLE_ID" ] && unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+          npm run dist
+          ls -la release
+
+      # Runs the packaged Linux app against a live API: first-launch server
+      # setup, owner / driver / client sign-in, restart, keyboard, links.
+      - name: Smoke test the packaged app (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          JWT_SECRET: ci-only-secret-for-the-desktop-smoke-test-0123456789
+          MZ_API: http://localhost:3001
+          MZ_DESKTOP_BIN: ${{ github.workspace }}/desktop/release/linux-unpacked/magazin
+        run: |
+          (cd backend && npm ci && node test/fixture.ts && (nohup node src/server.ts > "$RUNNER_TEMP/api.log" 2>&1 &))
+          for i in $(seq 1 30); do curl -sf localhost:3001/health && break; sleep 1; done
+          (cd e2e && npm ci)
+          xvfb-run -a node e2e/desktop-smoke.mjs
+
+      - uses: actions/upload-artifact@v5
+        if: runner.os == 'Linux' && always()
+        with:
+          name: desktop-screenshots
+          path: e2e/desktop-shots/
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: magazin-desktop-${{ runner.os }}-${{ env.MZ_VERSION }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+          if-no-files-found: error
+
+      - name: Attach to the GitHub release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.AppImage
+            desktop/release/*.deb

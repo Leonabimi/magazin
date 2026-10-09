@@ -8,6 +8,9 @@
 #   secrets.ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD /
 #   ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD
 #                              signs a release APK + AAB for the Play Store
+#   secrets.GOOGLE_SERVICES_JSON
+#                              Firebase config (the google-services.json text)
+#                              for notifications with the app closed
 name: Android app
 
 on:
@@ -47,6 +50,12 @@ jobs:
       - run: npm ci
       - name: Build web app and copy it into the Android project
         run: npm run build && npx cap sync android
+
+      - name: Firebase config for push notifications (optional)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json; echo "push: on"; else echo "push: off (no GOOGLE_SERVICES_JSON secret)"; fi
 
       - name: Debug APK
         working-directory: android

@@ -3,7 +3,8 @@
 import * as React from 'react'
 import { Icon } from '../ui.tsx'
 import { CatIcon } from './products.tsx'
-import { productArt } from '../format.ts'
+import { eur, matches, productArt } from '../format.ts'
+import { t, tn } from '../../i18n.ts'
 
 const CAT_ICONS = {
   "All": "boxes",
@@ -27,7 +28,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
   const cats = ["All", ...Array.from(new Set<string>(products.map(p => p.cat)))];
   const counts = Object.fromEntries(cats.map(c => [c, c === "All" ? products.length : products.filter(p => p.cat === c).length]));
 
-  let filtered = products.filter(p => (cat === "All" || p.cat === cat) && (!q || p.name.toLowerCase().includes(q.toLowerCase()) || p.sku.toLowerCase().includes(q.toLowerCase())));
+  let filtered = products.filter(p => (cat === "All" || p.cat === cat) && matches(q, p.name, p.sku, p.brand, p.cat, t(p.cat)));
   if (showFilters.inStock) filtered = filtered.filter(p => (p.stock ?? 50) > 0);
   if (showFilters.fav) filtered = filtered.filter(p => favs.has(p.sku));
 
@@ -41,30 +42,30 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
   return (
     <>
       <header className="port-hd">
-        <div><h1>Catalog</h1><div className="sub">{products.length} products · Tier {biz.tier} pricing · {filtered.length} showing</div></div>
+        <div><h1>{t("Catalog")}</h1><div className="sub">{tn(products.length, "1 product", "{n} products")} · {t("{n} showing", { n: filtered.length })}</div></div>
       </header>
 
       <div className="cat-toolbar">
         <div className="cat-search">
           <Icon name="search" size={14} />
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search products, SKUs, brands…" />
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("Search products, SKUs, brands…")} />
           {q && <button className="cat-search-clear" onClick={() => setQ("")}><Icon name="x" size={11} /></button>}
         </div>
         <div className="cat-toolbar-right">
           <div className="cat-filter-chips">
             <button className={`cat-chip ${showFilters.inStock ? "on" : ""}`} onClick={() => setShowFilters(f => ({ ...f, inStock: !f.inStock }))}>
-              <span className="dot" style={{ background: "var(--ok)" }} />In stock
+              <span className="dot" style={{ background: "var(--ok)" }} />{t("In stock")}
             </button>
             <button className={`cat-chip ${showFilters.fav ? "on" : ""}`} onClick={() => setShowFilters(f => ({ ...f, fav: !f.fav }))}>
-              <Icon name="heart" size={11} />Favorites {favs.size > 0 && <span className="mono" style={{ marginLeft: 4, opacity: 0.7 }}>{favs.size}</span>}
+              <Icon name="heart" size={11} />{t("Favorites")} {favs.size > 0 && <span className="mono" style={{ marginLeft: 4, opacity: 0.7 }}>{favs.size}</span>}
             </button>
           </div>
           <div className="cat-sort">
             <select value={sort} onChange={e => setSort(e.target.value)}>
-              <option value="popular">Most popular</option>
-              <option value="name">Name A→Z</option>
-              <option value="price-asc">Price low→high</option>
-              <option value="price-desc">Price high→low</option>
+              <option value="popular">{t("Most popular")}</option>
+              <option value="name">{t("Name A→Z")}</option>
+              <option value="price-asc">{t("Price low→high")}</option>
+              <option value="price-desc">{t("Price high→low")}</option>
             </select>
             <Icon name="chevron" size={11} />
           </div>
@@ -76,7 +77,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
           {cats.map(c => (
             <button key={c} className={`cat-tab ${cat === c ? "on" : ""}`} onClick={() => setCat(c)}>
               <div className="cat-tab-ic"><Icon name={CAT_ICONS[c] || CAT_ICONS.Default} size={14} /></div>
-              <span>{c}</span>
+              <span>{t(c)}</span>
               <span className="cat-tab-n mono">{counts[c]}</span>
             </button>
           ))}
@@ -84,7 +85,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="empty-hero" style={{ marginTop: 8 }}><div className="empty-glow" /><div className="empty-ic"><Icon name="search" size={28} /></div><h3>Nothing matches</h3><p>Try clearing filters or searching for something else.</p></div>
+        <div className="empty-hero" style={{ marginTop: 8 }}><div className="empty-glow" /><div className="empty-ic"><Icon name="search" size={28} /></div><h3>{t("Nothing matches")}</h3><p>{t("Try clearing filters or searching for something else.")}</p></div>
       ) : (
         <div className="cat-grid">
           {filtered.map((p, i) => {
@@ -97,16 +98,16 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
               <div key={p.sku} className="cat-card" onClick={() => onOpenProduct(p)}>
                 <div className="cat-card-img" style={productArt(p)}>
                   <div className="cat-card-grain" />
-                  <div className="cat-card-cat">{p.cat}</div>
-                  {outOfStock && <div className="stock-badge out">Out of stock</div>}
-                  {lowStock && <div className="stock-badge low">Low · {stock} left</div>}
-                  <button className={`cat-card-fav ${fav ? "on" : ""}`} onClick={e => { e.stopPropagation(); toggleFav(p.sku); }} aria-label="Favorite">
+                  <div className="cat-card-cat">{t(p.cat)}</div>
+                  {outOfStock && <div className="stock-badge out">{t("Out of stock")}</div>}
+                  {lowStock && <div className="stock-badge low">{t("Low · {n} left", { n: stock })}</div>}
+                  <button className={`cat-card-fav ${fav ? "on" : ""}`} onClick={e => { e.stopPropagation(); toggleFav(p.sku); }} aria-label={t("Favorite")}>
                     <Icon name="heart" size={13} />
                   </button>
                   {!p.image && <div className="cat-card-glyph"><CatIcon cat={p.cat} size={56} /></div>}
-                  {inCart && <div className="cat-card-incart"><Icon name="check" size={10} />{inCart.qty} in cart</div>}
+                  {inCart && <div className="cat-card-incart"><Icon name="check" size={10} />{t("{n} in cart", { n: inCart.qty })}</div>}
                   <div className="cat-card-overlay">
-                    <span>View details</span>
+                    <span>{t("View details")}</span>
                   </div>
                 </div>
                 <div className="cat-card-body">
@@ -115,13 +116,13 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
                     <span className="mono">{p.sku}</span>
                     <span className={`cat-card-stock ${lowStock ? "low" : ""}`}>
                       <span className="dot" />
-                      {lowStock ? "Low stock" : "In stock"}
+                      {lowStock ? t("Low stock") : t("In stock")}
                     </span>
                   </div>
                   <div className="cat-card-foot">
                     <div className="cat-card-price">
-                      <div className="big">€{p.price.toFixed(2)}</div>
-                      <div className="sub">per unit</div>
+                      <div className="big">{eur(p.price)}</div>
+                      <div className="sub">{t("per unit")}</div>
                     </div>
                     {outOfStock ? (
                       <button className="cat-card-add" disabled style={{ opacity: 0.4, cursor: "not-allowed" }} onClick={e => e.stopPropagation()}>—</button>
@@ -132,7 +133,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
                         <button onClick={() => addToCart(p.sku, 1)}>+</button>
                       </div>
                     ) : (
-                      <button className="cat-card-add" onClick={e => { e.stopPropagation(); addToCart(p.sku, 1); }} aria-label="Add to cart">
+                      <button className="cat-card-add" onClick={e => { e.stopPropagation(); addToCart(p.sku, 1); }} aria-label={t("Add to cart")}>
                         <Icon name="plus" size={14} />
                       </button>
                     )}
@@ -169,7 +170,7 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="pdrawer" onClick={e => e.stopPropagation()}>
-        <button className="pdrawer-close" onClick={onClose}><Icon name="x" size={14} /></button>
+        <button className="pdrawer-close" onClick={onClose} aria-label={t("Close")}><Icon name="x" size={14} /></button>
 
         <div className="pdrawer-hero" style={productArt(product)}>
           <div className="pdrawer-hero-grain" />
@@ -177,7 +178,7 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
           {!product.image && <div className="pdrawer-hero-glyph"><CatIcon cat={product.cat} size={80} /></div>}
           {timesOrdered > 0 && (
             <div className="pdrawer-hero-badge">
-              <Icon name="check" size={11} />Ordered {timesOrdered}× before
+              <Icon name="check" size={11} />{t("Ordered {n}× before", { n: timesOrdered })}
             </div>
           )}
         </div>
@@ -188,46 +189,44 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
 
           <div className="pdrawer-pricing">
             <div>
-              <div className="pdrawer-price">€{product.price.toFixed(2)}</div>
-              <div className="pdrawer-unit">per unit · Tier {biz.tier} pricing</div>
+              <div className="pdrawer-price">{eur(product.price)}</div>
+              <div className="pdrawer-unit">{t("per unit")}{product.vat != null ? ` · ${t("incl. {n}% VAT", { n: product.vat })}` : ""}</div>
             </div>
             <div className={`pdrawer-stock ${lowStock ? "low" : ""}`}>
               <span className="dot" />
               <div>
-                <div className="lbl">{lowStock ? "Low stock" : "In stock"}</div>
-                <div className="val mono">{stock} avail.</div>
+                <div className="lbl">{lowStock ? t("Low stock") : t("In stock")}</div>
+                <div className="val mono">{t("{n} available", { n: stock })}</div>
               </div>
             </div>
           </div>
 
-          <p className="pdrawer-desc">
-            Premium {product.cat.toLowerCase()} from a curated supplier. Sold by the unit; case pricing available on bulk orders over 24 units. Shelf life and storage info on request.
-          </p>
+          {product.description && <p className="pdrawer-desc">{product.description}</p>}
 
           <div className="pdrawer-specs">
-            <div><div className="lbl">Pack size</div><div className="val">1 unit</div></div>
-            <div><div className="lbl">Case</div><div className="val">12 units</div></div>
-            <div><div className="lbl">Min order</div><div className="val">1 unit</div></div>
-            <div><div className="lbl">Delivery</div><div className="val">Next day</div></div>
+            <div><div className="lbl">{t("Sold as")}</div><div className="val">{[product.unit && t(product.unit), product.volume].filter(Boolean).join(" · ") || "—"}</div></div>
+            <div><div className="lbl">{t("Case")}</div><div className="val">{product.unitsPerCase > 1 ? tn(product.unitsPerCase, "1 unit", "{n} units") : "—"}</div></div>
+            <div><div className="lbl">{t("Min order")}</div><div className="val">{tn(product.minOrder || 1, "1 unit", "{n} units")}</div></div>
+            <div><div className="lbl">{t("Brand")}</div><div className="val">{product.brand || "—"}</div></div>
           </div>
 
           {orderHistory.length > 0 && (
             <div className="pdrawer-history">
               <div className="pdrawer-history-hd">
                 <Icon name="history" size={12} />
-                <span>Your order history</span>
+                <span>{t("Your order history")}</span>
               </div>
               <div className="pdrawer-history-stats">
-                <div><div className="lbl">Times ordered</div><div className="val mono">{orderHistory.length}</div></div>
-                <div><div className="lbl">Units bought</div><div className="val mono">{timesOrdered}</div></div>
-                <div><div className="lbl">Last ordered</div><div className="val">{lastOrdered || "—"}</div></div>
+                <div><div className="lbl">{t("Times ordered")}</div><div className="val mono">{orderHistory.length}</div></div>
+                <div><div className="lbl">{t("Units bought")}</div><div className="val mono">{timesOrdered}</div></div>
+                <div><div className="lbl">{t("Last ordered")}</div><div className="val">{lastOrdered || "—"}</div></div>
               </div>
             </div>
           )}
 
           {pairings.length > 0 && (
             <div className="pdrawer-pair">
-              <div className="pdrawer-pair-hd">Frequently bought together</div>
+              <div className="pdrawer-pair-hd">{t("More in {category}", { category: product.cat })}</div>
               <div className="pdrawer-pair-grid">
                 {pairings.map((pp, i) => {
                   return (
@@ -235,7 +234,7 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
                       <div className="img" style={productArt(pp)}>{!pp.image && <span><CatIcon cat={pp.cat} size={18} /></span>}</div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div className="name">{pp.name}</div>
-                        <div className="mono" style={{ fontSize: 10, color: "var(--ink-3)" }}>€{pp.price.toFixed(2)}</div>
+                        <div className="mono" style={{ fontSize: 10, color: "var(--ink-3)" }}>{eur(pp.price)}</div>
                       </div>
                       <button className="add" onClick={e => { e.stopPropagation(); addToCart(pp.sku, 1); }}><Icon name="plus" size={12} /></button>
                     </div>
@@ -252,9 +251,9 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
             <span className="mono">{qty}</span>
             <button onClick={() => setQty(qty + 1)}>+</button>
           </div>
-          <div className="pdrawer-foot-total mono">€{(product.price * qty).toFixed(2)}</div>
+          <div className="pdrawer-foot-total mono">{eur(product.price * qty)}</div>
           <button className="btn-accent btn btn-lg" onClick={() => { addToCart(product.sku, qty); onClose(); }}>
-            <Icon name="cart" size={13} />{inCart ? "Update cart" : "Add to cart"}
+            <Icon name="cart" size={13} />{inCart ? t("Update cart") : t("Add to cart")}
           </button>
         </div>
       </div>

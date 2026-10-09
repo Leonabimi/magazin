@@ -86,6 +86,21 @@ try {
     check(await page.locator('.main').count() === 1, 'app still open after back')
   }
 
+  step('owner exports the catalog (Android share sheet)')
+  await page.locator('.tab:has-text("Products")').click()
+  await page.waitForTimeout(1500)
+  await page.locator('button:has-text("Export")').first().click()
+  let sharing = false
+  for (let i = 0; i < 10 && !sharing; i++) {
+    await page.waitForTimeout(1000)
+    const ui = String(await device.shell('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml'))
+    sharing = /com\.android\.intentresolver|chooser|resolver_list/i.test(ui) || /products-\d{4}-\d\d-\d\d\.csv/.test(ui)
+  }
+  check(sharing, "Export opened Android's share sheet")
+  await shot('owner-export-share')
+  await device.shell('input keyevent KEYCODE_BACK')
+  await page.waitForTimeout(800)
+
   step('session survives an app restart')
   await device.shell(`am force-stop ${PKG}`)
   await device.shell(`am start -n ${PKG}/.MainActivity`)
@@ -130,6 +145,36 @@ try {
   check(await p.locator('.ocard').count() > 0, 'order placed and listed')
   await p.waitForTimeout(800)
   await shot('client-order-placed')
+
+  step('client prints an invoice (native print service)')
+  await p.locator('.tab:has-text("More")').click()
+  await p.waitForTimeout(400)
+  await p.locator('.port-nav-item:has-text("Invoices")').first().click()
+  await p.waitForSelector('.ocard-cta:has-text("Print")', { timeout: 15000 })
+  await shot('client-invoices')
+  await p.locator('.ocard-cta:has-text("Print")').first().click()
+  // The system print screen is drawn by com.android.printspooler; wait until
+  // its own UI (printer picker / "Save as PDF") is on screen, not just focused.
+  let printing = false
+  for (let i = 0; i < 15 && !printing; i++) {
+    await p.waitForTimeout(1000)
+    const ui = String(await device.shell('uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; cat /sdcard/ui.xml'))
+    printing = /package="com\.android\.printspooler"/.test(ui) && /Save as PDF|Select a printer|All printers|Copies/i.test(ui)
+  }
+  check(printing, "Android's print screen is showing (Save as PDF)")
+  await shot('client-invoice-print')
+  await device.shell('input keyevent KEYCODE_BACK')
+  await p.waitForTimeout(1000)
+
+  step('the app in Albanian (shqip)')
+  await p.evaluate(() => localStorage.setItem('mz_lang', 'sq'))
+  await p.reload()
+  await p.waitForSelector('.tabbar', { timeout: 30000 })
+  await p.waitForTimeout(1500)
+  const tabs = await p.locator('.tab .tab-lbl').allInnerTexts()
+  check(tabs.includes('Katalogu') && tabs.includes('Porositë'), `tab bar in Albanian (${tabs.join(', ')})`)
+  await shot('client-albanian')
+  await p.evaluate(() => localStorage.setItem('mz_lang', 'en'))
 } catch (e) {
   failures.push(String(e?.message || e).split('\n')[0])
   console.error(e)

@@ -1,18 +1,22 @@
 // data.tsx — rich seed data for demos: Iberia-themed beverage distribution
 
+import { standardVat } from './country.ts'
+import { t } from '../i18n.ts'
+
+// Labels go through t() (English / Albanian); `short` is the one-word step in the pipeline stepper.
 const STAGES = [
-  { id: "pending",   label: "Pending approval",  dot: "var(--warn)" },
-  { id: "approved",  label: "Approved",          dot: "var(--info)" },
-  { id: "picking",   label: "Picking · Packing", dot: "var(--accent)" },
-  { id: "delivery",  label: "Out for delivery",  dot: "#7A4A6E" },
-  { id: "delivered", label: "Delivered",         dot: "var(--ok)" },
+  { id: "pending",   label: t("Pending approval"),  short: t("Pending"),   dot: "var(--warn)" },
+  { id: "approved",  label: t("Approved"),          short: t("Approved"),  dot: "var(--info)" },
+  { id: "picking",   label: t("Picking · Packing"), short: t("Picking"),   dot: "var(--accent)" },
+  { id: "delivery",  label: t("Out for delivery"),  short: t("Out"),       dot: "#7A4A6E" },
+  { id: "delivered", label: t("Delivered"),         short: t("Delivered"), dot: "var(--ok)" },
 ];
 
 const ROLE_OPTIONS = [
-  { id: "manager",   name: "General Manager",  color: "linear-gradient(135deg,#3B82F6,#1E3A8A)" },
-  { id: "finance",   name: "Finance",          color: "linear-gradient(135deg,#10B981,#065F46)" },
-  { id: "warehouse", name: "Warehouse",        color: "linear-gradient(135deg,#A855F7,#581C87)" },
-  { id: "driver",    name: "Driver",           color: "linear-gradient(135deg,#F59E0B,#92400E)" },
+  { id: "manager",   name: t("General Manager"),  color: "linear-gradient(135deg,#3B82F6,#1E3A8A)" },
+  { id: "finance",   name: t("Finance"),          color: "linear-gradient(135deg,#10B981,#065F46)" },
+  { id: "warehouse", name: t("Warehouse"),        color: "linear-gradient(135deg,#A855F7,#581C87)" },
+  { id: "driver",    name: t("Driver"),           color: "linear-gradient(135deg,#F59E0B,#92400E)" },
 ];
 
 const CLIENT_COLORS = ["#A8552B","#3F5A8C","#5C6B3D","#7A4A6E","#2E6B6B","#B8541C","#465A30","#8B4A4A","#3D6B5A"];
@@ -119,13 +123,13 @@ const SEED_ACTIVITY = [
   { who: "Andreu Mas",    what: "delivered", obj: "ORD-30117", time: "3h ago"  },
 ];
 
-// Compute per-line VAT using each product's actual vat rate. Falls back to 21%
-// (Spanish standard) when the product lookup fails.
+// Compute per-line VAT using each product's actual vat rate. Falls back to the
+// workspace country's standard rate when the product lookup fails.
 function computeOrderTotals(order: { lines?: { sku: string; price?: number; qty?: number }[] }, products?: { sku: string; vat?: number }[]) {
   let subtotal = 0, vatTotal = 0;
   for (const l of order.lines || []) {
     const p = (products || []).find(p => p.sku === l.sku);
-    const rate = (p?.vat ?? 21) / 100;
+    const rate = (p?.vat ?? standardVat()) / 100;
     const lineTotal = (l.price || 0) * (l.qty || 0);
     // Order line price is the sale price (VAT-inclusive in the prototype model).
     // Extract subtotal = line / (1 + rate); VAT portion = line − subtotal.

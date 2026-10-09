@@ -6,6 +6,9 @@
 // screens render live data without rewrites.
 
 // Loosely-typed JSON straight off the wire; the adapters below give it shape.
+import { locale, t } from './i18n.ts'
+import { fmtDate } from './prototype/format.ts'
+
 type Json = any
 type Body = Record<string, unknown>
 type Headers = Record<string, string>
@@ -29,7 +32,9 @@ export function normalizeServer(input: string): string {
   return s
 }
 
-const VAT_RATES = [0, 4, 10, 21]
+// Where syncOrders left off: the server's cursor and when the list was last loaded in full.
+const orderSync: { cursor: string | null; fullAt: number } = { cursor: null, fullAt: 0 }
+
 
 const palette = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
 function colorFor(id: unknown): string {
@@ -45,9 +50,9 @@ function fmtTime(iso: string | null | undefined): string {
   const now = new Date()
   const sameDay = d.toDateString() === now.toDateString()
   const yest = new Date(now); yest.setDate(now.getDate() - 1)
-  if (sameDay) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  if (d.toDateString() === yest.toDateString()) return 'Yesterday'
-  return d.toLocaleDateString([], { day: '2-digit', month: 'short' })
+  if (sameDay) return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  if (d.toDateString() === yest.toDateString()) return t('Yesterday')
+  return fmtDate(d, { year: false })
 }
 
 class ApiError extends Error {
@@ -71,7 +76,13 @@ export interface ProductInput {
 /** Form fields the business editor sends. */
 export interface BusinessInput {
   name?: string; city?: string; tier?: string; contact?: string; email?: string; phone?: string
-  address?: string; notes?: string; limit?: number | string; paymentTerms?: number | string
+  address?: string; vatId?: string; notes?: string; limit?: number | string; paymentTerms?: number | string
+}
+/** The supplier's own details (Workspace settings); they head every invoice. */
+export interface WorkspaceInfo {
+  id?: string; name: string; vat_id?: string | null; address?: string | null; phone?: string | null
+  email?: string | null; iban?: string | null; invoice_note?: string | null
+  country?: string; vatRates?: number[]; standardVat?: number; taxIdLabel?: string
 }
 export interface OrderLineInput { productId: string; qty: number }
 export interface EmployeeInput { name: string; email: string; phone?: string; role?: string }
@@ -85,11 +96,15 @@ const api = {
     BASE = v || DEFAULT_BASE
     try { if (v && v !== DEFAULT_BASE) localStorage.setItem(SERVER_KEY, v); else localStorage.removeItem(SERVER_KEY) } catch { /* localStorage unavailable */ }
   },
+  /** Whether this server lets anyone create a workspace (GET /health → signup). */
+  async signupOpen(): Promise<boolean> {
+    try { return (await this.get('/health')).signup !== false } catch { return true }
+  },
   /** True when `url` answers like a Magazin API. */
   async ping(url: string = BASE): Promise<boolean> {
     try {
-      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000)
-      const r = await fetch(`${normalizeServer(url) || url}/health`, { signal: ctl.signal }); clearTimeout(t)
+      const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 6000)
+      const r = await fetch(`${normalizeServer(url) || url}/health`, { signal: ctl.signal }); clearTimeout(timer)
       const j = await r.json().catch(() => ({}))
       return r.ok && j.name === 'magazin-api'
     } catch { return false }
@@ -106,8 +121,8 @@ const api = {
     // (approve/pick/invoice/void) take no body and a bare content-type header
     // makes strict servers reject the request.
     if (body !== undefined) headers['content-type'] = 'application/json'
-    const t = this.token
-    if (t) headers.authorization = `Bearer ${t}`
+    const tok = this.token
+    if (tok) headers.authorization = `Bearer ${tok}`
     let res
     try {
       res = await fetch(`${BASE}${path}`, {
@@ -121,6 +136,12 @@ const api = {
     const json = text ? JSON.parse(text) : {}
     if (!res.ok) {
       const err = json.error || {}
+      // A signed-in request refused as unauthenticated means this session is over
+      // (password changed or reset, membership disabled, token expired): the app
+      // listens for this and returns to sign-in instead of failing screen by screen.
+      if (res.status === 401 && tok && !path.startsWith('/auth/') && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('mz:session-ended', { detail: err.message }))
+      }
       throw new ApiError(res.status, err.code, err.message, err.details)
     }
     return json
@@ -143,15 +164,44 @@ const api = {
     return r
   },
   me() { return this.get('/me') },
-  changePassword(currentPassword: string, newPassword: string) { return this.post('/auth/password', { currentPassword, newPassword }) },
+  async changePassword(currentPassword: string, newPassword: string) {
+    // The server signs out every other device and hands this one a fresh token.
+    const r = await this.post('/auth/password', { currentPassword, newPassword })
+    if (r?.token) this.token = r.token
+    return r
+  },
   /** New temporary password for a staff or client login (owner / adm.users). */
   async resetPassword(memberId: string): Promise<{ email: string; tempPassword: string }> { return this.post(`/members/${memberId}/reset-password`) },
-  logout() { this.token = null },
+  /** Owner: deletes the workspace (confirm = its name). Others: closes their own login. */
+  deleteAccount(password: string, confirm?: string) { return this.post('/auth/delete-account', { password, confirm }) },
+  logout() { this.token = null; orderSync.cursor = null },
+  /** This phone's push token, so the server can notify it with the app closed (native-push.ts). */
+  registerPush(token: string, platform: string, lang: string) { return this.post('/push/devices', { token, platform, lang }) },
+  forgetPush(token: string) { return this.post('/push/devices/forget', { token }) },
+  /** Short version stamp of everything this login can see; changes on any write (see live.ts). */
+  pulse(): Promise<{ v: string }> { return this.get('/pulse') },
 
   // ── Reads ──
   async products(): Promise<Product[]> { return (await this.get('/products')).products.map(adaptProduct) },
   async businesses(): Promise<Business[]> { return (await this.get('/businesses')).businesses.map(adaptBusiness) },
   async orders(): Promise<Order[]> { return (await this.get('/orders')).orders.map(adaptOrder) },
+  /**
+   * The order list, kept current cheaply. The first call, and one every 15
+   * minutes (to pick up renamed shops or drivers), loads the full list; calls
+   * in between fetch only orders changed since the last call (GET /orders?since=)
+   * and merge them into `current` by id.
+   */
+  async syncOrders(current: readonly Order[] | null): Promise<Order[]> {
+    const delta = !!(current && orderSync.cursor && Date.now() - orderSync.fullAt < 15 * 60_000)
+    const r = await this.get(delta ? `/orders?since=${encodeURIComponent(orderSync.cursor!)}` : '/orders')
+    orderSync.cursor = r.cursor || null
+    const fresh: Order[] = r.orders.map(adaptOrder)
+    if (!delta || !r.delta) { orderSync.fullAt = Date.now(); return fresh }
+    if (!fresh.length) return current as Order[]
+    const byId = new Map(current!.map(o => [o.apiId, o]))
+    for (const o of fresh) byId.set(o.apiId, o)
+    return [...byId.values()].sort((a, b) => String(a.placedAt).localeCompare(String(b.placedAt)))
+  },
   async team() { return (await this.get('/team')).members },
   async invoices() { return (await this.get('/invoices')).invoices },
   async invoice(id: string) { return this.get(`/invoices/${id}`) },
@@ -161,24 +211,25 @@ const api = {
   async roles() { return (await this.get('/roles')).roles },
 
   // ── Order lifecycle ──
-  placeOrder(businessId: string, lines: OrderLineInput[], idemKey?: string) {
-    return this.post('/orders', { businessId, lines },
+  placeOrder(businessId: string, lines: OrderLineInput[], idemKey?: string, notes?: string) {
+    return this.post('/orders', { businessId, lines, notes: notes || undefined },
       idemKey ? { 'idempotency-key': idemKey } : undefined)
   },
   approve(id: string) { return this.post(`/orders/${id}/approve`) },
   invoiceOrder(id: string) { return this.post(`/orders/${id}/invoice`) },
   pick(id: string) { return this.post(`/orders/${id}/pick`) },
-  deliver(id: string, signedByName?: string, notes?: string) { return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery', notes: notes || undefined }) },
+  /** cash: money the driver collected at the door, recorded as a cash payment on the invoice. */
+  deliver(id: string, signedByName?: string, notes?: string, cash?: number) { return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery', notes: notes || undefined, cashCollected: cash || undefined }) },
   cancel(id: string, reason?: string) { return this.post(`/orders/${id}/cancel`, { reason: reason || 'cancelled' }) },
   assignDriver(id: string, driverUserId: string) { return this.post(`/orders/${id}/assign-driver`, { driverUserId }) },
 
   // Advance one stage based on current stage. Returns the API response.
-  advanceOrder(order: Pick<Order, 'stage' | 'apiId'> & { client?: { contact?: string } }, proof?: { signedByName?: string; notes?: string }): Promise<Json> {
+  advanceOrder(order: Pick<Order, 'stage' | 'apiId'> & { client?: { contact?: string } }, proof?: { signedByName?: string; notes?: string; cash?: string | number }): Promise<Json> {
     switch (order.stage) {
       case 'pending':  return this.approve(order.apiId)
       case 'approved': return this.invoiceOrder(order.apiId)
       case 'picking':  return this.pick(order.apiId)
-      case 'delivery': return this.deliver(order.apiId, proof?.signedByName || order.client?.contact, proof?.notes)
+      case 'delivery': return this.deliver(order.apiId, proof?.signedByName || order.client?.contact, proof?.notes, Number(proof?.cash) || 0)
       default: return Promise.reject(new ApiError(422, 'WRONG_STAGE', `cannot advance from ${order.stage}`))
     }
   },
@@ -188,11 +239,11 @@ const api = {
     // The backend requires a non-empty SKU; the form lets it be blank ("Auto").
     const sku = (p.sku && String(p.sku).trim())
       || `SKU-${Date.now().toString(36).toUpperCase()}`
-    const vat = p.vat != null ? Number(p.vat) : 21
     const body: Body = {
       sku, name: p.name,
       salePrice: Number(p.price) || 0,
-      vatRate: VAT_RATES.includes(vat) ? vat : 21,
+      // The server checks it against the workspace's country (and defaults to its standard rate).
+      ...(p.vat != null && p.vat !== '' ? { vatRate: Number(p.vat) } : {}),
       parLevel: Math.max(0, Math.round(Number(p.par) || 0)),
       openingStock: Math.max(0, Math.round(Number(p.stock) || 0)),
     }
@@ -220,7 +271,7 @@ const api = {
     if (p.name != null) body.name = p.name
     if (p.price != null) body.salePrice = Number(p.price)
     if (p.par != null) body.parLevel = Math.max(0, Math.round(Number(p.par)))
-    if (p.vat != null && VAT_RATES.includes(Number(p.vat))) body.vatRate = Number(p.vat)
+    if (p.vat != null && p.vat !== '') body.vatRate = Number(p.vat)
     if (p.cat != null) body.category = p.cat
     if (p.brand != null) body.brand = p.brand
     if (p.supplier != null) body.supplier = p.supplier
@@ -240,18 +291,28 @@ const api = {
   deleteProduct(id: string) { return this.del(`/products/${id}`) },
   receiveStock(id: string, qty: number | string, note?: string) { return this.post(`/products/${id}/receive`, { qty: Number(qty), note }) },
 
+  // ── Workspace (the supplier's company details) ──
+  async workspace(): Promise<WorkspaceInfo> { return (await this.get('/workspace')).workspace },
+  async updateWorkspace(w: { country?: string; name?: string; vatId?: string; address?: string; phone?: string; email?: string; iban?: string; invoiceNote?: string }): Promise<WorkspaceInfo> {
+    return (await this.patch('/workspace', w)).workspace
+  },
+
+  /** Catalog import (see screens/product-import.tsx). dryRun: check only, save nothing. */
+  importProducts(rows: Record<string, string>[], dryRun: boolean) { return this.post('/products/import', { rows, dryRun }) },
+
   // ── Business writes ──
   createBusiness(b: BusinessInput) {
-    const s = (v: unknown) => { const t = (v == null ? '' : String(v)).trim(); return t || undefined }
+    const s = (v: unknown) => { const str = (v == null ? '' : String(v)).trim(); return str || undefined }
     const terms = Number(b.paymentTerms)
     const body: Body = {
-      name: b.name, city: s(b.city) || 'Barcelona', tier: b.tier || 'Silver',
+      name: b.name, city: s(b.city) || '', tier: b.tier || 'Silver',
       creditLimit: Number(b.limit) || 0,
     }
     if (s(b.contact)) body.contactName = s(b.contact)
     if (s(b.email)) body.email = s(b.email)
     if (s(b.phone)) body.phone = s(b.phone)
     if (s(b.address)) body.address = s(b.address)
+    if (s(b.vatId)) body.vatId = s(b.vatId)
     if (s(b.notes)) body.notes = s(b.notes)
     if ([0, 7, 14, 30, 60, 90].includes(terms)) body.paymentTermsDays = terms
     return this.post('/businesses', body)
@@ -259,7 +320,7 @@ const api = {
   updateBusiness(id: string, b: BusinessInput) {
     // Empty strings mean "left blank" — omit them so optional validators
     // (email in particular) don't reject the request.
-    const s = (v: unknown) => { const t = (v == null ? '' : String(v)).trim(); return t || undefined }
+    const s = (v: unknown) => { const str = (v == null ? '' : String(v)).trim(); return str || undefined }
     const body: Body = {}
     if (b.name != null) body.name = b.name
     if (s(b.city)) body.city = s(b.city)
@@ -268,6 +329,7 @@ const api = {
     if (s(b.email)) body.email = s(b.email)
     if (b.phone != null) body.phone = s(b.phone) ?? ''
     if (b.address != null) body.address = s(b.address) ?? ''
+    if (b.vatId != null) body.vatId = s(b.vatId) ?? ''
     if (b.notes != null) body.notes = s(b.notes) ?? ''
     if (b.limit != null) body.creditLimit = Number(b.limit)
     const terms = Number(b.paymentTerms)
@@ -309,6 +371,8 @@ function adaptProduct(r: Json) {
     supplier: r.supplier || '',
     volume: r.volume || '',
     unit: r.unit || 'bottle',
+    description: r.description || '',
+    barcode: r.barcode || '',
     price: Number(r.sale_price),
     cost: Number(r.cost_price) || 0,
     stock: Number(r.on_hand) || 0,
@@ -332,7 +396,7 @@ function adaptBusiness(r: Json) {
   return {
     id: r.id, code: r.code, name: r.name, city: r.city,
     tier: r.tier, contact: r.contactName || r.contact_name || '',
-    address: r.address || '', terms: Number(r.paymentTermsDays ?? r.payment_terms_days ?? 30),
+    address: r.address || '', vatId: r.vat_id || '', terms: Number(r.paymentTermsDays ?? r.payment_terms_days ?? 30),
     email: r.email || '', phone: r.phone || '',
     limit: Number(r.creditLimit ?? r.credit_limit ?? 0),
     balance: Number(r.balance ?? 0),

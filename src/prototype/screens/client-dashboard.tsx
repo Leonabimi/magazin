@@ -5,7 +5,8 @@ import { STAGES } from '../data.tsx'
 import { Icon, Pill } from '../ui.tsx'
 import { toast } from '../runtime.ts'
 import { CatIcon } from './products.tsx'
-import { delta, displayName, eur0, fmtDate, productArt } from '../format.ts'
+import { delta, displayName, eur, eur0, fmtDate, monthYear, productArt } from '../format.ts'
+import { t, tn } from '../../i18n.ts'
 
 function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, onOpenProduct }) {
   const [now] = React.useState(() => Date.now());
@@ -14,17 +15,15 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
   const delivered = myOrders.filter(o => o.stage === "delivered");
   const totalSpend = myOrders.reduce((s, o) => s + o.total, 0);
   const avgBasket = myOrders.length ? totalSpend / myOrders.length : 0;
-  const tierSavings = { Silver: 0.04, Gold: 0.08, Platinum: 0.12 }[biz.tier] || 0.04;
-  const savings = totalSpend * tierSavings;
 
   // 12-week spend trend from real order dates (oldest → newest week).
   const WEEK = 7 * 86400000;
   const placedTs = (o) => o.placedAt ? Date.parse(String(o.placedAt).replace(" ", "T") + (String(o.placedAt).endsWith("Z") ? "" : "Z")) : null;
-  const weeks = Array.from({ length: 12 }, (_, i) => ({ w: i, val: 0, n: 0, start: now - (12 - i) * WEEK }));
+  const weeks = Array.from({ length: 12 }, (_, i) => ({ w: i, val: 0, n: 0, items: 0, start: now - (12 - i) * WEEK }));
   myOrders.forEach(o => {
-    const t = placedTs(o); if (t == null) return;
-    const i = 11 - Math.floor((now - t) / WEEK);
-    if (i >= 0 && i < 12) { weeks[i].val += o.total; weeks[i].n += 1; }
+    const ts = placedTs(o); if (ts == null) return;
+    const i = 11 - Math.floor((now - ts) / WEEK);
+    if (i >= 0 && i < 12) { weeks[i].val += o.total; weeks[i].n += 1; weeks[i].items += o.items || 0; }
   });
   const maxW = Math.max(1, ...weeks.map(w => w.val));
   const spend12 = weeks.reduce((s, w) => s + w.val, 0);
@@ -83,7 +82,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
   const recent = myOrders.slice(-3).reverse();
 
   const nextDelivery = active.find(o => o.stage === "delivery" || o.stage === "picking");
-  const monthLabel = new Date().toLocaleString("en", { month: "long", year: "numeric" });
+  const monthLabel = monthYear();
 
   return (
     <>
@@ -94,24 +93,24 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
           <div className="cdash-hero-grid" />
         </div>
         <div className="cdash-hero-body">
-          <div className="cdash-hero-eyebrow"><span className="dot" />{monthLabel} · {biz.tier} tier</div>
-          <h1>Hello, {displayName(biz.name)}</h1>
-          <p>{myOrders.length} order{myOrders.length === 1 ? "" : "s"} · {eur0(totalSpend)} spent · {eur0(savings)} saved with {biz.tier} pricing</p>
+          <div className="cdash-hero-eyebrow"><span className="dot" />{monthLabel} · {t("{tier} tier", { tier: t(biz.tier) })}</div>
+          <h1>{t("Hello, {name}", { name: displayName(biz.name) })}</h1>
+          <p>{tn(myOrders.length, "1 order", "{n} orders")} · {t("{amount} spent", { amount: eur0(totalSpend) })}</p>
           <div className="cdash-hero-cta">
-            <button className="btn-accent btn btn-lg" onClick={() => onNavigate("catalog")}><Icon name="cart" size={13} />Browse catalog</button>
-            {recent[0] && <button className="btn btn-lg btn-glass" onClick={() => addToCart && recent[0].lines.forEach(l => addToCart(l.sku, l.qty))}><Icon name="reorder" size={13} />Reorder last</button>}
+            <button className="btn-accent btn btn-lg" onClick={() => onNavigate("catalog")}><Icon name="cart" size={13} />{t("Browse catalog")}</button>
+            {recent[0] && <button className="btn btn-lg btn-glass" onClick={() => addToCart && recent[0].lines.forEach(l => addToCart(l.sku, l.qty))}><Icon name="reorder" size={13} />{t("Reorder last")}</button>}
           </div>
         </div>
         {nextDelivery && (
           <div className="cdash-hero-side">
-            <div className="cdash-hero-side-eyebrow">Next delivery</div>
+            <div className="cdash-hero-side-eyebrow">{t("Next delivery")}</div>
             <div className="cdash-hero-side-id mono">{nextDelivery.id}</div>
             <div className="cdash-hero-side-eta">
-              <div className="big">{{ delivery: "On the way", picking: "Picking", approved: "Approved", pending: "Received" }[nextDelivery.stage] || "Soon"}</div>
-              <div className="lbl">{{ delivery: "The driver is on the way", picking: "Being picked at the warehouse", approved: "Approved, waiting for invoice", pending: "Waiting for approval" }[nextDelivery.stage] || ""}</div>
+              <div className="big">{{ delivery: t("On the way"), picking: t("Picking"), approved: t("Approved"), pending: t("Received") }[nextDelivery.stage] || t("Soon")}</div>
+              <div className="lbl">{{ delivery: t("The driver is on the way"), picking: t("Being picked at the warehouse"), approved: t("Approved, waiting for invoice"), pending: t("Waiting for approval") }[nextDelivery.stage] || ""}</div>
             </div>
             <div className="cdash-hero-side-bar"><div className="seg" style={{ width: `${["pending","approved","picking","delivery","delivered"].indexOf(nextDelivery.stage) * 25 + 25}%` }} /></div>
-            <button className="btn btn-sm btn-glass" onClick={() => onNavigate("tracking")}>Track live<Icon name="chevron" size={11} /></button>
+            <button className="btn btn-sm btn-glass" onClick={() => onNavigate("tracking")}>{t("Track live")}<Icon name="chevron" size={11} /></button>
           </div>
         )}
       </header>
@@ -120,8 +119,8 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
         <section className="cdash-predict">
           <div className="cdash-predict-hd">
             <Icon name="sparkle" size={14} />
-            <span>Time to reorder</span>
-            <span className="mono" style={{ color: "var(--ink-3)", fontSize: 11 }}>Based on your order pattern</span>
+            <span>{t("Time to reorder")}</span>
+            <span className="mono" style={{ color: "var(--ink-3)", fontSize: 11 }}>{t("Based on your order pattern")}</span>
           </div>
           <div className="cdash-predict-grid">
             {predictions.map(p => (
@@ -129,10 +128,10 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
                 <div className="ic-tile"><Icon name="refresh" size={16} /></div>
                 <div className="body">
                   <div className="title">{p.product.name}</div>
-                  <div className="sub">You usually order every {p.avgGap}d · last: {p.daysSince}d ago · ×{p.avgQty}</div>
+                  <div className="sub">{t("You usually order every {n} days · last {d} days ago · ×{q}", { n: p.avgGap, d: p.daysSince, q: p.avgQty })}</div>
                 </div>
-                <button className="btn-accent btn btn-sm" onClick={e => { e.stopPropagation(); addToCart(p.sku, p.avgQty); toast(`${p.avgQty}× ${p.product.name} added to cart`, { kind: "ok" }); }}>
-                  <Icon name="plus" size={11} />Reorder
+                <button className="btn-accent btn btn-sm" onClick={e => { e.stopPropagation(); addToCart(p.sku, p.avgQty); toast(t("{n}× {name} added to cart", { n: p.avgQty, name: p.product.name }), { kind: "ok" }); }}>
+                  <Icon name="plus" size={11} />{t("Reorder")}
                 </button>
               </div>
             ))}
@@ -142,35 +141,35 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
 
       <section className="cdash-kpis">
         <div className="cdash-kpi">
-          <div className="hd"><div className="ic"><Icon name="cart" size={14} /></div><span>Spend · last 4 weeks</span></div>
+          <div className="hd"><div className="ic"><Icon name="cart" size={14} /></div><span>{t("Spend · last 4 weeks")}</span></div>
           <div className="val">{eur0(last4)}</div>
-          <div className={`foot${trend.flat ? " delta-flat" : ""}`} style={trend.flat ? null : { color: trend.up ? "var(--ok)" : "var(--ink-2)" }}>{trend.label === "—" ? "no earlier orders to compare" : `${trend.label} vs previous 4 weeks`}</div>
+          <div className={`foot${trend.flat ? " delta-flat" : ""}`} style={trend.flat ? null : { color: trend.up ? "var(--ok)" : "var(--ink-2)" }}>{trend.label === "—" ? t("no earlier orders to compare") : t("{change} vs previous 4 weeks", { change: trend.label })}</div>
           <Sparkline data={weeks.map(w => w.val)} color="var(--accent)" />
         </div>
         <div className="cdash-kpi">
-          <div className="hd"><div className="ic"><Icon name="boxes" size={14} /></div><span>Orders placed</span></div>
+          <div className="hd"><div className="ic"><Icon name="boxes" size={14} /></div><span>{t("Orders placed")}</span></div>
           <div className="val">{myOrders.length}</div>
-          <div className="foot">{active.length} active · {delivered.length} delivered</div>
+          <div className="foot">{t("{n} active", { n: active.length })} · {t("{n} delivered", { n: delivered.length })}</div>
           <Sparkline data={weeks.map(w => w.n)} color="var(--accent)" />
         </div>
         <div className="cdash-kpi">
-          <div className="hd"><div className="ic"><Icon name="chart" size={14} /></div><span>Average order</span></div>
+          <div className="hd"><div className="ic"><Icon name="chart" size={14} /></div><span>{t("Average order")}</span></div>
           <div className="val">{eur0(avgBasket)}</div>
-          <div className="foot">across all orders</div>
+          <div className="foot">{t("across all orders")}</div>
           <Sparkline data={weeks.map(w => w.n ? w.val / w.n : 0)} color="var(--accent)" />
         </div>
         <div className="cdash-kpi">
-          <div className="hd"><div className="ic"><Icon name="tag" size={14} /></div><span>{biz.tier} savings</span></div>
-          <div className="val">{eur0(savings)}</div>
-          <div className="foot">{(tierSavings * 100).toFixed(0)}% vs retail pricing</div>
-          <Sparkline data={weeks.map(w => w.val * tierSavings)} color="var(--accent)" />
+          <div className="hd"><div className="ic"><Icon name="tag" size={14} /></div><span>{t("Items · last 4 weeks")}</span></div>
+          <div className="val">{weeks.slice(-4).reduce((s, w) => s + w.items, 0)}</div>
+          <div className="foot">{t("units across your orders")}</div>
+          <Sparkline data={weeks.map(w => w.items)} color="var(--accent)" />
         </div>
       </section>
 
       <section className="cdash-grid">
         <div className="card-x cdash-trend">
           <div className="card-x-hd">
-            <div><h3>Spend trend</h3><div className="card-x-sub">Last 12 weeks · weekly total · {fmtDate(weeks[0].start, { year: false })} – today</div></div>
+            <div><h3>{t("Spend trend")}</h3><div className="card-x-sub">{t("Last 12 weeks · weekly total · {from} – today", { from: fmtDate(weeks[0].start, { year: false }) })}</div></div>
             <div className="tnum" style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em" }}>{eur0(spend12)}</div>
           </div>
           <div className="cdash-trend-chart">
@@ -190,9 +189,9 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
         </div>
 
         <div className="card-x">
-          <div className="card-x-hd"><div><h3>Top categories</h3><div className="card-x-sub">Where you spend most</div></div></div>
+          <div className="card-x-hd"><div><h3>{t("Top categories")}</h3><div className="card-x-sub">{t("Where you spend most")}</div></div></div>
           {catEntries.length === 0 ? (
-            <div className="cdash-empty"><Icon name="chart" size={20} />No category data yet</div>
+            <div className="cdash-empty"><Icon name="chart" size={20} />{t("No category data yet")}</div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {catEntries.map(([cat, val], i) => (
@@ -200,7 +199,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
                   <div className="cdash-cat-dot" style={{ background: catColors[i] }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5 }}>
-                      <span style={{ fontWeight: 500 }}>{cat}</span>
+                      <span style={{ fontWeight: 500 }}>{t(cat)}</span>
                       <span className="tnum">{eur0(val)}</span>
                     </div>
                     <div className="cdash-cat-bar"><i style={{ width: `${(val/catSum)*100}%`, background: catColors[i] }} /></div>
@@ -214,7 +213,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
       </section>
 
       <section className="card-x">
-        <div className="card-x-hd"><div><h3>{topSkus.length === 0 ? "Suggested for you" : "Frequently ordered"}</h3><div className="card-x-sub">{topSkus.length === 0 ? "Popular with similar businesses" : "Reorder in one tap"}</div></div><button className="btn btn-sm" onClick={() => onNavigate("catalog")}>Browse all<Icon name="chevron" size={11} /></button></div>
+        <div className="card-x-hd"><div><h3>{topSkus.length === 0 ? t("From the catalog") : t("Frequently ordered")}</h3><div className="card-x-sub">{topSkus.length === 0 ? t("Add to your cart in one tap") : t("Reorder in one tap")}</div></div><button className="btn btn-sm" onClick={() => onNavigate("catalog")}>{t("Browse all")}<Icon name="chevron" size={11} /></button></div>
         <div className="cdash-freq-grid">
           {suggestions.map((s, i) => {
             const inCart = cart.find(l => l.sku === s.sku);
@@ -225,10 +224,10 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 500, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.product.name}</div>
-                  <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{s.count > 0 ? `Ordered ${s.count}× · €${s.product.price.toFixed(2)}` : `€${s.product.price.toFixed(2)} per unit`}</div>
+                  <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{s.count > 0 ? `${t("Ordered {n}×", { n: s.count })} · ${eur(s.product.price)}` : `${eur(s.product.price)} ${t("per unit")}`}</div>
                 </div>
                 <button className="cdash-freq-add" onClick={e => { e.stopPropagation(); addToCart(s.sku, 1); }}>
-                  {inCart ? <><Icon name="check" size={11} />{inCart.qty}</> : <><Icon name="plus" size={12} />Add</>}
+                  {inCart ? <><Icon name="check" size={11} />{inCart.qty}</> : <><Icon name="plus" size={12} />{t("Add")}</>}
                 </button>
               </div>
             );
@@ -238,7 +237,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
 
       {recent.length > 0 && (
         <section className="card-x">
-          <div className="card-x-hd"><div><h3>Recent orders</h3><div className="card-x-sub">Tap to view or reorder</div></div><button className="btn btn-sm" onClick={() => onNavigate("orders")}>View all<Icon name="chevron" size={11} /></button></div>
+          <div className="card-x-hd"><div><h3>{t("Recent orders")}</h3><div className="card-x-sub">{t("Tap to view or reorder")}</div></div><button className="btn btn-sm" onClick={() => onNavigate("orders")}>{t("View all")}<Icon name="chevron" size={11} /></button></div>
           <div className="cdash-recent-grid">
             {recent.map(o => (
               <div key={o.id} className="cdash-recent">
@@ -246,11 +245,11 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
                   <span className="mono" style={{ fontWeight: 700 }}>{o.id}</span>
                   <Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : "accent"} dot>{STAGES.find(s => s.id === o.stage)?.label}</Pill>
                 </div>
-                <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{o.placed} · {o.items} items</div>
-                <div className="cdash-recent-total mono">€{o.total.toFixed(2)}</div>
+                <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{o.placed} · {tn(o.items, "1 item", "{n} items")}</div>
+                <div className="cdash-recent-total mono">{eur(o.total)}</div>
                 <div className="cdash-recent-foot">
-                  <button className="btn btn-sm" onClick={() => onNavigate("orders")}><Icon name="eye" size={11} />View</button>
-                  <button className="btn-accent btn btn-sm" onClick={() => o.lines.forEach(l => addToCart(l.sku, l.qty))}><Icon name="reorder" size={11} />Reorder</button>
+                  <button className="btn btn-sm" onClick={() => onNavigate("orders")}><Icon name="eye" size={11} />{t("View")}</button>
+                  <button className="btn-accent btn btn-sm" onClick={() => o.lines.forEach(l => addToCart(l.sku, l.qty))}><Icon name="reorder" size={11} />{t("Reorder")}</button>
                 </div>
               </div>
             ))}

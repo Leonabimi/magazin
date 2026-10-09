@@ -62,7 +62,11 @@ which screens that person gets in the Staff portal (see §2).
 ![Owner products](docs/screenshots/04-owner-products.png)
 The catalog every client sees. Each card shows price, stock on hand, and
 units reserved against open orders. "Add product" / clicking a card opens
-the product form (SKU, category, price, VAT, par level, image).
+the product form (SKU, category, price, VAT, par level, image). **Import**
+loads a whole catalog from a CSV (Excel/Sheets, English or Spanish headers;
+checked first, all-or-nothing, `POST /products/import`), and **Export** writes
+the same columns. In the phone app, exports open the share sheet
+(`MagazinFiles` plugin).
 
 ### Orders
 ![Owner orders](docs/screenshots/05-owner-orders.png)
@@ -84,7 +88,10 @@ deliveries, and "Auto-assign routes" to batch-assign drivers.
 ![Owner invoices](docs/screenshots/07-owner-invoices.png)
 One invoice is generated automatically per order at the finance step.
 Tracks outstanding / overdue / collected totals and lets the Owner (or
-Finance staff) record a payment against each invoice.
+Finance staff) record a payment against each invoice. Each invoice has
+**Print / PDF**: a hidden iframe in browsers and the desktop app, and the native
+`MagazinPrint` plugin (Android print service / iOS print sheet) in the phone
+app. It also has **Email customer** (`mailto:`). The list exports to CSV.
 
 ### Analytics
 ![Owner analytics](docs/screenshots/08-owner-analytics.png)
@@ -105,8 +112,12 @@ Who did what, when — every mutation across the workspace.
 
 ### Workspace settings *(Owner-only)*
 ![Owner settings](docs/screenshots/11-owner-settings.png)
-Workspace-level configuration (company profile, billing, API keys —
-`adm.billing` / `adm.api` permissions).
+The supplier's company details: legal name, tax ID (NIF/VAT), address,
+phone, billing email, IBAN and an invoice footer. They head every invoice,
+on screen and printed, next to the customer's tax ID and address (Businesses
+→ edit). `GET/PATCH /workspace` (`routes/workspace.ts`). Editing needs
+`adm.billing`, and IBANs are checksum-validated. *(The screenshot predates
+the real screen.)*
 
 ---
 
@@ -237,16 +248,64 @@ app (`android/`, `ios/`). The full guide is [`docs/MOBILE.md`](docs/MOBILE.md). 
   `.only-wide`), with the role's next step as a full-width button.
 - **Sessions persist** (`session.ts`): the app opens into the workspace with
   the last-synced data, even offline, and **pull to refresh** reloads it.
+- **Open apps stay current** (`live.ts`): every 30 s the app asks `GET /pulse` for
+  a version stamp and reloads only when it changed. New orders waiting on this
+  person (by role) get a toast, a system notification when the window is in the
+  background, and an app-icon badge. Phones pause polling in the background.
+- **Closed apps get push notifications** (`backend/src/push.ts`, `src/native-push.ts`):
+  whoever acts next on an order is notified (Firebase on Android, APNs on iPhone),
+  in their phone's language. Tapping one opens the order. It is off until the server has
+  `FCM_SERVICE_ACCOUNT` / `APNS_*`; see `docs/MOBILE.md`.
+- **The shop's cart survives the app closing**, and the cart has a note for the supplier.
+  Staff see it on order cards and driver stops.
 - **Drivers can confirm deliveries without signal** (`outbox.ts`). The delivery
   waits on the phone and syncs with its real time when the connection is back.
 - **Native-only** (`native.ts`): edge-to-edge system bars, Android back
   closes the top sheet or drawer, haptics, splash screen.
 - **Server address** is set on the sign-in screen in the phone app
-  (`api.setServer`). Web builds call same-origin `/api`.
+  (`api.setServer`). Web builds call same-origin `/api`. In the Android
+  emulator, `localhost` is retried as `10.0.2.2`, the host computer.
 
 CI builds an installable APK on every push to `main`. On PRs it also runs
 the app on an **Android emulator** (`e2e/android-smoke.mjs`), driving the
 real WebView. Device screenshots are uploaded as an artifact.
+
+## 5. On computers — desktop app (Windows, macOS, Linux)
+
+`desktop/` wraps the same web build in Electron. The full guide is
+[`docs/DESKTOP.md`](docs/DESKTOP.md). In short:
+
+- `desktop/main.js` serves `desktop/web/` (a copy of `dist/`) from the secure scheme
+  `app://magazin/`, so the app opens offline. The backend's CORS always allows that origin.
+- `desktop/preload.cjs` exposes `window.magazinDesktop`. `isDesktop()` / `isApp()` in
+  `src/platform.ts` make the sign-in screen ask for the server, as on phones.
+- The window size is remembered, only one instance runs, and links open outside the app. The menu has
+  Ctrl/⌘+K, refresh and zoom.
+- CI (`.github/workflows/desktop.yml`) builds `.exe`, `.dmg`, `.AppImage` and `.deb`, and runs
+  `e2e/desktop-smoke.mjs` against the packaged Linux app under xvfb.
+
+## 6. Languages — Albanian (shqip) and English
+
+Customers are in Kosovo, so the app speaks Albanian and English. Screens write
+English and wrap it in `t()` from `src/i18n.ts` (`tr()` in `app.tsx`, where `t`
+is the tweaks object; `tn(n, "1 order", "{n} orders")` for counts). The
+Albanian is in `src/i18n-sq.ts`, keyed by the English text. A missing entry
+shows English.
+
+- The language follows the device until someone picks **Shqip / English** on
+  the sign-in screen (remembered per device).
+- Money and dates in Albanian are built into `format.ts` (`1.234,50 €`,
+  "6 tet 2026"), because not every web view ships Albanian locale data.
+- Activity-feed entries are stored in English by the server. `tMsg()` shows
+  them in Albanian through `SQ_ACTIVITY` patterns.
+- `node scripts/i18n-check.mjs` lists every `t()` text without Albanian. Run it
+  after adding UI text. Lint forbids naming a local variable `t`, because it
+  would hide the translator.
+- Kosovo specifics (VAT 18/8/0, NUI, EUR) live in `backend/src/countries.ts`.
+- Amounts use `eur()` / `eur0()` and times use `hm()` from `format.ts`. Never build `€` by
+  hand. Price fields use `DecimalInput` (`shared.tsx`), which accepts "16,80".
+- Search boxes use `matches()` from `format.ts`. It ignores case and accents ("uje"
+  finds "Ujë"), and every typed word may match a different field.
 
 ## Regenerating these screenshots
 

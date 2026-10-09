@@ -5,8 +5,10 @@ import api from '../../api.ts'
 import { Icon } from '../ui.tsx'
 import { BrandMark } from './shared.tsx'
 import { DEMO_MODE, sessionUser } from '../session.ts'
-import { isNative } from '../../platform.ts'
+import { isApp, nativePlatform } from '../../platform.ts'
 import { InstallButton } from '../app-chrome.tsx'
+import { t } from '../../i18n.ts'
+import { LangSwitch } from './lang-switch.tsx'
 
 // Real accounts in the seeded "Northwind Drinks" workspace (see e2e/report/SUMMARY.md).
 // One click signs in, so every role can be tested without copying passwords.
@@ -36,17 +38,22 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   const [email, setEmail] = React.useState(DEMO_MODE ? "owner@northwind.test" : "");
   const [password, setPassword] = React.useState(DEMO_MODE ? "NW-pass-2026" : "");
   const [mode, setMode] = React.useState("signin");
+  // Production servers create owners themselves (SIGNUP closed): no "Create workspace" tab.
+  const [signupOpen, setSignupOpen] = React.useState(true);
+  const checkSignup = React.useCallback(() => api.signupOpen().then(v => { setSignupOpen(v); if (!v) setMode("signin"); }), []);
+  React.useEffect(() => { checkSignup(); }, [checkSignup]);
   const [name, setName] = React.useState("");
   const [company, setCompany] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState(null);
   const [offline, setOffline] = React.useState(false);
-  // The phone app has no same-origin server, so it asks where the API lives.
-  const [serverOpen, setServerOpen] = React.useState(() => isNative() && api.base.startsWith("/"));
+  const [forgot, setForgot] = React.useState(false);
+  // The phone and desktop apps have no same-origin server, so they ask where the API lives.
+  const [serverOpen, setServerOpen] = React.useState(() => isApp() && api.base.startsWith("/"));
 
   // Picking a door pre-fills that door's demo account.
   const choosePortal = (p) => {
-    setPortal(p); setErr(null);
+    setPortal(p); setErr(null); setForgot(false);
     if (!DEMO_MODE) return;
     if (p === "client") {
       setEmail("client+c-005@nw.test"); setPassword("NWclient-2026");
@@ -80,7 +87,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
       // a real deployment says so and offers to check the server address.
       if (ex && ex.status === 0 && !DEMO_MODE) {
         setOffline(true);
-        setErr(navigator.onLine === false ? "You're offline. Connect to the internet and try again." : "Can't reach the Magazin server. Check your connection or the server address.");
+        setErr(navigator.onLine === false ? t("You're offline. Connect to the internet and try again.") : t("Can't reach the Magazin server. Check your connection or the server address."));
         return;
       }
       if (ex && ex.status === 0) {
@@ -99,7 +106,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
         }
         return;
       }
-      setErr(ex && ex.code === "UNAUTHORIZED" ? "Invalid email or password." : (ex.message || "Sign-in failed."));
+      setErr(ex && ex.code === "UNAUTHORIZED" ? t("Invalid email or password.") : ex?.code === "TOO_MANY_ATTEMPTS" ? t("Too many failed attempts. Try again in a few minutes.") : t(ex.message || "Sign-in failed."));
     } finally {
       setBusy(false);
     }
@@ -119,40 +126,36 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
           <BrandMark size={36} />
           <div>
             <div style={{ fontWeight: 650, fontSize: 18, letterSpacing: "-0.02em" }}>Magazin</div>
-            <div style={{ fontSize: 12, color: "var(--ink-3)" }}>Distribution OS</div>
+            <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{t("Distribution OS")}</div>
           </div>
         </div>
 
         <div className="login-hero">
-          <h1>One platform.<br/>Three doors.</h1>
-          <p>
-            Owners run the distribution business, staff handle approvals,
-            invoicing, picking and delivery, and clients order from their own
-            portal. Everyone works on the same live orders.
-          </p>
+          <h1>{t("One platform.")}<br/>{t("Three doors.")}</h1>
+          <p>{t("Owners run the distribution business, staff handle approvals, invoicing, picking and delivery, and clients order from their own portal. Everyone works on the same live orders.")}</p>
 
           <div className="login-portals login-portals-3">
             <button type="button" className={`portal-card ${portal === "owner" ? "sel" : ""}`} onClick={() => choosePortal("owner")}>
               <div className="portal-ic"><Icon name="company" size={18} /></div>
               <div>
-                <div className="portal-t">Owner</div>
-                <div className="portal-s">Run the OS</div>
+                <div className="portal-t">{t("Owner")}</div>
+                <div className="portal-s">{t("Run the business")}</div>
               </div>
               {portal === "owner" && <div className="portal-check"><Icon name="check" size={11} /></div>}
             </button>
             <button type="button" className={`portal-card ${portal === "staff" ? "sel" : ""}`} onClick={() => choosePortal("staff")}>
               <div className="portal-ic"><Icon name="users" size={18} /></div>
               <div>
-                <div className="portal-t">Staff</div>
-                <div className="portal-s">Finance, warehouse, driver…</div>
+                <div className="portal-t">{t("Staff")}</div>
+                <div className="portal-s">{t("Finance, warehouse, driver…")}</div>
               </div>
               {portal === "staff" && <div className="portal-check"><Icon name="check" size={11} /></div>}
             </button>
             <button type="button" className={`portal-card ${portal === "client" ? "sel" : ""}`} onClick={() => choosePortal("client")}>
               <div className="portal-ic"><Icon name="cart" size={18} /></div>
               <div>
-                <div className="portal-t">Client</div>
-                <div className="portal-s">Place &amp; track orders</div>
+                <div className="portal-t">{t("Client")}</div>
+                <div className="portal-s">{t("Place & track orders")}</div>
               </div>
               {portal === "client" && <div className="portal-check"><Icon name="check" size={11} /></div>}
             </button>
@@ -161,67 +164,85 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
           {onDemo && DEMO_MODE && (
             <button type="button" className="login-demo-btn" onClick={onDemo}>
               <span className="login-demo-play"><Icon name="play" size={12} /></span>
-              Watch the 60-second demo
-              <span className="login-demo-hint">no sign-in needed</span>
+              {t("Watch the 60-second demo")}
+              <span className="login-demo-hint">{t("no sign-in needed")}</span>
             </button>
           )}
         </div>
 
         <div className="login-foot">
           <span>© 2026 Magazin</span>
+          <LangSwitch />
         </div>
       </div>
 
       <div className="login-right">
+        <LangSwitch className="login-lang-m" />
         <div className="login-card">
-          {portal === "owner" ? (
+          {portal === "owner" && signupOpen ? (
             <div className="login-tabs">
-              <button aria-pressed={mode === "signin"} onClick={() => setMode("signin")}>Sign in</button>
-              <button aria-pressed={mode === "signup"} onClick={() => setMode("signup")}>Create workspace</button>
+              <button aria-pressed={mode === "signin"} onClick={() => setMode("signin")}>{t("Sign in")}</button>
+              <button aria-pressed={mode === "signup"} onClick={() => setMode("signup")}>{t("Create workspace")}</button>
             </div>
           ) : (
             <div className="login-tabs">
-              <button aria-pressed={true}>{portal === "staff" ? "Staff sign in" : "Client sign in"}</button>
+              <button aria-pressed={true}>{portal === "staff" ? t("Staff sign in") : portal === "client" ? t("Client sign in") : t("Sign in")}</button>
             </div>
           )}
 
           <div style={{ padding: "22px 26px 26px" }}>
             <div className="login-pill">
               <Icon name={portal === "client" ? "cart" : "bolt"} size={12} />
-              <span>{portal === "client" ? "Welcome back" : portal === "staff" ? "Your tasks are waiting" : (mode === "signin" ? "Welcome back" : "Set up your workspace")}</span>
+              <span>{portal === "client" ? t("Welcome back") : portal === "staff" ? t("Your tasks are waiting") : (mode === "signin" ? t("Welcome back") : t("Set up your workspace"))}</span>
             </div>
             <h2 className="login-title">
               {portal === "client"
-                ? "Sign in to order"
-                : portal === "staff" ? "Sign in as staff"
-                : (mode === "signin" ? "Sign in as Owner" : "Create your workspace")}
+                ? t("Sign in to order")
+                : portal === "staff" ? t("Sign in as staff")
+                : (mode === "signin" ? t("Sign in as Owner") : t("Create your workspace"))}
             </h2>
             <p className="login-sub">
               {portal === "client"
-                ? "Sign in with the login your supplier gave you to browse the catalog, place orders and track deliveries."
-                : portal === "staff" ? "Use the login your manager sent you. You'll see the tasks for your role."
+                ? t("Sign in with the login your supplier gave you to browse the catalog, place orders and track deliveries.")
+                : portal === "staff" ? t("Use the login your manager sent you. You'll see the tasks for your role.")
                 : (mode === "signin"
-                    ? "You'll start with an empty workspace — add your team, businesses you supply, and products as you go."
-                    : "Spin up a fresh workspace in seconds. You'll be the Owner and can invite anyone after.")}
+                    ? t("Run your orders, team, stock and invoices from one place.")
+                    : t("Set up a new workspace in seconds. You'll be the Owner, starting empty: add your team, the businesses you supply and your products as you go."))}
             </p>
 
               <form onSubmit={submit} className="login-form">
                 {portal === "owner" && mode === "signup" && (
                   <>
-                    <Field label="Full name" icon="user">
-                      <input value={name} onChange={e => setName(e.target.value)} placeholder="Anna Vidal" required />
+                    <Field label={t("Full name")} icon="user">
+                      <input value={name} onChange={e => setName(e.target.value)} placeholder="Arta Krasniqi" required />
                     </Field>
-                    <Field label="Company / workspace" icon="company">
-                      <input value={company} onChange={e => setCompany(e.target.value)} placeholder="Distribucions Vela SL" required />
+                    <Field label={t("Company / workspace")} icon="company">
+                      <input value={company} onChange={e => setCompany(e.target.value)} placeholder="Dardania Distribution SH.P.K." required />
                     </Field>
                   </>
                 )}
-                <Field label={portal === "client" ? "Contact email" : "Work email"} icon="user">
-                  <input type="email" value={email} onChange={e => setEmail(e.target.value)} required />
+                <Field label={portal === "client" ? t("Contact email") : t("Work email")} icon="user">
+                  <input type="email" autoComplete="username" inputMode="email" autoCapitalize="off" value={email} onChange={e => setEmail(e.target.value)} required />
                 </Field>
-                <Field label="Password" icon="settings">
-                  <input type="password" value={password} onChange={e => setPassword(e.target.value)} required />
+                <Field label={t("Password")} icon="lock">
+                  {portal === "owner" && mode === "signup"
+                    ? <input type="password" autoComplete="new-password" minLength={8} placeholder={t("At least 8 characters")} value={password} onChange={e => setPassword(e.target.value)} required />
+                    : <input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />}
                 </Field>
+                {!(portal === "owner" && mode === "signup") && (
+                  <div className="login-forgot">
+                    <button type="button" className="login-link" onClick={() => setForgot(f => !f)} aria-expanded={forgot}>{t("Forgot password?")}</button>
+                    {forgot && (
+                      <div className="login-forgot-help">
+                        {portal === "client"
+                          ? t("Ask your supplier to reset it — they can issue a new temporary password from Businesses → Portal logins.")
+                          : portal === "staff"
+                          ? t("Ask the workspace owner to reset it — they can issue a new temporary password from Team.")
+                          : t("Whoever runs your Magazin server can issue a new temporary password with: npm run reset-password -- your@email")}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {err && (
                   <div className="hint-box" style={{ borderColor: "var(--danger, #c0392b)" }}>
@@ -231,18 +252,18 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
                 )}
 
                 <button type="submit" className="btn-accent btn btn-lg login-cta" disabled={busy}>
-                  {busy ? "Signing in…" : portal === "client" ? "Enter client portal" : portal === "staff" ? "Enter your workspace" : (mode === "signin" ? "Continue to workspace" : "Create workspace")}
+                  {busy ? t("Signing in…") : portal === "client" ? t("Enter client portal") : portal === "staff" ? t("Enter your workspace") : (mode === "signin" ? t("Continue to workspace") : t("Create workspace"))}
                   <Icon name="chevron" size={14} />
                 </button>
 
               </form>
 
-              {(serverOpen || offline || isNative()) && <ServerSetting open={serverOpen || offline} setOpen={setServerOpen} />}
+              {(serverOpen || offline || isApp()) && <ServerSetting open={serverOpen || offline} setOpen={setServerOpen} onConnected={checkSignup} />}
               <InstallButton />
 
               {DEMO_MODE && !(portal === "owner" && mode === "signup") && (
                 <div className="login-demo-accts">
-                  <div className="login-demo-hd"><span>Demo accounts</span><small>one click to sign in</small></div>
+                  <div className="login-demo-hd"><span>{t("Demo accounts")}</span><small>{t("one click to sign in")}</small></div>
                   <div className="login-demo-list">
                     {DEMO_ACCOUNTS[portal].map(a => (
                       <button key={a.email} type="button" className="login-acct" disabled={busy} onClick={() => pickDemo(a)} aria-current={a.email === email || undefined}>
@@ -262,33 +283,46 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   );
 }
 
+// Addresses to try for what was typed: as written, then a computer's local
+// address on the Magazin port (3001) when none was given, and the Android
+// emulator's name for the host computer (10.0.2.2) instead of "localhost".
+function serverCandidates(input: string, android = nativePlatform() === "android"): string[] {
+  const s = input.trim().replace(/\/+$/, "");
+  const out = [s];
+  const local = /^(https?:\/\/)?(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/i.exec(s);
+  if (local) out.push(`${s}:3001`);
+  for (const c of [...out]) if (android && /^(https?:\/\/)?(localhost|127\.0\.0\.1)(:|$)/i.test(c)) out.push(c.replace(/localhost|127\.0\.0\.1/i, "10.0.2.2"));
+  return [...new Set(out)];
+}
+
 // Which Magazin server this app talks to — set once on a phone, then remembered.
-function ServerSetting({ open, setOpen }) {
+function ServerSetting({ open, setOpen, onConnected }) {
   const [value, setValue] = React.useState(api.base.startsWith("/") ? "" : api.base);
   const [state, setState] = React.useState<"idle" | "checking" | "ok" | "bad">("idle");
-  const host = api.base.startsWith("/") ? "this site" : api.base.replace(/^https?:\/\//, "");
+  const host = api.base.startsWith("/") ? t("this site") : api.base.replace(/^https?:\/\//, "");
   const save = async (e) => {
     e.preventDefault();
     setState("checking");
-    const good = await api.ping(value);
+    let good = "";
+    for (const c of serverCandidates(value)) if (await api.ping(c)) { good = c; break; }
     setState(good ? "ok" : "bad");
-    if (good) { api.setServer(value); setTimeout(() => setOpen(false), 600); }
+    if (good) { api.setServer(good); setValue(good); onConnected?.(); setTimeout(() => setOpen(false), 600); }
   };
   if (!open) return (
     <div className="login-server">
-      <Icon name="globe" size={12} /><span>Server: <b>{host}</b></span>
-      <button type="button" className="login-link" onClick={() => setOpen(true)}>Change</button>
+      <Icon name="globe" size={12} /><span>{t("Server:")} <b>{host}</b></span>
+      <button type="button" className="login-link" onClick={() => setOpen(true)}>{t("Change")}</button>
     </div>
   );
   return (
     <form className="login-server login-server-open" onSubmit={save}>
-      <div className="login-server-hd"><Icon name="globe" size={13} /><b>Server address</b><small>from your supplier or IT</small></div>
+      <div className="login-server-hd"><Icon name="globe" size={13} /><b>{t("Server address")}</b><small>{t("from your supplier or IT")}</small></div>
       <div className="login-server-row">
         <input value={value} onChange={e => { setValue(e.target.value); setState("idle"); }} placeholder="magazin.yourcompany.com" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} required />
-        <button type="submit" className="btn" disabled={state === "checking"}>{state === "checking" ? "Checking…" : "Connect"}</button>
+        <button type="submit" className="btn" disabled={state === "checking"}>{state === "checking" ? t("Checking…") : t("Connect")}</button>
       </div>
-      {state === "bad" && <div className="login-server-msg bad">No Magazin server answered at that address.</div>}
-      {state === "ok" && <div className="login-server-msg ok"><Icon name="check" size={11} /> Connected</div>}
+      {state === "bad" && <div className="login-server-msg bad">{t("No Magazin server answered at that address.")}</div>}
+      {state === "ok" && <div className="login-server-msg ok"><Icon name="check" size={11} /> {t("Connected")}</div>}
     </form>
   );
 }

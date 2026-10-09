@@ -65,6 +65,7 @@ const Icon = ({ name, size = 16, stroke = 1.5, className = "" }: IconProps) => {
     company:  <><path d="M3 21V8l9-5 9 5v13"/><path d="M9 21V12h6v9"/></>,
     history:  <><path d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8"/><path d="M3 4v4h4"/><path d="M12 7v5l3 2"/></>,
     edit:     <><path d="M4 20h4l11-11-4-4L4 16z"/><path d="M14 5l5 5"/></>,
+    trash:    <><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13a1 1 0 001 1h8a1 1 0 001-1l1-13"/><path d="M9 7V4h6v3"/></>,
   };
   return <svg {...props}>{P[name] || P.box}</svg>;
 };
@@ -90,7 +91,7 @@ const Pipeline = ({ stage }: { stage: string }) => {
     <div className="pipe">
       {STAGES.map((s, i) => (
         <div key={s.id} className={`pipe-step ${i < idx ? "done" : ""} ${i === idx ? "active" : ""}`}>
-          {s.label.split(" ")[0]}
+          {s.short}
         </div>
       ))}
     </div>

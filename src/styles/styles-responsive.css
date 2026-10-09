@@ -410,3 +410,34 @@ img, svg, video { max-width: 100%; }
   .sidebar, .port-side { background: var(--bg, #F3F4F8) !important; }
   .shell[data-nav="open"] .sidebar, .port-shell[data-nav="open"] .port-side { box-shadow: var(--sh-lg, 0 20px 60px rgba(0,0,0,.25)) !important; }
 }
+
+.login-forgot { margin-top: -4px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.login-forgot .login-link { margin-left: 0; font-size: 12.5px; padding: 2px 0; }
+.login-forgot-help {
+  align-self: stretch; font-size: 12.5px; line-height: 1.5; color: var(--ink-2);
+  padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.login-link.danger-link { color: var(--danger); font-size: 12.5px; }
+
+/* Workspace settings */
+.settings-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.settings-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.settings-col .od-section { display: flex; flex-direction: column; gap: 10px; }
+.settings-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.settings-preview { position: sticky; top: 12px; }
+.settings-inv { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
+.settings-inv b { font-size: 15px; color: var(--ink); }
+.settings-inv small { color: var(--ink-3); margin-top: 6px; white-space: pre-line; }
+@media (max-width: 900px) { .settings-grid { grid-template-columns: 1fr; } .settings-preview { position: static; } }
+@media (max-width: 640px) { .settings-pair { grid-template-columns: 1fr; } }
+.inv-doc-party { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; font-size: 12px; color: var(--ink-3); line-height: 1.45; }
+.import-pick { justify-content: center; height: 44px; border-style: dashed !important; cursor: pointer; }
+.import-errors { margin: 6px 0 0; padding-left: 18px; max-height: 180px; overflow: auto; }
+
+/* Language switch (Shqip / English) */
+.lang-switch { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.lang-switch button { border: 0; background: none; font: inherit; font-size: 12px; font-weight: 550; color: var(--ink-3); padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+.lang-switch button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--sh-xs, 0 1px 2px rgba(16,24,40,.08)); }
+.login-foot { display: flex; align-items: center; gap: 12px; }
+.login-lang-m { display: none; }
+@media (max-width: 1100px) { .login-lang-m { display: inline-flex; align-self: flex-end; margin: 0 0 10px; } }

@@ -5,22 +5,11 @@ import api from '../api.ts'
 import type { Order } from '../api.ts'
 import { ROLE_OPTIONS, SEED_CLIENTS, SEED_EMPLOYEES, SEED_ORDERS, SEED_PRODUCTS, applyOrderTransition } from './data.tsx'
 import { ActivityFeedDrawer, CommandPalette, WeeklyRecap } from './improvements.tsx'
-import { AnalyticsScreen } from './screens/analytics.tsx'
-import { BusinessesScreen } from './screens/businesses.tsx'
-import { ClientPortal } from './screens/client-portal.tsx'
-import { DeliveriesScreen } from './screens/deliveries.tsx'
-import { DemoTour } from './screens/demo-tour.tsx'
-import { EmployeeShell } from './screens/employee-shell.tsx'
-import { EmployeesScreen } from './screens/employees.tsx'
-import { InvoicesScreen } from './screens/invoices.tsx'
 import { LoginScreen } from './screens/login.tsx'
 import { OrderDetail } from './screens/order-detail.tsx'
-import { PermissionsScreen } from './screens/permissions.tsx'
-import { ProductsScreen } from './screens/products.tsx'
-import { AuditLogScreen } from './screens/audit.tsx'
 import { ChangePasswordModal } from './screens/account.tsx'
 import { OrderCards } from './screens/order-cards.tsx'
-import { delta, displayName, eur, eur0, fmtDate, int } from './format.ts'
+import { delta, displayName, eur, eur0, fmtDate, hm, int, matches, pct1 } from './format.ts'
 import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox, TabBar } from './screens/shared.tsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
 import { useTweaks } from './use-tweaks.ts'
@@ -28,6 +17,28 @@ import { Avatar, Icon, Pill } from './ui.tsx'
 import { claude, current, mzApp, registerCommandPalette, toast } from './runtime.ts'
 import { DEMO_MODE, cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
 import type { SessionUser } from './session.ts'
+import { modKey } from '../platform.ts'
+import { setCountryFrom } from './country.ts'
+import { monthYear } from './format.ts'
+import { t as tr, tMsg, tn } from '../i18n.ts'
+import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
+import { lazyScreen, preload } from './lazy.ts'
+import { forgetPush, setupPush, useOrderFromPush } from '../native-push.ts'
+
+// Each portal and owner screen loads on first use (see lazy.ts).
+const ClientPortal = lazyScreen(() => import('./screens/client-portal.tsx'), 'ClientPortal')
+const EmployeeShell = lazyScreen(() => import('./screens/employee-shell.tsx'), 'EmployeeShell')
+const AnalyticsScreen = lazyScreen(() => import('./screens/analytics.tsx'), 'AnalyticsScreen')
+const BusinessesScreen = lazyScreen(() => import('./screens/businesses.tsx'), 'BusinessesScreen')
+const DeliveriesScreen = lazyScreen(() => import('./screens/deliveries.tsx'), 'DeliveriesScreen')
+const DemoTour = lazyScreen(() => import('./screens/demo-tour.tsx'), 'DemoTour')
+const EmployeesScreen = lazyScreen(() => import('./screens/employees.tsx'), 'EmployeesScreen')
+const InvoicesScreen = lazyScreen(() => import('./screens/invoices.tsx'), 'InvoicesScreen')
+const PermissionsScreen = lazyScreen(() => import('./screens/permissions.tsx'), 'PermissionsScreen')
+const ProductsScreen = lazyScreen(() => import('./screens/products.tsx'), 'ProductsScreen')
+const AuditLogScreen = lazyScreen(() => import('./screens/audit.tsx'), 'AuditLogScreen')
+const WorkspaceSettingsScreen = lazyScreen(() => import('./screens/settings.tsx'), 'WorkspaceSettingsScreen')
+const OWNER_SCREENS = [AnalyticsScreen, BusinessesScreen, DeliveriesScreen, EmployeesScreen, InvoicesScreen, PermissionsScreen, ProductsScreen, AuditLogScreen, WorkspaceSettingsScreen]
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   "dark": false,
@@ -40,9 +51,9 @@ const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
 // Shown for the moment it takes to restore a saved session.
 function BootSplash() {
   return (
-    <div className="boot-splash" role="status" aria-label="Loading Magazin">
+    <div className="boot-splash" role="status" aria-label={tr("Loading Magazin")}>
       <BrandMark size={52} />
-      <div className="boot-word">Magazin</div>
+      <div className="boot-word">{tr("Magazin")}</div>
       <div className="boot-bar"><span /></div>
     </div>
   );
@@ -106,23 +117,28 @@ function App() {
   // and expose a reload() so any screen's mutation handler can refetch after a
   // write. Offline/demo sign-ins keep the seed data and a no-op reload.
   const live = !!(user && user.live);
+  const ordersRef = React.useRef(orders);
+  React.useEffect(() => { ordersRef.current = orders; });
   const reload = React.useCallback(async () => {
     if (!live) return;
     const ROLE_COLOR = { manager: ROLE_OPTIONS?.[0]?.color, finance: ROLE_OPTIONS?.[1]?.color, warehouse: ROLE_OPTIONS?.[2]?.color, driver: ROLE_OPTIONS?.[3]?.color };
     const fmtJoined = (iso: string | null | undefined) => {
       if (!iso) return "";
       const d = new Date(iso);
-      return isNaN(d.getTime()) ? "" : d.toLocaleDateString([], { month: "short", year: "numeric" });
+      return isNaN(d.getTime()) ? "" : monthYear(d);
     };
     // Each fresh list is shown and also saved on the device for offline opens.
     const keep = <T,>(kind: string, set: (v: T) => void) => (v: T) => { cachePut(user.email, kind, v); set(v); };
+    let fresh: Order[] | null = null;
     await Promise.all([
       // Drivers have no inv.view grant; /products would 403 for them.
       (user.type === "owner" || user.permissions?.includes("inv.view")
         ? api.products().then(keep("products", setProducts)).catch(() => {})
         : Promise.resolve()),
       api.businesses().then(keep("businesses", setBusinesses)).catch(() => {}),
-      api.orders().then(keep("orders", setOrders)).catch(() => {}),
+      // Only what changed since the last reload (see api.syncOrders).
+      api.syncOrders(live && ordersRef.current.every(o => "apiId" in o) ? ordersRef.current as Order[] : null)
+        .then(o => { fresh = o; if (o !== ordersRef.current) keep("orders", setOrders)(o); }).catch(() => {}),
       (user.type === "client" ? Promise.resolve() :
         api.team().then(rows => keep("employees", setEmployees)(
           rows.filter(m => m.member_type === "employee" && m.status !== "disabled").map(m => ({
@@ -137,7 +153,30 @@ function App() {
         ? api.invoices().then(keep("invoices", setInvoices)).catch(() => {})
         : Promise.resolve()),
     ]);
+    return fresh;
   }, [live, user]);
+
+  // Keep an open app current (GET /pulse every 30 s) and announce new work for
+  // this person: toast, system notification in the background, icon badge.
+  React.useEffect(() => {
+    if (!live) return;
+    askForNotifications();
+    return startLivePolling(async () => {
+      const before = ordersRef.current;
+      const after = await reload();
+      if (after) announce(user, before, after);
+    });
+  }, [live, reload, user]);
+  // Notifications with the app closed (phone app, when the server has push keys).
+  React.useEffect(() => { if (live) setupPush(user); }, [live, user]);
+  // A tapped notification on the owner's phone: go to Orders, which opens it.
+  React.useEffect(() => {
+    const toOrders = () => setRoute("orders");
+    window.addEventListener("mz:open-order", toOrders);
+    return () => window.removeEventListener("mz:open-order", toOrders);
+  }, []);
+  const waiting = needsMe(user, orders).length;
+  React.useEffect(() => { setBadge(live ? waiting : 0); }, [live, waiting]);
 
   // Back from the background (phone app or a long-hidden tab) → pull fresh data.
   React.useEffect(() => {
@@ -145,14 +184,15 @@ function App() {
     let hiddenAt = 0;
     const onVis = () => {
       if (document.hidden) hiddenAt = Date.now();
-      else if (hiddenAt && Date.now() - hiddenAt > 60000) reload();
+      else if (hiddenAt && Date.now() - hiddenAt > 60000) { reload(); setupPush(user); }
     };
     document.addEventListener("visibilitychange", onVis);
     return () => document.removeEventListener("visibilitychange", onVis);
-  }, [live, reload]);
+  }, [live, reload, user]);
 
   React.useEffect(() => {
     mzApp.current = { get live() { return live; }, reload, user };
+    setCountryFrom(user);
     if (live) reload();
     return () => { if (mzApp.current && mzApp.current.reload === reload) delete mzApp.current; };
   }, [live, reload, user]);
@@ -174,6 +214,14 @@ function App() {
     }
   }, [t.dark, t.density, t.accent]);
 
+  // Fetch this person's screens in the background, so they open instantly
+  // and the installed web app has them offline.
+  const userType = user?.type;
+  React.useEffect(() => {
+    if (userType === "client") preload(ClientPortal);
+    else if (userType === "staff") preload(EmployeeShell);
+    else if (userType) preload(...OWNER_SCREENS);
+  }, [userType]);
   React.useEffect(() => { current.CLIENTS = businesses; current.PRODUCTS = products; current.ORDERS = orders; }, [businesses, products, orders]);
 
   // Guided demo — signs in as the demo owner (live if reachable, else offline)
@@ -193,6 +241,7 @@ function App() {
 
   // Sign-out forgets the token and this user's data, then returns to sign-in.
   function signOut() {
+    forgetPush();   // reads the session token before logout() clears it
     api.logout();
     clearSession();
     setEmployees(SEED_EMPLOYEES || []); setBusinesses(SEED_CLIENTS || []); setProducts(SEED_PRODUCTS || []);
@@ -200,65 +249,83 @@ function App() {
     setUser(null);
   }
 
+  // The server ended this session (see api.request) — sign out once, and say why.
+  React.useEffect(() => {
+    const onEnded = (e: Event) => {
+      if (!api.token) return;
+      const d = (e as CustomEvent<string | { message: string; kind: "ok" | "danger" }>).detail;
+      const msg = typeof d === "string" ? d : d?.message;
+      toast(tr(msg || "Your session ended — sign in again"), { kind: typeof d === "object" && d?.kind ? d.kind : "danger" });
+      signOut();
+    };
+    window.addEventListener("mz:session-ended", onEnded);
+    return () => window.removeEventListener("mz:session-ended", onEnded);
+  });
+
   if (booting && !user) return <BootSplash />;
 
   if (!user) {
     return (<>
       <LoginScreen onLogin={setUser} onDemo={startDemo} businesses={businesses} employees={employees} />
       <TweaksPanel>
-        <TweakSection label="Appearance" />
-        <TweakToggle label="Dark mode" value={t.dark} onChange={v => setTweak("dark", v)} />
-        <TweakColor  label="Accent" value={t.accent} options={["#B8541C","#2E5BB8","#2F7A3D","#6E3FB8"]} onChange={v => setTweak("accent", v)} />
+        <TweakSection label={tr("Appearance")} />
+        <TweakToggle label={tr("Dark mode")} value={t.dark} onChange={v => setTweak("dark", v)} />
+        <TweakColor  label={tr("Accent")} value={t.accent} options={["#B8541C","#2E5BB8","#2F7A3D","#6E3FB8"]} onChange={v => setTweak("accent", v)} />
       </TweaksPanel>
     </>);
   }
 
   if (user.type === "staff") {
     return (<>
-      <EmployeeShell user={user} orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} onSignOut={signOut} />
+      <React.Suspense fallback={<BootSplash />}>
+        <EmployeeShell user={user} orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} onSignOut={signOut} />
+      </React.Suspense>
       <TweaksPanel>
-        <TweakSection label="Appearance" />
-        <TweakToggle label="Dark mode" value={t.dark} onChange={v => setTweak("dark", v)} />
-        <TweakColor  label="Accent" value={t.accent} options={["#B8541C","#2E5BB8","#2F7A3D","#6E3FB8"]} onChange={v => setTweak("accent", v)} />
-        <TweakButton label="Sign out" onClick={signOut} />
+        <TweakSection label={tr("Appearance")} />
+        <TweakToggle label={tr("Dark mode")} value={t.dark} onChange={v => setTweak("dark", v)} />
+        <TweakColor  label={tr("Accent")} value={t.accent} options={["#B8541C","#2E5BB8","#2F7A3D","#6E3FB8"]} onChange={v => setTweak("accent", v)} />
+        <TweakButton label={tr("Sign out")} onClick={signOut} />
       </TweaksPanel>
     </>);
   }
 
   if (user.type === "client") {
     return (<>
-      <ClientPortal
-        user={user}
-        businesses={businesses}
-        setBusinesses={setBusinesses}
-        products={products}
-        setProducts={setProducts}
-        orders={orders}
-        setOrders={setOrders}
-        onSignOut={signOut}
-      />
+      <React.Suspense fallback={<BootSplash />}>
+        <ClientPortal
+          user={user}
+          businesses={businesses}
+          setBusinesses={setBusinesses}
+          products={products}
+          setProducts={setProducts}
+          orders={orders}
+          setOrders={setOrders}
+          onSignOut={signOut}
+        />
+      </React.Suspense>
       <TweaksPanel>
-        <TweakSection label="Appearance" />
-        <TweakToggle label="Dark mode" value={t.dark} onChange={v => setTweak("dark", v)} />
-        <TweakColor  label="Accent" value={t.accent} options={["#B8541C","#2E5BB8","#2F7A3D","#6E3FB8"]} onChange={v => setTweak("accent", v)} />
-        <TweakButton label="Sign out" onClick={signOut} />
+        <TweakSection label={tr("Appearance")} />
+        <TweakToggle label={tr("Dark mode")} value={t.dark} onChange={v => setTweak("dark", v)} />
+        <TweakColor  label={tr("Accent")} value={t.accent} options={["#B8541C","#2E5BB8","#2F7A3D","#6E3FB8"]} onChange={v => setTweak("accent", v)} />
+        <TweakButton label={tr("Sign out")} onClick={signOut} />
       </TweaksPanel>
     </>);
   }
 
   const NAV = [
-    { id: "dashboard", label: "Dashboard",  icon: "grid" },
-    { id: "businesses",label: "Businesses", icon: "company", badge: businesses.length || null },
-    { id: "employees", label: "Team",       icon: "users", badge: employees.length || null },
-    { id: "inventory", label: "Products",   icon: "boxes", badge: products.length || null },
-    { id: "orders",    label: "Orders",     icon: "cart", badge: orders.length || null },
-    { id: "deliveries",label: "Dispatch",   icon: "truck" },
-    { id: "invoices",  label: "Invoices",   icon: "invoice" },
-    { id: "analytics", label: "Analytics",  icon: "chart" },
+    { id: "dashboard", label: tr("Dashboard"),  icon: "grid" },
+    { id: "businesses",label: tr("Businesses"), icon: "company", badge: businesses.length || null },
+    { id: "employees", label: tr("Team"),       icon: "users", badge: employees.length || null },
+    { id: "inventory", label: tr("Products"),   icon: "boxes", badge: products.length || null },
+    { id: "orders",    label: tr("Orders"),     icon: "cart", badge: orders.length || null },
+    { id: "deliveries",label: tr("Dispatch"),   icon: "truck" },
+    { id: "invoices",  label: tr("Invoices"),   icon: "invoice" },
+    { id: "analytics", label: tr("Analytics"),  icon: "chart" },
   ];
   const NAV2 = [
-    { id: "permissions", label: "Roles & permissions", icon: "settings" },
-    { id: "audit",       label: "Audit log",           icon: "history" },
+    { id: "permissions", label: tr("Roles & permissions"), icon: "lock" },
+    { id: "audit",       label: tr("Audit log"),           icon: "history" },
+    { id: "settings",    label: tr("Workspace settings"),  icon: "settings" },
   ];
   const routeLabel = ([...NAV, ...NAV2].find(n => n.id === route))?.label || "Dashboard";
 
@@ -267,14 +334,14 @@ function App() {
       <aside className="sidebar">
         <div className="sb-brand">
           <BrandMark size={30} />
-          <div className="sb-name">Magazin</div>
+          <div className="sb-name">{tr("Magazin")}</div>
         </div>
 
         <div className="sb-org">
           <div className="av">{(user.company[0] + (user.company.split(" ")[1]?.[0] || "")).toUpperCase()}</div>
           <div className="sb-org-meta">
             <b>{user.company}</b>
-            <small>Owner workspace</small>
+            <small>{tr("Owner workspace")}</small>
           </div>
           <Icon name="chevDown" size={14} />
         </div>
@@ -287,7 +354,7 @@ function App() {
               {n.badge ? <span className="badge">{n.badge}</span> : null}
             </div>
           ))}
-          <div className="sb-section">Owner</div>
+          <div className="sb-section">{tr("Owner")}</div>
           {NAV2.map(n => (
             <div key={n.id} className="sb-item owner-item" aria-current={route === n.id ? "page" : undefined} onClick={() => go(n.id)}>
               <Icon name={n.icon} size={15} />
@@ -301,16 +368,16 @@ function App() {
           <div className="sb-user-av" style={{ background: "linear-gradient(135deg, #2E3B6B, #6B7AB8)" }}>{user.name.split(" ").map(s => s[0]).slice(0,2).join("")}</div>
           <div className="sb-user-meta">
             <b>{user.name}</b>
-            <small>Owner · Super admin</small>
+            <small>{tr("Owner · Super admin")}</small>
           </div>
-          {live && <button className="iconbtn" onClick={() => { setPwOpen(true); setNavOpen(false); }} aria-label="Change password" title="Change password"><Icon name="lock" size={13} /></button>}
-          <button className="iconbtn" onClick={signOut} aria-label="Sign out" title="Sign out"><Icon name="return" size={13} /></button>
+          {live && <button className="iconbtn" onClick={() => { setPwOpen(true); setNavOpen(false); }} aria-label={tr("Change password")} title={tr("Change password")}><Icon name="lock" size={13} /></button>}
+          <button className="iconbtn" onClick={signOut} aria-label={tr("Sign out")} title={tr("Sign out")}><Icon name="return" size={13} /></button>
         </div>
       </aside>
 
       <main className="main">
         <div className="topbar">
-          <button className="iconbtn topbar-menu" onClick={() => setNavOpen(true)} aria-label="Open menu"><Icon name="menu" size={18} /></button>
+          <button className="iconbtn topbar-menu" onClick={() => setNavOpen(true)} aria-label={tr("Open menu")}><Icon name="menu" size={18} /></button>
           <div className="crumb">
             <Icon name="company" size={13} />
             <span>{user.company}</span>
@@ -318,17 +385,18 @@ function App() {
             <b>{routeLabel}</b>
           </div>
           <div className="topbar-spacer" />
-          <div className="search" onClick={() => setCmdOpen(true)} role="button" title="Search (⌘K)">
+          <div className="search" onClick={() => setCmdOpen(true)} role="button" title={`Search (${modKey()}K)`}>
             <Icon name="search" size={13} />
-            <input placeholder="Search orders, businesses, SKUs…" readOnly style={{ cursor: "pointer" }} />
-            <span className="kbd">⌘K</span>
+            <input placeholder={tr("Search orders, businesses, SKUs…")} readOnly style={{ cursor: "pointer" }} />
+            <span className="kbd">{modKey()}K</span>
           </div>
-          <button className="iconbtn" onClick={() => setRecapOpen(true)} title="Weekly recap" aria-label="Weekly recap"><Icon name="chart" size={14} /></button>
-          <button className="iconbtn" onClick={() => setActOpen(true)} title="Activity feed" aria-label="Activity feed"><Icon name="history" size={14} /></button>
-          <button className="iconbtn" onClick={() => setAiOpen(true)} title="Assistant" aria-label="Assistant"><Icon name="sparkle" size={14} /></button>
+          <button className="iconbtn" onClick={() => setRecapOpen(true)} title={tr("Weekly recap")} aria-label={tr("Weekly recap")}><Icon name="chart" size={14} /></button>
+          <button className="iconbtn" onClick={() => setActOpen(true)} title={tr("Activity feed")} aria-label={tr("Activity feed")}><Icon name="history" size={14} /></button>
+          <button className="iconbtn" onClick={() => setAiOpen(true)} title={tr("Assistant")} aria-label={tr("Assistant")}><Icon name="sparkle" size={14} /></button>
         </div>
 
         <div className="page">
+          <React.Suspense fallback={<div className="page-loading" aria-busy="true" />}>
           {route === "dashboard"  && <OwnerDashboard isLive={live} user={user} businesses={businesses} employees={employees} products={products} orders={orders} invoices={invoices} onNav={setRoute} />}
           {route === "businesses" && <BusinessesScreen businesses={businesses} setBusinesses={setBusinesses} />}
           {route === "employees"  && <EmployeesScreen employees={employees} setEmployees={setEmployees} />}
@@ -339,12 +407,14 @@ function App() {
           {route === "analytics"  && <AnalyticsScreen orders={orders} products={products} businesses={businesses} />}
           {route === "permissions" && <PermissionsScreen onNav={setRoute} />}
           {route === "audit" && <AuditLogScreen />}
+          {route === "settings" && <WorkspaceSettingsScreen live={live} onSaved={w => setUser({ ...user, company: w.name, companyAddress: w.address || "", country: w.country, vatRates: w.vatRates, standardVat: w.standardVat, taxIdLabel: w.taxIdLabel })} />}
+          </React.Suspense>
         </div>
       </main>
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
       <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
       <TabBar
-        items={["dashboard", "orders", "deliveries", "inventory", "businesses"].map(id => NAV.find(n => n.id === id)).map(n => ({ ...n, short: n.id === "dashboard" ? "Home" : n.label, badge: n.id === "orders" ? orders.filter(o => o.stage === "pending").length || null : null }))}
+        items={["dashboard", "orders", "deliveries", "inventory", "businesses"].map(id => NAV.find(n => n.id === id)).map(n => ({ ...n, short: n.id === "dashboard" ? tr("Home") : n.label, badge: n.id === "orders" ? orders.filter(o => o.stage === "pending").length || null : null }))}
         badges={["orders"]} active={route} onSelect={go} onMore={() => setNavOpen(true)} max={4} />
 
       {/* Canned replies unless the host provides window.claude — demo builds only. */}
@@ -353,42 +423,44 @@ function App() {
       <ActivityFeedDrawer open={actOpen} onClose={() => setActOpen(false)} />
       <WeeklyRecap open={recapOpen} onClose={() => setRecapOpen(false)} businesses={businesses} products={products} orders={orders} />
 
-      {user.tour && (
-        <DemoTour
-          route={route}
-          setRoute={setRoute}
-          onExit={signOut}
-          onEnter={() => setUserState(u => ({ ...u, tour: false }))}
-        />
-      )}
+      <React.Suspense fallback={null}>
+        {user.tour && (
+          <DemoTour
+            route={route}
+            setRoute={setRoute}
+            onExit={signOut}
+            onEnter={() => setUserState(u => ({ ...u, tour: false }))}
+          />
+        )}
+      </React.Suspense>
 
       <TweaksPanel>
-        <TweakSection label="Appearance" />
-        <TweakToggle label="Dark mode" value={t.dark} onChange={v => setTweak("dark", v)} />
-        <TweakRadio  label="Density" value={t.density} options={["compact","regular","comfy"]} onChange={v => setTweak("density", v)} />
-        <TweakColor  label="Accent" value={t.accent} options={["#B8541C","#2E5BB8","#2F7A3D","#6E3FB8"]} onChange={v => setTweak("accent", v)} />
-        <TweakRadio  label="Sidebar" value={t.sidebar} options={["wide","narrow"]} onChange={v => setTweak("sidebar", v)} />
-        <TweakSection label="Workspace" />
-        <TweakToggle label="AI assistant" value={t.showAI} onChange={v => setTweak("showAI", v)} />
-        <TweakButton label="Sign out" onClick={signOut} />
+        <TweakSection label={tr("Appearance")} />
+        <TweakToggle label={tr("Dark mode")} value={t.dark} onChange={v => setTweak("dark", v)} />
+        <TweakRadio  label={tr("Density")} value={t.density} options={["compact","regular","comfy"]} onChange={v => setTweak("density", v)} />
+        <TweakColor  label={tr("Accent")} value={t.accent} options={["#B8541C","#2E5BB8","#2F7A3D","#6E3FB8"]} onChange={v => setTweak("accent", v)} />
+        <TweakRadio  label={tr("Sidebar")} value={t.sidebar} options={["wide","narrow"]} onChange={v => setTweak("sidebar", v)} />
+        <TweakSection label={tr("Workspace")} />
+        <TweakToggle label={tr("AI assistant")} value={t.showAI} onChange={v => setTweak("showAI", v)} />
+        <TweakButton label={tr("Sign out")} onClick={signOut} />
       </TweaksPanel>
     </div>
   );
 }
 
 const SAVED_VIEWS = [
-  { id: "all", label: "All", fn: () => true },
-  { id: "pending", label: "Awaiting approval", fn: o => o.stage === "pending" },
-  { id: "high", label: "High priority", fn: o => o.priority === "High" },
-  { id: "in-flight", label: "In flight", fn: o => ["approved","picking","delivery"].includes(o.stage) },
-  { id: "delivered", label: "Delivered", fn: o => o.stage === "delivered" },
+  { id: "all", label: tr("All"), fn: () => true },
+  { id: "pending", label: tr("Awaiting approval"), fn: o => o.stage === "pending" },
+  { id: "high", label: tr("High priority"), fn: o => o.priority === "High" },
+  { id: "in-flight", label: tr("In flight"), fn: o => ["approved","picking","delivery"].includes(o.stage) },
+  { id: "delivered", label: tr("Delivered"), fn: o => o.stage === "delivered" },
 ];
 
-const NEXT_ACTION = { pending: "Approve", approved: "Generate invoice", picking: "Mark picked", delivery: "Confirm delivery" };
+const NEXT_ACTION = { pending: tr("Approve"), approved: tr("Generate invoice"), picking: tr("Mark picked"), delivery: tr("Confirm delivery") };
 const STAGE_ORDER = ["pending", "approved", "picking", "delivery", "delivered"];
-const STAGE_NAME = { pending: "Pending", approved: "Approved", picking: "Picking", delivery: "Out for delivery", delivered: "Delivered", cancelled: "Cancelled" };
+const STAGE_NAME = { pending: tr("Pending"), approved: tr("Approved"), picking: tr("Picking"), delivery: tr("Out for delivery"), delivered: tr("Delivered"), cancelled: tr("Cancelled") };
 function StageDots({ stage }: { stage: string }) {
-  if (stage === "cancelled") return <Pill kind="danger">Cancelled</Pill>;
+  if (stage === "cancelled") return <Pill kind="danger">{tr("Cancelled")}</Pill>;
   const idx = STAGE_ORDER.indexOf(stage);
   return (
     <span className="stage-dots" title={STAGE_NAME[stage]}>
@@ -404,6 +476,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
   const [biz, setBiz] = React.useState("all");
   const [sel, setSel] = React.useState(new Set());
   const [openOrder, setOpenOrder] = React.useState(null);
+  useOrderFromPush(orders, setOpenOrder);
   const fn = SAVED_VIEWS.find(v => v.id === view)?.fn || (() => true);
   const visible = orders.filter(fn);
 
@@ -414,8 +487,8 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
     if (mzApp.current?.live) {
       const order = orders.find(o => o.id === id);
       if (!order) return;
-      try { await api.advanceOrder(order, proof); await mzApp.current.reload(); toast(`${order.id} moved to the next step`, { kind: "ok" }); }
-      catch (ex) { toast(ex.message || "Advance failed", { kind: "danger" }); }
+      try { await api.advanceOrder(order, proof); await mzApp.current.reload(); toast(tr("{code} moved to the next step", { code: order.id }), { kind: "ok" }); }
+      catch (ex) { toast(tr(ex.message || "Could not move the order on"), { kind: "danger" }); }
       return;
     }
     setOrders(prev => prev.map(o => {
@@ -428,8 +501,8 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
     const order = orders.find(o => o.id === id);
     if (!order) return;
     if (mzApp.current?.live) {
-      try { await api.cancel(order.apiId, "cancelled by owner"); await mzApp.current.reload(); toast(`${order.id} cancelled`, { kind: "warn" }); }
-      catch (ex) { toast(ex.message || "Cancel failed", { kind: "danger" }); }
+      try { await api.cancel(order.apiId, "cancelled by owner"); await mzApp.current.reload(); toast(tr("{code} cancelled", { code: order.id }), { kind: "warn" }); }
+      catch (ex) { toast(tr(ex.message || "Could not cancel the order"), { kind: "danger" }); }
       setOpenOrder(null);
       return;
     }
@@ -445,39 +518,39 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
     advanceable.forEach(advance);
     const skipped = sel.size - advanceable.length;
     toast(
-      `${advanceable.length} order${advanceable.length === 1 ? "" : "s"} advanced` +
-      (skipped ? ` · ${skipped} skipped (already closed)` : ""),
+      tn(advanceable.length, "1 order moved on", "{n} orders moved on") +
+      (skipped ? ` · ${tr("{n} skipped (already closed)", { n: skipped })}` : ""),
       { kind: advanceable.length ? "ok" : "info" }
     );
     setSel(new Set());
   };
 
-  if (orders.length === 0) return <SoftEmpty title="Orders" body="When a client places an order from the portal it'll appear here." icon="cart" />;
+  if (orders.length === 0) return <SoftEmpty title={tr("Orders")} body={tr("When a client places an order from the portal it'll appear here.")} icon="cart" />;
 
   const ql = q.trim().toLowerCase();
   const bizNames = [...new Set<string>(orders.map(o => o.client.name))].sort((x, y) => x.localeCompare(y));
   const rows = visible
     .filter(o => biz === "all" || o.client.name === biz)
-    .filter(o => !ql || o.id.toLowerCase().includes(ql) || o.client.name.toLowerCase().includes(ql) || String(o.client.city || "").toLowerCase().includes(ql))
+    .filter(o => matches(ql, o.id, o.client.name, o.client.city))
     .slice().reverse();
   const openRows = rows.filter(o => o.stage !== "delivered" && o.stage !== "cancelled");
   const pendingCount = orders.filter(o => o.stage === "pending").length;
 
   return (<>
-    <PageHead title="Orders" sub={`${orders.length} total · ${pendingCount} awaiting approval`} actions={null} />
+    <PageHead title={tr("Orders")} sub={`${tr("{n} total", { n: orders.length })} · ${tr("{n} awaiting approval", { n: pendingCount })}`} actions={null} />
     <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="fbar" style={{ marginBottom: 0 }}>
-        <SearchBox value={q} onChange={setQ} placeholder="Search order, business or city" width={260} />
-        <label className="fselect"><span>Business</span>
+        <SearchBox value={q} onChange={setQ} placeholder={tr("Search order, business or city")} width={260} />
+        <label className="fselect"><span>{tr("Business")}</span>
           <select value={biz} onChange={e => setBiz(e.target.value)}>
-            <option value="all">All businesses</option>
+            <option value="all">{tr("All businesses")}</option>
             {bizNames.map(n => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
       </div>
-      <FilterChips label="Order views" options={SAVED_VIEWS.map(v => ({ id: v.id, label: v.label, count: orders.filter(v.fn).length }))} value={view} onChange={(v) => { setView(v); setSel(new Set()); }} />
+      <FilterChips label={tr("Order views")} options={SAVED_VIEWS.map(v => ({ id: v.id, label: v.label, count: orders.filter(v.fn).length }))} value={view} onChange={(v) => { setView(v); setSel(new Set()); }} />
       {rows.length === 0 ? (
-        <div className="fempty">No orders match. <button type="button" className="linkbtn" onClick={() => { setView("all"); setQ(""); setBiz("all"); }}>Clear filters</button></div>
+        <div className="fempty">{tr("No orders match.")} <button type="button" className="linkbtn" onClick={() => { setView("all"); setQ(""); setBiz("all"); }}>{tr("Clear filters")}</button></div>
       ) : (
         <>
         <OrderCards orders={rows} onOpen={setOpenOrder} showStage
@@ -486,15 +559,15 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
         <div className="card only-wide" style={{ overflow: "hidden" }}>
           <table className="emp-table ord-table">
             <thead><tr>
-              <th style={{ width: 36 }}><input type="checkbox" aria-label="Select all open orders" checked={openRows.length > 0 && openRows.every(o => sel.has(o.id))} onChange={e => setSel(e.target.checked ? new Set(openRows.map(o => o.id)) : new Set())} /></th>
-              <th>Order</th><th>Business</th><th>Placed</th><th className="num">Items</th><th className="num">Total</th><th>Stage</th><th style={{ width: 170 }}></th>
+              <th style={{ width: 36 }}><input type="checkbox" aria-label={tr("Select all open orders")} checked={openRows.length > 0 && openRows.every(o => sel.has(o.id))} onChange={e => setSel(e.target.checked ? new Set(openRows.map(o => o.id)) : new Set())} /></th>
+              <th>{tr("Order")}</th><th>{tr("Business")}</th><th>{tr("Placed")}</th><th className="num">{tr("Items")}</th><th className="num">{tr("Total")}</th><th>{tr("Stage")}</th><th style={{ width: 170 }}></th>
             </tr></thead>
             <tbody>{rows.map(o => {
               const closed = o.stage === "delivered" || o.stage === "cancelled";
               return (
                 <tr key={o.id} className="emp-row" onClick={() => setOpenOrder(o)}>
-                  <td onClick={e => e.stopPropagation()}>{!closed && <input type="checkbox" aria-label={`Select ${o.id}`} checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} />}</td>
-                  <td><b className="mono">{o.id}</b><div className="prod-sub">{o.channel}{o.priority === "High" ? " · High priority" : ""}</div></td>
+                  <td onClick={e => e.stopPropagation()}>{!closed && <input type="checkbox" aria-label={tr("Select {code}", { code: o.id })} checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} />}</td>
+                  <td><b className="mono">{o.id}</b><div className="prod-sub">{o.channel}{o.priority === "High" ? ` · ${tr("High priority")}` : ""}</div></td>
                   <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={28} /><div><div style={{ fontWeight: 500 }}>{o.client.name}</div><div className="prod-sub">{o.client.city}</div></div></div></td>
                   <td style={{ color: "var(--ink-2)" }}>{o.placed}</td>
                   <td className="num">{o.items}</td>
@@ -512,9 +585,9 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
       )}
       {sel.size > 0 && (
         <div className="bulk-bar">
-          <span className="count">{sel.size} selected</span>
-          <button className="btn btn-sm" onClick={bulkAdvance}><Icon name="check" size={11} />Move to next step</button>
-          <button className="btn btn-sm" onClick={() => setSel(new Set())}>Clear</button>
+          <span className="count">{tr("{n} selected", { n: sel.size })}</span>
+          <button className="btn btn-sm" onClick={bulkAdvance}><Icon name="check" size={11} />{tr("Move to next step")}</button>
+          <button className="btn btn-sm" onClick={() => setSel(new Set())}>{tr("Clear")}</button>
         </div>
       )}
     </div>
@@ -538,9 +611,9 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   const [now] = React.useState(() => Date.now());
   const DAY = 86400000;
   const live = orders.filter(o => o.stage !== "cancelled");
-  const t = (o) => o.placedAt ? new Date(o.placedAt).getTime() : null;
-  const last30 = live.filter(o => t(o) != null && now - t(o) < 30 * DAY);
-  const prev30 = live.filter(o => t(o) != null && now - t(o) >= 30 * DAY && now - t(o) < 60 * DAY);
+  const placedTs = (o) => o.placedAt ? new Date(o.placedAt).getTime() : null;
+  const last30 = live.filter(o => placedTs(o) != null && now - placedTs(o) < 30 * DAY);
+  const prev30 = live.filter(o => placedTs(o) != null && now - placedTs(o) >= 30 * DAY && now - placedTs(o) < 60 * DAY);
   const rev30 = last30.reduce((s, o) => s + o.total, 0);
   const revPrev = prev30.reduce((s, o) => s + o.total, 0);
   const revenue = live.reduce((s, o) => s + o.total, 0);
@@ -560,35 +633,35 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   const d = revPrev > 0 ? delta(rev30, revPrev) : null;
 
   const stats = [
-    { lbl: "Revenue · 30 days", v: eur0(rev30), sub: d ? `${d.label} vs previous 30 days` : `${last30.length} order${last30.length === 1 ? "" : "s"}`, route: "analytics", icon: "chart", tone: d && !d.flat && !d.up ? "warn" : "" },
+    { lbl: tr("Revenue · 30 days"), v: eur0(rev30), sub: d ? tr("{change} vs previous 30 days", { change: d.label }) : tn(last30.length, "1 order", "{n} orders"), route: "analytics", icon: "chart", tone: d && !d.flat && !d.up ? "warn" : "" },
     revenue > 0
-      ? { lbl: missingCost ? "Gross margin (est.)" : "Gross margin", v: `${margin.toFixed(1)}%`, sub: missingCost ? "some products have no cost price" : margin > 30 ? "healthy" : "review pricing", route: "analytics", icon: "chart", tone: margin < 20 ? "warn" : "" }
-      : { lbl: "Gross margin", v: "—", sub: "shows after the first order", route: "analytics", icon: "chart", tone: "" },
-    { lbl: "Awaiting approval", v: int(pendingOrders.length), sub: pendingOrders.length ? `${eur0(pendingOrders.reduce((s, o) => s + o.total, 0))} waiting` : "nothing waiting", route: "orders", icon: "cart", tone: pendingOrders.length ? "warn" : "" },
-    { lbl: "Receivables", v: eur0(openAR), sub: overdueInv.length ? `${eur0(overdueAmt)} overdue` : "nothing overdue", route: "invoices", icon: "invoice", tone: overdueInv.length ? "bad" : "" },
+      ? { lbl: missingCost ? tr("Gross margin (est.)") : tr("Gross margin"), v: pct1(margin), sub: missingCost ? tr("some products have no cost price") : margin > 30 ? tr("healthy") : tr("review pricing"), route: "analytics", icon: "chart", tone: margin < 20 ? "warn" : "" }
+      : { lbl: tr("Gross margin"), v: "—", sub: tr("shows after the first order"), route: "analytics", icon: "chart", tone: "" },
+    { lbl: tr("Awaiting approval"), v: int(pendingOrders.length), sub: pendingOrders.length ? tr("{amount} waiting", { amount: eur0(pendingOrders.reduce((s, o) => s + o.total, 0)) }) : tr("nothing waiting"), route: "orders", icon: "cart", tone: pendingOrders.length ? "warn" : "" },
+    { lbl: tr("Receivables"), v: eur0(openAR), sub: overdueInv.length ? tr("{amount} overdue", { amount: eur0(overdueAmt) }) : tr("nothing overdue"), route: "invoices", icon: "invoice", tone: overdueInv.length ? "bad" : "" },
   ];
 
   // Daily revenue for the last 30 days.
   const series = Array.from({ length: 30 }, (_, i) => {
     const start = new Date(now - (29 - i) * DAY); start.setHours(0, 0, 0, 0);
     const end = start.getTime() + DAY;
-    return { day: start, v: live.filter(o => t(o) != null && t(o) >= start.getTime() && t(o) < end).reduce((s, o) => s + o.total, 0) };
+    return { day: start, v: live.filter(o => placedTs(o) != null && placedTs(o) >= start.getTime() && placedTs(o) < end).reduce((s, o) => s + o.total, 0) };
   });
 
   const PIPE = [
-    { id: "pending", label: "Pending", hint: "manager approves" },
-    { id: "approved", label: "Approved", hint: "finance invoices" },
-    { id: "picking", label: "Picking", hint: "warehouse picks" },
-    { id: "delivery", label: "Out for delivery", hint: "driver delivers" },
-    { id: "delivered", label: "Delivered", hint: "done" },
+    { id: "pending", label: tr("Pending"), hint: tr("manager approves") },
+    { id: "approved", label: tr("Approved"), hint: tr("finance invoices") },
+    { id: "picking", label: tr("Picking"), hint: tr("warehouse picks") },
+    { id: "delivery", label: tr("Out for delivery"), hint: tr("driver delivers") },
+    { id: "delivered", label: tr("Delivered"), hint: tr("done") },
   ].map(s => ({ ...s, n: byStage(s.id).length, v: byStage(s.id).reduce((a, o) => a + o.total, 0) }));
   const pipeMax = Math.max(1, ...PIPE.map(s => s.n));
 
   const attention = [
-    ...pendingOrders.slice(0, 3).map(o => ({ key: o.id, tone: "warn", icon: "cart", title: `Approve ${o.id}`, sub: `${displayName(o.client.name)} · ${eur(o.total)}`, route: "orders" })),
-    ...overdueInv.slice(0, 3).map(i => ({ key: i.id, tone: "bad", icon: "invoice", title: `${i.code} overdue`, sub: `${displayName(i.business_name)} · ${eur(Number(i.total) - Number(i.amount_paid || 0))} due ${fmtDate(i.due_date)}`, route: "invoices" })),
-    ...(unassigned.length ? [{ key: "dispatch", tone: "warn", icon: "truck", title: `${unassigned.length} order${unassigned.length === 1 ? " needs" : "s need"} a driver`, sub: unassigned.map(o => o.client.city).filter((c, i, a) => a.indexOf(c) === i).join(", "), route: "deliveries" }] : []),
-    ...low.slice(0, 3).map(p => ({ key: p.id, tone: p.stock === 0 ? "bad" : "warn", icon: "alert", title: `${displayName(p.name)} ${p.stock === 0 ? "out of stock" : "low"}`, sub: `${p.stock} on hand · par ${p.par}`, route: "inventory" })),
+    ...pendingOrders.slice(0, 3).map(o => ({ key: o.id, tone: "warn", icon: "cart", title: tr("Approve {code}", { code: o.id }), sub: `${displayName(o.client.name)} · ${eur(o.total)}`, route: "orders" })),
+    ...overdueInv.slice(0, 3).map(i => ({ key: i.id, tone: "bad", icon: "invoice", title: tr("{code} overdue", { code: i.code }), sub: `${displayName(i.business_name)} · ${tr("{amount} due {date}", { amount: eur(Number(i.total) - Number(i.amount_paid || 0)), date: fmtDate(i.due_date) })}`, route: "invoices" })),
+    ...(unassigned.length ? [{ key: "dispatch", tone: "warn", icon: "truck", title: tn(unassigned.length, "1 order needs a driver", "{n} orders need a driver"), sub: unassigned.map(o => o.client.city).filter((c, i, a) => a.indexOf(c) === i).join(", "), route: "deliveries" }] : []),
+    ...low.slice(0, 3).map(p => ({ key: p.id, tone: p.stock === 0 ? "bad" : "warn", icon: "alert", title: `${displayName(p.name)} · ${p.stock === 0 ? tr("out of stock") : tr("low stock")}`, sub: tr("{n} on hand · par {par}", { n: p.stock, par: p.par }), route: "inventory" })),
   ];
 
   const custTotals = new Map();
@@ -599,19 +672,28 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   const topProd = [...prodTotals.values()].sort((a, b) => b.v - a.v).slice(0, 5);
   const topMax = Math.max(1, ...topProd.map(p => p.v));
 
-  const setupPct = 20 + (employees.length > 0 ? 20 : 0) + (businesses.length > 0 ? 20 : 0) + (products.length > 0 ? 20 : 0) + (orders.length > 0 ? 20 : 0);
+  // Invoices need the company's tax ID and address (Workspace settings).
+  const [companyReady, setCompanyReady] = React.useState(!isLive);
+  React.useEffect(() => {
+    if (!isLive) return;
+    let alive = true;
+    api.workspace().then(w => { if (alive) setCompanyReady(!!(w.vat_id && w.address)); }).catch(() => {});
+    return () => { alive = false; };
+  }, [isLive]);
+  const steps = [true, companyReady, employees.length > 0, businesses.length > 0, products.length > 0, orders.length > 0];
+  const setupPct = Math.round(steps.filter(Boolean).length / steps.length * 100);
   const hour = new Date(now).getHours();
-  const greet = hour < 12 ? "Good morning" : hour < 19 ? "Good afternoon" : "Good evening";
+  const greet = hour < 12 ? tr("Good morning") : hour < 19 ? tr("Good afternoon") : tr("Good evening");
 
   return (<>
     <div className="page-hd">
       <div>
         <h1>{greet}, {user.name.split(" ")[0]}</h1>
-        <div className="sub">{user.company} · {setupPct < 100 ? "Finish setting up to start taking orders." : attention.length ? `${attention.length} thing${attention.length === 1 ? "" : "s"} need${attention.length === 1 ? "s" : ""} your attention` : "Everything is on track"}</div>
+        <div className="sub">{user.company} · {setupPct < 100 && !orders.length ? tr("Finish setting up to start taking orders.") : attention.length ? tn(attention.length, "1 thing needs your attention", "{n} things need your attention") : tr("Everything is on track")}</div>
       </div>
       <div className="actions">
-        <button className="btn" onClick={() => onNav("employees")}><Icon name="users" size={13} />Invite team</button>
-        <button className="btn-accent btn" onClick={() => onNav("businesses")}><Icon name="plus" />Add business</button>
+        <button className="btn" onClick={() => onNav("employees")}><Icon name="users" size={13} />{tr("Invite team")}</button>
+        <button className="btn-accent btn" onClick={() => onNav("businesses")}><Icon name="plus" />{tr("Add business")}</button>
       </div>
     </div>
     <div className="page-body dash">
@@ -630,29 +712,30 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
       <div className="setup-card">
         <div className="setup-hd">
           <div>
-            <div className="setup-eyebrow"><span className="dot" /> Getting started</div>
-            <h2>Set up your workspace</h2>
-            <p>Five steps from an empty workspace to taking orders.</p>
+            <div className="setup-eyebrow"><span className="dot" /> {tr("Getting started")}</div>
+            <h2>{tr("Set up your workspace")}</h2>
+            <p>{tr("Six steps from an empty workspace to taking orders.")}</p>
           </div>
           <div className="setup-progress"><ProgressRing pct={setupPct} /></div>
         </div>
         <div className="setup-steps">
-          <SetupStep n="1" done={true} title="Create owner account" body="You're signed in as the Owner." />
-          <SetupStep n="2" done={employees.length > 0} title="Invite your team" body="Add managers, warehouse staff, drivers and accountants." cta="Invite" onCta={() => onNav("employees")} />
-          <SetupStep n="3" done={businesses.length > 0} title="Add businesses you supply" body="Bars, restaurants, hotels — anyone you deliver to." cta="Add" onCta={() => onNav("businesses")} />
-          <SetupStep n="4" done={products.length > 0} title="Add products & SKUs" body="Build your catalog so orders can flow." cta="Add product" onCta={() => onNav("inventory")} />
-          <SetupStep n="5" done={orders.length > 0} title="Receive your first order" body={businesses.length > 0 ? "Sign in as a client to test ordering." : "Add a business first, then test ordering."} />
+          <SetupStep n="1" done={true} title={tr("Create owner account")} body={tr("You're signed in as the Owner.")} />
+          <SetupStep n="2" done={companyReady} title={tr("Add your company details")} body={tr("Tax ID, address and IBAN — printed on every invoice.")} cta={tr("Open settings")} onCta={() => onNav("settings")} />
+          <SetupStep n="3" done={employees.length > 0} title={tr("Invite your team")} body={tr("Add managers, warehouse staff, drivers and accountants.")} cta={tr("Invite")} onCta={() => onNav("employees")} />
+          <SetupStep n="4" done={businesses.length > 0} title={tr("Add businesses you supply")} body={tr("Bars, restaurants, hotels — anyone you deliver to.")} cta={tr("Add")} onCta={() => onNav("businesses")} />
+          <SetupStep n="5" done={products.length > 0} title={tr("Add products & SKUs")} body={tr("Build your catalog so orders can flow.")} cta={tr("Add product")} onCta={() => onNav("inventory")} />
+          <SetupStep n="6" done={orders.length > 0} title={tr("Receive your first order")} body={businesses.length > 0 ? tr("Give a business a portal login (Businesses → Portal logins) and place a test order.") : tr("Add a business first, then test ordering.")} />
         </div>
       </div>
       )}
 
       <div className="dash-row dash-row-2-1">
         <section className="dcard">
-          <header className="dcard-hd"><div><h3>Revenue</h3><p>Daily order value · last 30 days</p></div><div className="dcard-big tnum">{eur0(rev30)}</div></header>
+          <header className="dcard-hd"><div><h3>{tr("Revenue")}</h3><p>{tr("Daily order value · last 30 days")}</p></div><div className="dcard-big tnum">{eur0(rev30)}</div></header>
           <AreaChart series={series} />
         </section>
         <section className="dcard">
-          <header className="dcard-hd"><div><h3>Order pipeline</h3><p>{orders.filter(o => !["delivered", "cancelled"].includes(o.stage)).length} open · {eur0(PIPE.slice(0, 4).reduce((s, x) => s + x.v, 0))}</p></div></header>
+          <header className="dcard-hd"><div><h3>{tr("Order pipeline")}</h3><p>{tr("{n} open", { n: orders.filter(o => !["delivered", "cancelled"].includes(o.stage)).length })} · {eur0(PIPE.slice(0, 4).reduce((s, x) => s + x.v, 0))}</p></div></header>
           <div className="pipe-list">
             {PIPE.map(s => (
               <button type="button" key={s.id} className="pipe-row" onClick={() => onNav(s.id === "delivery" ? "deliveries" : "orders")}>
@@ -667,8 +750,8 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
 
       <div className="dash-row dash-row-1-1">
         <section className="dcard">
-          <header className="dcard-hd"><div><h3>Needs attention</h3><p>{attention.length ? "Oldest and most urgent first" : "Nothing waiting on you"}</p></div></header>
-          {attention.length === 0 ? <div className="dcard-empty"><Icon name="check" size={18} />All clear — approvals, invoices, dispatch and stock are on track.</div> : (
+          <header className="dcard-hd"><div><h3>{tr("Needs attention")}</h3><p>{attention.length ? tr("Oldest and most urgent first") : tr("Nothing waiting on you")}</p></div></header>
+          {attention.length === 0 ? <div className="dcard-empty"><Icon name="check" size={18} />{tr("All clear — approvals, invoices, dispatch and stock are on track.")}</div> : (
             <div className="att-list">
               {attention.slice(0, 7).map(a => (
                 <button type="button" key={a.key} className={`att-row is-${a.tone}`} onClick={() => onNav(a.route)}>
@@ -681,21 +764,21 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
           )}
         </section>
         <section className="dcard">
-          <header className="dcard-hd"><div><h3>Recent activity</h3><p>Across your whole team</p></div><button className="btn btn-sm" onClick={() => onNav("audit")}>View all</button></header>
+          <header className="dcard-hd"><div><h3>{tr("Recent activity")}</h3><p>{tr("Across your whole team")}</p></div><button className="btn btn-sm" onClick={() => onNav("audit")}>{tr("View all")}</button></header>
           <RecentActivity live={isLive} />
         </section>
       </div>
 
       <div className="dash-row dash-row-1-1">
         <section className="dcard">
-          <header className="dcard-hd"><div><h3>Top customers</h3><p>By order value, all time</p></div><button className="btn btn-sm" onClick={() => onNav("businesses")}>All businesses</button></header>
-          {topCust.length === 0 ? <div className="dcard-empty">No orders yet.</div> : (
+          <header className="dcard-hd"><div><h3>{tr("Top customers")}</h3><p>{tr("By order value, all time")}</p></div><button className="btn btn-sm" onClick={() => onNav("businesses")}>{tr("All businesses")}</button></header>
+          {topCust.length === 0 ? <div className="dcard-empty">{tr("No orders yet.")}</div> : (
             <div className="rank-list">
               {topCust.map((c, i) => (
                 <div key={c.name} className="rank-item">
                   <span className="rank-n">{i + 1}</span>
                   <Avatar name={c.name} color={c.color} size={30} />
-                  <span className="rank-txt"><b>{displayName(c.name)}</b><small>{c.city} · {c.n} order{c.n === 1 ? "" : "s"}</small></span>
+                  <span className="rank-txt"><b>{displayName(c.name)}</b><small>{c.city} · {tn(c.n, "1 order", "{n} orders")}</small></span>
                   <b className="tnum">{eur0(c.v)}</b>
                 </div>
               ))}
@@ -703,12 +786,12 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
           )}
         </section>
         <section className="dcard">
-          <header className="dcard-hd"><div><h3>Top products</h3><p>By order value, all time</p></div><button className="btn btn-sm" onClick={() => onNav("inventory")}>Catalog</button></header>
-          {topProd.length === 0 ? <div className="dcard-empty">No orders yet.</div> : (
+          <header className="dcard-hd"><div><h3>{tr("Top products")}</h3><p>{tr("By order value, all time")}</p></div><button className="btn btn-sm" onClick={() => onNav("inventory")}>{tr("Catalog")}</button></header>
+          {topProd.length === 0 ? <div className="dcard-empty">{tr("No orders yet.")}</div> : (
             <div className="rank-list">
               {topProd.map(p => (
                 <div key={p.sku} className="rank-item rank-bar-item">
-                  <span className="rank-txt"><b>{displayName(p.name)}</b><small>{int(p.units)} units</small><span className="pbar"><i style={{ width: `${(p.v / topMax) * 100}%` }} /></span></span>
+                  <span className="rank-txt"><b>{displayName(p.name)}</b><small>{tn(p.units, "1 unit", "{n} units")}</small><span className="pbar"><i style={{ width: `${(p.v / topMax) * 100}%` }} /></span></span>
                   <b className="tnum">{eur0(p.v)}</b>
                 </div>
               ))}
@@ -735,7 +818,7 @@ function AreaChart({ series }) {
   const area = `${line} L${x(series.length - 1)},${H - P.b} L${x(0)},${H - P.b} Z`;
   const ticks = [0, 7, 14, 21, 29];
   return (<div className="area-wrap">
-    <svg className="area-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Revenue per day, last 30 days">
+    <svg className="area-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={tr("Revenue per day, last 30 days")}>
       <defs>
         <linearGradient id="ac-fill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="var(--accent)" stopOpacity=".22" />
@@ -758,15 +841,15 @@ function RecentActivity({ live }) {
     api.activity(8).then(r => { if (alive) setRows(r); }).catch(() => { if (alive) setRows([]); });
     return () => { alive = false; };
   }, [live]);
-  if (!live) return <div className="dcard-empty">Activity needs the live backend.</div>;
-  if (!rows) return <div className="dcard-empty">Loading…</div>;
-  if (!rows.length) return <div className="dcard-empty">No activity yet.</div>;
+  if (!live) return <div className="dcard-empty">{tr("Activity needs the live backend.")}</div>;
+  if (!rows) return <div className="dcard-empty">{tr("Loading…")}</div>;
+  if (!rows.length) return <div className="dcard-empty">{tr("No activity yet.")}</div>;
   return (
     <div className="act-list">
       {rows.map(r => (
         <div key={r.id} className={`act-row sev-${r.severity || "info"}`}>
           <span className="act-dot" />
-          <span className="act-txt"><span>{r.message}</span><small>{r.actor_name} · {fmtDate(r.at, { year: false })}, {new Date(r.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></span>
+          <span className="act-txt"><span>{tMsg(r.message)}</span><small>{r.actor_name} · {fmtDate(r.at, { year: false })}, {hm(r.at)}</small></span>
         </div>
       ))}
     </div>
@@ -798,12 +881,12 @@ function SetupStep({ n, done, title, body, cta, onCta }: { n: string; done: bool
 function SoftEmpty({ title, body, icon }: { title: React.ReactNode; body?: React.ReactNode; icon: string }) {
   return (<>
     <PageHead title={title} sub="" actions={null} />
-    <div className="page-body"><EmptyState icon={icon} title="Nothing here yet" body={body} /></div>
+    <div className="page-body"><EmptyState icon={icon} title={tr("Nothing here yet")} body={body} /></div>
   </>);
 }
 
 function AIAssistant({ open, setOpen, ctx }) {
-  const [msgs, setMsgs] = React.useState<{ who: string; text: React.ReactNode }[]>([{ who: "bot", text: <><b>Magazin AI</b> · Setup copilot. Ask what to do next.</> }]);
+  const [msgs, setMsgs] = React.useState<{ who: string; text: React.ReactNode }[]>([{ who: "bot", text: <><b>{tr("Magazin AI")}</b> {tr("· Setup copilot. Ask what to do next.")}</> }]);
   const [busy, setBusy] = React.useState(false);
   const SUGG = ["What should I set up first?", "How do clients log in to order?", "What roles do I need on day one?"];
   const ask = async (q) => {
@@ -824,7 +907,7 @@ function AIAssistant({ open, setOpen, ctx }) {
       <div className="ai-pnl">
         <div className="ai-hd">
           <div style={{ width: 24, height: 24, borderRadius: 6, background: "var(--ink)", color: "var(--bg)", display: "grid", placeItems: "center" }}><Icon name="sparkle" size={12} /></div>
-          <div><b>Magazin AI</b><div style={{ fontSize: 10.5, color: "var(--ink-3)", fontFamily: "var(--mono)" }}>Setup copilot</div></div>
+          <div><b>{tr("Magazin AI")}</b><div style={{ fontSize: 10.5, color: "var(--ink-3)", fontFamily: "var(--mono)" }}>{tr("Setup copilot")}</div></div>
           <button className="iconbtn x" style={{ width: 28, height: 28 }} onClick={() => setOpen(false)}><Icon name="x" size={13} /></button>
         </div>
         <div className="ai-msgs">
@@ -832,7 +915,7 @@ function AIAssistant({ open, setOpen, ctx }) {
           {!busy && msgs.length === 1 && (<div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>{SUGG.map(s => <div key={s} className="ai-q" onClick={() => ask(s)}>{s}</div>)}</div>)}
         </div>
         <form className="ai-ipt" onSubmit={e => { e.preventDefault(); const v = e.target.q.value.trim(); if (v && !busy) { ask(v); e.target.q.value = ""; } }}>
-          <input name="q" placeholder="Ask Magazin AI…" disabled={busy} />
+          <input name="q" placeholder={tr("Ask Magazin AI…")} disabled={busy} />
           <button className="btn-primary btn" type="submit" disabled={busy}><Icon name="play" size={12} /></button>
         </form>
       </div>

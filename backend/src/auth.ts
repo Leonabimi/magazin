@@ -1,5 +1,5 @@
 // auth.ts — password hashing, JWT, and the request auth/permission guards.
-import { argon2Sync, randomBytes, timingSafeEqual } from 'node:crypto'
+import { argon2Sync, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import type { FastifyRequest } from 'fastify'
@@ -8,6 +8,7 @@ import type { Perm } from './permissions.ts'
 import type { MemberRow, UserRow } from './types.ts'
 import { permsFor } from './permissions.ts'
 import { unauthorized, forbidden } from './util.ts'
+import { forgetUserDevices } from './push.ts'
 
 const DEFAULT_SECRET = 'magazin-dev-secret-change-me'
 export const JWT_SECRET = process.env.JWT_SECRET || DEFAULT_SECRET
@@ -53,11 +54,41 @@ export function verifyPassword(pw: unknown, hash: string | null | undefined): bo
   return timingSafeEqual(actual, expected)
 }
 
+export const MIN_PASSWORD = 8
+
+/** Can anyone create a workspace from the sign-in screen? SIGNUP=open|closed;
+ *  production servers default to closed (owners are created with
+ *  `npm run create-owner`), development to open. */
+export const SIGNUP_OPEN = process.env.SIGNUP ? process.env.SIGNUP === 'open' : process.env.NODE_ENV !== 'production'
+
+// Temporary passwords are read off a screen and typed on a phone, so they are
+// words + digits rather than base64 — but drawn from a CSPRNG (~9M combinations,
+// on top of the login rate limit), and the person changes it after signing in.
+const TEMP_WORDS = [
+  'amber', 'basil', 'cedar', 'delta', 'ember', 'flint', 'grove', 'harbor',
+  'iris', 'juniper', 'kelp', 'lemon', 'maple', 'nectar', 'olive', 'pepper',
+  'quartz', 'river', 'sage', 'thyme', 'umber', 'violet', 'willow', 'yarrow',
+  'acorn', 'birch', 'clove', 'dune', 'fern', 'ginger', 'hazel', 'linen',
+]
+export function tempPassword(): string {
+  const w = () => TEMP_WORDS[randomInt(TEMP_WORDS.length)]
+  return `${w()}-${w()}-${randomInt(1000, 10000)}`
+}
+
+/** Stores a new password and ends every session issued before it (bumps token_version). */
+export function setPassword(userId: string, pw: string): void {
+  db.prepare('UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?')
+    .run(hashPassword(pw), userId)
+  forgetUserDevices(userId) // signed-out phones stop getting notifications; the current one registers again
+}
+
 /** True when a stored hash should be upgraded to the current Argon2id settings. */
 export const needsRehash = (hash: string) => !String(hash).startsWith(`$argon2id$v=19$${ARGON2_PARAMS}$`)
 
 /** JWT payload. Only `mid` is trusted; everything else is re-read from the DB. */
-interface Claims { uid: string; wid: string; mid: string; type: string; role: string | null; bid: string | null }
+interface Claims { uid: string; wid: string; mid: string; type: string; role: string | null; bid: string | null; tv: number }
+
+const tokenVersionStmt = db.prepare<[string], { token_version: number }>('SELECT token_version FROM users WHERE id = ?')
 
 export function signToken(member: MemberRow): string {
   return jwt.sign(
@@ -68,15 +99,18 @@ export function signToken(member: MemberRow): string {
       type: member.member_type,
       role: member.role_key,
       bid: member.business_id || null,
+      tv: tokenVersionStmt.get(member.user_id)?.token_version ?? 0,
     },
     JWT_SECRET,
     { expiresIn: JWT_TTL, algorithm: JWT_ALG },
   )
 }
 
-type MemberWithUser = MemberRow & { user_name: UserRow['name']; user_email: UserRow['email']; user_phone: UserRow['phone'] }
+type MemberWithUser = MemberRow & {
+  user_name: UserRow['name']; user_email: UserRow['email']; user_phone: UserRow['phone']; user_tv: UserRow['token_version']
+}
 const memberByIdStmt = db.prepare<[string], MemberWithUser>(`
-  SELECT wm.*, u.name AS user_name, u.email AS user_email, u.phone AS user_phone
+  SELECT wm.*, u.name AS user_name, u.email AS user_email, u.phone AS user_phone, u.token_version AS user_tv
   FROM workspace_members wm JOIN users u ON u.id = wm.user_id
   WHERE wm.id = ?
 `)
@@ -102,6 +136,11 @@ export function authenticate(req: FastifyRequest): void {
   // The token's own workspace claim must still match the membership's workspace
   // (defence in depth against a re-pointed membership row).
   if (claims.wid && claims.wid !== m.workspace_id) throw unauthorized('token/workspace mismatch')
+  // A password change or reset signs out every device that signed in before it
+  // (a lost phone, a former employee's laptop).
+  if ((claims.tv ?? 0) !== m.user_tv) {
+    throw unauthorized('your password was changed — sign in again')
+  }
   const role = m.role_key || (m.member_type === 'owner' ? 'owner' : null)
   req.auth = {
     userId: m.user_id,

@@ -10,24 +10,22 @@ import {
   badRequest, notFound, conflict, unprocessable, oneOf } from '../util.ts'
 import { requirePerm } from '../auth.ts'
 import { logActivity, orderEvent } from '../events.ts'
+import { applyPayment } from '../payments.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
 
 // ── Build the wire shape the frontend's adaptOrder() expects ────────────
-function buildOrder(id: string) {
-  const o = db.prepare(`
-    SELECT o.*, b.name AS business_name, b.city, b.color, b.tier,
-           u.name AS driver_name
-    FROM orders o
-    JOIN businesses b ON b.id = o.business_id
-    LEFT JOIN users u ON u.id = o.driver_user_id
-    WHERE o.id = ?
-  `).get(id)
-  if (!o) return null
-  const lines = db.prepare(`
-    SELECT sku, name_at_purchase AS name, qty, unit_price AS price, vat_rate
-    FROM order_lines WHERE order_id = ?
-  `).all(id)
+const ORDER_SELECT = `
+  SELECT o.*, b.name AS business_name, b.city, b.color, b.tier, u.name AS driver_name
+  FROM orders o
+  JOIN businesses b ON b.id = o.business_id
+  LEFT JOIN users u ON u.id = o.driver_user_id`
+const LINE_COLS = 'order_id, sku, name_at_purchase AS name, qty, unit_price AS price, vat_rate'
+const orderByIdStmt = db.prepare<[string], Row>(`${ORDER_SELECT} WHERE o.id = ?`)
+const linesByOrderStmt = db.prepare<[string], Row>(`SELECT ${LINE_COLS} FROM order_lines WHERE order_id = ?`)
+
+function shapeOrder(o: Row, rawLines: Row[]) {
+  const lines = rawLines.map(({ order_id: _, ...l }) => l)
   return {
     id: o.id,
     code: o.code,
@@ -55,6 +53,40 @@ function buildOrder(id: string) {
   }
 }
 
+
+function buildOrder(id: string) {
+  const o = orderByIdStmt.get(id)
+  return o ? shapeOrder(o, linesByOrderStmt.all(id)) : null
+}
+
+// Closed orders older than this stay out of the default list (it is reloaded
+// often and cached on phones); ?all=1 returns everything.
+const CLOSED_WINDOW_DAYS = 400
+
+/**
+ * Orders for GET /orders in two queries (rows + all their lines).
+ * since: only orders with an event at or after that time (delta sync).
+ */
+function listOrders(wsId: string, businessId: string | null, { since, all }: { since?: string | null; all?: boolean }) {
+  const where = ['o.workspace_id = ?']
+  const args: unknown[] = [wsId]
+  if (businessId) { where.push('o.business_id = ?'); args.push(businessId) }
+  if (since) {
+    where.push('o.id IN (SELECT order_id FROM order_events WHERE at >= ?)')
+    args.push(since)
+  } else if (!all) {
+    where.push(`(o.stage NOT IN ('delivered', 'cancelled') OR o.placed_at >= datetime('now', '-${CLOSED_WINDOW_DAYS} days'))`)
+  }
+  const cond = where.join(' AND ')
+  const rows = db.prepare(`${ORDER_SELECT} WHERE ${cond} ORDER BY o.placed_at ASC`).all(...args)
+  const byOrder = new Map<string, Row[]>()
+  for (const l of db.prepare(`SELECT ${LINE_COLS} FROM order_lines WHERE order_id IN (SELECT o.id FROM orders o WHERE ${cond})`).all(...args)) {
+    const list = byOrder.get(l.order_id as string)
+    if (list) list.push(l); else byOrder.set(l.order_id as string, [l])
+  }
+  return rows.map((o) => shapeOrder(o, byOrder.get(o.id as string) || []))
+}
+
 function loadOrder(req: FastifyRequest<{ Params: IdParams }>) {
   const o = db.prepare('SELECT * FROM orders WHERE id = ? AND workspace_id = ?')
     .get(req.params.id, req.auth.workspaceId)
@@ -73,14 +105,15 @@ function assertStage(o: Row, expected: string) {
 
 export default async function orderRoutes(app: FastifyInstance) {
   // ── GET /orders ──
-  app.get('/orders', { preHandler: requirePerm('ord.view') }, async (req) => {
-    const clientScope = req.auth.memberType === 'client_user'
-    const rows = db.prepare(`
-      SELECT id FROM orders
-      WHERE workspace_id = ? ${clientScope ? 'AND business_id = ?' : ''}
-      ORDER BY placed_at ASC
-    `).all(...(clientScope ? [req.auth.workspaceId, req.auth.businessId] : [req.auth.workspaceId]))
-    return { orders: rows.map((r) => buildOrder(r.id)) }
+  // ?since=<cursor from the last response> → only orders changed since then
+  // (every order write adds an order_event). ?all=1 → no 400-day window.
+  app.get<{ Querystring: { since?: string; all?: string } }>('/orders', { preHandler: requirePerm('ord.view') }, async (req) => {
+    const since = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(req.query.since || '') ? req.query.since! : null
+    // One second of overlap: an event written in this same second shows up again next time (merged by id).
+    const cursor = db.prepare<[], { t: string }>("SELECT datetime('now', '-1 second') AS t").get()!.t
+    const businessId = req.auth.memberType === 'client_user' ? req.auth.businessId : null
+    const orders = listOrders(req.auth.workspaceId, businessId, { since, all: req.query.all === '1' })
+    return { orders, cursor, delta: !!since }
   })
 
   // ── GET /orders/:id ──
@@ -159,7 +192,7 @@ export default async function orderRoutes(app: FastifyInstance) {
         INSERT INTO orders (id, workspace_id, code, business_id, channel, priority, stage, notes, subtotal, vat_total, total)
         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
       `).run(orderId, req.auth.workspaceId, code, businessId, channel, priority,
-        b.notes || null, money(subtotal), money(vatTotal), money(total))
+        typeof b.notes === 'string' ? b.notes.trim().slice(0, 500) || null : null, money(subtotal), money(vatTotal), money(total))
 
       const insLine = db.prepare(`
         INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total)
@@ -305,6 +338,12 @@ export default async function orderRoutes(app: FastifyInstance) {
           exception = excluded.exception, delivered_at = datetime('now')
       `).run(o.id, body.signedByName || 'Signed on delivery', body.notes || null,
         oneOf(['none', 'damaged', 'refused', 'partial'], body.exception) ? body.exception : 'none', driver)
+      // Cash the driver collected at the door is paid against this order's invoice.
+      const cash = money(Number(body.cashCollected) || 0)
+      if (cash > 0) {
+        const inv = db.prepare("SELECT * FROM invoices WHERE order_id = ? AND status NOT IN ('void', 'paid')").get(o.id)
+        if (inv) applyPayment(req.auth, inv, Math.min(cash, money(inv.total - inv.amount_paid)), 'cash', `${o.code} · delivery`)
+      }
       orderEvent(o.id, req.auth, {
         kind: 'delivered', fromStage: 'delivery', toStage: 'delivered',
         payload: { signed_by: body.signedByName || 'Signed on delivery' },

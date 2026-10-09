@@ -49,14 +49,26 @@ listed in `e2e/report/SUMMARY.md`. See `e2e/README.md`.
 
 ## Deploy (one server)
 
+`deploy/` runs Magazin behind Caddy, which handles HTTPS automatically:
+
 ```sh
-docker build -t magazin .
-docker run -d -p 3001:3001 -v magazin-data:/data -e JWT_SECRET="$(openssl rand -base64 48)" magazin
+cd deploy && cp .env.example .env   # DOMAIN, ACME_EMAIL, JWT_SECRET
+docker compose up -d
+docker compose exec app npm run create-owner -- owner@distributor.com "Name" "Company"
 ```
+
+The step-by-step guide is in **`docs/DEPLOY.md`**. It covers the server, domain, updates, backups,
+monitoring and security. Sign-up is closed in production. GitHub publishes the image
+(`ghcr.io/<owner>/magazin`) on every push to `main`.
 
 The API serves the built web app at `/` and itself at `/api`. Put it behind
 HTTPS. The image is a client build (`VITE_DEMO=0`), so it has no demo
 accounts and never falls back to sample data. See `docs/MOBILE.md`.
+
+Phone notifications with the app closed need Firebase (Android) and/or APNs
+(iPhone) keys on the server: `FCM_SERVICE_ACCOUNT`, `APNS_*`. See
+`docs/MOBILE.md` → *Setting up push notifications*. Without them the apps
+still update every 30 s while open.
 
 ## Phone app
 
@@ -65,6 +77,14 @@ accounts and never falls back to sample data. See `docs/MOBILE.md`.
   Locally: `npm run app:android` / `npm run app:ios`.
 
 Full guide: [`docs/MOBILE.md`](docs/MOBILE.md).
+
+## Desktop app
+
+Windows (`.exe`), macOS (`.dmg`) and Linux (`.AppImage`, `.deb`), from `desktop/` (Electron). The
+**Desktop app** workflow builds all three on every push to `main`.
+Locally: `cd desktop && npm install && npm start`.
+
+Full guide: [`docs/DESKTOP.md`](docs/DESKTOP.md).
 
 ## Sign in
 
@@ -76,6 +96,14 @@ The order pipeline runs end-to-end against the real API:
 `pending → approved → invoiced (picking) → picked (delivery) → delivered`,
 with atomic stock reservation on placement and a real invoice created on the
 finance step.
+
+### Forgotten passwords
+
+- **Staff / client logins:** the owner opens **Team** (or **Businesses → Portal logins**) → **Reset password**, and sends the temporary password privately.
+- **The owner:** whoever runs the server issues one: `cd backend && npm run reset-password -- owner@company.com`
+  (Docker: `docker exec <container> npm run reset-password -- owner@company.com`).
+
+Every reset or password change signs out the devices that were signed in with the old password (a lost phone, a former employee's laptop).
 
 ## Guided demo
 

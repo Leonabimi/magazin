@@ -19,6 +19,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
+      # Known high-severity vulnerabilities in what ships to users fail the build.
+      - run: npm audit --omit=dev --audit-level=high
 
   api:
     runs-on: ubuntu-latest
@@ -35,3 +37,4 @@ jobs:
       - run: npm ci
       - run: npx tsc -p .
       - run: npm test
+      - run: npm audit --omit=dev --audit-level=high

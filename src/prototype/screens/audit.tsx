@@ -6,16 +6,17 @@ import api from '../../api.ts'
 import { EmptyState, FilterChips, PageHead, SearchBox } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp } from '../runtime.ts'
-import { fmtDate } from '../format.ts'
+import { fmtDate, hm, matches } from '../format.ts'
+import { t, tMsg } from '../../i18n.ts'
 
 const AREAS = [
-  { id: "all", label: "Everything" },
-  { id: "order", label: "Orders" },
-  { id: "invoice", label: "Invoices" },
-  { id: "payment", label: "Payments" },
-  { id: "product", label: "Products" },
-  { id: "business", label: "Businesses" },
-  { id: "team", label: "Team" },
+  { id: "all", label: t("Everything") },
+  { id: "order", label: t("Orders") },
+  { id: "invoice", label: t("Invoices") },
+  { id: "payment", label: t("Payments") },
+  { id: "product", label: t("Products") },
+  { id: "business", label: t("Businesses") },
+  { id: "team", label: t("Team") },
 ];
 const area = (kind) => String(kind || "").split(".")[0];
 const SEV_ICON = { ok: "check", warn: "alert", danger: "alert", info: "history" };
@@ -31,20 +32,20 @@ function AuditLogScreen({ embedded = false }: { embedded?: boolean } = {}) {
   React.useEffect(() => {
     if (!live) return;
     let alive = true;
-    api.activity(200).then(r => { if (alive) setRows(r); }).catch(ex => { if (alive) setErr(ex.message || "Could not load the audit log"); });
+    api.activity(200).then(r => { if (alive) setRows(r); }).catch(ex => { if (alive) setErr(t(ex.message || "Could not load the audit log")); });
     return () => { alive = false; };
   }, [live]);
 
-  const head = embedded ? null : <PageHead title="Audit log" sub="Every change recorded in this workspace, newest first" />;
-  if (!live) return (<>{head}<div className="page-body"><EmptyState icon="history" title="Audit log needs the live backend" body="Sign in against the server to see who changed what." /></div></>);
-  if (err) return (<>{head}<div className="page-body"><EmptyState icon="alert" title="Couldn't load the audit log" body={err} /></div></>);
-  if (!rows) return (<>{head}<div className="page-body"><div className="fmeta">Loading…</div></div></>);
+  const head = embedded ? null : <PageHead title={t("Audit log")} sub={t("Every change recorded in this workspace, newest first")} />;
+  if (!live) return (<>{head}<div className="page-body"><EmptyState icon="history" title={t("The audit log needs the server")} body={t("Sign in to your Magazin server to see who changed what.")} /></div></>);
+  if (err) return (<>{head}<div className="page-body"><EmptyState icon="alert" title={t("Couldn't load the audit log")} body={err} /></div></>);
+  if (!rows) return (<>{head}<div className="page-body"><div className="fmeta">{t("Loading…")}</div></div></>);
 
   const ql = q.trim().toLowerCase();
   const opts = AREAS.map(a => ({ ...a, count: a.id === "all" ? rows.length : rows.filter(r => area(r.kind) === a.id).length })).filter(a => a.id === "all" || a.count > 0);
   const list = rows
     .filter(r => f === "all" || area(r.kind) === f)
-    .filter(r => !ql || r.message.toLowerCase().includes(ql) || String(r.actor_name).toLowerCase().includes(ql));
+    .filter(r => matches(ql, tMsg(r.message), r.message, r.actor_name));
 
   // group by day
   const groups = [];
@@ -58,11 +59,11 @@ function AuditLogScreen({ embedded = false }: { embedded?: boolean } = {}) {
     {head}
     <div className={embedded ? "" : "page-body"}>
       <div className="fbar">
-        <SearchBox value={q} onChange={setQ} placeholder="Search changes or people" />
-        <FilterChips label="Area" options={opts} value={f} onChange={setF} />
+        <SearchBox value={q} onChange={setQ} placeholder={t("Search changes or people")} />
+        <FilterChips label={t("Area")} options={opts} value={f} onChange={setF} />
       </div>
-      <div className="fmeta"><span>{list.length} of {rows.length} entries</span></div>
-      {list.length === 0 ? <div className="fempty">Nothing matches these filters.</div> : groups.map(g => (
+      <div className="fmeta"><span>{t("{n} of {total} entries", { n: list.length, total: rows.length })}</span></div>
+      {list.length === 0 ? <div className="fempty">{t("Nothing matches these filters.")}</div> : groups.map(g => (
         <section key={g.day} className="audit-day">
           <h3>{g.day}</h3>
           <div className="card" style={{ overflow: "hidden" }}>
@@ -70,10 +71,10 @@ function AuditLogScreen({ embedded = false }: { embedded?: boolean } = {}) {
               <div key={r.id} className={`audit-row sev-${r.severity || "info"}`}>
                 <span className="audit-ic"><Icon name={SEV_ICON[r.severity] || "history"} size={13} /></span>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="audit-msg">{r.message}</div>
+                  <div className="audit-msg">{tMsg(r.message)}</div>
                   <div className="audit-meta">{r.actor_name} · <span className="mono">{r.kind}</span></div>
                 </div>
-                <time className="audit-time tnum" dateTime={r.at}>{new Date(r.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
+                <time className="audit-time tnum" dateTime={r.at}>{hm(r.at)}</time>
               </div>
             ))}
           </div>

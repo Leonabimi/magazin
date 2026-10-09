@@ -1,0 +1,23 @@
+# Weekly pull requests that keep dependencies current, security fixes first.
+# Grouped so each ecosystem is one PR a week, not dozens.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    groups: { web: { patterns: ['*'] } }
+  - package-ecosystem: npm
+    directory: /backend
+    schedule: { interval: weekly }
+    groups: { api: { patterns: ['*'] } }
+  - package-ecosystem: npm
+    directory: /desktop
+    schedule: { interval: weekly }
+    groups: { desktop: { patterns: ['*'] } }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups: { actions: { patterns: ['*'] } }

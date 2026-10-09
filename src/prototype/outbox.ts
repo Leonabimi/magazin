@@ -8,6 +8,7 @@
 
 import api from '../api.ts'
 import { mzApp, toast } from './runtime.ts'
+import { t, tn } from '../i18n.ts'
 
 const KEY = 'mz_outbox'
 
@@ -16,6 +17,8 @@ export interface QueuedDelivery {
   code: string
   signedByName?: string
   notes?: string
+  /** Cash collected at the door (euros). */
+  cash?: number
   at: string
 }
 
@@ -57,18 +60,18 @@ export async function flushOutbox() {
   try {
     for (const d of items) {
       try {
-        await api.post(`/orders/${d.apiId}/deliver`, { signedByName: d.signedByName || 'Signed on delivery', notes: d.notes || undefined, deliveredAt: d.at })
+        await api.post(`/orders/${d.apiId}/deliver`, { signedByName: d.signedByName || 'Signed on delivery', notes: d.notes || undefined, cashCollected: d.cash || undefined, deliveredAt: d.at })
         synced++
       } catch (ex) {
         if (ex?.status === 0) break // still offline — keep the rest for later
         if (ex?.code === 'WRONG_STAGE') synced++ // already delivered (an earlier sync got through)
-        else toast(`${d.code} couldn't be synced: ${ex?.message || 'error'}`, { kind: 'danger', ttl: 9000 })
+        else toast(t("{code} couldn't be synced: {reason}", { code: d.code, reason: t(ex?.message || 'error') }), { kind: 'danger', ttl: 9000 })
       }
       save(queued().filter((q) => q.apiId !== d.apiId))
     }
   } finally { flushing = false }
   if (synced) {
-    toast(`${synced} offline deliver${synced === 1 ? 'y' : 'ies'} synced`, { kind: 'ok' })
+    toast(tn(synced, '1 offline delivery synced', '{n} offline deliveries synced'), { kind: 'ok' })
     mzApp.current?.reload?.()
   }
 }

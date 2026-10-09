@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', '**/node_modules', 'e2e/report', 'e2e/test-results', 'android', 'ios']),
+  globalIgnores(['dist', '**/node_modules', 'e2e/report', 'e2e/test-results', 'android', 'ios', 'desktop/web', 'desktop/release']),
 
   // Frontend (browser) — full strictness, including the react-hooks rule set
   // (which carries the React Compiler's rules-of-react checks).
@@ -24,6 +24,12 @@ export default defineConfig([
       '@typescript-eslint/no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }],
       // Migration stage (see tsconfig.json): props/rows are still loosely typed.
       '@typescript-eslint/no-explicit-any': 'off',
+      // `t` is the translator from i18n.ts. A local `t` (a loop variable, a
+      // timer) silently replaces it, and t("…") then crashes at runtime.
+      'no-restricted-syntax': ['error',
+        { selector: 'VariableDeclarator > Identifier.id[name="t"]', message: '`t` is the translator (i18n.ts) — use another name.' },
+        { selector: ':function > Identifier.params[name="t"]', message: '`t` is the translator (i18n.ts) — use another name.' },
+      ],
     },
   },
 

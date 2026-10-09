@@ -4,14 +4,14 @@ import type { IdParams, JsonBody } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
   uid, money, businessCode, nowIso, badRequest, notFound, oneOf } from '../util.ts'
-import { requirePerm, hashPassword } from '../auth.ts'
+import { requirePerm, hashPassword, tempPassword, MIN_PASSWORD } from '../auth.ts'
 import { logActivity } from '../events.ts'
 
 const PALETTE = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
 const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum']
 const TERMS = [0, 7, 14, 30, 60, 90]
 
-const COLS = `id, code, name, city, address, contact_name, email, phone, tier,
+const COLS = `id, code, name, city, address, vat_id, contact_name, email, phone, tier,
   credit_limit, balance, payment_terms_days, color, notes, status, created_at, updated_at`
 
 const canWrite = requirePerm('adm.users', 'ord.approve', 'fin.credit')
@@ -51,14 +51,15 @@ export default async function businessRoutes(app: FastifyInstance) {
     const code = businessCode(req.auth.workspaceId)
     db.prepare(`
       INSERT INTO businesses
-        (id, workspace_id, code, name, city, address, contact_name, email, phone, tier,
+        (id, workspace_id, code, name, city, address, vat_id, contact_name, email, phone, tier,
          credit_limit, payment_terms_days, color, notes)
-      VALUES (@id, @ws, @code, @name, @city, @address, @contact_name, @email, @phone, @tier,
+      VALUES (@id, @ws, @code, @name, @city, @address, @vat_id, @contact_name, @email, @phone, @tier,
          @credit_limit, @terms, @color, @notes)
     `).run({
       id, ws: req.auth.workspaceId, code, name,
-      city: String(b.city || '').trim() || 'Barcelona',
+      city: String(b.city || '').trim(),
       address: b.address || null,
+      vat_id: String(b.vatId || '').trim().toUpperCase() || null,
       contact_name: b.contactName || null,
       email: b.email || null,
       phone: b.phone || null,
@@ -84,6 +85,7 @@ export default async function businessRoutes(app: FastifyInstance) {
     const b: JsonBody = req.body ?? {}
     const map: Record<string, unknown> = {
       name: b.name, city: b.city, address: b.address,
+      vat_id: b.vatId != null ? String(b.vatId).trim().toUpperCase() : null,
       contact_name: b.contactName, email: b.email, phone: b.phone, notes: b.notes,
     }
     const sets: string[] = []
@@ -151,14 +153,13 @@ export default async function businessRoutes(app: FastifyInstance) {
     const name = String(b.name || '').trim() || biz.contact_name || `${biz.name} contact`
     const email = String(b.email || biz.email || '').trim().toLowerCase()
     if (!email.includes('@')) throw badRequest('a valid email is required')
+    if (b.password && String(b.password).length < MIN_PASSWORD) throw badRequest(`the password must be at least ${MIN_PASSWORD} characters`)
 
     const out = tx(() => {
       let user = db.prepare('SELECT * FROM users WHERE email = ?').get(email)
       let temp = null
       if (!user) {
-        const initial = b.password && String(b.password).length >= 6
-          ? String(b.password)
-          : `client-${Math.floor(1000 + Math.random() * 9000)}`
+        const initial = b.password ? String(b.password) : tempPassword()
         temp = b.password ? null : initial
         const userId = uid()
         db.prepare('INSERT INTO users (id, email, password_hash, name, phone, avatar_color) VALUES (?,?,?,?,?,?)')

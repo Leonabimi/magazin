@@ -3,10 +3,11 @@ import type { FastifyInstance } from 'fastify'
 import type { IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
-  uid, money, today, badRequest, notFound, unprocessable, oneOf } from '../util.ts'
+  money, today, badRequest, notFound, unprocessable, oneOf } from '../util.ts'
 import type { FastifyRequest } from 'fastify'
 import { authenticate, requirePerm } from '../auth.ts'
 import { logActivity } from '../events.ts'
+import { applyPayment } from '../payments.ts'
 
 const METHODS = ['transfer', 'cash', 'card', 'cheque', 'direct_debit', 'other']
 
@@ -22,6 +23,10 @@ function outInvoice(row: Row) {
     order_code: row.order_code || null,
     business_id: row.business_id,
     business_name: row.business_name,
+    business_email: row.business_email || null,
+    business_address: row.business_address || null,
+    business_city: row.business_city || null,
+    business_vat_id: row.business_vat_id || null,
     issue_date: row.issue_date,
     due_date: row.due_date,
     subtotal: row.subtotal,
@@ -36,7 +41,8 @@ function outInvoice(row: Row) {
 }
 
 const JOINED = `
-  SELECT i.*, b.name AS business_name, o.code AS order_code
+  SELECT i.*, b.name AS business_name, b.email AS business_email, b.address AS business_address,
+         b.city AS business_city, b.vat_id AS business_vat_id, o.code AS order_code
   FROM invoices i JOIN businesses b ON b.id = i.business_id
   LEFT JOIN orders o ON o.id = i.order_id
   WHERE i.workspace_id = ?
@@ -75,7 +81,10 @@ export default async function invoiceRoutes(app: FastifyInstance) {
     `).all(row.order_id || '')
     const payments = db.prepare('SELECT id, method, amount, received_on, reference FROM payments WHERE invoice_id = ? ORDER BY created_at')
       .all(row.id)
-    return { invoice: outInvoice(row), lines, payments }
+    // Who issued it: printed at the top of the invoice.
+    const supplier = db.prepare('SELECT name, vat_id, address, phone, email, iban, invoice_note FROM workspaces WHERE id = ?')
+      .get(req.auth.workspaceId)
+    return { invoice: outInvoice(row), lines, payments, supplier }
   })
 
   // ── POST /invoices/:id/payments ──
@@ -93,20 +102,7 @@ export default async function invoiceRoutes(app: FastifyInstance) {
     const method = oneOf(METHODS, b.method) ? b.method : 'transfer'
 
     const result = tx(() => {
-      db.prepare(`
-        INSERT INTO payments (id, workspace_id, invoice_id, business_id, method, amount, received_on, reference, recorded_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(uid(), req.auth.workspaceId, inv.id, inv.business_id, method, amount, today(), b.reference || null, req.auth.userId)
-      const paid = money(inv.amount_paid + amount)
-      const status = paid >= inv.total - 0.001 ? 'paid' : inv.status
-      db.prepare('UPDATE invoices SET amount_paid = ?, status = ? WHERE id = ?').run(paid, status, inv.id)
-      db.prepare('UPDATE businesses SET balance = MAX(0, balance - ?) WHERE id = ?').run(amount, inv.business_id)
-      const biz = db.prepare('SELECT name FROM businesses WHERE id = ?').get(inv.business_id)
-      logActivity(req.auth, {
-        kind: 'payment.recorded', severity: 'ok',
-        message: `Payment €${amount.toFixed(2)} recorded for ${inv.code} (${biz?.name})`,
-        ref: { type: 'invoice', id: inv.id, code: inv.code },
-      })
+      applyPayment(req.auth, inv, amount, method, b.reference ? String(b.reference) : null)
       return db.prepare(`${JOINED} AND i.id = ?`).get(req.auth.workspaceId, inv.id)!
     })
     return { ok: true, invoice: outInvoice(result) }

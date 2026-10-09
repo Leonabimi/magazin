@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon for notifications: the Magazin mark, white on transparent (Android tints it). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="34" android:viewportHeight="34">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M9.5,17h5.0a1.5,1.5 0 0 1 1.5,1.5v5.0a1.5,1.5 0 0 1 -1.5,1.5h-5.0a1.5,1.5 0 0 1 -1.5,-1.5v-5.0a1.5,1.5 0 0 1 1.5,-1.5z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M19.5,17h5.0a1.5,1.5 0 0 1 1.5,1.5v5.0a1.5,1.5 0 0 1 -1.5,1.5h-5.0a1.5,1.5 0 0 1 -1.5,-1.5v-5.0a1.5,1.5 0 0 1 1.5,-1.5z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M14.5,8h5.0a1.5,1.5 0 0 1 1.5,1.5v5.0a1.5,1.5 0 0 1 -1.5,1.5h-5.0a1.5,1.5 0 0 1 -1.5,-1.5v-5.0a1.5,1.5 0 0 1 1.5,-1.5z" />
+</vector>

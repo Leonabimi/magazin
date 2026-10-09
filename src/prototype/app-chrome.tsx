@@ -7,6 +7,7 @@ import { installKind, onInstallChange, promptInstall } from '../pwa.ts'
 import { haptic } from '../native.ts'
 import { mzApp } from './runtime.ts'
 import { onOutboxChange, queued } from './outbox.ts'
+import { t, tn } from '../i18n.ts'
 
 /** A thin banner while the device has no connection or deliveries wait to sync. */
 export function OfflineBanner() {
@@ -19,11 +20,11 @@ export function OfflineBanner() {
     return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); off(); };
   }, []);
   if (online && !waiting) return null;
-  const pending = waiting ? `${waiting} deliver${waiting === 1 ? 'y' : 'ies'} waiting to sync` : '';
+  const pending = waiting ? tn(waiting, '1 delivery waiting to sync', '{n} deliveries waiting to sync') : '';
   return (
     <div className="offline-banner" role="status">
       <Icon name={online ? "reorder" : "wifiOff"} size={13} />
-      {online ? `Syncing — ${pending}` : `Offline${pending ? ` — ${pending}` : ' — showing the last synced data'}`}
+      {online ? `${t('Syncing')} — ${pending}` : `${t('Offline')} — ${pending || t('showing the last synced data')}`}
     </div>
   );
 }
@@ -39,12 +40,12 @@ export function InstallButton({ compact = false }: { compact?: boolean }) {
       <button type="button" className={`install-btn ${compact ? "compact" : ""}`}
         onClick={() => kind === 'prompt' ? promptInstall() : setIosHelp(v => !v)}>
         <Icon name="download2" size={13} />
-        <span>Install the app</span>
-        {!compact && <small>works offline · opens full-screen</small>}
+        <span>{t("Install the app")}</span>
+        {!compact && <small>{t("works offline · opens full-screen")}</small>}
       </button>
       {iosHelp && (
         <div className="install-ios">
-          Tap <b>Share</b> <span className="install-ios-ic">⎋</span> in Safari, then <b>Add to Home Screen</b>.
+          {t("In Safari, tap")} <b>{t("Share")}</b> <span className="install-ios-ic">⎋</span>{t(", then")} <b>{t("Add to Home Screen")}</b>.
         </div>
       )}
     </div>
@@ -62,12 +63,12 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
       <div className="crash">
         <div className="crash-card">
           <div className="crash-ic"><Icon name="alert" size={22} /></div>
-          <h2>Something went wrong</h2>
-          <p>This screen hit an error. Your data is safe on the server — reloading usually fixes it.</p>
-          <details><summary>Technical details</summary><pre>{String(this.state.error?.message || this.state.error)}</pre></details>
+          <h2>{t("Something went wrong")}</h2>
+          <p>{t("This screen hit an error. Your data is safe on the server — reloading usually fixes it.")}</p>
+          <details><summary>{t("Technical details")}</summary><pre>{String(this.state.error?.message || this.state.error)}</pre></details>
           <div className="crash-actions">
-            <button className="btn" onClick={() => this.setState({ error: null })}>Try again</button>
-            <button className="btn-accent btn" onClick={() => location.reload()}>Reload app</button>
+            <button className="btn" onClick={() => this.setState({ error: null })}>{t("Try again")}</button>
+            <button className="btn-accent btn" onClick={() => location.reload()}>{t("Reload app")}</button>
           </div>
         </div>
       </div>
@@ -132,7 +133,7 @@ export function PullToRefresh() {
       <span className={`ptr-ic${busy ? " spin" : ""}`} style={busy ? undefined : { transform: `rotate(${pull * 3}deg)`, opacity: Math.min(1, pull / 70) }}>
         <Icon name="reorder" size={16} />
       </span>
-      {busy ? <span className="ptr-lbl">Refreshing…</span> : ready ? <span className="ptr-lbl">Release to refresh</span> : null}
+      {busy ? <span className="ptr-lbl">{t("Refreshing…")}</span> : ready ? <span className="ptr-lbl">{t("Release to refresh")}</span> : null}
     </div>
   );
 }

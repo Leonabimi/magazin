@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
+import { db } from '../src/db.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
 const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
@@ -47,6 +48,10 @@ describe("API integration", () => {
     eq((await api('GET', '/products')).status, 401, 'no token -> 401')
     eq((await api('GET', '/api/health')).body.name, 'magazin-api', 'GET /api/health (same-origin prefix)')
     eq((await api('GET', '/api/products')).status, 401, '/api prefix reaches the same routes')
+    const h = (await app.inject({ method: 'GET', url: '/health' })).headers
+    eq(h['x-frame-options'], 'DENY', 'responses forbid framing')
+    eq(h['x-content-type-options'], 'nosniff', 'responses forbid MIME sniffing')
+    eq(h['strict-transport-security'], undefined, 'no HSTS over plain http')
   })
 
   test("auth", async () => {
@@ -68,12 +73,12 @@ describe("API integration", () => {
     eq(cme.body.business.name, 'Bar Cremat', '/me client business')
 
     // signup -> fresh empty workspace
-    su = await api('POST', '/auth/signup', { body: { email: 'founder@newco.test', password: 'secret1', name: 'Sam', company: 'NewCo SL' } })
+    su = await api('POST', '/auth/signup', { body: { email: 'founder@newco.test', password: 'secret-12', name: 'Sam', company: 'NewCo SL' } })
     eq(su.status, 200, 'signup -> 200')
     eq(su.body.workspace.name, 'NewCo SL', 'signup workspace name')
     eq((await api('GET', '/products', { tok: su.body.token })).body.products.length, 0, 'signup workspace has no products')
     eq((await api('GET', '/orders', { tok: su.body.token })).body.orders.length, 0, 'signup workspace has no orders')
-    eq((await api('POST', '/auth/signup', { body: { email: 'founder@newco.test', password: 'secret1' } })).status, 400, 'duplicate signup -> 400')
+    eq((await api('POST', '/auth/signup', { body: { email: 'founder@newco.test', password: 'secret-12' } })).status, 400, 'duplicate signup -> 400')
     eq((await api('POST', '/auth/signup', { body: { email: 'x@y.test', password: '123' } })).status, 400, 'short password -> 400')
   })
 
@@ -137,13 +142,14 @@ describe("API integration", () => {
     lines = [{ productId: a.id, qty: 3 }, { productId: b.id, qty: 2 }]
     aResBefore = a.reserved
 
-    place = await api('POST', '/orders', { tok: client, body: { businessId: 'ignored-forced-to-own', lines }, headers: { 'idempotency-key': 'itest-1' } })
+    place = await api('POST', '/orders', { tok: client, body: { businessId: 'ignored-forced-to-own', lines, notes: '  Deliver before 10:00 ' + 'x'.repeat(600) }, headers: { 'idempotency-key': 'itest-1' } })
     eq(place.status, 200, 'place order -> 200')
     eq(place.body.order.stage, 'pending', 'new order stage pending')
     eq(place.body.order.business_name, 'Bar Cremat', 'client order forced to own business')
     expTotal = Math.round((a.sale_price * 3 + b.sale_price * 2) * 100) / 100
     eq(place.body.order.total, expTotal, 'order total = sum(line price*qty)')
     oid = place.body.order.id
+    ok(place.body.order.notes.startsWith('Deliver before 10:00 x') && place.body.order.notes.length === 500, 'order note trimmed and capped at 500')
 
     replay = await api('POST', '/orders', { tok: client, body: { lines }, headers: { 'idempotency-key': 'itest-1' } })
     eq(replay.body.order.code, place.body.order.code, 'idempotency-key replays same order')
@@ -244,12 +250,131 @@ describe("API integration", () => {
     ok('revenue' in dash.body && 'gross_margin' in dash.body && 'ar_outstanding' in dash.body, 'analytics dashboard shape')
   })
 
+  test("pulse: open apps learn when to reload", async () => {
+    const pulse = async (tok: string) => {
+      const r = await api('GET', '/pulse', { tok })
+      eq(r.status, 200, 'pulse answers')
+      return r.body.v as string
+    }
+    eq((await api('GET', '/pulse')).status, 401, 'pulse needs a sign-in')
+    const o1 = await pulse(owner), c1 = await pulse(client)
+    eq(await pulse(owner), o1, 'stable while nothing changes')
+    const pending = (await api('GET', '/orders', { tok: owner })).body.orders.find((x: Json) => x.stage === 'pending')
+    ok(pending, 'fixture has a pending order')
+    eq((await api('POST', `/orders/${pending.id}/approve`, { tok: manager })).status, 200, 'manager approves')
+    ok(await pulse(owner) !== o1, "the owner's pulse moves after a workspace write")
+    const theirs = pending.business_id === client.business?.id || (await api('GET', '/orders', { tok: client })).body.orders.some((x: Json) => x.id === pending.id)
+    if (theirs) ok(await pulse(client) !== c1, "the client's pulse moves when their own order moves")
+    else eq(await pulse(client), c1, "another shop's order does not move this client's pulse")
+  })
+
+  test("order list: delta sync and the closed-order window", async () => {
+    const first = await api('GET', '/orders', { tok: owner })
+    ok(first.body.cursor && first.body.delta === false, 'full list comes with a cursor')
+    const pending = first.body.orders.find((x: Json) => x.stage === 'pending')
+    const since = (cursor: string) => api('GET', `/orders?since=${encodeURIComponent(cursor)}`, { tok: owner })
+    // Nothing changed yet (events written in the last second may repeat — merged by id).
+    ok((await since(first.body.cursor)).body.orders.every((o: Json) => first.body.orders.some((f: Json) => f.id === o.id && f.stage === o.stage)), 'idle delta brings nothing new')
+    eq((await api('POST', `/orders/${pending.id}/approve`, { tok: manager })).status, 200, 'approve one')
+    const d = await since(first.body.cursor)
+    ok(d.body.delta === true && d.body.orders.some((o: Json) => o.id === pending.id && o.stage === 'approved'), 'delta carries the changed order')
+    ok(d.body.orders.length < first.body.orders.length, 'delta is not the whole list')
+    ok(d.body.orders.every((o: Json) => o.lines), 'delta orders carry their lines')
+    // A client's delta stays inside their own business.
+    const mine = await api('GET', `/orders?since=${encodeURIComponent(first.body.cursor)}`, { tok: client })
+    ok(mine.body.orders.every((o: Json) => o.business_id === mine.body.orders[0]?.business_id), "client delta is scoped to the client's business")
+    // Delivered long ago → outside the default window, still there with ?all=1.
+    const old = first.body.orders.find((x: Json) => x.stage === 'delivered')
+    db.prepare("UPDATE orders SET placed_at = datetime('now', '-500 days') WHERE id = ?").run(old.id)
+    ok(!(await api('GET', '/orders', { tok: owner })).body.orders.some((o: Json) => o.id === old.id), 'old closed orders leave the default list')
+    ok((await api('GET', '/orders?all=1', { tok: owner })).body.orders.some((o: Json) => o.id === old.id), '?all=1 still returns them')
+    eq((await api('GET', `/orders/${old.id}`, { tok: owner })).status, 200, 'and they open by id')
+  })
+
+  test("workspace settings head every invoice", async () => {
+    const ws = (await api('GET', '/workspace', { tok: owner })).body.workspace
+    ok(ws.name, 'owner reads the company details')
+    eq((await api('GET', '/workspace', { tok: client })).status, 200, 'a client may read them too (they head the invoices)')
+    eq((await api('PATCH', '/workspace', { tok: client, body: { vatId: 'X' } })).status, 403, 'a client cannot change them')
+    eq((await api('PATCH', '/workspace', { tok: finance, body: { vatId: 'X' } })).status, 403, 'nor can staff without adm.billing')
+    eq((await api('PATCH', '/workspace', { tok: owner, body: { iban: 'ES91 2100 0418 4502 0005 1333' } })).status, 400, 'an IBAN with a typo is refused')
+    eq((await api('PATCH', '/workspace', { tok: owner, body: { name: '  ' } })).status, 400, 'the name cannot be blanked')
+    const saved = await api('PATCH', '/workspace', { tok: owner, body: {
+      vatId: 'b-6123 4567', iban: 'es91 2100 0418 4502 0005 1332', address: 'C/ Indústria 12, 08025 Barcelona',
+      email: 'facturas@leon.es', phone: '+34 932 000 000', invoiceNote: 'Registro Mercantil de Barcelona, T. 1, F. 1',
+    } })
+    eq(saved.status, 200, 'owner saves the details')
+    eq(saved.body.workspace.vat_id, 'B-61234567', 'tax id normalised')
+    eq(saved.body.workspace.iban, 'ES9121000418450200051332', 'IBAN normalised')
+
+    const biz = (await api('GET', '/businesses', { tok: owner })).body.businesses[0]
+    eq((await api('PATCH', `/businesses/${biz.id}`, { tok: owner, body: { vatId: 'b12345678' } })).body.business.vat_id, 'B12345678', "customer's tax id saved")
+    const inv = (await api('GET', '/invoices', { tok: owner })).body.invoices.find((i: Json) => i.business_id === biz.id)
+    if (inv) {
+      const d = (await api('GET', `/invoices/${inv.id}`, { tok: owner })).body
+      eq(d.supplier.vat_id, 'B-61234567', "the invoice carries the supplier's tax id")
+      eq(d.supplier.iban, 'ES9121000418450200051332', '…and the bank account')
+      eq(d.invoice.business_vat_id, 'B12345678', "…and the customer's tax id")
+    }
+  })
+
+  test("catalog import from a spreadsheet", async () => {
+    const existing = (await api('GET', '/products', { tok: owner })).body.products[0]
+    const imp = (rows: Json[], dryRun = false) => api('POST', '/products/import', { tok: owner, body: { rows, dryRun } })
+    eq((await api('POST', '/products/import', { tok: client, body: { rows: [{ sku: 'X' }] } })).status, 403, 'clients cannot import')
+    const bad = await imp([
+      { sku: 'NEW-1', name: 'Agua 50cl', salePrice: '0,80', vatRate: '10', openingStock: '120' },
+      { sku: 'NEW-2', name: 'No price' },
+      { sku: 'new-1', name: 'Dup', salePrice: '1' },
+      { sku: 'NEW-3', name: 'Bad VAT', salePrice: '2', vatRate: '7' },
+    ])
+    eq(bad.body.applied, false, 'a file with errors saves nothing')
+    eq(bad.body.errors.map((e: Json) => e.row).join(','), '3,4,5', 'each bad row is named (header is row 1)')
+    eq((await api('GET', '/products', { tok: owner })).body.products.some((p: Json) => p.sku === 'NEW-1'), false, 'nothing was created')
+
+    const rows = [
+      { sku: 'NEW-1', name: 'Agua 50cl', category: 'Water', salePrice: '0,80', vatRate: '10', costPrice: '0,35', openingStock: '120' },
+      { sku: existing.sku, salePrice: '99,90' },
+    ]
+    const dry = await imp(rows, true)
+    ok(dry.body.applied === false && dry.body.created === 1 && dry.body.updated === 1, 'dry run counts 1 new, 1 updated')
+    const done = await imp(rows)
+    ok(done.body.applied && done.body.created === 1 && done.body.updated === 1, 'import applied')
+    const after = (await api('GET', '/products', { tok: owner })).body.products
+    const n1 = after.find((p: Json) => p.sku === 'NEW-1')
+    ok(n1 && n1.sale_price === 0.8 && n1.vat_rate === 10 && n1.on_hand === 120 && n1.category === 'Water', 'new product with comma decimals and opening stock')
+    const ex = after.find((p: Json) => p.sku === existing.sku)
+    ok(ex.sale_price === 99.9 && ex.name === existing.name && ex.on_hand === existing.on_hand, 'existing product: price updated, name and stock kept')
+  })
+
+  test("country: new workspaces are Kosovo (VAT 18/8/0), switchable", async () => {
+    const tok = su.body.token
+    const me = (await api('GET', '/me', { tok })).body
+    eq(me.workspace.country, 'XK', 'a new workspace trades in Kosovo')
+    eq(me.workspace.vatRates.join(','), '0,8,18', 'Kosovo VAT rates')
+    eq(me.workspace.taxIdLabel, 'NUI', 'tax id is the NUI')
+    eq((await api('POST', '/products', { tok, body: { name: 'Lager 33cl', salePrice: 1.2, vatRate: 21 } })).status, 400, 'a Spanish rate is refused')
+    const p = (await api('POST', '/products', { tok, body: { name: 'Lager 33cl', salePrice: 1.2 } })).body.product
+    eq(p.vat_rate, 18, 'default VAT is the standard 18%')
+    eq((await api('PATCH', `/products/${p.id}`, { tok, body: { vatRate: 8 } })).body.product.vat_rate, 8, 'reduced 8% accepted')
+    eq((await api('PATCH', '/workspace', { tok, body: { country: 'XX' } })).status, 400, 'unknown country refused')
+    eq((await api('PATCH', '/workspace', { tok, body: { country: 'ES' } })).body.workspace.country, 'ES', 'owner switches to Spain')
+    eq((await api('PATCH', `/products/${p.id}`, { tok, body: { vatRate: 21 } })).body.product.vat_rate, 21, '21% is valid in Spain')
+    eq((await api('GET', '/me', { tok: owner })).body.workspace.country, 'ES', 'the Spanish fixture stays Spanish')
+  })
+
   test("passwords", async () => {
     const change = (tok: string, currentPassword: string, newPassword: string) =>
       api('POST', '/auth/password', { tok, body: { currentPassword, newPassword } })
     eq((await change(finance, 'wrong-one', 'longer-pass-1')).status, 400, 'wrong current password -> 400')
     eq((await change(finance, 'demo1234', 'short')).status, 400, 'too-short new password -> 400')
-    eq((await change(finance, 'demo1234', 'nuria-new-pass')).status, 200, 'change own password')
+    const oldFinance = finance
+    const changed = await change(finance, 'demo1234', 'nuria-new-pass')
+    eq(changed.status, 200, 'change own password')
+    ok(changed.body.token, 'the device that changed it gets a fresh token')
+    eq((await api('GET', '/me', { tok: oldFinance })).status, 401, 'the old session is signed out')
+    finance = changed.body.token
+    eq((await api('GET', '/me', { tok: finance })).status, 200, 'the fresh token works')
     eq((await api('POST', '/auth/login', { body: { email: 'nuria@leon.es', password: 'demo1234' } })).status, 401, 'old password stops working')
     eq((await api('POST', '/auth/login', { body: { email: 'nuria@leon.es', password: 'nuria-new-pass' } })).status, 200, 'new password works')
 
@@ -259,7 +384,14 @@ describe("API integration", () => {
     eq((await api('POST', `/members/${andreu.id}/reset-password`, { tok: finance })).status, 403, 'staff without adm.users cannot reset')
     const reset = await api('POST', `/members/${andreu.id}/reset-password`, { tok: owner })
     ok(reset.status === 200 && reset.body.tempPassword, 'owner resets a driver password')
+    ok(/^[a-z]+-[a-z]+-\d{4}$/.test(reset.body.tempPassword), 'temp password is word-word-digits')
     eq((await api('POST', '/auth/login', { body: { email: 'andreu@leon.es', password: reset.body.tempPassword } })).status, 200, 'temp password signs in')
+    const driverTok = (await api('POST', '/auth/login', { body: { email: 'andreu@leon.es', password: reset.body.tempPassword, portal: 'staff' } })).body.token
+    eq((await api('GET', '/me', { tok: driverTok })).status, 200, 'driver signed in')
+    await api('POST', `/members/${andreu.id}/reset-password`, { tok: owner })
+    eq((await api('GET', '/me', { tok: driverTok })).status, 401, 'a reset signs out the devices that were signed in')
+    eq((await api('POST', '/team', { tok: owner, body: { name: 'Short Pw', email: 'shortpw@leon.es', role: 'driver', password: 'abc' } })).status, 400,
+      'an admin-chosen password that is too short is refused, not silently replaced')
     eq((await api('POST', `/members/${ownerMember.id}/reset-password`, { tok: owner })).status, 403, 'owner login cannot be reset this way')
   })
 

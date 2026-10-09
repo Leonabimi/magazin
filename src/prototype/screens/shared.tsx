@@ -1,8 +1,11 @@
 // screens/shared.tsx — reusable bits for the new flow
 
-import type { ReactNode } from 'react'
+import { useRef } from 'react'
+import type { InputHTMLAttributes, ReactNode } from 'react'
 import { Icon } from '../ui.tsx'
 import { haptic } from '../../native.ts'
+import { useEscape } from '../use-escape.ts'
+import { lang, t } from '../../i18n.ts'
 
 function PageHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   return (
@@ -30,15 +33,17 @@ function EmptyState({ icon, title, body, cta, onCta }: EmptyStateProps) {
 }
 
 function Modal({ title, sub, onClose, children }: { title: ReactNode; sub?: ReactNode; onClose: () => void; children?: ReactNode }) {
+  const bg = useRef<HTMLDivElement>(null);
+  useEscape(bg, onClose);
   return (
-    <div className="modal-bg" onClick={onClose}>
+    <div className="modal-bg" ref={bg} onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
         <div className="modal-hd">
           <div>
             <h2>{title}</h2>
             {sub && <div className="sub">{sub}</div>}
           </div>
-          <button className="iconbtn" onClick={onClose} aria-label="Close"><Icon name="x" size={13} /></button>
+          <button className="iconbtn" onClick={onClose} aria-label={t("Close")}><Icon name="x" size={13} /></button>
         </div>
         <div className="modal-body">{children}</div>
       </div>
@@ -64,7 +69,7 @@ function SearchBox({ value, onChange, placeholder, width = 280 }) {
     <label className="fsearch" style={{ width }}>
       <Icon name="search" size={14} />
       <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} />
-      {value && <button type="button" className="fsearch-x" onClick={() => onChange("")} aria-label="Clear search"><Icon name="x" size={11} /></button>}
+      {value && <button type="button" className="fsearch-x" onClick={() => onChange("")} aria-label={t("Clear search")}><Icon name="x" size={11} /></button>}
     </label>
   );
 }
@@ -86,7 +91,7 @@ function BrandMark({ size = 32 }) {
 function MobileBar({ title, onMenu, right }: { title: ReactNode; onMenu: () => void; right?: ReactNode }) {
   return (
     <div className="mbar">
-      <button type="button" className="iconbtn mbar-menu" onClick={onMenu} aria-label="Open menu"><Icon name="menu" size={18} /></button>
+      <button type="button" className="iconbtn mbar-menu" onClick={onMenu} aria-label={t("Open menu")}><Icon name="menu" size={18} /></button>
       <BrandMark size={26} />
       <b className="mbar-title">{title}</b>
       {right && <div className="mbar-right">{right}</div>}
@@ -115,7 +120,7 @@ function TabBar({ items, active, onSelect, onMore, max = 4, badges = [] }: { ite
       {!fits && (
         <button type="button" className="tab" aria-current={moreActive ? "page" : undefined} onClick={tap(onMore)}>
           <span className="tab-ic"><Icon name="menu" size={20} /></span>
-          <span className="tab-lbl">More</span>
+          <span className="tab-lbl">{t("More")}</span>
         </button>
       )}
     </nav>
@@ -124,6 +129,21 @@ function TabBar({ items, active, onSelect, onMore, max = 4, badges = [] }: { ite
 
 function NavScrim({ open, onClose }: { open: boolean; onClose: () => void }) {
   return open ? <div className="nav-scrim" onClick={onClose} aria-hidden="true" /> : null;
+}
+
+// "1.234,50", "16,80" or "16.80" → "16.80": the last separator is the decimal one.
+function toDecimal(raw: string) {
+  const s = raw.replace(/[^\d.,]/g, '');
+  const i = Math.max(s.lastIndexOf('.'), s.lastIndexOf(','));
+  return i < 0 ? s : s.slice(0, i).replace(/[.,]/g, '') + '.' + s.slice(i + 1).replace(/[.,]/g, '');
+}
+
+/** A price or other decimal: takes a comma or a dot (phone keyboards in
+ *  Kosovo often only have one), shows the language's separator, and hands
+ *  back "16.80". */
+function DecimalInput({ value, onChange, ...rest }: { value: string | number; onChange: (v: string) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
+  const shown = lang === 'sq' ? String(value ?? '').replace('.', ',') : String(value ?? '');
+  return <input {...rest} type="text" inputMode="decimal" autoComplete="off" value={shown} onChange={e => onChange(toDecimal(e.target.value))} />;
 }
 
 function FormField({ label, children }: { label: ReactNode; children?: ReactNode }) {
@@ -135,4 +155,4 @@ function FormField({ label, children }: { label: ReactNode; children?: ReactNode
   );
 }
 
-export { PageHead, EmptyState, Modal, FormField, BrandMark, FilterChips, SearchBox, MobileBar, NavScrim, TabBar };
+export { PageHead, EmptyState, Modal, FormField, DecimalInput, BrandMark, FilterChips, SearchBox, MobileBar, NavScrim, TabBar };

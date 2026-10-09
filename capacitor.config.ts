@@ -35,6 +35,10 @@ const config: CapacitorConfig = {
       initialViewportFitValueHint: 'cover',
       style: 'LIGHT',
     },
+    // Notifications that arrive while the app is open still show (iOS).
+    PushNotifications: {
+      presentationOptions: ['badge', 'sound', 'alert'],
+    },
     Keyboard: {
       resize: 'native',
       resizeOnFullScreen: true,
