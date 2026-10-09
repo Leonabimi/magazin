@@ -36,9 +36,6 @@ const NUMBER_WORDS: Record<string, number> = {
   // English
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
   eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, dozen: 12,
-  // Serbian (Latin, accents folded; not "pet" = 5, which is also PET bottles)
-  jedan: 1, jedna: 1, jedno: 1, dva: 2, dve: 2, tri: 3, cetiri: 4, sest: 6, sedam: 7, osam: 8, devet: 9, deset: 10,
-  dvanaest: 12, petnaest: 15, dvadeset: 20, trideset: 30, cetrdeset: 40, pedeset: 50,
 }
 /** Words that say "how" rather than "what": packaging, filler, greetings. */
 const NOISE = new Set([
@@ -46,11 +43,8 @@ const NOISE = new Set([
   'case', 'cases', 'box', 'boxes', 'crate', 'crates', 'pack', 'packs', 'bottle', 'bottles', 'shishe', 'shishet', 'pieces', 'piece',
   'me', 'nga', 'per', 'te', 'e', 'i', 'se', 'edhe', 'dhe', 'and', 'of', 'the', 'a', 'pls', 'please', 'ju', 'lutem', 'na', 'sjellni', 'dergoni',
   'sot', 'neser', 'today', 'tomorrow', 'order', 'porosi', 'porosia', 'mire', 'ok',
-  // Serbian
-  'gajba', 'gajbe', 'gajbi', 'kutija', 'kutije', 'paket', 'paketa', 'kom', 'komad', 'komada', 'flasa', 'flase', 'flasu',
-  'za', 'sa', 'od', 'molim', 'vas', 'danas', 'sutra', 'porudzbina', 'narudzba', 'posaljite',
 ])
-const GREETING = /^(pershendetje|pershendet|tung|tungjatjeta|mirdita|miredita|mirmengjes|miremengjes|hello|hi|hey|faleminderit|flm|rrofsh|thanks|thank you|ju faleminderit|kalofshi mire|good morning|zdravo|pozdrav|dobar dan|dobro jutro|hvala|hvala vam)\b/
+const GREETING = /^(pershendetje|pershendet|tung|tungjatjeta|mirdita|miredita|mirmengjes|miremengjes|hello|hi|hey|faleminderit|flm|rrofsh|thanks|thank you|ju faleminderit|kalofshi mire|good morning)\b/
 
 /** "0.5", "0,5l", "1.5L", "33cl", "500ml" → litres; null when the token is not a volume. */
 function volumeOf(token: string): number | null {

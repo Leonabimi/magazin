@@ -153,11 +153,6 @@ const TEXT = {
     stop: 'Ndalesë e re dërgimi', onWay: 'Porosia {code} është në rrugë', onWayBody: 'Ndiqeni te Ndjekja live.',
     delivered: 'Porosia {code} u dorëzua', deliveredBody: 'Faleminderit! Fatura është te Faturat.',
   },
-  sr: {
-    placed: 'Nova porudžbina za odobrenje', approved: 'Porudžbina spremna za fakturisanje', invoiced: 'Porudžbina spremna za pripremu',
-    stop: 'Nova stanica za dostavu', onWay: 'Porudžbina {code} je na putu', onWayBody: 'Pratite je u Praćenju uživo.',
-    delivered: 'Porudžbina {code} je dostavljena', deliveredBody: 'Hvala! Faktura je u Fakturama.',
-  },
 }
 type Lang = keyof typeof TEXT
 type Key = keyof typeof TEXT.en
@@ -216,6 +211,8 @@ function devicesOf(users: string[], workspaceId: string): Device[] {
   return db.prepare<unknown[], Device>(`
     SELECT token, platform, lang, user_id FROM push_devices WHERE workspace_id = ? AND user_id IN (${users.map(() => '?').join(',')})
   `).all(workspaceId, ...users).filter((d) => enabled(d.platform))
+    // A phone registered in a language the server no longer has reads English.
+    .map((d) => (Object.hasOwn(TEXT, d.lang) ? d : { ...d, lang: 'en' }))
 }
 
 /** Sends the notifications for one order event. Resolves with how many were delivered. */

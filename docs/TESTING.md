@@ -65,7 +65,6 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 |---|---|
 | `api.test.ts` | headers, `ApiError`, offline (`status 0`), session-ended on 401, idempotency key, server address, adapters, delta order sync |
 | `i18n.sq.test.ts` | Albanian translations, counts, activity entries, `1.234,50 €`, Albanian dates |
-| `i18n.sr.test.ts` | the same for Serbian (Latin): translations, activity entries, `1.234,50 €`, Serbian dates |
 | `prototype/format.test.ts` | money, dates, `dayLabel`, names, accent-free search |
 | `prototype/order-parse.test.ts` | WhatsApp/Viber messages → order lines |
 | `prototype/insights.test.ts` | shops that stopped ordering |

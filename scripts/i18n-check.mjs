@@ -1,6 +1,6 @@
 // i18n-check.mjs — lists the English texts passed to t() / tn() that have no
-// entry in a language dictionary (src/i18n-sq.ts Albanian, src/i18n-sr.ts
-// Serbian), so they would show in English.
+// entry in a language dictionary (src/i18n-sq.ts Albanian), so they would
+// show in English.
 //   node scripts/i18n-check.mjs          → prints missing keys, exits 1 if any
 //   node scripts/i18n-check.mjs --json   → the missing keys as JSON ({ lang, text })
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -21,7 +21,7 @@ for (const f of files) {
   for (const m of src.matchAll(new RegExp(String.raw`\b(?:t|tr)\(\s*` + STR, 'g'))) keys.set(unq(m[1]), f)
   for (const m of src.matchAll(new RegExp(String.raw`\btn\([^,]+,\s*` + STR + String.raw`\s*,\s*` + STR, 'g'))) { keys.set(unq(m[1]), f); keys.set(unq(m[2]), f) }
 }
-const DICTS = { 'i18n-sq.ts': 'Albanian', 'i18n-sr.ts': 'Serbian' }
+const DICTS = { 'i18n-sq.ts': 'Albanian' }
 const missing = []
 for (const [file, name] of Object.entries(DICTS)) {
   const dict = readFileSync(join(root, file), 'utf8')

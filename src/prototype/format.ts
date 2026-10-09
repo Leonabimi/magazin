@@ -4,9 +4,9 @@
 import type React from 'react'
 import { decimalComma, lang, locale, t } from '../i18n.ts'
 
-// Albanian and Serbian (Kosovo) style is built in rather than taken from
-// Intl: some browsers and web views ship without that locale data and would
-// print "€ 0.00". Kosovo writes 1.234,50 €.
+// Albanian (Kosovo) style is built in rather than taken from Intl: some
+// browsers and web views ship without that locale data and would print
+// "€ 0.00". Kosovo writes 1.234,50 €.
 const sqNum = (n: number, decimals: number) => {
   const [whole, frac] = Math.abs(n).toFixed(decimals).split('.')
   return `${n < 0 ? '−' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${frac ? ',' + frac : ''}`
@@ -26,7 +26,6 @@ export const int = (n: unknown) => decimalComma ? sqNum(Math.round(Number(n) || 
 const MONTHS = {
   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
   sq: ['jan', 'shk', 'mar', 'pri', 'maj', 'qer', 'korr', 'gush', 'sht', 'tet', 'nën', 'dhj'],
-  sr: ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'avg', 'sep', 'okt', 'nov', 'dec'],
 }[lang]
 // Accepts ISO strings ("2026-09-10" or full timestamps) or Date. Unparseable → returned as-is.
 type DateLike = Date | string | number | null | undefined
@@ -61,7 +60,6 @@ export function hm(v: DateLike): string {
 const WEEKDAYS = {
   en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
   sq: ['die', 'hën', 'mar', 'mër', 'enj', 'pre', 'sht'],
-  sr: ['ned', 'pon', 'uto', 'sre', 'čet', 'pet', 'sub'],
 }[lang]
 /** A delivery day: "Today", "Tomorrow", or "Thu 10 Oct" / "enj 10 tet". */
 export function dayLabel(v: DateLike, now: Date = new Date()): string {
@@ -84,7 +82,6 @@ export const promoLabel = (p: { minQty: number; discountPct: number }) =>
 const MONTHS_LONG = {
   en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
   sq: ['janar', 'shkurt', 'mars', 'prill', 'maj', 'qershor', 'korrik', 'gusht', 'shtator', 'tetor', 'nëntor', 'dhjetor'],
-  sr: ['januar', 'februar', 'mart', 'april', 'maj', 'jun', 'jul', 'avgust', 'septembar', 'oktobar', 'novembar', 'decembar'],
 }[lang]
 /** "October 2026" / "tetor 2026". */
 export const monthYear = (d: Date = new Date()) => `${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`

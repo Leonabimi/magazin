@@ -16,24 +16,23 @@ import { lang, t, tn } from '../../i18n.ts'
 // Field → accepted column headings (English, Albanian and Spanish; compared
 // without case, accents or spaces).
 const COLUMNS = {
-  sku: ['sku', 'code', 'ref', 'reference', 'kodi', 'kod', 'shifra', 'referencia', 'codigo', 'šifra', 'šifra artikla'],
-  name: ['name', 'naziv', 'proizvod', 'artikal', 'product', 'description', 'emri', 'produkti', 'artikulli', 'pershkrimi', 'nombre', 'producto', 'descripcion'],
-  category: ['category', 'kategorija', 'grupa', 'kategoria', 'grupi', 'categoria', 'familia'],
-  salePrice: ['price', 'cena', 'prodajna cena', 'sale price', 'çmimi', 'cmimi i shitjes', 'precio', 'pvp', 'precio venta'],
-  vatRate: ['vat', 'pdv', 'stopa pdv', 'vat rate', 'tax', 'tvsh', 'iva'],
-  costPrice: ['cost', 'trošak', 'nabavna cena', 'cost price', 'kosto', 'cmimi i blerjes', 'coste', 'precio coste'],
-  openingStock: ['stock', 'zaliha', 'količina', 'stanje', 'opening stock', 'qty', 'quantity', 'stoku', 'sasia', 'gjendja', 'cantidad', 'existencias'],
-  parLevel: ['par', 'minimum', 'minimalna zaliha', 'par level', 'minimumi', 'stoku minimal', 'minimo', 'stock minimo'],
-  unit: ['unit', 'jedinica', 'njësia', 'unidad'],
-  unitsPerCase: ['units per case', 'jedinica po gajbi', 'gajba', 'pakovanje', 'case', 'per case', 'njësi për arkë', 'arka', 'pako', 'caja', 'unidades por caja'],
-  brand: ['brand', 'brend', 'marka', 'brendi'],
+  sku: ['sku', 'code', 'ref', 'reference', 'kodi', 'kod', 'shifra', 'referencia', 'codigo'],
+  name: ['name', 'product', 'description', 'emri', 'produkti', 'artikulli', 'pershkrimi', 'nombre', 'producto', 'descripcion'],
+  category: ['category', 'kategoria', 'grupi', 'categoria', 'familia'],
+  salePrice: ['price', 'sale price', 'çmimi', 'cmimi i shitjes', 'precio', 'pvp', 'precio venta'],
+  vatRate: ['vat', 'vat rate', 'tax', 'tvsh', 'iva'],
+  costPrice: ['cost', 'cost price', 'kosto', 'cmimi i blerjes', 'coste', 'precio coste'],
+  openingStock: ['stock', 'opening stock', 'qty', 'quantity', 'stoku', 'sasia', 'gjendja', 'cantidad', 'existencias'],
+  parLevel: ['par', 'par level', 'minimumi', 'stoku minimal', 'minimo', 'stock minimo'],
+  unit: ['unit', 'njësia', 'unidad'],
+  unitsPerCase: ['units per case', 'case', 'per case', 'njësi për arkë', 'arka', 'pako', 'caja', 'unidades por caja'],
+  brand: ['brand', 'marka', 'brendi'],
   barcode: ['barcode', 'ean', 'barkodi', 'barkod', 'codigo de barras'],
-  volume: ['volume', 'zapremina', 'veličina', 'size', 'vëllimi', 'volumi', 'madhësia', 'volumen', 'formato'],
+  volume: ['volume', 'size', 'vëllimi', 'volumi', 'madhësia', 'volumen', 'formato'],
 }
 // The template and the export use the column names of the current language.
 const TEMPLATE_HEAD = {
   sq: ['kodi', 'emri', 'kategoria', 'çmimi', 'tvsh', 'kosto', 'stoku', 'minimumi', 'njësia', 'njësi për arkë', 'marka', 'barkodi', 'vëllimi'],
-  sr: ['šifra', 'naziv', 'kategorija', 'cena', 'pdv', 'trošak', 'zaliha', 'minimum', 'jedinica', 'jedinica po gajbi', 'brend', 'barkod', 'zapremina'],
   en: ['sku', 'name', 'category', 'price', 'vat', 'cost', 'stock', 'par', 'unit', 'units per case', 'brand', 'barcode', 'volume'],
 }[lang]
 

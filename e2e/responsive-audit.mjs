@@ -9,7 +9,7 @@
 //   WEB_URL=http://localhost:5173 node responsive-audit.mjs
 //   ONLY=phone,desktop ROLES=owner,driver node responsive-audit.mjs
 //   BROWSER=webkit node responsive-audit.mjs       # Safari's engine (iPhone, iPad, Mac)
-//   APP_LANG=sr node responsive-audit.mjs          # in Serbian (or sq): longer words, same checks
+//   APP_LANG=sq node responsive-audit.mjs          # in Albanian: longer words, same checks
 import { chromium, webkit } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
