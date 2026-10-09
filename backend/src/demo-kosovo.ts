@@ -139,6 +139,8 @@ for (const [i, s] of SHOPS.entries()) {
 const [manager, finance, warehouse, driver1, driver2] = await Promise.all(STAFF.map((s) => login(s.email, 'staff')))
 const driverIds = STAFF.filter((s) => s.role === 'driver').map((s) => (db.prepare('SELECT id FROM users WHERE email = ?').get(s.email) as { id: string }).id)
 const products = (await call('GET', '/products', owner)).products as { id: string; sku: string; category: string }[]
+// Glass-bottle beer comes in crates the shops give back (empties.ts). The value is a demo figure.
+for (const p of products) if (['BIR-001', 'BIR-003'].includes(p.sku)) await call('PATCH', `/products/${p.id}`, owner, { returnable: true, deposit: 3 })
 // Each shop has its usual range; the two deliberately low-stock lines stay out so the alerts have something to show.
 const favourites = (shop: number) => products.filter((p, i) => (i + shop) % 3 !== 0 && !['BIR-004', 'PIJ-003'].includes(p.sku))
 
@@ -173,7 +175,7 @@ for (const [daysAgo, upTo] of plan) {
       await call('POST', `/orders/${id}/pick`, warehouse)
       if (upTo !== 'delivery' || randomInt(3) > 0) await call('POST', `/orders/${id}/assign-driver`, owner, { driverUserId: pick(driverIds) })
     }],
-    ['delivered', () => call('POST', `/orders/${id}/deliver`, randomInt(2) ? driver1 : driver2, { signedByName: pick(['Besnik', 'Edona', 'Ilir', 'Shpresa', 'Gent', 'Arta']) })],
+    ['delivered', () => call('POST', `/orders/${id}/deliver`, randomInt(2) ? driver1 : driver2, { signedByName: pick(['Besnik', 'Edona', 'Ilir', 'Shpresa', 'Gent', 'Arta']), emptiesReturned: emptiesBack(shop.id) })],
   ]
   const order: Stop[] = ['pending', 'approved', 'picking', 'delivery', 'delivered']
   let h = 0
@@ -234,6 +236,12 @@ await app.close()
 console.log(`Done: ${STAFF.length} staff, ${SHOPS.length} shops, ${PRODUCTS.length} products, ${n} orders.\n`)
 printLogins()
 
+// Most of the crates a shop holds come back with the next delivery.
+function emptiesBack(businessId: string) {
+  const held = db.prepare('SELECT product_id, SUM(qty) AS qty FROM empties_movements WHERE business_id = ? GROUP BY product_id').all(businessId) as { product_id: string; qty: number }[]
+  return Object.fromEntries(held.filter((h) => h.qty > 0).map((h) => [h.product_id, Math.floor(h.qty * (0.6 + Math.random() * 0.4))]))
+}
+
 // ── Spread one order's timeline over the past weeks ───────────────────────
 function backdate(orderId: string, t: Partial<Record<Stop, Date>>) {
   const s = (st: Stop) => (t[st] ? sqlTime(t[st]!) : null)
@@ -242,6 +250,7 @@ function backdate(orderId: string, t: Partial<Record<Stop, Date>>) {
     .run(s('pending'), s('approved'), s('picking'), s('delivery'), s('delivered'), orderId)
   // Delivered orders were due the day they arrived; open ones keep the date they were given.
   if (t.delivered) db.prepare('UPDATE orders SET delivery_date = ? WHERE id = ?').run(sqlDate(t.delivered), orderId)
+  if (t.delivered) db.prepare('UPDATE empties_movements SET at = ? WHERE order_id = ?').run(sqlTime(t.delivered), orderId)
   const byKind: Record<string, Stop> = { placed: 'pending', approved: 'approved', invoiced: 'picking', picked: 'delivery', driver_assigned: 'delivery', delivered: 'delivered' }
   for (const [kind, st] of Object.entries(byKind)) if (t[st]) db.prepare('UPDATE order_events SET at = ? WHERE order_id = ? AND kind = ?').run(sqlTime(t[st]!), orderId, kind)
   const inv = db.prepare('SELECT i.id, b.payment_terms_days AS terms FROM invoices i JOIN businesses b ON b.id = i.business_id WHERE i.order_id = ?').get(orderId) as { id: string; terms: number } | undefined

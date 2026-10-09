@@ -8,7 +8,7 @@ import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
 import { db } from '../src/db.ts'
-import { setTransport } from '../src/push.ts'
+import { announcePromotions, setTransport } from '../src/push.ts'
 import type { Platform, PushMessage } from '../src/push.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
@@ -93,6 +93,33 @@ describe('push notifications', () => {
     await api('POST', `/orders/${id}/deliver`, { tok: owner, body: { signedByName: 'Test' } })
     await settle()
     expect(sent.map((s) => s.msg.title)).toEqual([`Order ${code} was delivered`])
+  })
+
+  test('a new promotion is announced once, to the shops of its tiers', async () => {
+    const p = (await api('GET', '/products', { tok: client })).body.products[0]
+    const toShop = () => sent.filter((s) => s.token === tokenFor('client'))
+    sent.length = 0
+    await api('POST', '/promotions', { tok: owner, body: { name: 'Platinum only', productId: p.id, minQty: 5, discountPct: 10, tiers: ['Platinum'] } })
+    await settle()
+    expect(toShop()).toHaveLength(0)                               // Bar Cremat is Gold
+    const gold = (await api('POST', '/promotions', { tok: owner, body: { name: 'Gold deal', productId: p.id, minQty: 6, discountPct: 12, tiers: ['Gold'] } })).body.promotion
+    await settle()
+    expect(toShop().map((s) => s.msg.title)).toEqual(['New deal: Gold deal'])
+    expect(toShop()[0].msg.body).toBe(`12% off ${p.name} from 6 units`)
+    expect(toShop()[0].msg.data).toEqual({ promotionId: gold.id })
+    // pausing and resuming doesn't announce it again
+    await api('PATCH', `/promotions/${gold.id}`, { tok: owner, body: { active: false } })
+    await api('PATCH', `/promotions/${gold.id}`, { tok: owner, body: { active: true } })
+    await settle()
+    expect(toShop()).toHaveLength(1)
+    // one that starts later is announced on its first day (the 5-minute runner)
+    const later = (await api('POST', '/promotions', { tok: owner, body: { name: 'Next week', category: p.category, minQty: 2, discountPct: 5, startsOn: '2099-01-01' } })).body.promotion
+    await settle()
+    expect(toShop()).toHaveLength(1)
+    db.prepare('UPDATE promotions SET starts_on = NULL WHERE id = ?').run(later.id)
+    expect(await announcePromotions()).toBeGreaterThan(0)
+    expect(toShop().at(-1)!.msg.body).toBe(`5% off ${p.category} from 2 units`)
+    expect(await announcePromotions()).toBe(0)
   })
 
   test('dead tokens are forgotten; signing out and password resets stop notifications', async () => {

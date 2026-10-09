@@ -72,6 +72,8 @@ export interface ProductInput {
   description?: string; unit?: string; barcode?: string; abv?: number | string; image?: string
   cost?: number | string; unitsPerCase?: number | string; minOrder?: number | string
   reorderQty?: number | string; active?: boolean; featured?: boolean; perishable?: boolean; requiresAge?: boolean
+  /** Comes in a crate or keg the shop gives back; `deposit` is what one is worth (backend/src/empties.ts). */
+  returnable?: boolean; deposit?: number | string
 }
 /** Form fields the business editor sends. */
 export interface BusinessInput {
@@ -126,6 +128,18 @@ export interface StandingOrder {
   next_delivery: string | null
   last_run: { delivery_date: string; status: 'placed' | 'partial' | 'skipped'; order_id: string | null } | null
 }
+/** One issued invoice or credit note in the sales book; credit notes are negative. */
+export interface SalesBookRow { date: string; kind: 'invoice' | 'credit_note'; code: string; ref: string | null; buyer: string; buyerNui: string | null; buyerVat: string | null; rates: Record<string, { net: number; vat: number }>; net: number; vat: number; total: number }
+export interface SalesBook { from: string; to: string; rates: number[]; rows: SalesBookRow[]; totals: { rates: Record<string, { net: number; vat: number }>; net: number; vat: number; total: number; invoices: number; creditNotes: number } }
+/** A supplier invoice in the purchase book (backend/src/purchase-book.ts). */
+export interface PurchaseRow { id: string; date: string; number: string; supplier: string; supplierNui: string | null; supplierVat: string | null; rates: Record<string, { net: number; vat: number }>; net: number; vat: number; total: number; note: string | null }
+export interface PurchaseBook { from: string; to: string; rates: number[]; rows: PurchaseRow[]; totals: { rates: Record<string, { net: number; vat: number }>; net: number; vat: number; total: number; invoices: number } }
+export interface PurchaseInput { supplier: string; supplierNui?: string; supplierVat?: string; number: string; date: string; rates: Record<string, { net: number; vat?: number }>; note?: string }
+/** Crates and kegs a shop holds (backend/src/empties.ts), per shop and product. */
+export interface EmptiesBalance { business_id: string; business_name: string; product_id: string; sku: string; name: string; deposit: number; qty: number; value: number }
+export interface EmptiesMovement { id: string; kind: 'delivered' | 'returned' | 'adjusted'; qty: number; note: string | null; at: string; product_id: string; name: string; order_code: string | null; by_name: string | null }
+/** What the driver records at the door. */
+export interface DeliveryProof { signedByName?: string; notes?: string; cash?: string | number; empties?: Record<string, number | string> }
 export interface EmployeeInput { name: string; email: string; phone?: string; role?: string }
 
 const api = {
@@ -250,6 +264,12 @@ const api = {
   async creditNote(id: string) { return this.get(`/credit-notes/${id}`) },
   async creditNotes() { return (await this.get('/credit-notes')).creditNotes },
   /** Recompute the fiscal register: has any issued invoice or credit note changed? */
+  /** The sales book (backend/src/sales-book.ts) for a month, "YYYY-MM". */
+  async salesBook(month: string): Promise<SalesBook> { return (await this.get(`/fiscal/sales-book?month=${encodeURIComponent(month)}`)).salesBook },
+  async purchaseBook(month: string): Promise<PurchaseBook> { return (await this.get(`/purchases?month=${encodeURIComponent(month)}`)).purchaseBook },
+  async addPurchase(p: PurchaseInput): Promise<PurchaseRow> { return (await this.post('/purchases', p)).purchase },
+  deletePurchase(id: string) { return this.del(`/purchases/${id}`) },
+  async vatMonth(month: string): Promise<{ from: string; to: string; sales: number; purchases: number; payable: number }> { return (await this.get(`/fiscal/vat?month=${encodeURIComponent(month)}`)).vat },
   async fiscalJournal(): Promise<{ ok: boolean; documents: number; problems: string[]; beforeRegister: number }> { return (await this.get('/fiscal/journal')).journal },
   /** Fiscal receipts for deliveries to final consumers; orderId narrows to one order. */
   async fiscalReceipts(orderId?: string): Promise<FiscalReceipt[]> { return (await this.get(`/fiscal/receipts${orderId ? `?orderId=${encodeURIComponent(orderId)}` : ''}`)).receipts },
@@ -285,18 +305,30 @@ const api = {
   deleteStanding(id: string) { return this.del(`/standing-orders/${id}`) },
   invoiceOrder(id: string) { return this.post(`/orders/${id}/invoice`) },
   pick(id: string) { return this.post(`/orders/${id}/pick`) },
-  /** cash: money the driver collected at the door, recorded as a cash payment on the invoice. */
-  deliver(id: string, signedByName?: string, notes?: string, cash?: number) { return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery', notes: notes || undefined, cashCollected: cash || undefined }) },
+  /** cash: money the driver collected at the door, recorded as a cash payment on the invoice.
+   *  empties: crates/kegs the shop gave back, by product id. */
+  deliver(id: string, signedByName?: string, notes?: string, cash?: number, empties?: Record<string, number>) {
+    return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery', notes: notes || undefined, cashCollected: cash || undefined, emptiesReturned: emptiesOf(empties) })
+  },
+  // ── Empties (returnable crates and kegs) ──
+  async empties(businessId?: string): Promise<{ balances: EmptiesBalance[]; total: { qty: number; value: number } }> { return this.get(`/empties${businessId ? `?businessId=${encodeURIComponent(businessId)}` : ''}`) },
+  async emptiesHistory(businessId: string, productId?: string): Promise<EmptiesMovement[]> {
+    return (await this.get(`/empties/history?businessId=${encodeURIComponent(businessId)}${productId ? `&productId=${encodeURIComponent(productId)}` : ''}`)).movements
+  },
+  /** A counted balance: the shop holds `count` of this product's crates now. */
+  async countEmpties(businessId: string, productId: string, count: number, note?: string): Promise<EmptiesBalance[]> {
+    return (await this.post('/empties/adjust', { businessId, productId, count, note: note || undefined })).balances
+  },
   cancel(id: string, reason?: string) { return this.post(`/orders/${id}/cancel`, { reason: reason || 'cancelled' }) },
   assignDriver(id: string, driverUserId: string) { return this.post(`/orders/${id}/assign-driver`, { driverUserId }) },
 
   // Advance one stage based on current stage. Returns the API response.
-  advanceOrder(order: Pick<Order, 'stage' | 'apiId'> & { client?: { contact?: string } }, proof?: { signedByName?: string; notes?: string; cash?: string | number }): Promise<Json> {
+  advanceOrder(order: Pick<Order, 'stage' | 'apiId'> & { client?: { contact?: string } }, proof?: DeliveryProof): Promise<Json> {
     switch (order.stage) {
       case 'pending':  return this.approve(order.apiId)
       case 'approved': return this.invoiceOrder(order.apiId)
       case 'picking':  return this.pick(order.apiId)
-      case 'delivery': return this.deliver(order.apiId, proof?.signedByName || order.client?.contact, proof?.notes, Number(proof?.cash) || 0)
+      case 'delivery': return this.deliver(order.apiId, proof?.signedByName || order.client?.contact, proof?.notes, Number(proof?.cash) || 0, emptiesOf(proof?.empties))
       default: return Promise.reject(new ApiError(422, 'WRONG_STAGE', `cannot advance from ${order.stage}`))
     }
   },
@@ -331,6 +363,8 @@ const api = {
     if (typeof p.featured === 'boolean') body.featured = p.featured
     if (typeof p.perishable === 'boolean') body.perishable = p.perishable
     if (typeof p.requiresAge === 'boolean') body.ageRestricted = p.requiresAge
+    if (typeof p.returnable === 'boolean') body.returnable = p.returnable
+    if (Number(p.deposit) > 0) body.deposit = Number(p.deposit)
     return this.post('/products', body)
   },
   updateProduct(id: string, p: ProductInput) {
@@ -353,6 +387,10 @@ const api = {
     if (Number(p.minOrder) > 0) body.minOrderQty = Math.round(Number(p.minOrder))
     if (typeof p.active === 'boolean') body.active = p.active
     if (typeof p.featured === 'boolean') body.featured = p.featured
+    if (typeof p.perishable === 'boolean') body.perishable = p.perishable
+    if (typeof p.requiresAge === 'boolean') body.ageRestricted = p.requiresAge
+    if (typeof p.returnable === 'boolean') body.returnable = p.returnable
+    if (p.deposit != null && p.deposit !== '') body.deposit = Number(p.deposit) || 0
     return this.patch(`/products/${id}`, body)
   },
   deleteProduct(id: string) { return this.del(`/products/${id}`) },
@@ -433,6 +471,12 @@ const api = {
   adapters: { adaptProduct, adaptBusiness, adaptOrder },
 }
 
+/** Whole positive counts only; undefined when there are none (keeps the request as it was). */
+function emptiesOf(e?: Record<string, number | string>): Record<string, number> | undefined {
+  const out = Object.fromEntries(Object.entries(e || {}).map(([k, v]) => [k, Math.round(Number(v) || 0)]).filter(([, v]) => (v as number) > 0))
+  return Object.keys(out).length ? out : undefined
+}
+
 function adaptProduct(r: Json) {
   return {
     id: r.id, sku: r.sku, name: r.name,
@@ -456,6 +500,9 @@ function adaptProduct(r: Json) {
     active: r.active !== false,
     featured: !!r.featured,
     perishable: !!r.perishable,
+    requiresAge: !!r.age_restricted,
+    returnable: !!r.returnable,
+    deposit: Number(r.deposit) || 0,
     image: r.image_url || '',
     createdAt: r.created_at || null,
     updatedAt: r.updated_at || null,

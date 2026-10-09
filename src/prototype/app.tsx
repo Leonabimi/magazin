@@ -405,7 +405,7 @@ function App() {
         <div className="page">
           <React.Suspense fallback={<div className="page-loading" aria-busy="true" />}>
           {route === "dashboard"  && <OwnerDashboard isLive={live} user={user} businesses={businesses} employees={employees} products={products} orders={orders} invoices={invoices} onNav={setRoute} />}
-          {route === "businesses" && <BusinessesScreen businesses={businesses} setBusinesses={setBusinesses} />}
+          {route === "businesses" && <BusinessesScreen businesses={businesses} setBusinesses={setBusinesses} products={products} />}
           {route === "employees"  && <EmployeesScreen employees={employees} setEmployees={setEmployees} />}
           {route === "promotions" && <PromotionsScreen products={products} live={live} />}
           {route === "inventory"  && <ProductsScreen products={products} setProducts={setProducts} open={addProdOpen} setOpen={setAddProdOpen} />}

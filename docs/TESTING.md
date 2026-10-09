@@ -40,10 +40,13 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `fiscal.test.ts` | invoice numbers without gaps, frozen parties, credit notes (void and cancel), the register detects changes and refuses edits, shops see only their own credit notes |
 | `receipts.test.ts` | consumer receipts: VAT letters, ATK fields, signature verifies, numbering, cancellation, the register, ATK mode refused, isolation |
 | `cash.test.ts` | cash collected at the door becomes a payment |
+| `purchases.test.ts` | the purchase book: checks, duplicates, removal; VAT to pay = sales VAT − purchase VAT; only `fin.vat` |
+| `sales-book.test.ts` | the sales book: VAT split per rate, credit notes negative, totals, month/range validation, only `fin.vat` |
+| `empties.test.ts` | crates and kegs: deliveries add, the driver's count of returned empties takes away, counted corrections, history, permissions, shops see only their own |
 | `account.test.ts` | deleting an account: the owner's removes the workspace; staff/shop logins are anonymised |
 | `passwords.test.ts` | Argon2id hashing, legacy bcrypt logins upgraded on sign-in |
 | `signup.test.ts` | closed sign-up on production servers |
-| `push.test.ts` | who gets notified for each pipeline step, in which language |
+| `push.test.ts` | who gets notified for each pipeline step, in which language; promotions announced once, by tier, on their start date |
 
 **Writing one.** Copy the `api()` / `login()` helpers from an existing file.
 Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
@@ -75,6 +78,8 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/receipt-print.test.ts` | the printed receipt has ATK's fields, TEST / OFFLINE / CANCELLATION |
 | `prototype/barcode.test.ts` | check digits, code → product (barcode, SKU, UPC vs EAN), scanner keystrokes vs typing |
 | `prototype/screens/scanner.test.tsx` | scan to pick (hardware scanner and dialog), receive stock |
+| `prototype/screens/empties.test.tsx` | the empties list and the count dialog |
+| `prototype/sales-book.test.ts` | the sales and purchase book CSV columns and rows |
 | `prototype/screens/promotions.test.tsx` | the Owner's Promotions screen: list, pause, create (exact payload, price example) |
 | `prototype/screens/delivery-ui.test.tsx` | Workspace settings → Deliveries, the Late badge, standing orders list |
 

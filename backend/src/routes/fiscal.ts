@@ -7,6 +7,7 @@ import { db, tx } from '../db.ts'
 import { notFound, unprocessable } from '../util.ts'
 import { authenticate, requirePerm } from '../auth.ts'
 import { cancelReceipt, flushReceipts, receiptCode } from '../fiscal-receipts.ts'
+import { periodOf, salesBook } from '../sales-book.ts'
 
 const finView = requirePerm('fin.view')
 async function finViewOrOwn(req: FastifyRequest) {
@@ -23,6 +24,12 @@ const shape = (r: Row) => ({
 })
 
 export default async function fiscalRoutes(app: FastifyInstance) {
+  // The sales book for a period (sales-book.ts): ?from=YYYY-MM-DD&to=YYYY-MM-DD, or ?month=YYYY-MM.
+  app.get<{ Querystring: { from?: string; to?: string; month?: string } }>('/fiscal/sales-book', { preHandler: requirePerm('fin.vat') }, async (req) => {
+    const { from, to } = periodOf(req.query)
+    return { salesBook: salesBook(req.auth.workspaceId, from, to) }
+  })
+
   app.get<{ Querystring: { orderId?: string } }>('/fiscal/receipts', { preHandler: finViewOrOwn }, async (req) => {
     const own = req.auth.memberType === 'client_user'
     const where = ['workspace_id = ?', ...(own ? ['business_id = ?'] : []), ...(req.query.orderId ? ['(order_id = ? OR ref_receipt_id IN (SELECT id FROM fiscal_receipts WHERE order_id = ?))'] : [])]

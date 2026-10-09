@@ -27,3 +27,5 @@ dist-ssr
 .env
 deploy/.env
 coverage
+.vercel-deploy/
+.vercel

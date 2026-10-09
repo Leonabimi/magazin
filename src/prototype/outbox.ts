@@ -1,8 +1,8 @@
 // outbox.ts — deliveries recorded without a connection.
 //
 // A driver can confirm a delivery in a basement with no signal: the delivery
-// is kept on the phone (with the signature name, notes and the real time) and
-// sent as soon as the device is back online. Replaying is safe — the server
+// is kept on the phone (with the signature name, notes, cash, empties and the
+// real time) and sent as soon as the device is back online. Replaying is safe — the server
 // answers WRONG_STAGE for an order that's already delivered, which we treat
 // as done.
 
@@ -19,6 +19,8 @@ export interface QueuedDelivery {
   notes?: string
   /** Cash collected at the door (euros). */
   cash?: number
+  /** Empty crates/kegs the shop gave back, by product id. */
+  empties?: Record<string, number | string>
   at: string
 }
 
@@ -50,6 +52,11 @@ export function withOutbox<T>(orders: T[], version = 0): T[] {
   })
 }
 
+const emptiesOf = (e?: Record<string, number | string>) => {
+  const out = Object.fromEntries(Object.entries(e || {}).map(([k, v]) => [k, Math.round(Number(v) || 0)] as const).filter(([, v]) => v > 0))
+  return Object.keys(out).length ? out : undefined
+}
+
 let flushing = false
 export async function flushOutbox() {
   if (flushing || !api.token) return
@@ -60,7 +67,7 @@ export async function flushOutbox() {
   try {
     for (const d of items) {
       try {
-        await api.post(`/orders/${d.apiId}/deliver`, { signedByName: d.signedByName || 'Signed on delivery', notes: d.notes || undefined, cashCollected: d.cash || undefined, deliveredAt: d.at })
+        await api.post(`/orders/${d.apiId}/deliver`, { signedByName: d.signedByName || 'Signed on delivery', notes: d.notes || undefined, cashCollected: d.cash || undefined, emptiesReturned: emptiesOf(d.empties), deliveredAt: d.at })
         synced++
       } catch (ex) {
         if (ex?.status === 0) break // still offline — keep the rest for later

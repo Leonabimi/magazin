@@ -17,6 +17,8 @@ import { RepeatPicker, StandingOrdersList } from './standing.tsx'
 import { bestPromo, discounted, nextPromo } from '../promotions.ts'
 import type { Promotion } from '../../api.ts'
 import { lazyScreen } from '../lazy.ts'
+import { EmptiesList } from './empties.tsx'
+import { useEmpties } from '../empties.ts'
 
 const NewOrderModal = lazyScreen(() => import('./new-order.tsx'), 'NewOrderModal')
 import { dayLabel, eur, eur0, fmtDate, hm, promoLabel, weekdayNames as weekdays } from '../format.ts'
@@ -448,6 +450,7 @@ function ClientInvoicesView({ biz, supplier }) {
 }
 
 function ClientAccountView({ biz, orders, user, onChangePassword, onDeleteAccount }) {
+  const { balances } = useEmpties(user?.live ? biz.id : undefined);
   return (
     <>
       <PortHeader title={t("Account")} sub={biz.name} actions={user?.live ? <>
@@ -470,6 +473,7 @@ function ClientAccountView({ biz, orders, user, onChangePassword, onDeleteAccoun
           <div><div className="lbl">{t("Last order")}</div><div className="val">{orders[orders.length-1]?.placed || "—"}</div></div>
           <div><div className="lbl">{t("Avg basket")}</div><div className="val mono">{eur0(orders.length ? orders.reduce((s,o)=>s+o.total,0)/orders.length : 0)}</div></div>
         </div></div>
+        {balances.length > 0 && <div className="od-section"><h3>{t("Empties to give back")}</h3><EmptiesList balances={balances} /></div>}
       </div>
     </>
   );

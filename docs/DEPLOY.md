@@ -152,3 +152,38 @@ themselves on start. To pin a version, tag a release (`v1.2.0`) and set
 - Order lists sync incrementally: only changes since the last sync.
 - SQLite in WAL mode handles many readers and one writer comfortably for this workload. When one
   server holds hundreds of busy distributors, plan a move to PostgreSQL.
+
+## Test link on Vercel (before a server)
+
+For letting other people try Magazin before the production server exists:
+Vercel serves the web app, and its `/api` is forwarded to a Magazin server.
+Vercel can't run the API itself: its functions have no disk that persists,
+so the SQLite database would be lost.
+
+For now that server is a computer running Docker, reached through a
+Cloudflare quick tunnel:
+
+```sh
+docker build -t magazin:friends .
+# a JWT secret, kept out of the repo
+mkdir -p ~/.config/magazin && printf 'JWT_SECRET=%s\nTRUST_PROXY=1\n' "$(openssl rand -base64 48 | tr -d '\n')" > ~/.config/magazin/friends.env
+docker volume create magazin-friends
+# the Kosovo demo; sign-up is opened for this one run only
+docker run --rm --env-file ~/.config/magazin/friends.env -e SIGNUP=open -v magazin-friends:/data magazin:friends node src/demo-kosovo.ts
+docker run -d --name magazin-friends --restart unless-stopped --env-file ~/.config/magazin/friends.env \
+  -p 127.0.0.1:3002:3001 -v magazin-friends:/data magazin:friends
+docker run -d --name magazin-tunnel --restart unless-stopped --network host \
+  cloudflare/cloudflared:2025.8.1 tunnel --no-autoupdate --url http://127.0.0.1:3002
+docker logs magazin-tunnel 2>&1 | grep -o 'https://.*trycloudflare.com'   # the tunnel address
+```
+
+Then publish (once: `vercel login`):
+
+```sh
+BACKEND=https://<tunnel address> node scripts/deploy-vercel.mjs
+```
+
+The Vercel address stays the same. A quick tunnel gets a **new address every
+time it restarts** (for example after a reboot), so run the last command again
+with the new one. When the production server is up, deploy once with
+`BACKEND=https://app.yourcompany.com` and stop the tunnel.

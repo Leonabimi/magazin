@@ -4,7 +4,8 @@
 // moves (events.ts → orderPush), the people who act next get a notification in
 // the language of their phone: a new order goes to the owner and managers, an
 // approved one to finance, an invoiced one to the warehouse, a picked one to
-// drivers (and "on its way" to the shop), a delivered one to the shop.
+// drivers (and "on its way" to the shop), a delivered one to the shop. A new
+// promotion is announced once to the shops it applies to (announcePromotions).
 //
 // Off until configured — the app then keeps its in-app polling only:
 //   Android  FCM_SERVICE_ACCOUNT   Firebase service-account JSON, or a path to it
@@ -16,6 +17,8 @@ import { createSign, createPrivateKey } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { connect } from 'node:http2'
 import { db } from './db.ts'
+import { countryOf } from './countries.ts'
+import { localToday } from './delivery.ts'
 
 export type Platform = 'android' | 'ios'
 export interface PushMessage { title: string; body: string; data: Record<string, string> }
@@ -147,11 +150,13 @@ const TEXT = {
     placed: 'New order to approve', approved: 'Order ready to invoice', invoiced: 'Order ready to pick',
     stop: 'New delivery stop', onWay: 'Order {code} is on its way', onWayBody: 'Track it under Live tracking.',
     delivered: 'Order {code} was delivered', deliveredBody: 'Thank you! The invoice is under Invoices.',
+    deal: 'New deal: {name}', dealBody: '{pct}% off {target} from {qty} units', catalog: 'the whole catalog',
   },
   sq: {
     placed: 'Porosi e re për miratim', approved: 'Porosi gati për faturim', invoiced: 'Porosi gati për përgatitje',
     stop: 'Ndalesë e re dërgimi', onWay: 'Porosia {code} është në rrugë', onWayBody: 'Ndiqeni te Ndjekja live.',
     delivered: 'Porosia {code} u dorëzua', deliveredBody: 'Faleminderit! Fatura është te Faturat.',
+    deal: 'Ofertë e re: {name}', dealBody: '{pct}% zbritje për {target} nga {qty} copë', catalog: 'gjithë katalogun',
   },
 }
 type Lang = keyof typeof TEXT
@@ -236,4 +241,59 @@ export async function sendOrderPush(orderId: string, kind: string, actorId: stri
 export function orderPush(orderId: string, kind: string, actorId: string | null) {
   if (!(testPlatforms ?? pushPlatforms()).length || !(kind in STAFF_FOR || kind in CLIENT_FOR)) return
   setImmediate(() => { sendOrderPush(orderId, kind, actorId).catch((e) => console.warn(`push failed: ${e.message}`)) })
+}
+
+// ── Promotions ────────────────────────────────────────────────────────────
+const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ''))
+
+/**
+ * Tells shops about promotions that became live (active, within their dates)
+ * and haven't been announced yet: once per promotion, to the shop logins of the
+ * tiers it is for. Run after a promotion is saved and every few minutes (so one
+ * starting on a later date is announced that day). Resolves with how many were delivered.
+ */
+export async function announcePromotions(workspaceId?: string): Promise<number> {
+  if (!(testPlatforms ?? pushPlatforms()).length) return 0
+  const due = db.prepare<unknown[], { id: string; workspace_id: string; name: string; discount_pct: number; min_qty: number; tiers: string; category: string | null; product: string | null }>(`
+    SELECT pr.id, pr.workspace_id, pr.name, pr.discount_pct, pr.min_qty, pr.tiers, pr.category, p.name AS product
+    FROM promotions pr LEFT JOIN products p ON p.id = pr.product_id
+    WHERE pr.active = 1 AND pr.announced_at IS NULL ${workspaceId ? 'AND pr.workspace_id = ?' : ''}
+  `).all(...(workspaceId ? [workspaceId] : []))
+  let sent = 0
+  for (const pr of due) {
+    const today = localToday(new Date(), countryOf(pr.workspace_id).timeZone)
+    const row = db.prepare<[string], { starts_on: string | null; ends_on: string | null }>('SELECT starts_on, ends_on FROM promotions WHERE id = ?').get(pr.id)!
+    if ((row.starts_on && row.starts_on > today) || (row.ends_on && row.ends_on < today)) continue
+    // Claim it first, so two runs can't both announce it.
+    if (!db.prepare("UPDATE promotions SET announced_at = datetime('now') WHERE id = ? AND announced_at IS NULL").run(pr.id).changes) continue
+    const tiers = pr.tiers ? pr.tiers.split(',').filter(Boolean) : []
+    const users = db.prepare<unknown[], { user_id: string }>(`
+      SELECT m.user_id FROM workspace_members m JOIN businesses b ON b.id = m.business_id
+      WHERE m.workspace_id = ? AND m.member_type = 'client_user' AND m.status = 'active'
+        ${tiers.length ? `AND b.tier IN (${tiers.map(() => '?').join(',')})` : ''}
+    `).all(pr.workspace_id, ...tiers).map((r) => r.user_id)
+    for (const d of devicesOf(users, pr.workspace_id)) {
+      const tx = TEXT[d.lang]
+      const msg = {
+        title: fill(tx.deal, { name: pr.name }),
+        body: fill(tx.dealBody, { pct: pr.discount_pct, qty: pr.min_qty, target: pr.product ?? pr.category ?? tx.catalog }),
+        data: { promotionId: pr.id },
+      }
+      const res = await transport(d.platform, d.token, msg)
+      if (res === 'ok') sent++
+      if (res === 'gone') db.prepare('DELETE FROM push_devices WHERE token = ?').run(d.token)
+    }
+  }
+  return sent
+}
+
+/** After a promotion is saved: announce it in the background if it is live now. */
+export function promotionPush(workspaceId: string) {
+  if (!(testPlatforms ?? pushPlatforms()).length) return
+  setImmediate(() => { announcePromotions(workspaceId).catch((e) => console.warn(`promotion push failed: ${e.message}`)) })
+}
+
+/** Every 5 minutes, for promotions that start on a later date. */
+export function schedulePromotionPush(log: (m: string) => void) {
+  setInterval(() => { announcePromotions().then((n) => { if (n) log(`announced promotions to ${n} phones`) }).catch((e) => log(`promotion push failed: ${e.message}`)) }, 5 * 60_000).unref()
 }

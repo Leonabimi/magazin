@@ -52,8 +52,15 @@ export function registerPWA() {
           if (w.state === 'installed' && navigator.serviceWorker.controller) offerUpdate(w)
         })
       })
+      // Reload when an update takes over, not on the first visit: then the worker
+      // only starts controlling a page that is already current (clients.claim),
+      // and a reload would wipe what the person is typing, e.g. the sign-in form.
       let reloaded = false
-      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload() } })
+      let hadController = !!navigator.serviceWorker.controller
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController) { hadController = true; return }
+        if (!reloaded) { reloaded = true; location.reload() }
+      })
       // Installed apps can stay open for days — look for updates hourly.
       setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000)
     } catch { /* no service worker — the app still works online */ }
