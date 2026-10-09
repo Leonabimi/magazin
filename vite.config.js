@@ -7,6 +7,17 @@ import babel from '@rolldown/plugin-babel'
 export default defineConfig({
   // React Compiler (stable Babel build): automatic memoization at build time.
   plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
+  // App unit and component tests: npm test (vitest). Logic modules run in
+  // node; screen tests opt into a browser DOM with `// @vitest-environment jsdom`.
+  test: {
+    include: ['src/**/*.test.{ts,tsx}'],
+    environment: 'node',
+    // npm run test:coverage; CI fails below these. Raise them as tests grow.
+    coverage: {
+      include: ['src/**/*.{ts,tsx}'], exclude: ['src/**/*.test.*', 'src/i18n-sq.ts', 'src/main.tsx'],
+      thresholds: { lines: 55, statements: 50, functions: 40, branches: 40 },
+    },
+  },
   server: {
     proxy: {
       '/api': {

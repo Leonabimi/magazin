@@ -1,4 +1,4 @@
-// use-tweaks.js — state hook behind <TweaksPanel>; mirrors edits to the host frame.
+// use-tweaks.ts — state hook behind <TweaksPanel>; mirrors edits to the host frame.
 
 import * as React from 'react'
 

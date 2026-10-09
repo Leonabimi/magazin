@@ -1,4 +1,4 @@
-// runtime.js — shared mutable app state that every screen can reach.
+// runtime.ts — shared mutable app state that every screen can reach.
 //
 // The prototype used to keep these on `window`. They are runtime values (set
 // while the app runs, not at import time), so they live here as plain module

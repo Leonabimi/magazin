@@ -1,5 +1,5 @@
-// app.js — builds the Fastify app (routes, CORS, error envelope) without listening.
-// server.js starts it on a port; the Vitest suites drive it through app.inject().
+// app.ts — builds the Fastify app (routes, CORS, error envelope) without listening.
+// server.ts starts it on a port; the Vitest suites drive it through app.inject().
 import Fastify from 'fastify'
 import type { FastifyError, FastifyServerOptions } from 'fastify'
 import cors from '@fastify/cors'
@@ -20,6 +20,7 @@ import invoiceRoutes from './routes/invoices.ts'
 import miscRoutes from './routes/misc.ts'
 import dbViewerRoutes from './routes/db-viewer.ts'
 import workspaceRoutes from './routes/workspace.ts'
+import standingRoutes from './routes/standing.ts'
 
 export async function buildApp({
   logger = { level: process.env.LOG_LEVEL || 'info' },
@@ -99,7 +100,7 @@ export async function buildApp({
     }
   })
 
-  // Uniform error envelope: { error: { code, message, details } } — matches src/api.js.
+  // Uniform error envelope: { error: { code, message, details } } — matches src/api.ts.
   app.setErrorHandler((err: FastifyError, req, reply) => {
     if (err instanceof ApiError) {
       return reply.code(err.statusCode).send({
@@ -165,6 +166,7 @@ export async function buildApp({
   await app.register(miscRoutes)
   await app.register(dbViewerRoutes)
   await app.register(workspaceRoutes)
+  await app.register(standingRoutes)
 
   return app
 }

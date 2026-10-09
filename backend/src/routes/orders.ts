@@ -3,7 +3,7 @@
 // One endpoint per transition. Stock side-effects are server-side and
 // gated by transition, never by which caller hit the route.
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import type { IdParams, JsonBody, Row } from '../types.ts'
+import type { Actor, IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
   uid, money, orderCode, invoiceCodeFromOrder, today, addDays,
@@ -11,6 +11,9 @@ import {
 import { requirePerm } from '../auth.ts'
 import { logActivity, orderEvent } from '../events.ts'
 import { applyPayment } from '../payments.ts'
+import { countryOf } from '../countries.ts'
+import { deliveryDates, localToday } from '../delivery.ts'
+import { deliveryRules } from './workspace.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
 
@@ -43,6 +46,8 @@ function shapeOrder(o: Row, rawLines: Row[]) {
     total: o.total,
     item_count: lines.reduce((s, l) => s + l.qty, 0),
     placed_at: iso(o.placed_at),
+    delivery_date: o.delivery_date || null,
+    standing_order_id: o.standing_order_id || null,
     approved_at: iso(o.approved_at),
     invoiced_at: iso(o.invoiced_at),
     picked_at: iso(o.picked_at),
@@ -57,6 +62,73 @@ function shapeOrder(o: Row, rawLines: Row[]) {
 function buildOrder(id: string) {
   const o = orderByIdStmt.get(id)
   return o ? shapeOrder(o, linesByOrderStmt.all(id)) : null
+}
+
+export interface NewOrder {
+  channel: string; priority: string; notes: string | null; deliveryDate: string | null
+  /** Refuse totals under this (shops ordering themselves); 0 = no minimum. */
+  minOrder?: number
+  /** Set when a standing order created it (routes/standing.ts). */
+  standingOrderId?: string | null
+}
+
+/** Insert a pending order and reserve its stock. Call inside tx(): it throws
+ *  STOCK_SHORTAGE / BELOW_MINIMUM and the transaction rolls back. */
+export function insertOrder(actor: Actor, biz: Row, merged: Map<string, number>, o: NewOrder): string {
+  const products = []
+  const shortages = []
+  for (const [pid, qty] of merged) {
+    const p = db.prepare('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL').get(pid, actor.workspaceId)
+    if (!p || !p.active) { shortages.push({ product_id: pid, requested: qty, available: 0, reason: 'unavailable' }); continue }
+    const available = p.on_hand - p.reserved
+    if (available < qty) shortages.push({ product_id: pid, sku: p.sku, requested: qty, available })
+    products.push({ p, qty })
+  }
+  if (shortages.length) throw conflict('STOCK_SHORTAGE', 'one or more lines exceed available stock', { shortages })
+
+  let subtotal = 0
+  let vatTotal = 0
+  let total = 0
+  const lineRows = products.map(({ p, qty }) => {
+    const lineTotal = money(p.sale_price * qty) // sale_price is VAT-inclusive
+    const sub = lineTotal / (1 + p.vat_rate / 100)
+    subtotal += sub
+    vatTotal += lineTotal - sub
+    total += lineTotal
+    return { id: uid(), product_id: p.id, sku: p.sku, name: p.name, qty, unit_price: p.sale_price, vat_rate: p.vat_rate, line_total: lineTotal }
+  })
+  if (o.minOrder && o.minOrder > 0 && money(total) < o.minOrder)
+    throw unprocessable('BELOW_MINIMUM', `the minimum order is €${o.minOrder.toFixed(2)}`, { minimum: o.minOrder, total: money(total) })
+
+  const orderId = uid()
+  const code = orderCode(actor.workspaceId)
+  db.prepare(`
+    INSERT INTO orders (id, workspace_id, code, business_id, channel, priority, stage, notes, subtotal, vat_total, total, delivery_date, standing_order_id)
+    VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)
+  `).run(orderId, actor.workspaceId, code, biz.id, o.channel, o.priority, o.notes, money(subtotal), money(vatTotal), money(total), o.deliveryDate, o.standingOrderId ?? null)
+
+  const insLine = db.prepare(`
+    INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total)
+    VALUES (@id, @order_id, @product_id, @sku, @name, @qty, @unit_price, @vat_rate, @line_total)
+  `)
+  const bumpReserved = db.prepare('UPDATE products SET reserved = reserved + ? WHERE id = ?')
+  const insMove = db.prepare(`
+    INSERT INTO inventory_movements (id, workspace_id, product_id, kind, reserved_delta, ref_type, ref_id, performed_by)
+    VALUES (?, ?, ?, 'reserve', ?, 'order', ?, ?)
+  `)
+  for (const lr of lineRows) {
+    insLine.run({ ...lr, order_id: orderId })
+    bumpReserved.run(lr.qty, lr.product_id)
+    insMove.run(uid(), actor.workspaceId, lr.product_id, lr.qty, orderId, actor.userId ?? null)
+  }
+
+  orderEvent(orderId, actor, { kind: 'placed', toStage: 'pending', payload: { total: money(total), ...(o.standingOrderId ? { standing_order_id: o.standingOrderId } : {}) } })
+  logActivity(actor, {
+    kind: 'order.placed',
+    message: `Order ${code} placed by ${biz.name}${o.standingOrderId ? ' (standing order)' : ''} — €${money(total).toFixed(2)}`,
+    severity: 'ok', ref: { type: 'order', id: orderId, code },
+  })
+  return orderId
 }
 
 // Closed orders older than this stay out of the default list (it is reloaded
@@ -153,68 +225,26 @@ export default async function orderRoutes(app: FastifyInstance) {
       if (prior) return JSON.parse(prior.response)
     }
 
+    // When it arrives: a shop picks one of the next delivery dates; staff
+    // taking an order by phone may promise any day from today on.
+    const isClient = req.auth.memberType === 'client_user'
+    const rules = deliveryRules(req.auth.workspaceId)
+    const tz = countryOf(req.auth.workspaceId).timeZone
+    const options = deliveryDates(rules, new Date(), tz, 10)
+    let deliveryDate = options[0] ?? null
+    if (b.deliveryDate != null && b.deliveryDate !== '') {
+      const d = String(b.deliveryDate)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) throw badRequest('deliveryDate must be YYYY-MM-DD')
+      if (isClient ? !options.includes(d) : d < localToday(new Date(), tz))
+        throw unprocessable('DELIVERY_DATE', 'that day is not available for delivery', { options })
+      deliveryDate = d
+    }
+
     const result = tx(() => {
-      const products = []
-      const shortages = []
-      for (const [pid, qty] of merged) {
-        const p = db.prepare('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
-          .get(pid, req.auth.workspaceId)
-        if (!p || !p.active) { shortages.push({ product_id: pid, requested: qty, available: 0, reason: 'unavailable' }); continue }
-        const available = p.on_hand - p.reserved
-        if (available < qty) shortages.push({ product_id: pid, sku: p.sku, requested: qty, available })
-        products.push({ p, qty })
-      }
-      if (shortages.length) throw conflict('STOCK_SHORTAGE', 'one or more lines exceed available stock', { shortages })
-
-      let subtotal = 0
-      let vatTotal = 0
-      let total = 0
-      const lineRows = products.map(({ p, qty }) => {
-        const lineTotal = money(p.sale_price * qty) // sale_price is VAT-inclusive
-        const sub = lineTotal / (1 + p.vat_rate / 100)
-        subtotal += sub
-        vatTotal += lineTotal - sub
-        total += lineTotal
-        return {
-          id: uid(), product_id: p.id, sku: p.sku, name: p.name,
-          qty, unit_price: p.sale_price, vat_rate: p.vat_rate, line_total: lineTotal,
-        }
-      })
-
-      const orderId = uid()
-      const code = orderCode(req.auth.workspaceId)
-      const channel = oneOf(['Portal', 'Phone', 'Email', 'Manual'], b.channel)
-        ? b.channel
-        : (req.auth.memberType === 'client_user' ? 'Portal' : 'Manual')
+      const channel = oneOf(['Portal', 'Phone', 'Email', 'Manual'], b.channel) ? b.channel : (isClient ? 'Portal' : 'Manual')
       const priority = oneOf(['Low', 'Normal', 'High'], b.priority) ? b.priority : 'Normal'
-
-      db.prepare(`
-        INSERT INTO orders (id, workspace_id, code, business_id, channel, priority, stage, notes, subtotal, vat_total, total)
-        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
-      `).run(orderId, req.auth.workspaceId, code, businessId, channel, priority,
-        typeof b.notes === 'string' ? b.notes.trim().slice(0, 500) || null : null, money(subtotal), money(vatTotal), money(total))
-
-      const insLine = db.prepare(`
-        INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total)
-        VALUES (@id, @order_id, @product_id, @sku, @name, @qty, @unit_price, @vat_rate, @line_total)
-      `)
-      const bumpReserved = db.prepare('UPDATE products SET reserved = reserved + ? WHERE id = ?')
-      const insMove = db.prepare(`
-        INSERT INTO inventory_movements (id, workspace_id, product_id, kind, reserved_delta, ref_type, ref_id, performed_by)
-        VALUES (?, ?, ?, 'reserve', ?, 'order', ?, ?)
-      `)
-      for (const lr of lineRows) {
-        insLine.run({ ...lr, order_id: orderId })
-        bumpReserved.run(lr.qty, lr.product_id)
-        insMove.run(uid(), req.auth.workspaceId, lr.product_id, lr.qty, orderId, req.auth.userId)
-      }
-
-      orderEvent(orderId, req.auth, { kind: 'placed', toStage: 'pending', payload: { total: money(total) } })
-      logActivity(req.auth, {
-        kind: 'order.placed',
-        message: `Order ${code} placed by ${biz.name} — €${money(total).toFixed(2)}`,
-        severity: 'ok', ref: { type: 'order', id: orderId, code },
-      })
+      const notes = typeof b.notes === 'string' ? b.notes.trim().slice(0, 500) || null : null
+      const orderId = insertOrder(req.auth, biz, merged, { channel, priority, notes, deliveryDate, minOrder: isClient ? rules.minOrder : 0 })
       return { order: buildOrder(orderId) }
     })
 
@@ -222,6 +252,110 @@ export default async function orderRoutes(app: FastifyInstance) {
       db.prepare('INSERT OR IGNORE INTO idempotency_keys (key, workspace_id, scope, response) VALUES (?, ?, ?, ?)')
         .run(idemKey, req.auth.workspaceId, 'order.place', JSON.stringify(result))
     }
+    return result
+  })
+
+  // ── PATCH /orders/:id ── change lines, delivery day or note before invoicing
+  // A shop may change its own order while it waits for approval; staff with
+  // ord.create may change it until it is invoiced (after that the invoice is
+  // fixed). The stock reservation moves by the difference only. Lines already
+  // on the order keep the price they were ordered at; new products take
+  // today's price.
+  app.patch<{ Params: IdParams; Body: JsonBody }>('/orders/:id', { preHandler: requirePerm('ord.create') }, async (req) => {
+    const o = loadOrder(req)
+    const b: JsonBody = req.body ?? {}
+    const isClient = req.auth.memberType === 'client_user'
+    const editable = isClient ? ['pending'] : ['pending', 'approved']
+    if (!editable.includes(o.stage)) {
+      throw unprocessable('WRONG_STAGE', isClient ? 'this order is already approved — call your supplier to change it' : `a ${o.stage} order can no longer be changed`)
+    }
+    const tz = countryOf(req.auth.workspaceId).timeZone
+    const rules = deliveryRules(req.auth.workspaceId)
+    let deliveryDate: string | undefined
+    if (b.deliveryDate !== undefined) {
+      const d = String(b.deliveryDate || '')
+      const options = deliveryDates(rules, new Date(), tz, 10)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) throw badRequest('deliveryDate must be YYYY-MM-DD')
+      if (d !== o.delivery_date && (isClient ? !options.includes(d) : d < localToday(new Date(), tz)))
+        throw unprocessable('DELIVERY_DATE', 'that day is not available for delivery', { options })
+      deliveryDate = d
+    }
+
+    const result = tx(() => {
+      const before = db.prepare('SELECT * FROM order_lines WHERE order_id = ?').all(o.id)
+      let changes: { sku: string; from: number; to: number }[] = []
+      if (Array.isArray(b.lines)) {
+        const want = new Map<string, number>()
+        for (const l of b.lines) {
+          const qty = Math.round(Number(l.qty) || 0)
+          if (!l.productId || qty < 0) continue
+          want.set(l.productId, (want.get(l.productId) || 0) + qty)
+        }
+        for (const [pid, q] of want) if (q === 0) want.delete(pid)
+        if (want.size === 0) throw badRequest('an order needs at least one line — cancel it instead')
+        const had = new Map(before.map((l) => [l.product_id, l]))
+        const shortages = []
+        const rows = []
+        for (const [pid, qty] of want) {
+          const p = db.prepare('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL').get(pid, req.auth.workspaceId)
+          const old = had.get(pid)
+          if (!p || (!p.active && !old)) { shortages.push({ product_id: pid, requested: qty, available: 0, reason: 'unavailable' }); continue }
+          const extra = qty - (old?.qty || 0)
+          const available = p.on_hand - p.reserved
+          if (extra > 0 && available < extra) shortages.push({ product_id: pid, sku: p.sku, requested: qty, available: available + (old?.qty || 0) })
+          rows.push({ p, qty, old })
+        }
+        if (shortages.length) throw conflict('STOCK_SHORTAGE', 'one or more lines exceed available stock', { shortages })
+
+        const bump = db.prepare('UPDATE products SET reserved = MAX(0, reserved + ?) WHERE id = ?')
+        const mv = db.prepare(`
+          INSERT INTO inventory_movements (id, workspace_id, product_id, kind, reserved_delta, ref_type, ref_id, performed_by, note)
+          VALUES (?, ?, ?, ?, ?, 'order', ?, ?, 'order changed')
+        `)
+        const move = (pid: string, delta: number) => {
+          if (!delta) return
+          bump.run(delta, pid)
+          mv.run(uid(), req.auth.workspaceId, pid, delta > 0 ? 'reserve' : 'release', delta, o.id, req.auth.userId)
+        }
+        for (const l of before) if (!want.has(l.product_id)) { move(l.product_id, -l.qty); changes.push({ sku: l.sku, from: l.qty, to: 0 }) }
+        for (const { p, qty, old } of rows) {
+          move(p.id, qty - (old?.qty || 0))
+          if (qty !== (old?.qty || 0)) changes.push({ sku: p.sku, from: old?.qty || 0, to: qty })
+        }
+
+        db.prepare('DELETE FROM order_lines WHERE order_id = ?').run(o.id)
+        const ins = db.prepare(`
+          INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `)
+        let subtotal = 0, vatTotal = 0, total = 0
+        for (const { p, qty, old } of rows) {
+          const price = old ? old.unit_price : p.sale_price
+          const vat = old ? old.vat_rate : p.vat_rate
+          const lineTotal = money(price * qty)
+          const sub = lineTotal / (1 + vat / 100)
+          subtotal += sub; vatTotal += lineTotal - sub; total += lineTotal
+          ins.run(uid(), o.id, p.id, old ? old.sku : p.sku, old ? old.name_at_purchase : p.name, qty, price, vat, lineTotal)
+        }
+        if (isClient && rules.minOrder > 0 && money(total) < rules.minOrder)
+          throw unprocessable('BELOW_MINIMUM', `the minimum order is €${rules.minOrder.toFixed(2)}`, { minimum: rules.minOrder, total: money(total) })
+        db.prepare('UPDATE orders SET subtotal = ?, vat_total = ?, total = ? WHERE id = ?').run(money(subtotal), money(vatTotal), money(total), o.id)
+      }
+      if (deliveryDate !== undefined) db.prepare('UPDATE orders SET delivery_date = ? WHERE id = ?').run(deliveryDate, o.id)
+      if (b.notes !== undefined) db.prepare('UPDATE orders SET notes = ? WHERE id = ?').run(String(b.notes ?? '').trim().slice(0, 500) || null, o.id)
+
+      const after = db.prepare('SELECT total, delivery_date FROM orders WHERE id = ?').get(o.id)!
+      changes = changes.slice(0, 20)
+      orderEvent(o.id, req.auth, { kind: 'edited', fromStage: o.stage, toStage: o.stage, payload: { changes, total_before: o.total, total: after.total, delivery_date: after.delivery_date } })
+      logActivity(req.auth, {
+        kind: 'order.edited',
+        message: Math.abs(after.total - o.total) > 0.004
+          ? `Order ${o.code} changed — €${o.total.toFixed(2)} → €${after.total.toFixed(2)}`
+          : `Order ${o.code} changed`,
+        ref: { type: 'order', id: o.id, code: o.code },
+      })
+      return { order: buildOrder(o.id) }
+    })
     return result
   })
 
@@ -359,8 +493,11 @@ export default async function orderRoutes(app: FastifyInstance) {
   // ── POST /orders/:id/cancel ── releases the stock reservation
   app.post<{ Params: IdParams; Body: JsonBody }>('/orders/:id/cancel', { preHandler: requirePerm('ord.approve') }, async (req) => {
     const o = loadOrder(req)
-    if (o.stage === 'delivered' || o.stage === 'cancelled') {
-      throw unprocessable('WRONG_STAGE', `cannot cancel a ${o.stage} order`)
+    // Only while the goods are still in the warehouse. After picking the stock
+    // has left and the order holds no reservation, so "releasing" it would eat
+    // into other orders' reservations; a refused delivery is a return, not a cancel.
+    if (!['pending', 'approved', 'picking'].includes(o.stage)) {
+      throw unprocessable('WRONG_STAGE', o.stage === 'delivery' ? 'this order is out for delivery — it can no longer be cancelled' : `cannot cancel a ${o.stage} order`)
     }
     tx(() => {
       // Reservation is still held for pending/approved/picking — release it.

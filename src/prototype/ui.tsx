@@ -1,4 +1,4 @@
-// ui.jsx — shared UI primitives (icons, badges, atoms)
+// ui.tsx — shared UI primitives (icons, badges, atoms)
 
 import type React from 'react'
 import type { ReactNode } from 'react'

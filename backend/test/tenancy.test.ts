@@ -1,4 +1,4 @@
-// tenancy.test.js — converted from test-tenancy.js: drives the real app
+// tenancy.test.ts — drives the real app
 // in-process (buildApp + inject) against the throwaway test database.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'

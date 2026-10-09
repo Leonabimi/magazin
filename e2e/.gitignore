@@ -4,3 +4,5 @@ report/html
 test-results
 android-shots/
 desktop-shots/
+report/responsive/
+report/responsive-run.log

@@ -1,9 +1,9 @@
-// seed.js — prepare the database schema. The app ships with NO demo data:
+// seed.ts — prepare the database schema. The app ships with NO demo data:
 // real workspaces are created through the UI (owner sign-up) or the end-to-end
 // data builder in ../e2e.
 //
-//   node src/seed.js            create the schema if missing (safe to re-run)
-//   node src/seed.js --reset    DROP every table and recreate empty schema
+//   node src/seed.ts            create the schema if missing (safe to re-run)
+//   node src/seed.ts --reset    DROP every table and recreate empty schema
 import { db, migrate, DB_PATH } from './db.ts'
 
 const RESET = process.argv.includes('--reset')

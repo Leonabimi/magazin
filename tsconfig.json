@@ -19,5 +19,7 @@
     "skipLibCheck": true,
     "strict": false
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Tests run under vitest (npm test), outside the app build.
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
 }

@@ -34,6 +34,11 @@ export function migrate() {
   addColumn('workspaces', 'invoice_note', 'TEXT')
   addColumn('workspaces', 'country', "TEXT NOT NULL DEFAULT 'XK'")
   addColumn('businesses', 'vat_id', 'TEXT')
+  addColumn('workspaces', 'delivery_days', "TEXT NOT NULL DEFAULT '1,2,3,4,5,6'")
+  addColumn('workspaces', 'order_cutoff', "TEXT NOT NULL DEFAULT '16:00'")
+  addColumn('workspaces', 'min_order', 'REAL NOT NULL DEFAULT 0')
+  addColumn('orders', 'delivery_date', 'TEXT')
+  addColumn('orders', 'standing_order_id', 'TEXT')
   return db
 }
 

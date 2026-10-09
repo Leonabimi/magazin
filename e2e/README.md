@@ -1,12 +1,27 @@
-# Magazin — end-to-end data builder (Playwright)
+# Magazin — browser checks and the demo data builder (Playwright)
+
+Everything here drives a **running** app in a real browser. Unit and screen
+tests that need no server live next to the code (`npm test`); see
+[`../docs/TESTING.md`](../docs/TESTING.md).
+
+| Script | Does |
+|---|---|
+| `seed-data.spec.js` (`npm run seed:data`) | builds 3 demo workspaces through the UI (below) |
+| `tour-screenshots.spec.js` | screenshots every screen for [`../docs/APP-GUIDE.md`](../docs/APP-GUIDE.md) |
+| `responsive-audit.mjs` | every screen × 6 roles × 5 sizes: sideways scroll, JS errors, failed API calls, small touch targets (`BROWSER=webkit` for Safari's engine) |
+| `desktop-smoke.mjs` | the Electron desktop app end to end |
+| `android-smoke.mjs` | the Android app on an emulator (CI) |
+
+## Demo data builder
 
 Drives the **real UI** (Chromium) against the running frontend + API to create
 demo data the way a person would: owner sign-up, invite employees, add client
 companies, add products — then places orders as the client and moves them
 through the pipeline as staff, and finally checks tenant isolation.
 
-There is **no mock/seed data** in the app anymore. This is how you populate a
-fresh database.
+The server ships with an empty database. This is one way to populate it; the
+quicker one is `cd backend && npm run demo:kosovo`. (The app's own offline demo,
+`src/prototype/data.tsx`, is only used when no server can be reached.)
 
 ## Prerequisites
 
@@ -68,4 +83,7 @@ global-setup.js         checks both servers, resets the DB
 fixtures/dataset.js      the 3 magazines' data (names, roles, prices…)
 lib/ui.js               page-object helpers (signup, invite, addBusiness, addProduct)
 seed-data.spec.js        the run: build ×3 → pipeline → screenshots → isolation → report
+tour-screenshots.spec.js docs/screenshots for the app guide
+responsive-audit.mjs     the responsive audit (writes report/responsive/, not committed)
+desktop-smoke.mjs        Electron smoke test      android-smoke.mjs   Android emulator smoke test
 ```

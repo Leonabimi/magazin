@@ -1,4 +1,4 @@
-// api.test.js — converted from test-api.js: drives the real app
+// api.test.ts — drives the real app
 // in-process (buildApp + inject) against the throwaway test database.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'

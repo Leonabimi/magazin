@@ -6,7 +6,7 @@ import * as React from 'react'
 import { STAGES, computeOrderTotals } from '../data.tsx'
 import { DecimalInput, FormField } from './shared.tsx'
 import { Icon, Pill, Pipeline } from '../ui.tsx'
-import { eur, fmtDate, hm, km } from '../format.ts'
+import { dayLabel, eur, fmtDate, hm, km } from '../format.ts'
 import { RouteMap } from './route-map.tsx'
 import { depotCity, fmtDuration, googleMapsStopUrl, orderStop, usePlannedRoute } from './route-plan.ts'
 import { walkOrder, warehouseLayout } from './warehouse-layout.ts'
@@ -29,7 +29,7 @@ const STATUS_LABEL = { open: "Open", paid: "Paid", void: "Void", draft: "Draft" 
 const when = (iso) => iso ? `${fmtDate(iso)} · ${hm(iso)}` : null;
 
 // Split from OrderDetail so the hooks below always run in the same order.
-function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, products = [], businesses = [], invoices = null }) {
+function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, onEdit = null, products = [], businesses = [], invoices = null }) {
   // The order row only carries the customer's name/city; the business record has the rest.
   const biz = businesses.find(b => b.id === (order.clientId || order.client.id)) || {};
   const client = { ...order.client, ...biz, name: order.client.name || biz.name, city: order.client.city || biz.city, tier: biz.tier || order.client.tier };
@@ -72,6 +72,8 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, pr
   const age = ago(order.placedAt, now);
   const stale = order.stage === "pending" && order.placedAt && now - new Date(order.placedAt).getTime() > 24 * 3600 * 1000;
   const canAct = onAdvance && order.stage !== "delivered" && order.stage !== "cancelled";
+  // Lines and delivery day can change until the order is invoiced; a shop only until it is approved.
+  const canEdit = onEdit && (role === "client" ? order.stage === "pending" : order.stage === "pending" || order.stage === "approved");
 
   return (
     <div className="modal-bg" onClick={onClose}>
@@ -94,6 +96,7 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, pr
               <div className="lbl">{t("Order total")}</div>
               <div className="val">{eur(order.total)}</div>
             </div>
+            {canEdit && <button className="btn" onClick={() => onEdit(order)}><Icon name="edit" size={13} />{t("Change order")}</button>}
             {onCancel && order.stage !== "delivered" && order.stage !== "cancelled" && (
               <button className="btn" onClick={() => { if (window.confirm(t("Cancel order {code}? Reserved stock is released.", { code: order.id }))) onCancel(order.id); }}>
                 <Icon name="x" size={13} />{t("Cancel order")}
@@ -111,6 +114,7 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, pr
           <Pipeline stage={order.stage} />
           <div className="od-meta">
             <span><Icon name="clock" size={11} />{t("Placed {when}", { when: order.placedAt ? when(order.placedAt) : order.placed })}</span>
+            {order.deliveryDate && order.stage !== "delivered" && order.stage !== "cancelled" && <span><Icon name="truck" size={11} />{t("Delivery {day}", { day: dayLabel(order.deliveryDate) })}</span>}
             <span><Icon name="user" size={11} />{client.contact || client.name}</span>
             <span><Icon name="pin" size={11} />{client.city}</span>
             {order.driver && <span><Icon name="truck" size={11} />{order.driver}</span>}

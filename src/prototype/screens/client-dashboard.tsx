@@ -1,4 +1,4 @@
-// screens/client-dashboard.jsx — business statistics dashboard for clients
+// screens/client-dashboard.tsx — business statistics dashboard for clients
 
 import * as React from 'react'
 import { STAGES } from '../data.tsx'

@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+// api.test.ts — the HTTP client: what it sends, how errors come back, the
+// session-ended signal, server addresses, the wire → app adapters, and the
+// order list's delta sync. fetch is faked; no server is needed.
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import api, { ApiError, normalizeServer } from './api.ts'
+
+type Call = { url: string; init: RequestInit }
+let calls: Call[] = []
+/** Answer each request with the next reply ({ status, body }), recording what was sent. */
+function serve(...replies: { status?: number; body?: unknown }[]) {
+  calls = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    calls.push({ url, init })
+    const r = replies.shift() ?? { body: {} }
+    const status = r.status ?? 200
+    return { ok: status < 400, status, text: async () => (r.body === undefined ? '' : JSON.stringify(r.body)) }
+  }))
+}
+const sent = (i = 0) => ({ url: calls[i].url, method: calls[i].init.method, headers: calls[i].init.headers as Record<string, string>, body: calls[i].init.body ? JSON.parse(String(calls[i].init.body)) : undefined })
+
+beforeEach(() => { localStorage.clear(); api.logout() })
+afterEach(() => vi.unstubAllGlobals())
+
+describe('requests', () => {
+  test('JSON body and content-type only when there is a body; bearer token once signed in', async () => {
+    serve({ body: { token: 'tok-1', user: {} } }, { body: {} })
+    await api.login('a@b.c', 'pw', 'owner')
+    expect(sent(0)).toMatchObject({ method: 'POST', body: { email: 'a@b.c', password: 'pw', portal: 'owner' } })
+    expect(sent(0).headers['content-type']).toBe('application/json')
+    expect(api.token).toBe('tok-1')
+    await api.approve('o1')
+    expect(sent(1).url).toMatch(/\/orders\/o1\/approve$/)
+    expect(sent(1).headers.authorization).toBe('Bearer tok-1')
+    expect(sent(1).headers['content-type']).toBeUndefined()
+  })
+
+  test('server errors become ApiError with code and details', async () => {
+    serve({ status: 409, body: { error: { code: 'STOCK_SHORTAGE', message: 'too many', details: { shortages: [1] } } } })
+    const err = await api.post('/orders', {}).catch((e) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect([err.status, err.code, err.message, err.details]).toEqual([409, 'STOCK_SHORTAGE', 'too many', { shortages: [1] }])
+  })
+
+  test('no connection is status 0 / NETWORK, so screens can say "offline"', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    const err = await api.me().catch((e) => e)
+    expect([err.status, err.code]).toEqual([0, 'NETWORK'])
+  })
+
+  test('a 401 on a signed-in request announces that the session ended', async () => {
+    api.token = 'old'
+    const heard = vi.fn()
+    window.addEventListener('mz:session-ended', heard)
+    serve({ status: 401, body: { error: { code: 'UNAUTHORIZED', message: 'password changed' } } })
+    await api.me().catch(() => {})
+    expect(heard).toHaveBeenCalledOnce()
+    // …but a wrong password at sign-in does not
+    serve({ status: 401, body: { error: { code: 'BAD_CREDENTIALS' } } })
+    await api.login('a@b.c', 'nope').catch(() => {})
+    expect(heard).toHaveBeenCalledOnce()
+    window.removeEventListener('mz:session-ended', heard)
+  })
+
+  test('placeOrder sends the idempotency key, delivery day and channel', async () => {
+    serve({ body: { order: {} } })
+    await api.placeOrder('b1', [{ productId: 'p1', qty: 2 }], 'key-1', 'note', { deliveryDate: '2026-10-10', channel: 'Phone' })
+    expect(sent().headers['idempotency-key']).toBe('key-1')
+    expect(sent().body).toEqual({ businessId: 'b1', lines: [{ productId: 'p1', qty: 2 }], notes: 'note', deliveryDate: '2026-10-10', channel: 'Phone' })
+  })
+
+  test('advanceOrder calls the endpoint for the next pipeline step', async () => {
+    const step = async (stage: string) => { serve({ body: {} }); await api.advanceOrder({ stage, apiId: 'o1' }, { signedByName: 'Besnik', cash: '12.5' }); return sent() }
+    expect((await step('pending')).url).toMatch(/approve$/)
+    expect((await step('approved')).url).toMatch(/invoice$/)
+    expect((await step('picking')).url).toMatch(/pick$/)
+    expect(await step('delivery')).toMatchObject({ body: { signedByName: 'Besnik', cashCollected: 12.5 } })
+    await expect(api.advanceOrder({ stage: 'delivered', apiId: 'o1' })).rejects.toMatchObject({ code: 'WRONG_STAGE' })
+  })
+})
+
+describe('server address', () => {
+  test('normalizeServer adds the scheme people leave out', () => {
+    expect(normalizeServer(' app.magazin.com/ ')).toBe('https://app.magazin.com')
+    expect(normalizeServer('localhost:3001')).toBe('http://localhost:3001')
+    expect(normalizeServer('192.168.1.5:3001')).toBe('http://192.168.1.5:3001')
+    expect(normalizeServer('/api')).toBe('/api')
+    expect(normalizeServer('')).toBe('')
+  })
+  test('setServer is remembered and empty goes back to the default', () => {
+    api.setServer('app.magazin.com')
+    expect(api.base).toBe('https://app.magazin.com')
+    expect(localStorage.getItem('mz_server')).toBe('https://app.magazin.com')
+    api.setServer('')
+    expect(api.base).toBe(api.defaultBase)
+  })
+})
+
+describe('adapters', () => {
+  const { adaptProduct, adaptBusiness, adaptOrder } = api.adapters
+  test('product: numbers, availability and defaults', () => {
+    const p = adaptProduct({ id: 'p', sku: 'S', name: 'N', sale_price: '14.4', on_hand: 10, reserved: 3, vat_rate: 18 })
+    expect(p).toMatchObject({ price: 14.4, stock: 10, reserved: 3, available: 7, cat: 'Other', unit: 'bottle', minOrder: 1, active: true })
+  })
+  test('business: both API spellings, stable colour', () => {
+    const b = adaptBusiness({ id: 'b1', name: 'Liria', contact_name: 'Besnik', credit_limit: '6000', payment_terms_days: 15 })
+    expect(b).toMatchObject({ contact: 'Besnik', limit: 6000, terms: 15 })
+    expect(b.color).toBe(adaptBusiness({ id: 'b1' }).color)
+  })
+  test('order: display code vs api id, delivery day, standing order', () => {
+    const o = adaptOrder({ id: 'uuid', code: 'ORD-1', business_id: 'b1', business_name: 'Liria', total: '33.3', delivery_date: '2026-10-12', standing_order_id: 's1', lines: [{ sku: 'A', name: 'a', qty: '2', price: '1.5' }] })
+    expect(o).toMatchObject({ id: 'ORD-1', apiId: 'uuid', clientId: 'b1', total: 33.3, items: 2, deliveryDate: '2026-10-12', standingOrderId: 's1' })
+    expect(o.lines).toEqual([{ sku: 'A', name: 'a', qty: 2, price: 1.5 }])
+  })
+})
+
+describe('syncOrders', () => {
+  const row = (id: string, placed: string, stage = 'pending') => ({ id, code: id.toUpperCase(), business_id: 'b', placed_at: placed, stage, lines: [] })
+  test('first call loads everything; later calls fetch only changes and merge them', async () => {
+    serve({ body: { orders: [row('a', '2026-10-01'), row('b', '2026-10-02')], cursor: 'c1' } })
+    const first = await api.syncOrders(null)
+    expect(sent().url).toMatch(/\/orders$/)
+    expect(first.map((o) => o.apiId)).toEqual(['a', 'b'])
+
+    serve({ body: { orders: [row('b', '2026-10-02', 'approved'), row('c', '2026-10-03')], cursor: 'c2', delta: true } })
+    const next = await api.syncOrders(first)
+    expect(sent().url).toMatch(/\/orders\?since=c1$/)
+    expect(next.map((o) => [o.apiId, o.stage])).toEqual([['a', 'pending'], ['b', 'approved'], ['c', 'pending']])
+
+    serve({ body: { orders: [], cursor: 'c3', delta: true } })
+    expect(await api.syncOrders(next)).toBe(next) // nothing changed: same list, no re-render
+  })
+})

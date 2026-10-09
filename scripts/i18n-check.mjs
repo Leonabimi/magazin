@@ -15,7 +15,7 @@ const STR = String.raw`("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\`[^\`$]*\`)`
 const unq = (s) => JSON.parse('"' + s.slice(1, -1).replace(/\\'/g, "'").replace(/"/g, '\\"').replace(/\\\\"/g, '\\"') + '"')
 const keys = new Map()
 for (const f of files) {
-  if (f.endsWith('i18n-sq.ts')) continue
+  if (f.endsWith('i18n-sq.ts') || /\.test\.tsx?$/.test(f)) continue   // tests use made-up text on purpose
   const src = readFileSync(f, 'utf8')
   for (const m of src.matchAll(new RegExp(String.raw`\b(?:t|tr)\(\s*` + STR, 'g'))) keys.set(unq(m[1]), f)
   for (const m of src.matchAll(new RegExp(String.raw`\btn\([^,]+,\s*` + STR + String.raw`\s*,\s*` + STR, 'g'))) { keys.set(unq(m[1]), f); keys.set(unq(m[2]), f) }

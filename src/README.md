@@ -1,0 +1,80 @@
+# `src/` — the app
+
+One React + TypeScript app for every door (Owner, Staff, Shop) and every
+platform (web, PWA, Android/iOS, desktop). How it fits together:
+[`../ARCHITECTURE.md` §3](../ARCHITECTURE.md#3-frontend-src). Rules for
+changing it: [`../CLAUDE.md`](../CLAUDE.md#rules). Each file starts with a
+one-line header saying what it is; this list mirrors those headers.
+
+## Entry and platform
+
+| File | What it is |
+|---|---|
+| `main.tsx` | mounts `<App>`, loads the CSS in order, starts the PWA, native setup and the delivery outbox |
+| `api.ts` | the only HTTP client: auth token, `ApiError`, every endpoint, adapters (`adaptOrder`…), delta order sync |
+| `i18n.ts` | `t()`, `tn()`, `tMsg()`, the current `lang` (device or saved choice) |
+| `i18n-sq.ts` | Albanian, keyed by the English text; `SQ_ACTIVITY` patterns for the activity feed |
+| `platform.ts` | where the app runs: browser, installed PWA, Capacitor (`isNative`), Electron (`isDesktop`) |
+| `native.ts` | phone-app-only setup: system bars, Android back button, haptics, splash |
+| `native-push.ts` | push registration and "tap opens the order" (`useOrderFromPush`) |
+| `pwa.ts` | service worker, "new version" prompt, install prompt |
+
+## `prototype/` — shell, state and helpers
+
+| File | What it is |
+|---|---|
+| `app.tsx` | `<App>`: sign-in routing, the shared data state, `reload()`, the **Owner** shell and its dashboard/orders screens |
+| `app-chrome.tsx` | around every portal: offline banner, pull-to-refresh, error boundary (crash card) |
+| `runtime.ts` | shared mutable refs every screen can reach: `mzApp.current` (user, `reload`), `toast()` |
+| `session.ts` | `GET /me` → the user object; saved session and per-user offline cache; `DEMO_MODE` |
+| `live.ts` | `/pulse` polling, "new work for you" toasts, notifications, app badge (`needsMe`) |
+| `outbox.ts` | driver deliveries recorded offline and synced later |
+| `lazy.ts` | `lazyScreen()`: load screens on first use; reload once after a release |
+| `data.tsx` | the offline demo dataset and its pipeline (`applyOrderTransition`, `computeOrderTotals`) |
+| `country.ts` | the workspace's VAT rates and tax-id label |
+| `format.ts` | money, numbers, dates, delivery days, initials, accent-free search (`matches`) |
+| `csv.ts` | spreadsheet (CSV) parsing for catalog import |
+| `order-parse.ts` | WhatsApp/Viber/email text → order lines; shop named in the message |
+| `insights.ts` | shops that stopped ordering (`atRiskShops`) |
+| `invoice-print.ts` | printable invoice (iframe on web/desktop, native plugin on phones) |
+| `improvements.tsx` | toast host, command palette (Ctrl/⌘+K), activity drawer |
+| `tweaks-panel.tsx`, `use-tweaks.ts` | the design tweaks panel: dark mode, density, accent colour, sidebar width, assistant button |
+| `ui.tsx` | icons and small atoms: `Icon`, `Avatar`, `Pill`, `Pipeline`, `StockBar` |
+| `use-escape.ts`, `use-scroll-top.ts` | Escape closes a dialog; a new screen starts at its top |
+
+## `prototype/screens/` — one file per screen or dialog
+
+| File | Who | What it is |
+|---|---|---|
+| `login.tsx` | all | the three doors, sign-up, server address, demo accounts |
+| `employee-shell.tsx` | Staff | the staff portal: task queue for the role's step, Completed, Activity, role tools (manager alerts, team load, finance receivables, warehouse inventory, driver route) |
+| `client-portal.tsx` | Shop | the shop portal: cart (delivery day, minimum, repeat), My orders, tracking, invoices, account |
+| `client-dashboard.tsx`, `client-catalog.tsx` | Shop | the shop's dashboard (reorder, spend) and catalog (favorites, product drawer) |
+| `order-detail.tsx` | all | the order drawer: pipeline, checks, lines, pick list, route, proof of delivery, invoice, timeline |
+| `order-cards.tsx` | all | phone layout of order lists; `DeliveryDay` badge (Late) |
+| `new-order.tsx` | Owner, Manager, Shop | New order (paste a message) and Change order |
+| `standing.tsx` | Owner, Shop | standing orders: `RepeatPicker`, `StandingOrdersList` |
+| `products.tsx`, `product-import.tsx` | Owner, Manager | catalog and product form; CSV import/export |
+| `businesses.tsx` | Owner | shops, credit, portal logins |
+| `employees.tsx` | Owner | team, invite, reset password |
+| `deliveries.tsx`, `route-map.tsx`, `leaflet-map.tsx`, `route-plan.ts` | Owner, Driver | dispatch, the map (Leaflet loaded on first use), route planning |
+| `warehouse-layout.ts` | Warehouse | aisles/bays from the catalog, pick walk |
+| `invoices.tsx` | Owner, Finance, Shop | invoices, payments, print/PDF, CSV |
+| `analytics.tsx` | Owner | revenue, mix, top products/customers |
+| `permissions.tsx`, `audit.tsx`, `settings.tsx` | Owner | roles & permissions, audit log, Workspace settings (company, deliveries) |
+| `account.tsx` | all | change password, delete account |
+| `lang-switch.tsx` | all | Shqip / English |
+| `demo-tour.tsx` | visitors | the 60-second product tour |
+| `shared.tsx` | — | `PageHead`, `Modal`, `FormField`, `DecimalInput`, `FilterChips`, `SearchBox`, `TabBar`, `MobileBar` |
+
+## `styles/`
+
+Plain CSS. `main.tsx` imports the sheets in order, and later sheets override
+earlier ones. Put new rules in `styles-responsive.css` (layout, touch sizes,
+new components) unless an existing sheet owns that component. The touch-size
+block is `@media (pointer: coarse)`.
+
+## Tests
+
+Tests sit next to the code: `<module>.test.ts` or `<screen>.test.tsx`. See
+[`../docs/TESTING.md`](../docs/TESTING.md).

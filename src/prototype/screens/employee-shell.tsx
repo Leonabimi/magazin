@@ -1,12 +1,15 @@
-// screens/employee-shell.jsx — sidebar workspace with Tasks / Done / role-specific tools
+// screens/employee-shell.tsx — sidebar workspace with Tasks / Done / role-specific tools
 
 import * as React from 'react'
+import { useScrollTopOn } from '../use-scroll-top.ts'
 import api from '../../api.ts'
 import type { Order } from '../../api.ts'
 import { ProductsScreen } from './products.tsx'
 import { STAGES, applyOrderTransition } from '../data.tsx'
 import { OrderDetail } from './order-detail.tsx'
-import { OrderCards } from './order-cards.tsx'
+import { DeliveryDay, OrderCards } from './order-cards.tsx'
+import { NewOrderModal } from './new-order.tsx'
+import { atRiskShops } from '../insights.ts'
 import { ChangePasswordModal } from './account.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
@@ -36,6 +39,8 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
   React.useEffect(() => onOutboxChange(() => setOutboxVer(v => v + 1)), []);
   const orders = withOutbox<typeof rawOrders[number]>(rawOrders, outboxVer);
   const theme = ROLE_THEME[me.role] || ROLE_THEME.manager;
+  const [newOpen, setNewOpen] = React.useState(false);
+  const [editing, setEditing] = React.useState(null);
   // Drivers see their own stops plus ones dispatch hasn't assigned yet.
   const mine = (o) => me.role !== "driver" || !o.driver || o.driver === me.name;
   const myQueue = orders.filter(o => o.stage === theme.from && mine(o));
@@ -43,6 +48,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
   const [navOpen, setNavOpen] = React.useState(false);
   const [pwOpen, setPwOpen] = React.useState(false);
   const [route, setRoute] = React.useState("tasks");
+  useScrollTopOn(route);
   const [open, setOpen] = React.useState(null);
   useOrderFromPush(rawOrders, setOpen);
 
@@ -142,6 +148,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
       </aside>
 
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
+      {(newOpen || editing) && <NewOrderModal products={products} businesses={businesses} editing={editing} onClose={() => { setNewOpen(false); setEditing(null); }} />}
       <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
       <TabBar items={NAV} badges={["tasks"]} active={route} onSelect={id => { setRoute(id); setNavOpen(false); }} onMore={() => setNavOpen(true)} />
       <main className="port-main emp-main-x">
@@ -150,6 +157,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
           <div><h1>{routeLabel}</h1><div className="sub">{routeSub(route, me.role, myQueue, myDone)}</div></div>
           <div className="port-hd-actions">
             <div className="search" style={{ maxWidth: 260 }}><Icon name="search" size={13} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t("Search orders or businesses")} aria-label={t("Search orders or businesses")} /></div>
+            {me.role === "manager" && route === "tasks" && mzApp.current?.live && <button className="btn-accent btn" onClick={() => setNewOpen(true)}><Icon name="plus" size={13} />{t("New order")}</button>}
           </div>
         </header>
 
@@ -188,7 +196,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
                   {filteredQueue.map(o => (
                     <tr key={o.id} onClick={() => setOpen(o)} className="emp-row">
                       <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} /></td>
-                      <td><b className="mono">{o.id}</b><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{o.placed}</div></td>
+                      <td><b className="mono">{o.id}</b><div style={{ fontSize: 12, color: "var(--ink-3)", display: "flex", gap: 8, alignItems: "center" }}>{o.placed}<DeliveryDay order={o} /></div></td>
                       <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={26} /><div><div style={{ fontWeight: 500, fontSize: 13 }}>{o.client.name}</div><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{[o.client.city, o.client.tier && t(o.client.tier)].filter(Boolean).join(" · ")}</div></div></div></td>
                       <td className="num">{o.items}</td>
                       <td className="num"><b>{eur(o.total)}</b></td>
@@ -235,7 +243,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "history" && <AuditLogScreen embedded />}
       </main>
 
-      {open && <OrderDetail order={orders.find(o => o.id === open.id) || open} role={me.role} products={products} businesses={businesses} onClose={() => setOpen(null)} onAdvance={advance} />}
+      {open && <OrderDetail order={orders.find(o => o.id === open.id) || open} role={me.role} products={products} businesses={businesses} onClose={() => setOpen(null)} onAdvance={advance} onEdit={me.role === "manager" && mzApp.current?.live ? setEditing : null} />}
     </div>
   );
 }
@@ -343,6 +351,8 @@ function managerAlerts(orders, products, businesses) {
   if (low.length) alerts.push({ kind: "info", title: t("Low stock — reorder soon"), body: names(low) });
   const nearLimit = (businesses || []).filter(b => b.limit > 0 && (b.balance || 0) > b.limit * 0.8);
   if (nearLimit.length) alerts.push({ kind: "warn", title: t("Near credit limit"), body: names(nearLimit) });
+  const quiet = atRiskShops(orders).map(r => ({ ...r, b: (businesses || []).find(x => x.id === r.clientId) })).filter(r => r.b);
+  if (quiet.length) alerts.push({ kind: "warn", title: t("Shops that stopped ordering"), body: quiet.slice(0, 3).map(r => t("{shop}: usually every {n} days, nothing for {d}", { shop: displayName(r.b.name), n: r.everyDays, d: r.silentDays })).join(" · ") + (quiet.length > 3 ? ` +${quiet.length - 3}` : "") });
   if (!alerts.length) alerts.push({ kind: "ok", title: t("All clear"), body: t("Nothing needs your attention right now.") });
   return alerts;
 }

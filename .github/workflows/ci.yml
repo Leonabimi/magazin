@@ -18,6 +18,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm run test:coverage
+      - run: node scripts/i18n-check.mjs   # every t() text has Albanian
+      - run: node scripts/docs-check.mjs   # file headers, README maps, Markdown links
       - run: npm run build
       # Known high-severity vulnerabilities in what ships to users fail the build.
       - run: npm audit --omit=dev --audit-level=high
@@ -36,5 +39,5 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npx tsc -p .
-      - run: npm test
+      - run: npm run test:coverage
       - run: npm audit --omit=dev --audit-level=high

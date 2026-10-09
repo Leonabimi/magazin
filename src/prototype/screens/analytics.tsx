@@ -1,4 +1,4 @@
-// screens/analytics.jsx — business analytics from real order data
+// screens/analytics.tsx — business analytics from real order data
 
 import * as React from 'react'
 import { PageHead } from './shared.tsx'

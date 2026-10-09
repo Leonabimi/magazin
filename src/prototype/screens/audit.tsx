@@ -1,4 +1,4 @@
-// screens/audit.jsx — Owner audit log: every recorded change in the workspace,
+// screens/audit.tsx — Owner audit log: every recorded change in the workspace,
 // from GET /activity. Filter by area and search by text or person.
 
 import * as React from 'react'

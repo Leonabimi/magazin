@@ -441,3 +441,100 @@ img, svg, video { max-width: 100%; }
 .login-foot { display: flex; align-items: center; gap: 12px; }
 .login-lang-m { display: none; }
 @media (max-width: 1100px) { .login-lang-m { display: inline-flex; align-self: flex-end; margin: 0 0 10px; } }
+
+/* Touch screens (phones, tablets, touch laptops): controls at least 40px
+   high. Apple asks for 44pt and Material for 48dp; 40 keeps dense tables
+   readable on a tablet. The desktop look stays compact for a mouse.
+   Checked by e2e/responsive-audit.mjs. */
+@media (pointer: coarse) {
+  .btn, .btn-sm, .fchip, .fseg button, .seg button, .seg-pill button { min-height: 40px; height: auto !important; }
+  .iconbtn { min-width: 40px; min-height: 40px; }
+  .cat-card-fav { width: 38px; height: 38px; }
+  .qty button { min-width: 36px; min-height: 36px; }
+  input[type=checkbox], input[type=radio] { width: 20px; height: 20px; }
+  .leaflet-control-zoom a { width: 40px !important; height: 40px !important; line-height: 40px !important; }
+}
+.settings-days { display: flex; gap: 6px; flex-wrap: wrap; }
+.settings-days button { min-width: 48px; min-height: 36px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-3); font: 550 13px/1 var(--font); cursor: pointer; }
+.settings-days button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); }
+.delivery-day { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-weight: 550; }
+
+/* New order (screens/new-order.tsx) */
+.nord { display: flex; flex-direction: column; gap: 12px; min-width: min(640px, 100%); }
+.nord textarea, .nord select, .nord input { width: 100%; }
+.nord-paste { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.nord-paste > :first-child { align-self: stretch; }
+.nord-lines { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.nord-line { display: grid; grid-template-columns: minmax(0, 1fr) 76px 92px 40px; gap: 8px; align-items: center; padding: 8px 10px; border-top: 1px solid var(--line); }
+.nord-line:first-child { border-top: 0; }
+.nord-line.check { background: color-mix(in srgb, var(--warn, #B7791F) 8%, transparent); }
+.nord-line.miss { background: color-mix(in srgb, var(--danger) 7%, transparent); }
+.nord-line-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.nord-raw { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nord-line.check .nord-raw { color: var(--warn, #B7791F); }
+.nord-line.miss .nord-raw { color: var(--danger); }
+.nord-line input.bad { border-color: var(--danger); color: var(--danger); }
+.nord-line-total { text-align: right; font-weight: 600; font-size: 13px; display: flex; flex-direction: column; }
+.nord-line-total small { color: var(--danger); font-weight: 500; font-size: 11px; }
+.nord-add { position: relative; }
+.nord-hits { display: flex; flex-direction: column; margin-top: 6px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.nord-hits button { display: flex; justify-content: space-between; gap: 10px; min-height: 40px; padding: 0 12px; border: 0; border-top: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 500 13px/1.2 var(--font); text-align: left; cursor: pointer; }
+.nord-hits button:first-child { border-top: 0; }
+.nord-hits button:hover { background: var(--surface-2, var(--surface-3)); }
+.nord-foot { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+.nord-foot > div:first-child { flex: 1; }
+.nord-foot .lbl { font-size: 11.5px; color: var(--ink-3); }
+.nord-foot .val { font-size: 18px; font-weight: 700; }
+@media (max-width: 640px) {
+  .nord { min-width: 0; }
+  .nord-line { grid-template-columns: 96px minmax(0, 1fr) 40px; }
+  .nord-line-main { grid-column: 1 / -1; }
+  .nord-line-total { text-align: left; }
+  .nord-foot { flex-wrap: wrap; }
+  .nord-foot > div:first-child { flex-basis: 100%; }
+  .nord-foot .btn { flex: 1; justify-content: center; }
+}
+.modal:has(.nord) { width: 760px; max-width: 96vw; }
+.nord-line select, .nord-line input {
+  height: 40px; padding: 0 10px; font: 400 13.5px/1.2 var(--font); color: var(--ink);
+  border: 1px solid var(--line-strong); border-radius: var(--radius, 10px); background: var(--surface); box-shadow: var(--sh-xs);
+}
+.nord-line input { text-align: right; font-variant-numeric: tabular-nums; }
+.nord-line select:focus, .nord-line input:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong)); box-shadow: 0 0 0 4px var(--accent-ring); }
+.nord .form-field { min-width: 0; }
+.dcard-big.is-warn { color: var(--warn); }
+.quiet-item .btn { flex-shrink: 0; }
+.quiet-item .rank-txt small { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.4; }
+
+/* The order pipeline (Pending → … → Delivered) must fit its card: on a
+   360px phone its five labels are wider than the screen and widened the
+   whole page, pushing the tab bar's "More" off-screen. Steps shrink and
+   cut their label rather than overflow. */
+.pipe { max-width: 100%; min-width: 0; }
+.pipe-step { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 480px) {
+  .pipe-step { padding: 5px 7px !important; font-size: 10.5px !important; flex: 1 1 auto; text-align: center; }
+  .pipe-step.active { flex: 0 0 auto; }
+}
+/* Changing an order opens over its detail drawer (both are .modal-bg). */
+.modal-bg:has(.nord) { z-index: 210; }
+
+/* Standing orders (screens/standing.tsx) */
+.repeat-hint { display: block; font-weight: 400; color: var(--ink-3); font-size: 11.5px; margin-top: 2px; }
+.standing { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; margin-bottom: 14px; }
+.standing > header { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.standing > header h3 { margin: 0; font-size: 14px; display: flex; gap: 6px; align-items: center; }
+.standing > header small { color: var(--ink-3); font-size: 12px; }
+.standing-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); }
+.standing-row:nth-child(2) { border-top: 0; }
+.standing-row.paused { opacity: .6; }
+.standing-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.standing-main small { color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere; }
+.standing-total { text-align: right; font-weight: 650; display: flex; flex-direction: column; }
+.standing-total small { font-family: var(--font); font-weight: 400; color: var(--ink-3); font-size: 11.5px; }
+.standing-actions { display: flex; gap: 6px; }
+@media (max-width: 640px) {
+  .standing-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .standing-actions { grid-column: 1 / -1; }
+  .standing-actions .btn { flex: 1; justify-content: center; }
+}

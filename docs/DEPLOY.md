@@ -85,8 +85,8 @@ The command prints a temporary password. The owner signs in, changes it, and the
 If someone forgets their password, the owner resets staff and shop passwords in the app. An owner who
 forgets theirs: `docker compose exec app npm run reset-password -- owner@distributor.com`.
 
-**Demo data for testers:** `docker compose exec app npm run demo:kosovo` adds the Kosovo demo
-workspace. All of its logins use one published password, so run it on a separate test server, not on
+**Demo data for testers:** `docker compose exec -e SIGNUP=open app npm run demo:kosovo` adds the Kosovo
+demo workspace (`SIGNUP=open` applies to that command only; the server stays closed). All of its logins use one published password, so run it on a separate test server, not on
 the server real distributors use.
 
 ## 5. Phone and desktop apps

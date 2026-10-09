@@ -139,9 +139,13 @@ const plan: [number, Stop][] = []
 for (let d = 75; d >= 3; d -= randomInt(1, 3)) plan.push([d, 'delivered'])
 plan.push([2, 'delivered'], [1, 'delivery'], [1, 'delivery'], [0, 'delivery'], [1, 'picking'], [0, 'picking'], [0, 'approved'], [0, 'approved'], [0, 'pending'], [0, 'pending'], [0, 'pending'])
 
+// One regular (Restorant Lisi) stopped ordering a month ago, so the dashboard's
+// "shops that stopped ordering" signal has something to show (src/prototype/insights.ts).
+const QUIET = SHOPS.findIndex((s) => s.login === 'lisi')
 let n = 0
 for (const [daysAgo, upTo] of plan) {
-  const si = randomInt(shops.length)
+  let si = daysAgo >= 30 && randomInt(3) === 0 ? QUIET : randomInt(shops.length)
+  if (daysAgo < 30 && si === QUIET) si = (si + 1) % shops.length
   const shop = shops[si]
   const range = favourites(si)
   const lines = Array.from({ length: randomInt(2, 6) }, () => ({ productId: pick(range).id, qty: randomInt(1, 8) }))
@@ -186,6 +190,13 @@ for (const inv of invoices) {
   db.prepare('UPDATE payments SET received_on = ?, created_at = ? WHERE invoice_id = ?').run(sqlDate(paidOn), sqlTime(paidOn), inv.id)
 }
 
+// Market Liria restocks every Monday and Thursday without asking (routes/standing.ts).
+const liria = shops[SHOPS.findIndex((x) => x.login === 'liria')]
+await call('POST', '/standing-orders', liria.token, {
+  days: [1, 4], notes: 'Porosia e zakonshme e javës',
+  lines: favourites(0).filter((p) => ['Beer', 'Water', 'Soft drinks'].includes(p.category)).slice(0, 4).map((p) => ({ productId: p.id, qty: 4 })),
+})
+
 await app.close()
 console.log(`Done: ${STAFF.length} staff, ${SHOPS.length} shops, ${PRODUCTS.length} products, ${n} orders.\n`)
 printLogins()
@@ -196,6 +207,8 @@ function backdate(orderId: string, t: Partial<Record<Stop, Date>>) {
   db.prepare(`UPDATE orders SET placed_at = ?, approved_at = COALESCE(?, approved_at), invoiced_at = COALESCE(?, invoiced_at),
     picked_at = COALESCE(?, picked_at), delivered_at = COALESCE(?, delivered_at) WHERE id = ?`)
     .run(s('pending'), s('approved'), s('picking'), s('delivery'), s('delivered'), orderId)
+  // Delivered orders were due the day they arrived; open ones keep the date they were given.
+  if (t.delivered) db.prepare('UPDATE orders SET delivery_date = ? WHERE id = ?').run(sqlDate(t.delivered), orderId)
   const byKind: Record<string, Stop> = { placed: 'pending', approved: 'approved', invoiced: 'picking', picked: 'delivery', driver_assigned: 'delivery', delivered: 'delivered' }
   for (const [kind, st] of Object.entries(byKind)) if (t[st]) db.prepare('UPDATE order_events SET at = ? WHERE order_id = ? AND kind = ?').run(sqlTime(t[st]!), orderId, kind)
   const inv = db.prepare('SELECT i.id, b.payment_terms_days AS terms FROM invoices i JOIN businesses b ON b.id = i.business_id WHERE i.order_id = ?').get(orderId) as { id: string; terms: number } | undefined

@@ -1,4 +1,4 @@
-// db-view.js — inspect the SQLite database without extra tooling.
+// db-view.ts — inspect the SQLite database without extra tooling.
 //
 //   npm run db:tables               list every table + row count
 //   npm run db:dump <table> [n]     print the newest n rows of a table (default 20)
