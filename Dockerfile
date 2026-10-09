@@ -6,7 +6,7 @@
 #     -e JWT_SECRET="$(openssl rand -base64 48)" magazin
 
 # ── 1. Web app ────────────────────────────────────────────────────────────
-FROM node:24-bookworm-slim AS web
+FROM node:25-bookworm-slim AS web
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -18,14 +18,14 @@ ENV VITE_DEMO=$VITE_DEMO
 RUN npm run build
 
 # ── 2. API dependencies (better-sqlite3 needs a native build fallback) ───
-FROM node:24-bookworm-slim AS api-deps
+FROM node:25-bookworm-slim AS api-deps
 WORKDIR /app/backend
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && rm -rf /var/lib/apt/lists/*
 COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --omit=dev
 
 # ── 3. Runtime ────────────────────────────────────────────────────────────
-FROM node:24-bookworm-slim
+FROM node:25-bookworm-slim
 ENV NODE_ENV=production PORT=3001 HOST=0.0.0.0 DATABASE_PATH=/data/magazin.db BACKUP_DIR=/data/backups DB_VIEWER=off
 WORKDIR /app/backend
 COPY --from=api-deps /app/backend/node_modules ./node_modules
