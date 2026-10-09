@@ -14,7 +14,7 @@ import { dayLabel, eur, groupIban } from '../format.ts'
 import { t } from '../../i18n.ts'
 
 // deliveryDays is "1,2,3" (ISO weekdays, 1 = Monday) so the dirty check can compare strings.
-type Form = { country: string; name: string; vatId: string; address: string; phone: string; email: string; iban: string; invoiceNote: string; deliveryDays: string; orderCutoff: string; minOrder: string }
+type Form = { country: string; name: string; vatId: string; vatNumber: string; exemptNote: string; address: string; phone: string; email: string; iban: string; invoiceNote: string; deliveryDays: string; orderCutoff: string; minOrder: string }
 const WEEKDAYS: [number, string][] = [[1, t("Mon")], [2, t("Tue")], [3, t("Wed")], [4, t("Thu")], [5, t("Fri")], [6, t("Sat")], [7, t("Sun")]];
 // Country decides the VAT rates products can carry and the tax id label (backend/src/countries.ts).
 const COUNTRIES = [
@@ -22,7 +22,7 @@ const COUNTRIES = [
   { id: "ES", label: t("Spain — VAT 21% / 10% / 4% / 0%, NIF") },
 ];
 const toForm = (w: WorkspaceInfo): Form => ({
-  country: w.country || "XK", name: w.name || "", vatId: w.vat_id || "", address: w.address || "", phone: w.phone || "",
+  country: w.country || "XK", name: w.name || "", vatId: w.vat_id || "", vatNumber: w.vat_number || "", exemptNote: w.exempt_note || "", address: w.address || "", phone: w.phone || "",
   email: w.email || "", iban: w.iban || "", invoiceNote: w.invoice_note || "",
   deliveryDays: (w.deliveryDays || [1, 2, 3, 4, 5, 6]).join(","), orderCutoff: w.orderCutoff || "16:00", minOrder: String(w.minOrder ?? 0),
 });
@@ -83,6 +83,7 @@ export function WorkspaceSettingsScreen({ live, onSaved }: { live: boolean; onSa
           <FormField label={t("Legal name")}><input value={form.name} onChange={set("name")} required maxLength={120} /></FormField>
           <FormField label={t("Country")}><select value={form.country} onChange={set("country")}>{COUNTRIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></FormField>
           <FormField label={`Tax ID (${idLabel})`}><input value={form.vatId} onChange={set("vatId")} placeholder={form.country === "ES" ? "B12345678" : "811234567"} autoCapitalize="characters" maxLength={24} /></FormField>
+          <FormField label={t("VAT number (Nr. TVSH), if VAT-registered")}><input value={form.vatNumber} onChange={set("vatNumber")} placeholder="330123456" autoCapitalize="characters" maxLength={24} /></FormField>
           <FormField label={t("Address")}><textarea rows={2} value={form.address} onChange={set("address")} placeholder={form.country === "ES" ? "Carrer de la Indústria 12, 08025 Barcelona" : "Rr. Nëna Terezë 12, 10000 Prishtinë"} maxLength={300} /></FormField>
           <div className="settings-pair">
             <FormField label={t("Phone")}><input type="tel" value={form.phone} onChange={set("phone")} placeholder={form.country === "ES" ? "+34 932 000 000" : "+383 38 123 456"} maxLength={40} /></FormField>
@@ -92,6 +93,7 @@ export function WorkspaceSettingsScreen({ live, onSaved }: { live: boolean; onSa
         <section className="od-section">
           <h3>{t("Getting paid")}</h3>
           <FormField label={t("IBAN for bank transfers")}><input value={form.iban} onChange={set("iban")} placeholder={form.country === "ES" ? "ES91 2100 0418 4502 0005 1332" : "XK05 1212 0123 4567 8906"} autoCapitalize="characters" spellCheck={false} maxLength={42} /></FormField>
+          <FormField label={t("Note on invoices with 0% VAT lines (legal basis of the exemption)")}><input value={form.exemptNote} onChange={set("exemptNote")} placeholder={t("Lines at 0% VAT are exempt under Law No. 05/L-037 on Value Added Tax.")} maxLength={300} /></FormField>
           <FormField label={t("Invoice footer (registry details, payment terms…)")}><textarea rows={3} value={form.invoiceNote} onChange={set("invoiceNote")} placeholder={t("Business registration no., bank, payment terms…")} maxLength={600} /></FormField>
         </section>
         <section className="od-section">
@@ -132,13 +134,40 @@ export function WorkspaceSettingsScreen({ live, onSaved }: { live: boolean; onSa
           <div className="settings-inv">
             <b>{form.name || t("Your company")}</b>
             {form.vatId && <span>{idLabel} {form.vatId.toUpperCase()}</span>}
+            {form.vatNumber && <span>{t("VAT no.")} {form.vatNumber.toUpperCase()}</span>}
             {form.address && <span style={{ whiteSpace: "pre-line" }}>{form.address}</span>}
             {(form.phone || form.email) && <span>{[form.phone, form.email].filter(Boolean).join(" · ")}</span>}
             {form.iban && <span className="mono">IBAN {groupIban(form.iban.toUpperCase())}</span>}
             {form.invoiceNote && <small>{form.invoiceNote}</small>}
           </div>
         </section>
+        <FiscalRegister />
       </aside>
     </form>
   </>);
 }
+
+/** The fiscal register (backend/src/fiscal-docs.ts): every issued invoice and
+ *  credit note is sealed with a hash chain; this re-checks the whole chain. */
+function FiscalRegister() {
+  const [r, setR] = React.useState<{ ok: boolean; documents: number; problems: string[]; beforeRegister: number } | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const check = async () => {
+    setBusy(true);
+    try { setR(await api.fiscalJournal()); } catch (ex) { toast(t(ex?.message || "Could not check the register"), { kind: "danger" }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className="od-section">
+      <h3>{t("Fiscal register")}</h3>
+      <div style={{ fontSize: 12.5, color: "var(--ink-3)", lineHeight: 1.5 }}>
+        {t("Every invoice and credit note is sealed when it is issued. Sealed documents can't be changed or deleted, only cancelled by a credit note.")}
+      </div>
+      {r && (r.ok
+        ? <div className="pick-last ok" role="status"><Icon name="check" size={12} />{t("Intact: {n} documents, none changed since issue.", { n: r.documents })}{r.beforeRegister ? ` ${t("{n} older invoices were issued before the register started.", { n: r.beforeRegister })}` : ""}</div>
+        : <div className="pick-last warn" role="status"><Icon name="alert" size={12} /><div>{t("Changed after issue:")}<ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{r.problems.slice(0, 8).map(p => <li key={p}>{p}</li>)}</ul></div></div>)}
+      <div><button type="button" className="btn btn-sm" disabled={busy} onClick={check}><Icon name="lock" size={11} />{busy ? t("Checking…") : t("Check the register")}</button></div>
+    </section>
+  );
+}
+

@@ -126,7 +126,12 @@ deliveries, and "Auto-assign routes" to batch-assign drivers.
 
 ### Invoices
 ![Owner invoices](screenshots/07-owner-invoices.png)
-One invoice is generated automatically per order at the finance step.
+One invoice is generated automatically per order at the finance step,
+numbered `INV-<year>-00001…` in issue order and **sealed**: the seller's and
+shop's details are frozen into it, and it is recorded in the fiscal register.
+Cancelling one issues a numbered **credit note** (`CN-<year>-…`) with the reason;
+invoices are never edited or deleted. What this covers under Kosovo's VAT law,
+and what consumer receipts still need from ATK: [`FISCAL.md`](FISCAL.md).
 Tracks outstanding / overdue / collected totals and lets the Owner (or
 Finance staff) record a payment against each invoice. Each invoice has
 **Print / PDF**: a hidden iframe in browsers and the desktop app, and the native

@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS workspaces (
   delivery_days TEXT NOT NULL DEFAULT '1,2,3,4,5,6',  -- ISO weekdays (1 = Mon) it delivers (delivery.ts)
   order_cutoff TEXT NOT NULL DEFAULT '16:00',       -- orders after this local time miss the next delivery day
   min_order    REAL NOT NULL DEFAULT 0,             -- smallest order total a shop may place; 0 = none
+  vat_number   TEXT,         -- VAT registration number (Nr. TVSH), separate from the NUI in vat_id
+  exempt_note  TEXT,         -- legal basis printed on invoices with 0% VAT lines (VAT law Art. 45 §1.11)
   owner_user_id TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
@@ -57,7 +59,8 @@ CREATE TABLE IF NOT EXISTS businesses (
   name               TEXT NOT NULL,
   city               TEXT NOT NULL DEFAULT '',
   address            TEXT,
-  vat_id             TEXT,     -- customer's tax id (NIF/CIF/VAT), printed on their invoices
+  vat_id             TEXT,     -- customer's tax id (NUI / NIF), printed on their invoices
+  vat_number         TEXT,     -- customer's VAT registration number (Nr. TVSH), if VAT-registered
   contact_name       TEXT,
   email              TEXT,
   phone              TEXT,
@@ -197,6 +200,10 @@ CREATE TABLE IF NOT EXISTS invoices (
   vat_total    REAL NOT NULL DEFAULT 0,
   total        REAL NOT NULL DEFAULT 0,
   amount_paid  REAL NOT NULL DEFAULT 0,
+  supply_date  TEXT,          -- date of supply when it differs from the issue date
+  seller_json  TEXT,          -- seller and buyer frozen at issue (fiscal-docs.ts)
+  buyer_json   TEXT,
+  hash         TEXT,          -- its entry in fiscal_journal; NULL = issued before the register
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (workspace_id, code)
 );
@@ -310,3 +317,45 @@ CREATE TABLE IF NOT EXISTS promotions (
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_promos_ws ON promotions (workspace_id, active);
+
+-- Credit notes: the only way to correct or cancel an issued invoice
+-- (fiscal-docs.ts). Parties and lines are frozen copies of the invoice's.
+CREATE TABLE IF NOT EXISTS credit_notes (
+  id           TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  code         TEXT NOT NULL,                -- CN-2026-00001
+  invoice_id   TEXT NOT NULL REFERENCES invoices(id),
+  business_id  TEXT NOT NULL REFERENCES businesses(id),
+  issue_date   TEXT NOT NULL,
+  reason       TEXT NOT NULL,
+  subtotal     REAL NOT NULL,
+  vat_total    REAL NOT NULL,
+  total        REAL NOT NULL,
+  lines_json   TEXT NOT NULL,
+  seller_json  TEXT NOT NULL,
+  buyer_json   TEXT NOT NULL,
+  hash         TEXT,
+  created_by   TEXT REFERENCES users(id),
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (workspace_id, code)
+);
+
+-- The register of issued fiscal documents: append-only, hash-chained
+-- (fiscal-docs.ts → seal / verifyJournal). The triggers make the database
+-- itself refuse to change or remove an entry.
+CREATE TABLE IF NOT EXISTS fiscal_journal (
+  seq          INTEGER PRIMARY KEY AUTOINCREMENT,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  doc_type     TEXT NOT NULL CHECK (doc_type IN ('invoice','credit_note','receipt')),
+  doc_id       TEXT NOT NULL,
+  code         TEXT NOT NULL,
+  hash         TEXT NOT NULL,
+  prev_hash    TEXT NOT NULL,
+  at           TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_journal_ws ON fiscal_journal (workspace_id, seq);
+CREATE TRIGGER IF NOT EXISTS fiscal_journal_no_update BEFORE UPDATE ON fiscal_journal
+  BEGIN SELECT RAISE(ABORT, 'the fiscal register is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS fiscal_journal_no_delete BEFORE DELETE ON fiscal_journal
+  WHEN (SELECT COUNT(*) FROM workspaces WHERE id = OLD.workspace_id) > 0
+  BEGIN SELECT RAISE(ABORT, 'the fiscal register is append-only'); END;

@@ -65,6 +65,7 @@ src/
   delivery.ts      delivery days, cut-off and the next delivery dates (pure)
   promotions.ts    volume discount rules (pure; the app has an identical copy)
   payments.ts      applyPayment(): invoice amount_paid + shop balance
+  fiscal-docs.ts   tax invoices and credit notes: sequential numbers, frozen parties, the sealed register
   push.ts          FCM / APNs: who to notify for each order event, in their language
   ratelimit.ts     sign-in failure counting and lockout
   backup.ts        online SQLite backups
@@ -130,7 +131,9 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /promotions` · `PATCH/DELETE /promotions/:id` | `ord.discount` | product / category / all, `minQty`, `discountPct` (≤ 90), `tiers`, dates |
 | `GET /invoices` · `GET /invoices/:id` | `fin.view` or the shop's own | |
 | `POST /invoices/:id/payments` | `fin.payment` | |
-| `POST /invoices/:id/void` | `fin.invoice` | |
+| `POST /invoices/:id/void` | `fin.invoice` | cancels by credit note; `reason` goes on it |
+| `GET /credit-notes` · `GET /credit-notes/:id` | `fin.view` or the shop's own | with frozen parties and lines |
+| `GET /fiscal/journal` | `fin.view` | recomputes the register: `{ ok, documents, problems, beforeRegister }` |
 | `GET /receivables/aging` | `fin.view` | 0–30 / 31–60 / 61–90 / 90+ |
 | `GET /team` | `adm.users`, `ord.view` or `log.view` | |
 | `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | |

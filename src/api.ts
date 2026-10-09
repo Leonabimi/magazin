@@ -76,12 +76,16 @@ export interface ProductInput {
 /** Form fields the business editor sends. */
 export interface BusinessInput {
   name?: string; city?: string; tier?: string; contact?: string; email?: string; phone?: string
-  address?: string; vatId?: string; notes?: string; limit?: number | string; paymentTerms?: number | string
+  address?: string; vatId?: string; vatNumber?: string; notes?: string; limit?: number | string; paymentTerms?: number | string
 }
 /** The supplier's own details (Workspace settings); they head every invoice. */
 export interface WorkspaceInfo {
   id?: string; name: string; vat_id?: string | null; address?: string | null; phone?: string | null
   email?: string | null; iban?: string | null; invoice_note?: string | null
+  /** VAT registration number (Nr. TVSH), separate from the fiscal number (NUI) in vat_id. */
+  vat_number?: string | null
+  /** Legal basis printed on invoices that have 0% VAT lines. */
+  exempt_note?: string | null
   country?: string; vatRates?: number[]; standardVat?: number; taxIdLabel?: string
   /** Delivery schedule (backend/src/delivery.ts): ISO weekdays 1 = Mon, "HH:MM" cut-off, minimum order €. */
   timeZone?: string; deliveryDays?: number[]; orderCutoff?: string; minOrder?: number
@@ -226,6 +230,12 @@ const api = {
   async team() { return (await this.get('/team')).members },
   async invoices() { return (await this.get('/invoices')).invoices },
   async invoice(id: string) { return this.get(`/invoices/${id}`) },
+  /** A credit note with its frozen parties and lines (it cancels an invoice). */
+  async creditNote(id: string) { return this.get(`/credit-notes/${id}`) },
+  async creditNotes() { return (await this.get('/credit-notes')).creditNotes },
+  /** Recompute the fiscal register: has any issued invoice or credit note changed? */
+  async fiscalJournal(): Promise<{ ok: boolean; documents: number; problems: string[]; beforeRegister: number }> { return (await this.get('/fiscal/journal')).journal },
+  voidInvoice(id: string, reason: string) { return this.post(`/invoices/${id}/void`, { reason }) },
   async dashboard() { return this.get('/analytics/dashboard') },
   async activity(limit = 50): Promise<Json[]> { return (await this.get(`/activity?limit=${limit}`)).activity },
   async deliveries() { return (await this.get('/deliveries')).deliveries },
@@ -331,7 +341,7 @@ const api = {
 
   // ── Workspace (the supplier's company details) ──
   async workspace(): Promise<WorkspaceInfo> { return (await this.get('/workspace')).workspace },
-  async updateWorkspace(w: { country?: string; name?: string; vatId?: string; address?: string; phone?: string; email?: string; iban?: string; invoiceNote?: string; deliveryDays?: number[]; orderCutoff?: string; minOrder?: number }): Promise<WorkspaceInfo> {
+  async updateWorkspace(w: { country?: string; name?: string; vatId?: string; vatNumber?: string; exemptNote?: string; address?: string; phone?: string; email?: string; iban?: string; invoiceNote?: string; deliveryDays?: number[]; orderCutoff?: string; minOrder?: number }): Promise<WorkspaceInfo> {
     return (await this.patch('/workspace', w)).workspace
   },
 
@@ -351,6 +361,7 @@ const api = {
     if (s(b.phone)) body.phone = s(b.phone)
     if (s(b.address)) body.address = s(b.address)
     if (s(b.vatId)) body.vatId = s(b.vatId)
+    if (s(b.vatNumber)) body.vatNumber = s(b.vatNumber)
     if (s(b.notes)) body.notes = s(b.notes)
     if ([0, 7, 14, 30, 60, 90].includes(terms)) body.paymentTermsDays = terms
     return this.post('/businesses', body)
@@ -368,6 +379,7 @@ const api = {
     if (b.phone != null) body.phone = s(b.phone) ?? ''
     if (b.address != null) body.address = s(b.address) ?? ''
     if (b.vatId != null) body.vatId = s(b.vatId) ?? ''
+    if (b.vatNumber != null) body.vatNumber = s(b.vatNumber) ?? ''
     if (b.notes != null) body.notes = s(b.notes) ?? ''
     if (b.limit != null) body.creditLimit = Number(b.limit)
     const terms = Number(b.paymentTerms)
@@ -396,7 +408,6 @@ const api = {
       reference: reference || undefined,
     })
   },
-  voidInvoice(id: string) { return this.post(`/invoices/${id}/void`) },
 
   adapters: { adaptProduct, adaptBusiness, adaptOrder },
 }
@@ -434,7 +445,7 @@ function adaptBusiness(r: Json) {
   return {
     id: r.id, code: r.code, name: r.name, city: r.city,
     tier: r.tier, contact: r.contactName || r.contact_name || '',
-    address: r.address || '', vatId: r.vat_id || '', terms: Number(r.paymentTermsDays ?? r.payment_terms_days ?? 30),
+    address: r.address || '', vatId: r.vat_id || '', vatNumber: r.vat_number || '', terms: Number(r.paymentTermsDays ?? r.payment_terms_days ?? 30),
     email: r.email || '', phone: r.phone || '',
     limit: Number(r.creditLimit ?? r.credit_limit ?? 0),
     balance: Number(r.balance ?? 0),

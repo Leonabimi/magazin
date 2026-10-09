@@ -42,6 +42,14 @@ export function migrate() {
   addColumn('order_lines', 'list_price', 'REAL')
   addColumn('order_lines', 'discount_pct', 'REAL NOT NULL DEFAULT 0')
   addColumn('order_lines', 'promotion_id', 'TEXT')
+  // Tax invoices (fiscal-docs.ts): VAT number next to the NUI, frozen parties, date of supply, seal.
+  addColumn('workspaces', 'vat_number', 'TEXT')
+  addColumn('workspaces', 'exempt_note', 'TEXT')
+  addColumn('businesses', 'vat_number', 'TEXT')
+  addColumn('invoices', 'supply_date', 'TEXT')
+  addColumn('invoices', 'seller_json', 'TEXT')
+  addColumn('invoices', 'buyer_json', 'TEXT')
+  addColumn('invoices', 'hash', 'TEXT')
   return db
 }
 

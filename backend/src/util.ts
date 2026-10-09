@@ -33,9 +33,6 @@ export function orderCode(workspaceId: string) {
 export function businessCode(workspaceId: string) {
   return `C-${String(nextSeq(workspaceId, 'business', 1)).padStart(3, '0')}`
 }
-export function invoiceCodeFromOrder(orderCode: string) {
-  return `INV-${String(orderCode).replace(/^ORD-/, '')}`
-}
 
 // A thrown ApiError becomes a clean JSON error body via the Fastify error hook.
 export class ApiError extends Error {

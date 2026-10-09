@@ -22,10 +22,32 @@ const day = (d: unknown) => fmtDate(d as string)
 // Invoice status as printed.
 const STATUS: Record<string, string> = { open: 'Open', paid: 'Paid', void: 'Void', draft: 'Draft' }
 
+const STYLE = `
+    body{font:14px/1.5 "Geist",system-ui,sans-serif;color:#0F1424;max-width:760px;margin:40px auto;padding:0 24px}
+    header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:32px}
+    h1{font-size:28px;margin:0;letter-spacing:-.02em}h3{margin:28px 0 8px;font-size:14px}
+    .muted{color:#667085}.badge{display:inline-block;padding:2px 10px;border-radius:99px;background:#EEF2FF;color:#2347C9;font-weight:600;font-size:12px;text-transform:uppercase}
+    table{width:100%;border-collapse:collapse}th,td{padding:10px 8px;border-bottom:1px solid #E6E8EF;text-align:left;vertical-align:top}
+    th{font-size:12px;color:#667085;font-weight:600}.n{text-align:right;white-space:nowrap}td small{display:block;color:#98A2B3;font-size:11.5px}
+    .tot{margin-left:auto;width:300px;margin-top:12px}.tot td{border:0;padding:3px 8px;color:#475467}.tot .sum td{border-top:1px solid #E6E8EF;padding-top:8px}.tot .grand td{font-weight:700;font-size:16px;color:#0F1424;border-top:2px solid #0F1424;padding-top:10px}.tot .due td{font-weight:600;color:#0F1424}
+      .void{padding:10px 12px;border-radius:8px;background:#FEF3F2;color:#B42318;font-weight:600}
+    @media print{body{margin:0}button{display:none}}
+  `
+
 export async function printInvoice(invoiceId: string, supplier: string) {
-  const { invoice: inv, lines, payments, supplier: co = {} } = await api.invoice(invoiceId)
+  const data = await api.invoice(invoiceId)
+  return printHtml(invoiceHtml(data, supplier), `${t('Invoice')} ${data.invoice.code}`)
+}
+
+/** The printable tax invoice (VAT law Art. 45): pure, so its legal content is testable. */
+export function invoiceHtml({ invoice: inv, lines, payments, supplier: co = {}, customer }: any, supplier = ''): string {
   const from = co.name || supplier
   const party = (...rows: (string | null | undefined)[]) => rows.filter(Boolean).map(r => `<div class="muted">${esc(r)}</div>`).join('')
+  // The parties frozen when the invoice was issued (VAT law Art. 45: name,
+  // address, fiscal number (NUI) and VAT number of both); older invoices use today's.
+  const to = customer || { name: inv.business_name, address: [inv.business_address, inv.business_city].filter(Boolean).join(', '), nui: inv.business_vat_id, vatNumber: null }
+  const toAddress = customer ? [customer.address, customer.city].filter(Boolean).join(', ') : to.address
+  const exempt = lines.some((l: { vat_rate: number }) => Number(l.vat_rate) === 0)
   // Prices are stored with VAT. A VAT invoice shows the net unit price, and the
   // taxable base and VAT for each rate (Kosovo: 18% / 8% / 0%).
   type Line = { description: string; sku: string; qty: number; unit_price: number; vat_rate: number; line_total: number; discount_pct?: number }
@@ -41,22 +63,14 @@ export async function printInvoice(invoiceId: string, supplier: string) {
   }).join('')
   const pays = payments.length ? `<h3>${t('Payments')}</h3><table><tbody>${payments.map((p: { received_on: string; method: string; reference?: string; amount: number }) =>
     `<tr><td>${day(p.received_on)} · ${esc(p.method)}${p.reference ? ` · ${esc(p.reference)}` : ''}</td><td class="n">${money(p.amount)}</td></tr>`).join('')}</tbody></table>` : ''
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(inv.code)}</title><style>
-    body{font:14px/1.5 "Geist",system-ui,sans-serif;color:#0F1424;max-width:760px;margin:40px auto;padding:0 24px}
-    header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:32px}
-    h1{font-size:28px;margin:0;letter-spacing:-.02em}h3{margin:28px 0 8px;font-size:14px}
-    .muted{color:#667085}.badge{display:inline-block;padding:2px 10px;border-radius:99px;background:#EEF2FF;color:#2347C9;font-weight:600;font-size:12px;text-transform:uppercase}
-    table{width:100%;border-collapse:collapse}th,td{padding:10px 8px;border-bottom:1px solid #E6E8EF;text-align:left;vertical-align:top}
-    th{font-size:12px;color:#667085;font-weight:600}.n{text-align:right;white-space:nowrap}td small{display:block;color:#98A2B3;font-size:11.5px}
-    .tot{margin-left:auto;width:300px;margin-top:12px}.tot td{border:0;padding:3px 8px;color:#475467}.tot .sum td{border-top:1px solid #E6E8EF;padding-top:8px}.tot .grand td{font-weight:700;font-size:16px;color:#0F1424;border-top:2px solid #0F1424;padding-top:10px}.tot .due td{font-weight:600;color:#0F1424}
-    @media print{body{margin:0}button{display:none}}
-  </style></head><body>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(inv.code)}</title><style>${STYLE}</style></head><body>
     <header><div><div style="font-weight:700;font-size:16px">${esc(from)}</div>
-      ${party(co.vat_id && `${taxIdLabel()} ${co.vat_id}`, co.address, [co.phone, co.email].filter(Boolean).join(' · '))}
+      ${party(co.vat_id && `${taxIdLabel()} ${co.vat_id}`, co.vat_number && `${t('VAT no.')} ${co.vat_number}`, co.address, [co.phone, co.email].filter(Boolean).join(' · '))}
       <h1 style="margin-top:20px">${t('Invoice')} ${esc(inv.code)}</h1><div class="muted">${t('Order {code}', { code: esc(inv.order_code || '—') })}</div></div>
-    <div style="text-align:right"><span class="badge">${esc(t(STATUS[inv.status] || inv.status))}</span><div style="margin-top:8px">${t('Issued')} ${day(inv.issue_date)}</div><div>${t('Due')} ${day(inv.due_date)}</div></div></header>
-    <div class="muted">${t('Bill to')}</div><div style="font-weight:600;font-size:16px">${esc(inv.business_name)}</div>
-    <div style="margin-bottom:24px">${party(inv.business_vat_id && `${taxIdLabel()} ${inv.business_vat_id}`, [inv.business_address, inv.business_city].filter(Boolean).join(', '))}</div>
+    <div style="text-align:right"><span class="badge">${esc(t(STATUS[inv.status] || inv.status))}</span><div style="margin-top:8px">${t('Issued')} ${day(inv.issue_date)}</div>${inv.supply_date ? `<div>${t('Date of supply')} ${day(inv.supply_date)}</div>` : ''}<div>${t('Due')} ${day(inv.due_date)}</div></div></header>
+    ${inv.credit_note ? `<p class="void">${esc(t('Cancelled by credit note {code} on {date}: {reason}', { code: inv.credit_note.code, date: day(inv.credit_note.issue_date), reason: inv.credit_note.reason }))}</p>` : ''}
+    <div class="muted">${t('Bill to')}</div><div style="font-weight:600;font-size:16px">${esc(to.name)}</div>
+    <div style="margin-bottom:24px">${party(to.nui && `${taxIdLabel()} ${to.nui}`, to.vatNumber && `${t('VAT no.')} ${to.vatNumber}`, toAddress)}</div>
     <table><thead><tr><th>${t('Item')}</th><th class="n">${t('Qty')}</th><th class="n">${t('Unit price excl. VAT')}</th><th class="n">${t('VAT')}</th><th class="n">${t('Total incl. VAT')}</th></tr></thead><tbody>${rows}</tbody></table>
     <table class="tot"><tbody>${rateRows}
     <tr${rateRows ? ' class="sum"' : ''}><td>${t('Subtotal excl. VAT')}</td><td class="n">${money(inv.subtotal)}</td></tr><tr><td>${single !== null ? t('VAT {rate}%', { rate: single }) : t('VAT total')}</td><td class="n">${money(inv.vat_total)}</td></tr>
@@ -64,9 +78,41 @@ export async function printInvoice(invoiceId: string, supplier: string) {
     ${Number(inv.amount_paid) > 0 ? `<tr><td>${t('Paid')}</td><td class="n">${money(inv.amount_paid)}</td></tr>` : ''}<tr class="due"><td>${t('Balance due')}</td><td class="n">${money(inv.balance)}</td></tr></tbody></table>
     ${pays}
     ${co.iban && Number(inv.balance) > 0 ? `<p style="margin-top:28px">${t('Please pay by bank transfer to IBAN {iban}, quoting {code}.', { iban: `<b>${esc(groupIban(co.iban))}</b>`, code: `<b>${esc(inv.code)}</b>` })}</p>` : ''}
+    ${exempt ? `<p class="muted" style="margin-top:20px;font-size:12px">${esc(co.exempt_note || t('Lines at 0% VAT are exempt under Law No. 05/L-037 on Value Added Tax.'))}</p>` : ''}
     ${co.invoice_note ? `<p class="muted" style="margin-top:28px;font-size:12px;white-space:pre-line">${esc(co.invoice_note)}</p>` : ''}
   </body></html>`
-  if (isNative()) return NativePrint.printHtml({ html, name: `${t('Invoice')} ${inv.code}` })
+  return html
+}
+
+/** A credit note: it repeats the invoice's frozen parties and lines, and cancels its amount. */
+export async function printCreditNote(creditNoteId: string) {
+  const data = await api.creditNote(creditNoteId)
+  return printHtml(creditNoteHtml(data), `${t('Credit note')} ${data.creditNote.code}`)
+}
+
+export function creditNoteHtml({ creditNote: cn, lines, seller: co, buyer: to }: any): string {
+  const party = (...rows: (string | null | undefined)[]) => rows.filter(Boolean).map(r => `<div class="muted">${esc(r)}</div>`).join('')
+  const rows = lines.map((l: { description: string; sku: string; qty: number; line_total: number; vat_rate: number }) =>
+    `<tr><td>${esc(l.description)}<small>${esc(l.sku)}</small></td><td class="n">${l.qty}</td><td class="n">${l.vat_rate}%</td><td class="n">−${money(l.line_total)}</td></tr>`).join('')
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(cn.code)}</title><style>${STYLE}</style></head><body>
+    <header><div><div style="font-weight:700;font-size:16px">${esc(co.name)}</div>
+      ${party(co.nui && `${taxIdLabel()} ${co.nui}`, co.vatNumber && `${t('VAT no.')} ${co.vatNumber}`, co.address)}
+      <h1 style="margin-top:20px">${t('Credit note')} ${esc(cn.code)}</h1>
+      <div class="muted">${esc(t('Cancels invoice {code} of {date}', { code: cn.invoice_code, date: day(cn.invoice_date) }))}</div></div>
+    <div style="text-align:right"><div>${t('Issued')} ${day(cn.issue_date)}</div></div></header>
+    <div class="muted">${t('Customer')}</div><div style="font-weight:600;font-size:16px">${esc(to.name)}</div>
+    <div style="margin-bottom:24px">${party(to.nui && `${taxIdLabel()} ${to.nui}`, to.vatNumber && `${t('VAT no.')} ${to.vatNumber}`, [to.address, to.city].filter(Boolean).join(', '))}</div>
+    <p><b>${t('Reason')}:</b> ${esc(cn.reason)}</p>
+    <table><thead><tr><th>${t('Item')}</th><th class="n">${t('Qty')}</th><th class="n">${t('VAT')}</th><th class="n">${t('Total incl. VAT')}</th></tr></thead><tbody>${rows}</tbody></table>
+    <table class="tot"><tbody>
+      <tr><td>${t('Subtotal excl. VAT')}</td><td class="n">−${money(cn.subtotal)}</td></tr><tr><td>${t('VAT total')}</td><td class="n">−${money(cn.vat_total)}</td></tr>
+      <tr class="grand"><td>${t('Total credited')}</td><td class="n">−${money(cn.total)}</td></tr></tbody></table>
+  </body></html>`
+  return html
+}
+
+async function printHtml(html: string, name: string) {
+  if (isNative()) return NativePrint.printHtml({ html, name })
   const frame = document.createElement('iframe')
   frame.setAttribute('aria-hidden', 'true')
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'
@@ -76,7 +122,7 @@ export async function printInvoice(invoiceId: string, supplier: string) {
   await new Promise(r => setTimeout(r, 250))      // layout + web font
   // "Save as PDF" names the file after the page title.
   const title = document.title
-  document.title = `${t('Invoice')} ${inv.code}`
+  document.title = name
   const done = () => { document.title = title; frame.remove() }
   frame.contentWindow!.addEventListener('afterprint', done, { once: true })
   setTimeout(() => { if (frame.isConnected) done() }, 120_000)

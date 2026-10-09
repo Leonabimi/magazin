@@ -104,7 +104,9 @@ in place.
 | `orders` | the pipeline row | `stage`, `channel`, totals, per-stage actor + time, `delivery_date`, `standing_order_id` |
 | `order_lines` | what was ordered | `unit_price` and `vat_rate` frozen at order time |
 | `order_events` | an order's timeline | append-only; `kind` placed/approved/invoiced/picked/delivered/cancelled/edited/… |
-| `invoices` / `payments` | receivables | one invoice per order, created at the Finance step; payments update `amount_paid` and the shop's `balance` (`payments.ts`) |
+| `invoices` / `payments` | receivables | one invoice per order, created at the Finance step (`fiscal-docs.ts`: `INV-<year>-NNNNN`, parties frozen in `seller_json`/`buyer_json`, `supply_date`, `hash`); payments update `amount_paid` and the shop's `balance` (`payments.ts`) |
+| `credit_notes` | invoice cancellations | `CN-<year>-NNNNN`, reason, frozen copy of the invoice's parties and lines |
+| `fiscal_journal` | the fiscal register | append-only (triggers refuse UPDATE/DELETE), SHA-256 chain over each issued document; `verifyJournal()` |
 | `deliveries` | proof of delivery | who signed, notes; cash at the door becomes a payment |
 | `activity_log` | the workspace feed / audit log | append-only, English text (the app translates it, `tMsg`) |
 | `counters` | per-workspace sequences | `ORD-30101…`, `C-001…` |
@@ -288,13 +290,16 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
 3. **Prices** are VAT-inclusive (`sale_price`); order lines freeze `unit_price`
    and `vat_rate`. Money goes through `money()` (`util.ts`) on the server and
    `eur()` in the app.
-4. **Stage changes** only go through the transition endpoints (each asserts the
+4. **Issued invoices are never changed.** Corrections are credit notes, every
+   issued document is sealed in `fiscal_journal`, and numbers come from
+   `counters` inside the issuing transaction, so there are no gaps.
+5. **Stage changes** only go through the transition endpoints (each asserts the
    current stage) and always write an `order_events` row.
-5. **AR:** `businesses.balance` equals the open invoice totals minus payments,
+6. **AR:** `businesses.balance` equals the open invoice totals minus payments,
    maintained by invoice / payment / void / cancel together.
-6. **Retries are safe:** `POST /orders` with the same `Idempotency-Key` replays
+7. **Retries are safe:** `POST /orders` with the same `Idempotency-Key` replays
    the stored result; the delivery outbox treats `WRONG_STAGE` as already done.
-7. **Every visible text** goes through `t()` and has Albanian
+8. **Every visible text** goes through `t()` and has Albanian
    (`node scripts/i18n-check.mjs` fails CI otherwise).
 
 ---

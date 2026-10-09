@@ -1,4 +1,6 @@
-// routes/invoices.ts — AR: invoices, payments, voids.
+// routes/invoices.ts — AR: invoices, payments, credit notes, and the fiscal
+// register check. Invoices are issued at the Finance step (fiscal-docs.ts):
+// they are never edited; "void" issues a credit note that cancels one.
 import type { FastifyInstance } from 'fastify'
 import type { IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
@@ -6,8 +8,8 @@ import {
   money, today, badRequest, notFound, unprocessable, oneOf } from '../util.ts'
 import type { FastifyRequest } from 'fastify'
 import { authenticate, requirePerm } from '../auth.ts'
-import { logActivity } from '../events.ts'
 import { applyPayment } from '../payments.ts'
+import { issueCreditNote, verifyJournal } from '../fiscal-docs.ts'
 
 const METHODS = ['transfer', 'cash', 'card', 'cheque', 'direct_debit', 'other']
 
@@ -29,11 +31,14 @@ function outInvoice(row: Row) {
     business_vat_id: row.business_vat_id || null,
     issue_date: row.issue_date,
     due_date: row.due_date,
+    supply_date: row.supply_date || null,
+    sealed: !!row.hash,
+    credit_note: row.credit_code ? { id: row.credit_id, code: row.credit_code, issue_date: row.credit_date, reason: row.credit_reason } : null,
     subtotal: row.subtotal,
     vat_total: row.vat_total,
     total: row.total,
     amount_paid: row.amount_paid,
-    balance: money(row.total - row.amount_paid),
+    balance: row.status === 'void' ? 0 : money(row.total - row.amount_paid), // a credit note cancelled it
     status: row.status,
     overdue: !!overdue,
     created_at: row.created_at,
@@ -42,9 +47,11 @@ function outInvoice(row: Row) {
 
 const JOINED = `
   SELECT i.*, b.name AS business_name, b.email AS business_email, b.address AS business_address,
-         b.city AS business_city, b.vat_id AS business_vat_id, o.code AS order_code
+         b.city AS business_city, b.vat_id AS business_vat_id, o.code AS order_code,
+         cn.id AS credit_id, cn.code AS credit_code, cn.issue_date AS credit_date, cn.reason AS credit_reason
   FROM invoices i JOIN businesses b ON b.id = i.business_id
   LEFT JOIN orders o ON o.id = i.order_id
+  LEFT JOIN credit_notes cn ON cn.invoice_id = i.id
   WHERE i.workspace_id = ?
 `
 
@@ -81,10 +88,16 @@ export default async function invoiceRoutes(app: FastifyInstance) {
     `).all(row.order_id || '')
     const payments = db.prepare('SELECT id, method, amount, received_on, reference FROM payments WHERE invoice_id = ? ORDER BY created_at')
       .all(row.id)
-    // Who issued it: printed at the top of the invoice.
-    const supplier = db.prepare('SELECT name, vat_id, address, phone, email, iban, invoice_note FROM workspaces WHERE id = ?')
-      .get(req.auth.workspaceId)
-    return { invoice: outInvoice(row), lines, payments, supplier }
+    // Who issued it and to whom: the parties frozen when it was issued (an
+    // invoice issued before that existed falls back to today's details).
+    const ws = db.prepare('SELECT name, vat_id, vat_number, address, phone, email, iban, invoice_note, exempt_note FROM workspaces WHERE id = ?')
+      .get(req.auth.workspaceId)!
+    const frozen = row.seller_json ? JSON.parse(row.seller_json) : null
+    const supplier = frozen
+      ? { name: frozen.name, vat_id: frozen.nui, vat_number: frozen.vatNumber, address: frozen.address, phone: frozen.phone, email: frozen.email, iban: frozen.iban, invoice_note: ws.invoice_note, exempt_note: ws.exempt_note }
+      : ws
+    const customer = row.buyer_json ? JSON.parse(row.buyer_json) : null
+    return { invoice: outInvoice(row), lines, payments, supplier, customer }
   })
 
   // ── POST /invoices/:id/payments ──
@@ -108,23 +121,39 @@ export default async function invoiceRoutes(app: FastifyInstance) {
     return { ok: true, invoice: outInvoice(result) }
   })
 
-  // ── POST /invoices/:id/void ──
-  app.post<{ Params: IdParams }>('/invoices/:id/void', { preHandler: requirePerm('fin.invoice') }, async (req) => {
+  // ── POST /invoices/:id/void ── cancels the invoice with a credit note
+  app.post<{ Params: IdParams; Body: JsonBody }>('/invoices/:id/void', { preHandler: requirePerm('fin.invoice') }, async (req) => {
     const inv = db.prepare('SELECT * FROM invoices WHERE id = ? AND workspace_id = ?')
       .get(req.params.id, req.auth.workspaceId)
     if (!inv) throw notFound('invoice not found')
     if (inv.status === 'void') return { ok: true }
     if (inv.amount_paid > 0) throw unprocessable('INVOICE_HAS_PAYMENTS', 'refund the payments before voiding this invoice')
-    tx(() => {
-      db.prepare("UPDATE invoices SET status = 'void' WHERE id = ?").run(inv.id)
-      db.prepare('UPDATE businesses SET balance = MAX(0, balance - ?) WHERE id = ?')
-        .run(inv.total - inv.amount_paid, inv.business_id)
-      logActivity(req.auth, {
-        kind: 'invoice.voided', severity: 'warning', message: `Invoice ${inv.code} voided`,
-        ref: { type: 'invoice', id: inv.id, code: inv.code },
-      })
-    })
-    return { ok: true }
+    const reason = String(req.body?.reason ?? '').trim().slice(0, 300) || 'cancelled'
+    const credit = tx(() => issueCreditNote(req.auth, inv, reason))
+    return { ok: true, creditNote: credit }
+  })
+
+  // ── GET /credit-notes ── and one with its frozen parties and lines
+  app.get('/credit-notes', { preHandler: finViewOrOwn }, async (req) => {
+    const own = req.auth.memberType === 'client_user'
+    const rows = db.prepare(`
+      SELECT cn.id, cn.code, cn.issue_date, cn.reason, cn.subtotal, cn.vat_total, cn.total, cn.business_id, b.name AS business_name, i.code AS invoice_code, i.id AS invoice_id
+      FROM credit_notes cn JOIN businesses b ON b.id = cn.business_id JOIN invoices i ON i.id = cn.invoice_id
+      WHERE cn.workspace_id = ? ${own ? 'AND cn.business_id = ?' : ''} ORDER BY cn.created_at DESC
+    `).all(...[req.auth.workspaceId, ...(own ? [req.auth.businessId] : [])])
+    return { creditNotes: rows }
+  })
+  app.get<{ Params: IdParams }>('/credit-notes/:id', { preHandler: finViewOrOwn }, async (req) => {
+    const c = db.prepare('SELECT cn.*, i.code AS invoice_code, i.issue_date AS invoice_date FROM credit_notes cn JOIN invoices i ON i.id = cn.invoice_id WHERE cn.id = ? AND cn.workspace_id = ?')
+      .get(req.params.id, req.auth.workspaceId)
+    if (!c || (req.auth.memberType === 'client_user' && c.business_id !== req.auth.businessId)) throw notFound('credit note not found')
+    const { lines_json, seller_json, buyer_json, ...rest } = c
+    return { creditNote: rest, lines: JSON.parse(lines_json), seller: JSON.parse(seller_json), buyer: JSON.parse(buyer_json) }
+  })
+
+  // ── GET /fiscal/journal ── recompute the register: any issued document changed since?
+  app.get('/fiscal/journal', { preHandler: requirePerm('fin.view') }, async (req) => {
+    return { journal: verifyJournal(req.auth.workspaceId) }
   })
 
   // ── GET /receivables/aging ── 0-30 / 31-60 / 61-90 / 90+ buckets + DSO
