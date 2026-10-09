@@ -1,8 +1,8 @@
-// sales-book.test.ts — the sales book CSV: a column pair per VAT rate, credit
+// sales-book.test.ts — the sales and purchase book CSVs: a column pair per VAT rate, credit
 // notes negative, a total row, amounts with two decimals.
 import { expect, test } from 'vitest'
 import type { SalesBook } from '../api.ts'
-import { salesBookCsv } from './sales-book.ts'
+import { purchaseBookCsv, salesBookCsv } from './sales-book.ts'
 
 const book: SalesBook = {
   from: '2026-09-01', to: '2026-09-30', rates: [18, 8, 0],
@@ -26,4 +26,16 @@ test('header, one row per document, and a total row', () => {
   expect(rows[3][0]).toBe('Total')
   expect(rows[3].at(-1)).toBe('0.00')
   expect(rows).toHaveLength(4)
+})
+
+test('purchase book: supplier, NUI, invoice number, VAT per rate, a total row', () => {
+  const rows = purchaseBookCsv({
+    from: '2026-09-01', to: '2026-09-30', rates: [18, 8, 0],
+    rows: [{ id: 'p1', date: '2026-09-03', number: 'F-1001', supplier: 'Birra Peja SH.A.', supplierNui: '810000999', supplierVat: null,
+      rates: { '18': { net: 1000, vat: 180 } }, net: 1000, vat: 180, total: 1180, note: null }],
+    totals: { rates: { '18': { net: 1000, vat: 180 } }, net: 1000, vat: 180, total: 1180, invoices: 1 },
+  })
+  expect(rows[0].slice(0, 5)).toEqual(['Date', 'Supplier', 'NUI', 'VAT number', 'Invoice number'])
+  expect(rows[1]).toEqual(['2026-09-03', 'Birra Peja SH.A.', '810000999', '', 'F-1001', '1000.00', '180.00', '0.00', '0.00', '0.00', '0.00', '1000.00', '180.00', '1180.00'])
+  expect(rows[2][0]).toBe('Total')
 })

@@ -131,6 +131,10 @@ export interface StandingOrder {
 /** One issued invoice or credit note in the sales book; credit notes are negative. */
 export interface SalesBookRow { date: string; kind: 'invoice' | 'credit_note'; code: string; ref: string | null; buyer: string; buyerNui: string | null; buyerVat: string | null; rates: Record<string, { net: number; vat: number }>; net: number; vat: number; total: number }
 export interface SalesBook { from: string; to: string; rates: number[]; rows: SalesBookRow[]; totals: { rates: Record<string, { net: number; vat: number }>; net: number; vat: number; total: number; invoices: number; creditNotes: number } }
+/** A supplier invoice in the purchase book (backend/src/purchase-book.ts). */
+export interface PurchaseRow { id: string; date: string; number: string; supplier: string; supplierNui: string | null; supplierVat: string | null; rates: Record<string, { net: number; vat: number }>; net: number; vat: number; total: number; note: string | null }
+export interface PurchaseBook { from: string; to: string; rates: number[]; rows: PurchaseRow[]; totals: { rates: Record<string, { net: number; vat: number }>; net: number; vat: number; total: number; invoices: number } }
+export interface PurchaseInput { supplier: string; supplierNui?: string; supplierVat?: string; number: string; date: string; rates: Record<string, { net: number; vat?: number }>; note?: string }
 /** Crates and kegs a shop holds (backend/src/empties.ts), per shop and product. */
 export interface EmptiesBalance { business_id: string; business_name: string; product_id: string; sku: string; name: string; deposit: number; qty: number; value: number }
 export interface EmptiesMovement { id: string; kind: 'delivered' | 'returned' | 'adjusted'; qty: number; note: string | null; at: string; product_id: string; name: string; order_code: string | null; by_name: string | null }
@@ -262,6 +266,10 @@ const api = {
   /** Recompute the fiscal register: has any issued invoice or credit note changed? */
   /** The sales book (backend/src/sales-book.ts) for a month, "YYYY-MM". */
   async salesBook(month: string): Promise<SalesBook> { return (await this.get(`/fiscal/sales-book?month=${encodeURIComponent(month)}`)).salesBook },
+  async purchaseBook(month: string): Promise<PurchaseBook> { return (await this.get(`/purchases?month=${encodeURIComponent(month)}`)).purchaseBook },
+  async addPurchase(p: PurchaseInput): Promise<PurchaseRow> { return (await this.post('/purchases', p)).purchase },
+  deletePurchase(id: string) { return this.del(`/purchases/${id}`) },
+  async vatMonth(month: string): Promise<{ from: string; to: string; sales: number; purchases: number; payable: number }> { return (await this.get(`/fiscal/vat?month=${encodeURIComponent(month)}`)).vat },
   async fiscalJournal(): Promise<{ ok: boolean; documents: number; problems: string[]; beforeRegister: number }> { return (await this.get('/fiscal/journal')).journal },
   /** Fiscal receipts for deliveries to final consumers; orderId narrows to one order. */
   async fiscalReceipts(orderId?: string): Promise<FiscalReceipt[]> { return (await this.get(`/fiscal/receipts${orderId ? `?orderId=${encodeURIComponent(orderId)}` : ''}`)).receipts },

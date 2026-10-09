@@ -39,20 +39,26 @@ Invoices issued before this feature have no seal and are reported as "issued
 before the register started". Deleting a whole workspace (the owner's
 delete-account right) removes its register with it.
 
-## 2a. Sales book (libri i shitjeve)
+## 2a. VAT books: sales book and purchase book
 
 VAT-registered businesses declare their purchase and sales books monthly in
 ATK's EDI, from the 1st to the 20th of the following month, with the VAT
-return. **Invoices → Sales book** shows a month's totals per VAT rate. It
-downloads every invoice and credit note issued that month as CSV:
-- date, number, the invoice a credit note cancels;
-- the buyer's name, NUI and VAT number (as frozen on the document);
-- the taxable amount and VAT per rate, and the totals. Credit notes are negative.
+return. **Invoices → VAT books** shows, for a month:
+- **VAT to pay:** VAT on sales minus VAT on purchases (or VAT to reclaim).
+- **Sales book:** totals per VAT rate, and every invoice and credit note issued
+  that month as CSV: date, number, the invoice a credit note cancels, the
+  buyer's name, NUI and VAT number (as frozen on the document), the taxable
+  amount and VAT per rate. Credit notes are negative.
+- **Purchase book:** supplier invoices, typed in from what the supplier sent:
+  supplier, NUI, VAT number, invoice number, date, and taxable amount per rate.
+  The VAT is worked out, or entered as printed if the supplier rounded
+  differently; it must match within a few cents. The same supplier invoice
+  can't be entered twice; one typed in by mistake can be removed. CSV as above.
 
-`GET /fiscal/sales-book` (`backend/src/sales-book.ts`) needs `fin.vat`. ATK
-doesn't publish its EDI import layout, so this is the data to copy into EDI
-or to hand to an accountant, not ATK's own file. The purchase book (what the
-distributor buys) is not in Magazin.
+`GET /fiscal/sales-book`, `/purchases` and `/fiscal/vat` (`backend/src/sales-book.ts`,
+`purchase-book.ts`) need `fin.vat`. ATK doesn't publish its EDI import layout,
+so these are the data to copy into EDI or to hand to an accountant, not ATK's
+own files.
 
 ## 3. Fiscal receipts for consumer sales: built, waiting for ATK certification
 

@@ -24,6 +24,7 @@ import standingRoutes from './routes/standing.ts'
 import promotionRoutes from './routes/promotions.ts'
 import fiscalRoutes from './routes/fiscal.ts'
 import emptiesRoutes from './routes/empties.ts'
+import purchaseRoutes from './routes/purchases.ts'
 
 export async function buildApp({
   logger = { level: process.env.LOG_LEVEL || 'info' },
@@ -176,6 +177,7 @@ export async function buildApp({
   await app.register(promotionRoutes)
   await app.register(fiscalRoutes)
   await app.register(emptiesRoutes)
+  await app.register(purchaseRoutes)
 
   return app
 }

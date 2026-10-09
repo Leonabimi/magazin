@@ -81,7 +81,7 @@ function LiveInvoices({ invoices, onRefresh }) {
         ["Invoice", "Order", "Customer", "Issued", "Due", "Subtotal", "VAT", "Total", "Paid", "Balance", "Status"].map(h => t(h)),
         ...rows.map(r => [r.code, r.orderCode, r.customer, r.issued, r.due, r.subtotal.toFixed(2), r.vat.toFixed(2), r.total.toFixed(2), r.paid.toFixed(2), r.balance.toFixed(2), t({ open: "Open", overdue: "Overdue", partial: "Part-paid", paid: "Paid", void: "Void" }[r.status] || r.status)]),
       ])}><Icon name="download" size={13} />{t("Export CSV")}</button>
-      <button className="btn" onClick={() => setBookOpen(true)}><Icon name="book" size={13} />{t("Sales book")}</button>
+      <button className="btn" onClick={() => setBookOpen(true)}><Icon name="book" size={13} />{t("VAT books")}</button>
       <button className="btn" onClick={() => onRefresh?.()}><Icon name="history" size={13} />{t("Refresh")}</button>
     </>} />
     <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
