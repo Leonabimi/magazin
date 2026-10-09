@@ -1,4 +1,4 @@
-// screens/client-catalog.jsx — overhauled catalog with modern category selector, better cards, product detail drawer
+// screens/client-catalog.tsx — overhauled catalog with modern category selector, better cards, product detail drawer
 
 import * as React from 'react'
 import { Icon } from '../ui.tsx'

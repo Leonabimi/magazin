@@ -1,4 +1,4 @@
-// app.jsx — Login (Owner or Client) → workspace or client portal
+// app.tsx — Login (Owner or Client) → workspace or client portal
 
 import * as React from 'react'
 import { useScrollTopOn } from './use-scroll-top.ts'

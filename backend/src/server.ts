@@ -1,4 +1,4 @@
-// server.js — start the Magazin API on PORT (default 3001).
+// server.ts — start the Magazin API on PORT (default 3001).
 import { buildApp } from './app.ts'
 import { scheduleBackups } from './backup.ts'
 import { scheduleStandingOrders } from './routes/standing.ts'

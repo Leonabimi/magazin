@@ -1,4 +1,4 @@
-// screens/products.jsx — product catalog for Owner (and Manager): filters by
+// screens/products.tsx — product catalog for Owner (and Manager): filters by
 // category, stock status and time; grid or table; category rename.
 
 import * as React from 'react'

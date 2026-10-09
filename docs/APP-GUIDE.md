@@ -1,0 +1,363 @@
+# Magazin — App guide (every screen, by role)
+
+A walkthrough of every screen in the app, organized by **who's using it**:
+the Owner, each Staff role, and a Client (shop). It shows what the product
+does without running it. How the code is built: [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
+How to work in the repo: [`../CLAUDE.md`](../CLAUDE.md).
+
+Screenshots live in `docs/screenshots/` and were captured against the live
+app with the Playwright script at `e2e/tour-screenshots.spec.js` (see
+[Regenerating these screenshots](#regenerating-these-screenshots) below). All
+of them show the **Northwind Drinks** demo workspace from the `e2e/`
+data-builder — one of the 3 magazines described in `e2e/report/SUMMARY.md`.
+
+For setup/run instructions see [`README.md`](../README.md). This file is about *what each
+screen does*, not how to install anything.
+
+## The one-platform, three-doors model
+
+Everyone signs in from the same screen and picks a door:
+
+| ![Login — Owner](screenshots/00-login-owner.png) | ![Login — Staff](screenshots/00-login-staff.png) | ![Login — Client](screenshots/00-login-client.png) |
+|---|---|---|
+
+- **Owner** — runs the distribution business: catalog, clients, team, orders, finance, analytics.
+- **Staff** — an employee with one of 4 roles (General Manager, Finance, Warehouse, Driver), each seeing only the tools their job needs.
+- **Client** — a shop/bar/restaurant that buys from the Owner: browses the catalog, places orders, tracks deliveries, pays invoices.
+
+All three log in against the same backend and the same order pipeline:
+`pending → approved → invoiced (picking) → picked (delivery) → delivered`.
+Every role above sees a different slice of that one pipeline.
+
+---
+
+## 1. Owner — running the distribution business
+
+Signed in as `owner@northwind.test`. The Owner is the only role with the full
+sidebar: 8 day-to-day screens, plus 3 admin-only screens under "Owner".
+
+### Dashboard
+![Owner dashboard](screenshots/01-owner-dashboard.png)
+Landing screen after sign-in. KPI tiles (revenue, gross margin, on-time
+delivery, fill rate, DSO, active businesses) plus a 5-step "getting started"
+checklist for a brand-new workspace (create account → invite team → add
+businesses → add products → receive first order). **Shops to call** lists
+regular customers who stopped ordering (silent for twice their usual gap
+between orders, `src/prototype/insights.ts`) with the value they would have
+ordered; the Manager sees the same under Alerts.
+
+### Businesses
+![Owner businesses](screenshots/02-owner-businesses.png)
+The client roster — every shop/bar/restaurant this magazine supplies. Each
+card shows tier (Silver/Gold/Platinum), credit limit, and current balance.
+"Add business" is also where a supplier onboards a new client; a new
+business needs a **client-portal login** created separately (via
+`POST /businesses/:id/contacts` — there's no dedicated UI screen for this
+yet, see the "Issues found" note in `e2e/report/SUMMARY.md`).
+
+### Team
+![Owner team](screenshots/03-owner-team.png)
+The employee roster. "Invite employee" creates a login with one of 4 roles
+(General Manager, Finance, Warehouse, Driver) — the role determines exactly
+which screens that person gets in the Staff portal (see §2).
+
+### Products
+![Owner products](screenshots/04-owner-products.png)
+The catalog every client sees. Each card shows price, stock on hand, and
+units reserved against open orders. "Add product" / clicking a card opens
+the product form (SKU, category, price, VAT, par level, image). **Import**
+loads a whole catalog from a CSV (Excel/Sheets, English or Spanish headers;
+checked first, all-or-nothing, `POST /products/import`), and **Export** writes
+the same columns. In the phone app, exports open the share sheet
+(`MagazinFiles` plugin).
+
+### Orders
+![Owner orders](screenshots/05-owner-orders.png)
+Every order across every client, filterable by saved views (All / Awaiting
+approval / High priority / In flight / Delivered). **New order** (also on the
+Manager's task list) enters an order for a shop taken by phone, or **pasted
+from a WhatsApp / Viber / email message**: `src/prototype/order-parse.ts` reads
+quantities and product names in Albanian or English ("20 arka peja, dy raki"),
+tolerates typos and uses sizes ("0.5", "1,5L") to pick the right product. Lines
+it is unsure of are marked for a person to check (`screens/new-order.tsx`).
+**Change order** (order detail) edits lines, delivery day and note until the
+order is invoiced; a shop can change its own order until it is approved
+(`PATCH /orders/:id`: the stock reservation moves by the difference, lines
+already ordered keep their price). Clicking a row opens the order detail modal:
+
+![Order detail](screenshots/12-owner-order-detail.png)
+Shows the pipeline stepper (Pending → Approved → Picking → Out → Delivered),
+customer + order totals, and a pre-flight checklist (stock available, credit
+OK, no overdue invoices, delivery zone covered) before the Owner can approve.
+
+### Dispatch
+![Owner dispatch](screenshots/06-owner-dispatch.png)
+Logistics view: orders ready to dispatch, active routes, completed
+deliveries, and "Auto-assign routes" to batch-assign drivers.
+
+### Invoices
+![Owner invoices](screenshots/07-owner-invoices.png)
+One invoice is generated automatically per order at the finance step.
+Tracks outstanding / overdue / collected totals and lets the Owner (or
+Finance staff) record a payment against each invoice. Each invoice has
+**Print / PDF**: a hidden iframe in browsers and the desktop app, and the native
+`MagazinPrint` plugin (Android print service / iOS print sheet) in the phone
+app. It also has **Email customer** (`mailto:`). The list exports to CSV.
+
+### Analytics
+![Owner analytics](screenshots/08-owner-analytics.png)
+Revenue trend, category mix, top products, top customers, and operational
+KPIs (fulfillment rate, on-time delivery, order accuracy) over a selectable
+window (14d/30d/90d/YTD).
+
+### Roles & permissions *(Owner-only)*
+![Owner permissions](screenshots/09-owner-permissions.png)
+The 24-permission catalog across 5 groups (Inventory, Orders, Finance,
+Logistics, People & Admin), with default grants per built-in role. This is
+what actually drives what each Staff role can see and do — see
+`backend/src/permissions.ts` for the source of truth.
+
+### Audit log *(Owner-only)*
+![Owner audit log](screenshots/10-owner-audit.png)
+Who did what, when — every mutation across the workspace.
+
+### Workspace settings *(Owner-only)*
+![Owner settings](screenshots/11-owner-settings.png)
+The supplier's company details: legal name, tax ID (NIF/VAT), address,
+phone, billing email, IBAN and an invoice footer. They head every invoice,
+on screen and printed, next to the customer's tax ID and address (Businesses
+→ edit). `GET/PATCH /workspace` (`routes/workspace.ts`). Editing needs
+`adm.billing`, and IBANs are checksum-validated. **Deliveries** sets the
+weekdays the supplier delivers, the daily order cut-off and a minimum order
+(`backend/src/delivery.ts`, read in the workspace's time zone). Each order
+carries a `delivery_date`: shops choose one of the next delivery days at
+checkout, staff may promise any day from today, and a shop's cart can't go
+below the minimum (staff orders can). Open orders past their day show **Late**. *(The screenshot predates
+the real screen.)*
+
+---
+
+## 2. Staff — 4 roles, 4 different jobs
+
+Everyone signs in through the same "Staff" door with their own work email
+and password. What they see next depends entirely on
+their **role**, defined by `ROLE_GRANTS` in `backend/src/permissions.ts` and
+rendered by `src/prototype/screens/employee-shell.tsx`. Every staff role
+shares the same shell shape — a task queue that maps to *one step* of the
+order pipeline, a Completed tab, and an Activity feed — with 1-2 extra
+screens specific to the job.
+
+| Role | Order-pipeline step they own | Action button |
+|---|---|---|
+| General Manager | pending → approved | "Approve" |
+| Finance | approved → picking | "Generate invoice" |
+| Warehouse | picking → delivery | "Mark picked" |
+| Driver | delivery → delivered | "Confirm delivery" |
+
+### General Manager
+Signed in as `marc@northwind.test`.
+
+![Manager tasks](screenshots/20-manager-tasks.png)
+**My tasks** — orders awaiting approval, plus a "Needs your attention" strip
+(pending approvals, low stock, out-for-delivery, near credit limit) unique
+to this role.
+
+![Manager team load](screenshots/21-manager-team-load.png)
+**Team load** — live order count and value per pipeline stage, so a manager
+can see where the backlog is building.
+
+![Manager catalog](screenshots/22-manager-catalog.png)
+**Product catalog** — the same product management screen the Owner has
+(`inv.edit` grant), for managers who also handle purchasing.
+
+![Manager alerts](screenshots/23-manager-alerts.png)
+**Alerts** — operational signals: approval backlogs, stock nearing par,
+client tier upgrades ready for review, route status.
+
+![Manager completed](screenshots/24-manager-completed.png)
+**Completed** — orders this manager has already approved.
+
+![Manager activity](screenshots/25-manager-activity.png)
+**Activity** — a chronological feed of pipeline events across the workspace.
+
+### Finance
+Signed in as `pau@northwind.test`.
+
+![Finance tasks](screenshots/30-finance-tasks.png)
+**My tasks** — approved orders waiting to be invoiced.
+
+![Finance receivables](screenshots/31-finance-receivables.png)
+**Receivables** — AR aging buckets (0–30 / 31–60 / 61–90 / 90+ days), this
+role's reason for existing (`fin.invoice`, `fin.payment`, `fin.vat`,
+`fin.credit` grants).
+
+![Finance completed](screenshots/32-finance-completed.png) ![Finance activity](screenshots/33-finance-activity.png)
+
+### Warehouse
+Signed in as `nadia@northwind.test`.
+
+![Warehouse tasks](screenshots/40-warehouse-tasks.png)
+**My tasks** — orders to pick, with a walk-distance estimate per queue.
+
+![Warehouse inventory](screenshots/41-warehouse-inventory.png)
+**Inventory** — read/adjust stock levels and par thresholds
+(`inv.adjust`, `inv.move` grants — this role can move stock between
+warehouses, unlike Manager).
+
+![Warehouse completed](screenshots/42-warehouse-completed.png) ![Warehouse activity](screenshots/43-warehouse-activity.png)
+
+### Driver
+Signed in as `ismael@northwind.test`.
+
+![Driver tasks](screenshots/50-driver-tasks.png)
+**My tasks** — stops for today's route, each a "Confirm delivery" away from
+done.
+
+![Driver route](screenshots/51-driver-route.png)
+**Today's route** — an optimized stop sequence with map + ETA per stop, the
+narrowest role in the system (`ord.view`, `log.view`, `log.assign` only —
+drivers can't see finance or inventory at all).
+
+![Driver completed](screenshots/52-driver-completed.png) ![Driver activity](screenshots/53-driver-activity.png)
+
+---
+
+## 3. Client portal — the shop's side of the door
+
+Signed in as `client+c-005@nw.test` (the login for **[NW] Brew & Co**, a
+Silver-tier bar). A client only ever sees *their own* business — everything
+here is scoped to the signed-in company (`backend` enforces this
+server-side; see the tenant-isolation checks in
+`e2e/report/SUMMARY.md`).
+
+![Client dashboard](screenshots/60-client-dashboard.png)
+**Dashboard** — spend this month, orders placed, average basket, tier
+savings, a 12-week spend trend, and top categories.
+
+![Client catalog](screenshots/61-client-catalog.png)
+**Catalog** — the supplier's products, tier-adjusted pricing, add to cart. The
+cart offers the next delivery days and shows how far the order is from the
+supplier's minimum. **Repeat every…** turns the cart into a **standing order**
+(`backend/src/routes/standing.ts`): the server checks every 5 minutes and
+places a pending order whenever the next delivery day is one of its weekdays
+(once per day, capped at available stock, skipped for shops on hold), so the
+shop can still change it before the cut-off. Standing orders are listed at the
+top of **My orders** (pause / resume / stop) and on the Owner's Orders screen;
+staff can set one up from **New order**.
+
+![Client orders](screenshots/62-client-orders.png)
+**My orders** — every order this business has placed, with live stage.
+
+![Client tracking](screenshots/63-client-tracking.png)
+**Live tracking** — orders currently out for delivery (empty state shown
+here — nothing was in transit at the moment of the tour).
+
+![Client invoices](screenshots/64-client-invoices.png)
+**Invoices** — invoices issued against this business's delivered orders.
+
+![Client account](screenshots/65-client-account.png)
+**Account** — company profile, contact details, credit terms.
+
+---
+
+## 4. On phones — installed web app and native Android / iOS app
+
+The same app runs as an installable web app (PWA) and as a Capacitor native
+app (`android/`, `ios/`). The full guide is [`docs/MOBILE.md`](MOBILE.md). What changes on a phone:
+
+- **Bottom tab bar** (`TabBar` in `screens/shared.tsx`): every portal's main
+  destinations. "More" opens the side drawer. Badges appear only for counts
+  that need action.
+- **Order lists become cards** (`screens/order-cards.tsx`, `.only-phone` /
+  `.only-wide`), with the role's next step as a full-width button.
+- **Sessions persist** (`session.ts`): the app opens into the workspace with
+  the last-synced data, even offline, and **pull to refresh** reloads it.
+- **Open apps stay current** (`live.ts`): every 30 s the app asks `GET /pulse` for
+  a version stamp and reloads only when it changed. New orders waiting on this
+  person (by role) get a toast, a system notification when the window is in the
+  background, and an app-icon badge. Phones pause polling in the background.
+- **Closed apps get push notifications** (`backend/src/push.ts`, `src/native-push.ts`):
+  whoever acts next on an order is notified (Firebase on Android, APNs on iPhone),
+  in their phone's language. Tapping one opens the order. It is off until the server has
+  `FCM_SERVICE_ACCOUNT` / `APNS_*`; see `docs/MOBILE.md`.
+- **The shop's cart survives the app closing**, and the cart has a note for the supplier.
+  Staff see it on order cards and driver stops.
+- **Drivers can confirm deliveries without signal** (`outbox.ts`). The delivery
+  waits on the phone and syncs with its real time when the connection is back.
+- **Native-only** (`native.ts`): edge-to-edge system bars, Android back
+  closes the top sheet or drawer, haptics, splash screen.
+- **Server address** is set on the sign-in screen in the phone app
+  (`api.setServer`). Web builds call same-origin `/api`. In the Android
+  emulator, `localhost` is retried as `10.0.2.2`, the host computer.
+
+CI builds an installable APK on every push to `main`. On PRs it also runs
+the app on an **Android emulator** (`e2e/android-smoke.mjs`), driving the
+real WebView. Device screenshots are uploaded as an artifact.
+
+## 5. On computers — desktop app (Windows, macOS, Linux)
+
+`desktop/` wraps the same web build in Electron. The full guide is
+[`docs/DESKTOP.md`](DESKTOP.md). In short:
+
+- `desktop/main.js` serves `desktop/web/` (a copy of `dist/`) from the secure scheme
+  `app://magazin/`, so the app opens offline. The backend's CORS always allows that origin.
+- `desktop/preload.cjs` exposes `window.magazinDesktop`. `isDesktop()` / `isApp()` in
+  `src/platform.ts` make the sign-in screen ask for the server, as on phones.
+- The window size is remembered, only one instance runs, and links open outside the app. The menu has
+  Ctrl/⌘+K, refresh and zoom.
+- CI (`.github/workflows/desktop.yml`) builds `.exe`, `.dmg`, `.AppImage` and `.deb`, and runs
+  `e2e/desktop-smoke.mjs` against the packaged Linux app under xvfb.
+
+## 6. Languages — Albanian (shqip) and English
+
+Customers are in Kosovo, so the app speaks Albanian and English. Screens write
+English and wrap it in `t()` from `src/i18n.ts` (`tr()` in `app.tsx`, where `t`
+is the tweaks object; `tn(n, "1 order", "{n} orders")` for counts). The
+Albanian is in `src/i18n-sq.ts`, keyed by the English text. A missing entry
+shows English.
+
+- The language follows the device until someone picks **Shqip / English** on
+  the sign-in screen (remembered per device).
+- Money and dates in Albanian are built into `format.ts` (`1.234,50 €`,
+  "6 tet 2026"), because not every web view ships Albanian locale data.
+- Activity-feed entries are stored in English by the server. `tMsg()` shows
+  them in Albanian through `SQ_ACTIVITY` patterns.
+- `node scripts/i18n-check.mjs` lists every `t()` text without Albanian. Run it
+  after adding UI text. Lint forbids naming a local variable `t`, because it
+  would hide the translator.
+- Kosovo specifics (VAT 18/8/0, NUI, EUR) live in `backend/src/countries.ts`.
+- Amounts use `eur()` / `eur0()` and times use `hm()` from `format.ts`. Never build `€` by
+  hand. Price fields use `DecimalInput` (`shared.tsx`), which accepts "16,80".
+- Search boxes use `matches()` from `format.ts`. It ignores case and accents ("uje"
+  finds "Ujë"), and every typed word may match a different field.
+
+## Checking every screen at every size
+
+See [`TESTING.md`](TESTING.md#browser-checks): `e2e/responsive-audit.mjs` opens
+every screen for every role at five sizes, in Chromium or Safari's engine.
+
+## Regenerating these screenshots
+
+The whole tour is one Playwright spec, `e2e/tour-screenshots.spec.js`. It
+signs in as the Owner, each of the 4 staff roles, and one client (all
+Northwind Drinks accounts from `e2e/report/SUMMARY.md`), clicks through
+every nav item, and screenshots it to `docs/screenshots/`. It's **read-only**
+against the demo data — it never resets the DB — so it's safe to re-run any
+time the app changes and the guide above needs fresh pictures.
+
+```sh
+# 1. both servers running (see README.md)
+cd backend && npm run dev      # http://localhost:3001
+npm run dev                    # http://localhost:5173 (repo root)
+
+# 2. demo data must exist — only needed once
+cd e2e && npm run seed:data
+
+# 3. run the tour (KEEP_DB=1 is what keeps it read-only / non-destructive)
+cd e2e && KEEP_DB=1 npx playwright test tour-screenshots.spec.js --reporter=list
+```
+
+If a screen's layout changes enough that a nav label or CSS class no longer
+matches (`.sb-item` for the Owner sidebar, `.port-nav-item` for the
+Staff/Client sidebars — see `navTo()` in the spec), update the spec's
+selectors before re-running.

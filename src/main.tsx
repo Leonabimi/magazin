@@ -1,4 +1,4 @@
-// Bootstrap the Magazin prototype: global styles, then mount <App>.
+// main.tsx — bootstrap: global styles, then mount <App>.
 
 import { createRoot } from 'react-dom/client'
 

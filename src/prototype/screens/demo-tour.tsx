@@ -1,4 +1,4 @@
-// screens/demo-tour.jsx — guided product tour clients can watch before signing in.
+// screens/demo-tour.tsx — guided product tour clients can watch before signing in.
 //
 // Rendered by <App> when user.tour is set (triggered by "Watch the demo" on the
 // login screen, which signs in as the demo owner). Drives the owner shell route

@@ -91,6 +91,25 @@ describe('editing an order', () => {
     expect((await api('PATCH', `/orders/${o.id}`, driver, { notes: 'x' })).status).toBe(403)
   })
 
+  test('an order out for delivery cannot be cancelled, and other reservations stay intact', async () => {
+    const finance = await login('nuria@leon.es', 'staff'), wh = await login('sergi@leon.es', 'staff')
+    const out = await place([{ productId: a.id, qty: 2 }])
+    await api('POST', `/orders/${out.id}/approve`, manager)
+    await api('POST', `/orders/${out.id}/invoice`, finance)
+    await api('POST', `/orders/${out.id}/pick`, wh)
+    const waiting = await place([{ productId: a.id, qty: 3 }])
+    const held = reserved(a.id)
+    const r = await api('POST', `/orders/${out.id}/cancel`, manager, { reason: 'x' })
+    expect(r.status).toBe(422)
+    expect(r.body.error.code).toBe('WRONG_STAGE')
+    expect(reserved(a.id)).toBe(held)
+    // a picking order can still be cancelled and gives back exactly its own units
+    await api('POST', `/orders/${waiting.id}/approve`, manager)
+    await api('POST', `/orders/${waiting.id}/invoice`, finance)
+    expect((await api('POST', `/orders/${waiting.id}/cancel`, manager, { reason: 'x' })).status).toBe(200)
+    expect(reserved(a.id)).toBe(held - 3)
+  })
+
   test("another shop's order is invisible", async () => {
     const o = await place([{ productId: a.id, qty: 1 }])
     const owner = await login('owner@leon.es', 'owner')

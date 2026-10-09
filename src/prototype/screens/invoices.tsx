@@ -1,4 +1,4 @@
-// screens/invoices.jsx — invoice list + generation
+// screens/invoices.tsx — invoice list + generation
 //
 // Live mode: renders real invoices from GET /invoices (issued by the order
 // `invoice` pipeline step) and supports recording payments / voiding.

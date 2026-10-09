@@ -1,6 +1,6 @@
 // tour-screenshots.spec.js — walks every screen of the app as Owner, each
 // staff role, and a Client, capturing a screenshot per screen for the
-// CLAUDE.md user guide. Read-only tour: does not reset or mutate the DB.
+// docs/APP-GUIDE.md. Read-only tour: does not reset or mutate the DB.
 // Run with:  KEEP_DB=1 npx playwright test tour-screenshots.spec.js
 import { test } from '@playwright/test'
 import { mkdirSync } from 'node:fs'

@@ -1,4 +1,4 @@
-// screens/deliveries.jsx — Dispatch screen
+// screens/deliveries.tsx — Dispatch screen
 
 import * as React from 'react'
 import api from '../../api.ts'

@@ -1,4 +1,4 @@
-// screens/employee-shell.jsx — sidebar workspace with Tasks / Done / role-specific tools
+// screens/employee-shell.tsx — sidebar workspace with Tasks / Done / role-specific tools
 
 import * as React from 'react'
 import { useScrollTopOn } from '../use-scroll-top.ts'

@@ -1,220 +1,166 @@
-# Magazin API
+# Magazin API (`backend/`)
 
-Backend for **Magazin — Distribution OS**. Fastify + SQLite (via
-`better-sqlite3`). No external services, no Docker — `npm install` then
-`npm run seed` then `npm run dev` and the frontend goes live against it.
-
-It implements exactly the contract the frontend's `src/api.js` calls, with the
-row shapes its adapters (`adaptProduct` / `adaptBusiness` / `adaptOrder`) expect.
+The server for Magazin: Fastify 5 + SQLite (better-sqlite3) on Node 24.
+Node runs the TypeScript files directly, so there is no build step. One
+process serves the API (at `/` and `/api`) and, in production, the built web
+app. How it fits together: [`../ARCHITECTURE.md` §2](../ARCHITECTURE.md#2-backend-backendsrc).
+Rules for changing it: [`../CLAUDE.md`](../CLAUDE.md#rules).
 
 ## Run
 
 ```sh
 cd backend
 npm install
-npm run seed        # builds the "Leon Distribució SL" demo workspace
-npm run dev         # API on http://localhost:3001  (auto-restarts on change)
+npm run dev            # API on http://localhost:3001 (restarts on change); creates an empty database
+npm run demo:kosovo    # optional: the Kosovo demo workspace — every login uses Dardania-2026
 ```
 
-The repo root's `.env` already points the client at it
-(`VITE_API_URL=http://localhost:3001`). Start the frontend with `npm run dev`
-from the repo root and sign in — the login screen falls back to offline seed
-data only when the API is unreachable.
-
-Scripts:
+Then run `npm run dev` in the repo root for the app at http://localhost:5173.
+The app's dev server proxies `/api` here.
 
 | Script | Does |
 | --- | --- |
-| `npm run dev` | start with `node --watch` |
-| `npm start` | start once |
-| `npm run migrate` | apply `src/schema.sql` |
-| `npm run seed` | seed the demo workspace (idempotent — no-ops if it exists) |
-| `npm run seed:reset` | wipe **all** data, then reseed |
-| `npm test` | Vitest: API, tenant-isolation and password suites (no server needed) |
-| `npm run test:watch` | Vitest in watch mode |
-| `npm run typecheck` | `tsc` (TypeScript 7) — strict type check, no emit |
-| `npm run db:tables` | list every table + row count |
-| `npm run db:dump <table> [n]` | print the newest n rows of a table |
-| `npm run db:query "SELECT …"` | run any read-only SQL |
-| `npm run db:watch [table] [sec]` | live view — refreshes as rows are added |
+| `npm run dev` / `npm start` | start with / without restart-on-change |
+| `npm run demo:kosovo` | add the Kosovo demo (5 staff, 10 shops, ~60 orders, a standing order, one shop that stopped ordering); safe to re-run; on a closed-sign-up server prefix `SIGNUP=open` |
+| `npm run create-owner -- email "Name" "Company"` | new distributor on a production server (sign-up closed); prints a temporary password |
+| `npm run reset-password -- email` | new temporary password for a locked-out login |
+| `npm run migrate` / `npm run seed` | create the schema (also happens on start); `seed:reset` / `db:reset` drop everything |
+| `npm run backup` | one consistent database copy into `BACKUP_DIR` |
+| `npm test` / `npm run test:coverage` | the API tests (no server needed) / with coverage gates |
+| `npm run typecheck` | `tsc`, strict, no emit |
+| `npm run db:tables` · `db:dump <table> [n]` · `db:query "SELECT …"` · `db:watch [table] [sec]` | inspect the database from the terminal |
 
-## Test
+## Environment
 
-```sh
-npm test              # Vitest — no running server needed
-```
-
-The suites build the real app in-process (`buildApp()` + `app.inject()`) against
-their own database, `data/magazin-test.db`, so they never touch the dev data.
-
-**`test/api.test.ts`** — 94 functional assertions: every endpoint, auth & signup, the
-full order pipeline (place → approve → invoice → pick → assign → deliver, plus
-cancel), stock reservation / shortage / idempotency, product & business & team
-CRUD, invoice payments & voids, permission denials.
-
-**`test/tenancy.test.ts`** — 40 assertions on the tenant boundary:
-
-- two workspaces built from scratch; each sees only its own products,
-  businesses, orders, invoices, team
-- workspace A cannot GET / PATCH / DELETE / act on any of workspace B's
-  resources by id — every attempt returns `404` (indistinguishable from "not
-  found")
-- A cannot place an order against B's business id (`400`), pay B's invoice
-  (`404`), or import B's data by inviting a shared email
-- a shared `Idempotency-Key` across workspaces yields two distinct orders
-- **token security**: a token signed with the wrong secret, an `alg:none`
-  token, a tampered signature, and garbage all return `401`; a removed member's
-  still-unexpired token returns `401` on the next call (role/workspace/status
-  are re-read from the DB every request, never trusted from the token)
-- **within one workspace**: one client-portal account cannot see another
-  client's orders or business, and no client account can read the workspace-wide
-  activity feed, dispatch board, analytics, or team list (`403`)
-
-## Inspect the database
-
-It's a single SQLite file: `backend/data/magazin.db`.
-
-**In the browser — open <http://localhost:3001/_db>** while the API is running.
-A built-in viewer: click any table in the sidebar to page through its rows
-(newest first), run read-only SQL (Ctrl+Enter), or tick **auto-refresh 2s** to
-watch rows land as you use the app. Local-only by default (secret columns
-redacted, writes rejected); disable with `DB_VIEWER=off`, expose on the LAN with
-`DB_VIEWER=all`.
-
-**Built-in CLI (no install):**
-
-```sh
-npm run db:tables                      # all tables + row counts
-npm run db:dump orders 5               # newest 5 rows of a table
-npm run db:query "SELECT code, stage, total FROM orders ORDER BY placed_at DESC LIMIT 10"
-```
-
-**Watch rows appear live** — run this, then click around the app; table counts
-show `▲ +n` as they grow and the chosen table's newest rows scroll in:
-
-```sh
-npm run db:watch                       # defaults to activity_log, every 2s
-npm run db:watch order_events 1        # watch a specific table, refresh every 1s
-npm run db:watch order_lines
-```
-
-**GUI / CLI:**
-
-- **DB Browser for SQLite** (free desktop app) — `File ▸ Open Database ▸ backend/data/magazin.db`
-- **VS Code** — the *SQLite Viewer* or *SQLite* extension, then open the file
-- **`sqlite3` CLI** — `sudo apt install sqlite3`, then `sqlite3 backend/data/magazin.db ".tables"`
-- **TablePlus / DBeaver / Beekeeper Studio** — add a SQLite connection pointing at the file
-
-The DB runs in WAL mode, so it's safe to read with another tool while the
-server is running (you'll see `magazin.db-wal` / `-shm` sidecar files — that's
-normal; don't delete them while the server is up).
-
-## Demo credentials — password `demo1234` for everyone
-
-| Portal | Email | Role |
-| --- | --- | --- |
-| Owner | `owner@leon.es` | workspace owner (all permissions) |
-| Staff | `marta@leon.es` | manager — approves orders |
-| Staff | `nuria@leon.es` | finance — issues invoices, records payments |
-| Staff | `sergi@leon.es` | warehouse — picks orders |
-| Staff | `andreu@leon.es` | driver — confirms delivery |
-| Client | `orders@barcremat.com` | Bar Cremat — places & tracks orders |
-
-Every seeded business also has a client login on its own contact email
-(e.g. `rosa@xampanyet.cat`), same password.
-
-## Order pipeline
-
-`pending → approved → picking → delivery → delivered` (+ `cancelled`), one
-endpoint per transition, each gated by permission:
-
-| Transition | Endpoint | Permission | Side effects |
-| --- | --- | --- | --- |
-| place | `POST /orders` | `ord.create` | reserves stock atomically; 409 `STOCK_SHORTAGE` on any short line; honours `Idempotency-Key` |
-| approve | `POST /orders/:id/approve` | `ord.approve` | — |
-| invoice | `POST /orders/:id/invoice` | `fin.invoice` | creates the invoice, adds it to the customer's AR balance |
-| pick | `POST /orders/:id/pick` | `inv.adjust` | decrements on-hand **and** reservation per line, writes stock movements |
-| assign driver | `POST /orders/:id/assign-driver` | `log.assign` | stays at `delivery` |
-| deliver | `POST /orders/:id/deliver` | `log.view` | records proof of delivery |
-| cancel | `POST /orders/:id/cancel` | `ord.approve` | releases the reservation, voids any unpaid linked invoice |
-
-## Endpoints
-
-Auth: `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, `GET /me`
-
-Catalog: `GET/POST /products`, `GET/PATCH/DELETE /products/:id`,
-`POST /products/:id/receive`
-
-Businesses: `GET/POST /businesses`, `GET/PATCH/DELETE /businesses/:id`
-
-Orders: `GET /orders`, `GET /orders/:id`, plus the transitions above
-
-Team: `GET/POST /team`, `PATCH/DELETE /team/:id`
-
-Finance: `GET /invoices`, `GET /invoices/:id`, `POST /invoices/:id/payments`,
-`POST /invoices/:id/void`, `GET /receivables/aging`
-
-Cross-cutting: `GET /activity`, `GET /deliveries`, `GET /roles`,
-`GET /analytics/dashboard`, `GET /health`
-
-## Model
-
-- **Multi-tenant** — every row carries `workspace_id`. The JWT pins the caller
-  to one workspace; **every** read and write filters by it, and any lookup of a
-  resource by id also re-checks `workspace_id` (cross-tenant id access → `404`).
-  Human codes (`ORD-…`, `C-…`, `INV-…`) and idempotency keys are
-  workspace-scoped sequences, so they legitimately repeat across tenants without
-  colliding. `POST /auth/signup` creates a fresh empty workspace. A user (by
-  email) can hold memberships in several workspaces; each membership is a
-  separate scope. The `/_db` browser is the one exception — a whole-file dev
-  tool, so it's local-only and not registered when `NODE_ENV=production`.
-- **Auth** — bcrypt password hashes; stateless JWT (`Authorization: Bearer`),
-  pinned to `HS256`. The token is trusted only to name a membership id — the
-  request handler re-reads `workspace_id`, `role`, `business_id` and `status`
-  from the DB every call, so a role change or a removed member takes effect
-  immediately and a tampered token is rejected. The server refuses to start in
-  production without a `JWT_SECRET` of 32+ chars (that key *is* the tenant
-  boundary); it warns in dev.
-- **Permissions** — 24-permission catalog (`src/permissions.ts`), default grants
-  per role, checked at the route. Owner bypasses every check. Client-portal
-  accounts are scoped to their own business's orders/invoices and are shut out
-  of workspace-wide reads (activity feed, dispatch, analytics, team).
-- **Money** — stored as `REAL`, always rounded to cents. Line prices are
-  VAT-inclusive; `subtotal` / `vat_total` are extracted per line using each
-  product's rate (matches the prototype's `computeOrderTotals`).
-- **Inventory** — single implicit warehouse; `on_hand` / `reserved` live on
-  `products`, every change also appends an `inventory_movements` row.
-- **Audit** — every mutation writes an `activity_log` row (feeds the activity
-  drawer) and, for orders, an `order_events` row.
-- **Errors** — `{ error: { code, message, details } }`; `400` bad request,
-  `401` no/expired token, `403` missing permission, `404` not found / wrong
-  tenant, `409` stock conflict, `422` wrong pipeline stage.
-
-## Deploying for multiple tenants
-
-1. **`JWT_SECRET`** — set a random 32+ char value (`node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`). This key is the tenant boundary. `NODE_ENV=production` makes a missing/weak one a hard startup failure.
-2. **`NODE_ENV=production`** — disables the `/_db` browser entirely and the dev-only warnings.
-3. **`CORS_ORIGIN`** — set to your web app's origin(s), comma-separated.
-4. **`DATABASE_PATH`** — point at a persistent volume. (SQLite is fine for a single node; move to Postgres before you run the API on more than one process — the schema and queries port directly.)
-5. **TLS + a reverse proxy** in front; keep `HOST` on loopback if the proxy is local.
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT`, `HOST` | `3001`, `0.0.0.0` | where it listens |
+| `DATABASE_PATH` | `data/magazin.db` | the SQLite file |
+| `JWT_SECRET` | dev key, with a warning | signs sessions; **production refuses to start without 32+ chars** |
+| `JWT_TTL` | `30d` | session length |
+| `SIGNUP` | `open` in dev, `closed` in production | whether the sign-in screen can create workspaces |
+| `CORS_ORIGIN` | dev origins | allowed web origins, comma-separated (the desktop app's `app://magazin` is always allowed) |
+| `TRUST_PROXY` | off | `1` behind Caddy, so the sign-in rate limit sees real IPs |
+| `BACKUP_DIR`, `BACKUP_KEEP` | off, 14 | daily backups and how many to keep |
+| `SERVE_WEB`, `WEB_DIST` | on if `../dist` exists | serve the built app at `/` (from `WEB_DIST`) |
+| `NODE_ENV` | — | `production`: closed sign-up, strict `JWT_SECRET`, no `/_db` |
+| `LOG_LEVEL` | `info` | Fastify log level (`silent` in tests) |
+| `DB_VIEWER` | local-only | `/_db` browser; `off` in the Docker image |
+| `FCM_SERVICE_ACCOUNT`, `APNS_*` | off | push notifications ([`../docs/MOBILE.md`](../docs/MOBILE.md)) |
+| `AUTH_MAX_FAILURES` | 8 | failed sign-ins per IP+email per 15 min before a lock |
 
 ## Files
 
 ```
-src/                TypeScript, run directly by Node 24 (type stripping — no build step)
-  server.ts        start the API on PORT
-  app.ts           buildApp(): Fastify instance, CORS, error envelope, routes
-  db.ts            better-sqlite3 connection; applies schema.sql on open
-  schema.sql       DDL
-  types.ts         Auth / row / request-shape types
-  auth.ts          Argon2id hashing (bcrypt fallback), JWT, requireAuth / requirePerm guards
-  permissions.ts   permission catalog + role grants
-  events.ts        activity_log / order_events writers
-  util.ts          ids, money, workspace-scoped code sequences, ApiError, oneOf()
-  migrate.ts       apply schema
-  seed.ts          schema only (DB starts empty; --reset drops all tables)
-  routes/          auth, products, businesses, orders, team, invoices, misc, db-viewer
-  db-view.ts       tables / dump / query / watch
-test/              Vitest suites (api, tenancy, passwords) + fixture.ts (test-only data)
-data/magazin.db    the database (gitignored)
+src/
+  server.ts        start: listen, daily backups, standing-order runner (every 5 min)
+  app.ts           buildApp(): /api prefix, security headers + CSP, CORS, compression, error envelope, static web app, routes
+  db.ts            SQLite connection, tx(), migrate(): schema.sql + addColumn() for later columns
+  schema.sql       every table (see ARCHITECTURE.md §2.3)
+  auth.ts          Argon2id passwords (bcrypt upgraded), JWT, authenticate / requireAuth / requirePerm / requireStaff
+  permissions.ts   the 24 permissions and the grants per role (source of truth)
+  events.ts        logActivity() (activity feed) and orderEvent() (order timeline → push)
+  util.ts          ids, money(), order/business codes, ApiError helpers, oneOf()
+  countries.ts     per-country VAT rates, tax-id label, time zone (Kosovo, Spain)
+  delivery.ts      delivery days, cut-off and the next delivery dates (pure)
+  payments.ts      applyPayment(): invoice amount_paid + shop balance
+  push.ts          FCM / APNs: who to notify for each order event, in their language
+  ratelimit.ts     sign-in failure counting and lockout
+  backup.ts        online SQLite backups
+  types.ts         Auth, row and request types
+  create-owner.ts · reset-password.ts · demo-kosovo.ts · seed.ts · migrate.ts · db-view.ts   hand-run scripts
+  routes/
+    auth.ts        sign-up, login, logout, /me, password change, delete account
+    orders.ts      the pipeline; insertOrder() shared with standing orders; PATCH (change order)
+    standing.ts    standing orders + runStandingOrders()
+    products.ts    catalog, stock receive, CSV import
+    businesses.ts  shops, their portal logins
+    team.ts        staff members, password reset
+    invoices.ts    invoices, payments, voids, receivables aging
+    workspace.ts   company details, delivery schedule
+    misc.ts        activity feed, dispatch board, roles, analytics, /pulse, push devices
+    db-viewer.ts   /_db read-only browser (dev)
+test/              vitest suites + fixture.ts (the Spanish test workspace) — see docs/TESTING.md
+data/              the database files (gitignored)
 ```
+
+## Endpoints
+
+All are JSON. Every one except `/health` and `/auth/*` needs `Authorization: Bearer <token>`.
+Errors are `{ "error": { "code", "message", "details" } }`:
+
+| Status | Meaning |
+|---|---|
+| 400 | bad input |
+| 401 | no, expired or revoked session |
+| 403 | missing permission |
+| 404 | not found, or another tenant's id |
+| 409 | `STOCK_SHORTAGE` |
+| 422 | `WRONG_STAGE`, `DELIVERY_DATE`, `BELOW_MINIMUM` |
+
+| Endpoint | Guard | Notes |
+|---|---|---|
+| `GET /health` | — | `{ ok, signup }` |
+| `POST /auth/signup` · `/auth/login` · `/auth/logout` | — | login takes `portal` (owner/staff/client) |
+| `GET /me` | signed in | user, membership, permissions, workspace country and address |
+| `POST /auth/password` · `/auth/delete-account` | signed in | password change signs out other devices |
+| `GET /pulse` | signed in | version stamp for live refresh |
+| `POST /push/devices` · `/push/devices/forget` | signed in | phone push tokens |
+| `GET /workspace` | signed in | company details, delivery schedule, next delivery dates |
+| `PATCH /workspace` | `adm.billing` | IBAN checked; `deliveryDays`, `orderCutoff`, `minOrder` |
+| `GET /products` · `GET /products/:id` | `inv.view` | |
+| `POST /products` · `PATCH/DELETE /products/:id` · `POST /products/import` | `inv.edit` | import is checked first, all-or-nothing (`dryRun`) |
+| `POST /products/:id/receive` | `inv.receive` | adds stock |
+| `GET /businesses` · `GET /businesses/:id` | `ord.view` | |
+| `POST /businesses` · `PATCH/DELETE /businesses/:id` · `GET/POST /businesses/:id/contacts` | `adm.users`, `ord.approve` or `fin.credit` | contacts = the shop's portal logins |
+| `GET /orders` | `ord.view` | `?since=<cursor>` delta; shops see their own |
+| `GET /orders/:id` | `ord.view` | with its events |
+| `POST /orders` | `ord.create` | `Idempotency-Key`; `deliveryDate`, `channel`; shops get the minimum |
+| `PATCH /orders/:id` | `ord.create` | change lines / day / note before invoicing (shops: while pending) |
+| `POST /orders/:id/approve` · `/cancel` | `ord.approve` | cancel only before delivery |
+| `POST /orders/:id/invoice` | `fin.invoice` | creates the invoice |
+| `POST /orders/:id/pick` | `inv.adjust` | stock leaves |
+| `POST /orders/:id/assign-driver` | `log.assign` | |
+| `POST /orders/:id/deliver` | `log.view` | proof, `cashCollected`, `deliveredAt` (offline) |
+| `GET /standing-orders` | `ord.view` | shops see their own; staff `?businessId=` |
+| `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days |
+| `GET /invoices` · `GET /invoices/:id` | `fin.view` or the shop's own | |
+| `POST /invoices/:id/payments` | `fin.payment` | |
+| `POST /invoices/:id/void` | `fin.invoice` | |
+| `GET /receivables/aging` | `fin.view` | 0–30 / 31–60 / 61–90 / 90+ |
+| `GET /team` | `adm.users`, `ord.view` or `log.view` | |
+| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | |
+| `GET /activity` · `/deliveries` · `/analytics/dashboard` | staff | |
+| `GET /roles` | signed in | the permission catalog |
+
+The order pipeline, stock and money rules for these endpoints:
+[`../ARCHITECTURE.md` §2.4](../ARCHITECTURE.md#24-the-order-pipeline-the-spine).
+
+## Inspect the database
+
+It is one SQLite file (`data/magazin.db`, WAL mode, so it is safe to read
+while the server runs).
+
+- **Browser:** <http://localhost:3001/_db> while the API runs. Tables, read-only
+  SQL (Ctrl+Enter), auto-refresh. It is local-only, with secrets redacted.
+- **Terminal:** `npm run db:tables`, `npm run db:dump orders 5`, `npm run db:watch order_events 1`.
+- **GUI:** DB Browser for SQLite, the VS Code SQLite extensions, TablePlus or
+  DBeaver. Open the file, and don't delete the `-wal`/`-shm` files while the
+  server is up.
+
+## Test logins
+
+The API tests' fixture (`test/fixture.ts`, the Spanish "Leon Distribució" workspace) uses password `demo1234`:
+
+| Login | Email |
+|---|---|
+| Owner | `owner@leon.es` |
+| Manager | `marta@leon.es` |
+| Finance | `nuria@leon.es` |
+| Warehouse | `sergi@leon.es` |
+| Driver | `andreu@leon.es` |
+| Shop | `orders@barcremat.com` |
+
+The Kosovo demo's logins are listed by `npm run demo:kosovo` and in
+[`../CLAUDE.md`](../CLAUDE.md#commands). Production setup:
+[`../docs/DEPLOY.md`](../docs/DEPLOY.md).

@@ -1,0 +1,108 @@
+# Testing
+
+There are four layers. Each catches a different kind of mistake. CI runs the
+first three on every push and PR (`.github/workflows/ci.yml`); the browser
+checks run on demand and in the Android and desktop workflows.
+
+| Layer | Runs | Catches | Where |
+|---|---|---|---|
+| API | `cd backend && npm test` | wrong data, missing permission checks, tenant leaks, stock and money mistakes | `backend/test/*.test.ts` |
+| App logic | `npm test` | formatting, parsing, sync, offline queue, API client behavior | `src/**/<module>.test.ts` |
+| App screens | `npm test` | a screen that crashes, a flow that sends the wrong request | `src/**/*.test.tsx` (jsdom) |
+| Browser | `e2e/*.mjs` against a running app | layout at real sizes, real browsers, the desktop and Android shells | `e2e/` |
+
+Coverage gates (CI fails below them, so raise them as tests are added):
+
+| Suite | Lines | Statements | Functions | Branches | Configured in |
+|---|---|---|---|---|---|
+| API (`npm run test:coverage` in `backend/`) | 85 | 80 | 82 | 70 | `backend/vitest.config.ts` |
+| App (`npm run test:coverage`) | 55 | 50 | 40 | 40 | `vite.config.js` |
+
+At the time of writing, the API covers 91% of lines and the app 58%. The API's
+hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
+
+## API tests (`backend/test/`)
+
+- Each file builds the real app in-process (`buildApp()` + `app.inject()`).
+- They run against their own database, `backend/data/magazin-test.db`, so no
+  server is needed and dev data is never touched.
+- `fixture.ts` resets it to the Spanish "Leon Distribució" workspace (password
+  `demo1234`). Files run one at a time because they share it.
+
+| File | Covers |
+|---|---|
+| `api.test.ts` | every endpoint; the full pipeline place → approve → invoice → pick → assign → deliver, cancel; stock, idempotency, CRUD, payments |
+| `tenancy.test.ts` | workspace A can't see or touch B (404); token forgery; shops can't see each other |
+| `delivery.test.ts` | delivery days, cut-off in the workspace time zone, shop vs staff dates, minimum order, settings validation |
+| `edit.test.ts` | changing an order: reservation deltas, kept prices, who may edit when; no cancel once out for delivery |
+| `standing.test.ts` | standing orders: once per delivery day, short stock, shop on hold, paused, validation, isolation |
+| `cash.test.ts` | cash collected at the door becomes a payment |
+| `account.test.ts` | deleting an account: the owner's removes the workspace; staff/shop logins are anonymised |
+| `passwords.test.ts` | Argon2id hashing, legacy bcrypt logins upgraded on sign-in |
+| `signup.test.ts` | closed sign-up on production servers |
+| `push.test.ts` | who gets notified for each pipeline step, in which language |
+
+**Writing one.** Copy the `api()` / `login()` helpers from an existing file.
+Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
+- the happy path
+- the stock or money effect (read the row back from `db`)
+- a role that must be refused (403)
+- another shop or workspace that must not see it (404)
+
+## App tests (`src/`)
+
+- Vitest uses the Vite config, so imports and the React Compiler behave as in the build.
+- Logic tests run in Node. A file that needs a DOM starts with
+  `// @vitest-environment jsdom`.
+- `fetch` is always faked (`vi.stubGlobal('fetch', …)`) or the API is spied
+  (`vi.spyOn(api, 'placeOrder')`). No test needs a server.
+
+| File | Covers |
+|---|---|
+| `api.test.ts` | headers, `ApiError`, offline (`status 0`), session-ended on 401, idempotency key, server address, adapters, delta order sync |
+| `i18n.sq.test.ts` | Albanian translations, counts, activity entries, `1.234,50 €`, Albanian dates |
+| `prototype/format.test.ts` | money, dates, `dayLabel`, names, accent-free search |
+| `prototype/order-parse.test.ts` | WhatsApp/Viber messages → order lines |
+| `prototype/insights.test.ts` | shops that stopped ordering |
+| `prototype/csv.test.ts`, `data.test.ts`, `live.test.ts`, `outbox.test.ts` | catalog import, demo pipeline/VAT, who an order waits on, offline deliveries |
+| `prototype/screens/route-plan.test.ts`, `warehouse-layout.test.ts` | delivery routes, pick walk |
+| `prototype/screens.smoke.test.tsx` | **every screen for every role** opens without a crash or React error, plus every order-detail tab and the Owner's main dialogs (uses the offline demo data) |
+| `prototype/screens/new-order.test.tsx` | New order from a pasted message; Change order (staff and shop) |
+| `prototype/screens/delivery-ui.test.tsx` | Workspace settings → Deliveries, the Late badge, standing orders list |
+
+**Writing one.**
+- For pure logic, import the function and assert.
+- For a screen, render it with `@testing-library/react`, then:
+  - drive it the way a person would (`fireEvent.change` / `click` on labels and
+    button names, not CSS classes, where you can);
+  - assert on what it **sends** (`expect(spy).toHaveBeenCalledWith(...)`) and
+    on what it **shows**.
+- A new nav screen is picked up by the smoke test automatically.
+
+## Browser checks (`e2e/`)
+
+All of these need the app running. Most use the Kosovo demo data
+(`cd backend && npm run demo:kosovo`).
+
+```sh
+cd e2e
+WEB_URL=http://localhost:5173 node responsive-audit.mjs                 # 6 roles × 5 sizes (360 → 1920 px)
+ONLY=phone,tablet ROLES=owner,client node responsive-audit.mjs          # a subset
+BROWSER=webkit node responsive-audit.mjs                                # Safari's engine (iPhone/iPad)
+MZ_API=http://localhost:3001 node desktop-smoke.mjs                      # the Electron app (needs desktop/web, fixture data)
+node android-smoke.mjs                                                  # the Android app on an emulator (CI)
+KEEP_DB=1 npx playwright test tour-screenshots.spec.js                  # refresh docs/screenshots
+```
+
+- `responsive-audit.mjs` reports, per screen:
+  - sideways scrolling, with the elements that cause it;
+  - JavaScript errors and failed API calls;
+  - touch targets under 32 px.
+- Screenshots land in `e2e/report/responsive/` (not committed). Expect 0
+  problems before merging layout changes.
+
+WebKit needs its system libraries (`sudo npx playwright install-deps`).
+Without sudo:
+1. Set `PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1`.
+2. Unpack each missing `.so` (`apt-get download <pkg> && dpkg -x`) into
+   `~/.cache/ms-playwright/webkit-*/minibrowser-wpe/sys/lib`.

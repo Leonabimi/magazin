@@ -1,5 +1,5 @@
-// permissions.js — the permission catalog + default grants per role.
-// Mirrors src/prototype/screens/permissions.jsx (24 permissions, 5 groups).
+// permissions.ts — the permission catalog + default grants per role.
+// Mirrors src/prototype/screens/permissions.tsx (24 permissions, 5 groups).
 
 export const PERMISSIONS = [
   { id: 'inv.view', group: 'Inventory', name: 'View inventory & catalog' },

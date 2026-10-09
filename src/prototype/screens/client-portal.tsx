@@ -1,4 +1,4 @@
-// screens/client-portal.jsx — sidebar layout with Products / Orders / Invoices / Tracking
+// screens/client-portal.tsx — sidebar layout with Products / Orders / Invoices / Tracking
 
 import * as React from 'react'
 import { useScrollTopOn } from '../use-scroll-top.ts'

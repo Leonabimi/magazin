@@ -1,4 +1,4 @@
-// screens/businesses.jsx — clients (businesses we supply)
+// screens/businesses.tsx — clients (businesses we supply)
 
 import * as React from 'react'
 import api from '../../api.ts'

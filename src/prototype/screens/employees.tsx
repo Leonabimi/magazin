@@ -1,4 +1,4 @@
-// screens/employees.jsx — owner-only
+// screens/employees.tsx — owner-only
 
 import * as React from 'react'
 import { downloadCsv } from '../invoice-print.ts'

@@ -1,4 +1,4 @@
-// screens/login.jsx
+// screens/login.tsx
 
 import * as React from 'react'
 import api from '../../api.ts'

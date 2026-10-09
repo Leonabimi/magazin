@@ -1,4 +1,4 @@
-// passwords.test.js — Argon2id hashing, legacy bcrypt verification, and the
+// passwords.test.ts — Argon2id hashing, legacy bcrypt verification, and the
 // transparent upgrade of legacy hashes on login.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'

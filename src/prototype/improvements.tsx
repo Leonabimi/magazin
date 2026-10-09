@@ -1,10 +1,10 @@
-// improvements.jsx — cross-cutting features:
+// improvements.tsx — cross-cutting features:
 //   - ToastHost: global toast + undo notifications
 //   - CommandPalette: ⌘K global jump to anything
 //   - ActivityFeed: live event log drawer
 //   - hooks: useToast(), pushActivity()
 //
-// Mounted once in <App>. Other code calls toast(...) / activity(...) from runtime.js.
+// Mounted once in <App>. Other code calls toast(...) / activity(...) from runtime.ts.
 
 import * as React from 'react'
 import { haptic } from '../native.ts'

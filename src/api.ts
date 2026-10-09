@@ -1,4 +1,4 @@
-// Magazin API client — connects the prototype UI to the magazin-api backend.
+// api.ts — the Magazin API client: the only code that talks HTTP to the backend.
 //
 // Default export. All methods return parsed JSON and throw an Error
 // (with `.code` / `.status` / `.details`) on a non-2xx response. Adapter

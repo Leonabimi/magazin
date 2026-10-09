@@ -7,8 +7,28 @@ when the API is unreachable it falls back to in-memory seed data so the UI
 still renders offline.
 
 Multi-tenant: each "magazine" (supplier) is an isolated workspace. The database
-ships **empty** — create a workspace by signing up an owner, or populate a full
-demo with the Playwright builder in `e2e/`.
+ships **empty** — create a workspace by signing up an owner, load the Kosovo
+demo (`cd backend && npm run demo:kosovo`), or build three demo workspaces with
+the Playwright builder in `e2e/`.
+
+## Documentation
+
+| Read | For |
+|---|---|
+| [`CLAUDE.md`](CLAUDE.md) | working in the repo: map, commands, rules, definition of done (agents start here; [`AGENTS.md`](AGENTS.md) points to it) |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | how it is built: request flow, tenancy, data model, order pipeline, invariants, recipes |
+| [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) | every screen, per role, with screenshots |
+| [`docs/TESTING.md`](docs/TESTING.md) | the four test layers, coverage gates, how to add a test |
+| [`src/README.md`](src/README.md), [`backend/README.md`](backend/README.md) | file-by-file maps; endpoints and environment |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md), [`docs/MOBILE.md`](docs/MOBILE.md), [`docs/DESKTOP.md`](docs/DESKTOP.md) | production, phone apps, desktop apps |
+
+## Test
+
+```sh
+npm test                    # app: logic + every screen (vitest, no server)
+cd backend && npm test      # API: pipeline, tenancy, permissions (no server)
+npm run lint && npm run typecheck && node scripts/i18n-check.mjs
+```
 
 ## Run the full stack
 

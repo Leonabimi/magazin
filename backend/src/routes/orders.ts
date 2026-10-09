@@ -493,8 +493,11 @@ export default async function orderRoutes(app: FastifyInstance) {
   // ── POST /orders/:id/cancel ── releases the stock reservation
   app.post<{ Params: IdParams; Body: JsonBody }>('/orders/:id/cancel', { preHandler: requirePerm('ord.approve') }, async (req) => {
     const o = loadOrder(req)
-    if (o.stage === 'delivered' || o.stage === 'cancelled') {
-      throw unprocessable('WRONG_STAGE', `cannot cancel a ${o.stage} order`)
+    // Only while the goods are still in the warehouse. After picking the stock
+    // has left and the order holds no reservation, so "releasing" it would eat
+    // into other orders' reservations; a refused delivery is a return, not a cancel.
+    if (!['pending', 'approved', 'picking'].includes(o.stage)) {
+      throw unprocessable('WRONG_STAGE', o.stage === 'delivery' ? 'this order is out for delivery — it can no longer be cancelled' : `cannot cancel a ${o.stage} order`)
     }
     tx(() => {
       // Reservation is still held for pending/approved/picking — release it.
