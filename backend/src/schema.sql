@@ -412,3 +412,24 @@ CREATE TABLE IF NOT EXISTS empties_movements (
   at           TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_empties_biz ON empties_movements (workspace_id, business_id, product_id);
+
+-- Purchase invoices from suppliers, for the purchase book (purchase-book.ts):
+-- typed in from the supplier's invoice; VAT per rate as on that invoice.
+CREATE TABLE IF NOT EXISTS purchase_invoices (
+  id            TEXT PRIMARY KEY,
+  workspace_id  TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  supplier      TEXT NOT NULL,
+  supplier_nui  TEXT,
+  supplier_vat  TEXT,
+  number        TEXT NOT NULL,
+  issue_date    TEXT NOT NULL,
+  rates_json    TEXT NOT NULL,              -- {"18": {"net": 100, "vat": 18}, ...}
+  net           REAL NOT NULL,
+  vat           REAL NOT NULL,
+  total         REAL NOT NULL,
+  note          TEXT,
+  created_by    TEXT REFERENCES users(id),
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  deleted_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_purchases_ws ON purchase_invoices (workspace_id, issue_date);

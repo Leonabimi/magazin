@@ -9,6 +9,21 @@ import { db } from './db.ts'
 import { money } from './util.ts'
 import { countryOf } from './countries.ts'
 import type { Party } from './fiscal-docs.ts'
+import { badRequest } from './util.ts'
+
+/** ?month=YYYY-MM, or ?from=&to= (YYYY-MM-DD, inclusive) → the period. */
+export function periodOf(q: { month?: string; from?: string; to?: string }): { from: string; to: string } {
+  const iso = /^\d{4}-\d{2}-\d{2}$/
+  let { from, to } = q
+  if (q.month) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(q.month)) throw badRequest('month must be YYYY-MM')
+    const [y, m] = q.month.split('-').map(Number)
+    from = `${q.month}-01`
+    to = `${q.month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`
+  }
+  if (!from || !to || !iso.test(from) || !iso.test(to) || from > to) throw badRequest('give month=YYYY-MM, or from and to as YYYY-MM-DD')
+  return { from, to }
+}
 
 export interface SalesBookRow {
   date: string

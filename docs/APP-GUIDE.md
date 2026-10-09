@@ -154,10 +154,11 @@ Finance staff) record a payment against each invoice. Each invoice has
 `MagazinPrint` plugin (Android print service / iOS print sheet) in the phone
 app. It also has **Email customer** (`mailto:`). The list exports to CSV.
 
-### Sales book
-**Invoices → Sales book** is the month's sales book (libri i shitjeve) for the
-VAT declaration: totals per rate on screen, every invoice and credit note as CSV.
-See [FISCAL.md](FISCAL.md) §2a.
+### VAT books
+**Invoices → VAT books** is the month's VAT: what is due (VAT on sales minus VAT
+on purchases), the sales book (every invoice and credit note) and the purchase
+book (supplier invoices you type in), each with totals per rate and a CSV for
+the declaration in ATK's EDI. See [FISCAL.md](FISCAL.md) §2a.
 
 ### Analytics
 ![Owner analytics](screenshots/08-owner-analytics.png)

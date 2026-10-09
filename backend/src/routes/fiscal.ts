@@ -4,10 +4,10 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
-import { badRequest, notFound, unprocessable } from '../util.ts'
+import { notFound, unprocessable } from '../util.ts'
 import { authenticate, requirePerm } from '../auth.ts'
 import { cancelReceipt, flushReceipts, receiptCode } from '../fiscal-receipts.ts'
-import { salesBook } from '../sales-book.ts'
+import { periodOf, salesBook } from '../sales-book.ts'
 
 const finView = requirePerm('fin.view')
 async function finViewOrOwn(req: FastifyRequest) {
@@ -26,16 +26,7 @@ const shape = (r: Row) => ({
 export default async function fiscalRoutes(app: FastifyInstance) {
   // The sales book for a period (sales-book.ts): ?from=YYYY-MM-DD&to=YYYY-MM-DD, or ?month=YYYY-MM.
   app.get<{ Querystring: { from?: string; to?: string; month?: string } }>('/fiscal/sales-book', { preHandler: requirePerm('fin.vat') }, async (req) => {
-    const q = req.query
-    const iso = /^\d{4}-\d{2}-\d{2}$/
-    let from = q.from, to = q.to
-    if (q.month) {
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(q.month)) throw badRequest('month must be YYYY-MM')
-      const [y, m] = q.month.split('-').map(Number)
-      from = `${q.month}-01`
-      to = `${q.month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`
-    }
-    if (!from || !to || !iso.test(from) || !iso.test(to) || from > to) throw badRequest('give month=YYYY-MM, or from and to as YYYY-MM-DD')
+    const { from, to } = periodOf(req.query)
     return { salesBook: salesBook(req.auth.workspaceId, from, to) }
   })
 
