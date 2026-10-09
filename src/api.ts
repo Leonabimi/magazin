@@ -128,6 +128,9 @@ export interface StandingOrder {
   next_delivery: string | null
   last_run: { delivery_date: string; status: 'placed' | 'partial' | 'skipped'; order_id: string | null } | null
 }
+/** One issued invoice or credit note in the sales book; credit notes are negative. */
+export interface SalesBookRow { date: string; kind: 'invoice' | 'credit_note'; code: string; ref: string | null; buyer: string; buyerNui: string | null; buyerVat: string | null; rates: Record<string, { net: number; vat: number }>; net: number; vat: number; total: number }
+export interface SalesBook { from: string; to: string; rates: number[]; rows: SalesBookRow[]; totals: { rates: Record<string, { net: number; vat: number }>; net: number; vat: number; total: number; invoices: number; creditNotes: number } }
 /** Crates and kegs a shop holds (backend/src/empties.ts), per shop and product. */
 export interface EmptiesBalance { business_id: string; business_name: string; product_id: string; sku: string; name: string; deposit: number; qty: number; value: number }
 export interface EmptiesMovement { id: string; kind: 'delivered' | 'returned' | 'adjusted'; qty: number; note: string | null; at: string; product_id: string; name: string; order_code: string | null; by_name: string | null }
@@ -257,6 +260,8 @@ const api = {
   async creditNote(id: string) { return this.get(`/credit-notes/${id}`) },
   async creditNotes() { return (await this.get('/credit-notes')).creditNotes },
   /** Recompute the fiscal register: has any issued invoice or credit note changed? */
+  /** The sales book (backend/src/sales-book.ts) for a month, "YYYY-MM". */
+  async salesBook(month: string): Promise<SalesBook> { return (await this.get(`/fiscal/sales-book?month=${encodeURIComponent(month)}`)).salesBook },
   async fiscalJournal(): Promise<{ ok: boolean; documents: number; problems: string[]; beforeRegister: number }> { return (await this.get('/fiscal/journal')).journal },
   /** Fiscal receipts for deliveries to final consumers; orderId narrows to one order. */
   async fiscalReceipts(orderId?: string): Promise<FiscalReceipt[]> { return (await this.get(`/fiscal/receipts${orderId ? `?orderId=${encodeURIComponent(orderId)}` : ''}`)).receipts },

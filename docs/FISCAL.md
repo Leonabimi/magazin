@@ -39,6 +39,21 @@ Invoices issued before this feature have no seal and are reported as "issued
 before the register started". Deleting a whole workspace (the owner's
 delete-account right) removes its register with it.
 
+## 2a. Sales book (libri i shitjeve)
+
+VAT-registered businesses declare their purchase and sales books monthly in
+ATK's EDI, from the 1st to the 20th of the following month, with the VAT
+return. **Invoices → Sales book** shows a month's totals per VAT rate. It
+downloads every invoice and credit note issued that month as CSV:
+- date, number, the invoice a credit note cancels;
+- the buyer's name, NUI and VAT number (as frozen on the document);
+- the taxable amount and VAT per rate, and the totals. Credit notes are negative.
+
+`GET /fiscal/sales-book` (`backend/src/sales-book.ts`) needs `fin.vat`. ATK
+doesn't publish its EDI import layout, so this is the data to copy into EDI
+or to hand to an accountant, not ATK's own file. The purchase book (what the
+distributor buys) is not in Magazin.
+
 ## 3. Fiscal receipts for consumer sales: built, waiting for ATK certification
 
 **Built** (`backend/src/fiscal-receipts.ts`, `routes/fiscal.ts`, `src/prototype/receipt-print.ts`):

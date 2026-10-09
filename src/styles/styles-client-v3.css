@@ -751,6 +751,9 @@
   border: 1px solid rgba(255, 255, 255, 0.2);
 }
 .cat-card:hover .cat-card-overlay { opacity: 1; }
+/* "View details" takes the badge's corner on hover; the stepper below still shows the quantity. */
+.cat-card-incart { transition: opacity .15s; }
+.cat-card:hover .cat-card-incart { opacity: 0; }
 
 .cat-card-body {
   padding: 14px 16px 16px;
