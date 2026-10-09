@@ -9,6 +9,9 @@ updates:
     ignore:   # @types/node follows the Node runtime (24 LTS); move it with Node
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # TypeScript majors wait for typescript-eslint to support them (npm ci fails otherwise)
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
   - package-ecosystem: npm
     directory: /backend
     schedule: { interval: weekly }
