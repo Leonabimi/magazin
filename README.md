@@ -132,8 +132,11 @@ The sign-in screen has a **"Watch the 60-second demo"** button (no sign-in
 needed) on every build, phones included: a 10-step tour that opens owner screens
 and spotlights one part of each (`screens/demo-tour.tsx`). Production builds
 (`VITE_DEMO=0`) run it on the built-in sample data and never touch the server,
-and it ends with "Sign in". Demo builds sign in as the Northwind demo owner when
-the server is up, and end with "Start exploring".
+and it ends with "Sign in". Demo builds sign in as the Kosovo demo owner
+(`pronari@dardania-demo.com`) when the server is up, and end with "Start
+exploring". Their sign-in screen also lists the Kosovo demo logins, one click
+each (`DEMO_ACCOUNTS` in `session.ts`, password `Dardania-2026`); the server
+needs `npm run demo:kosovo` for them to work.
 
 ## Reset / rebuild data
 
