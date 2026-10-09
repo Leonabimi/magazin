@@ -349,9 +349,10 @@ app (`android/`, `ios/`). The full guide is [`docs/MOBILE.md`](MOBILE.md). What 
   (`api.setServer`). Web builds call same-origin `/api`. In the Android
   emulator, `localhost` is retried as `10.0.2.2`, the host computer.
 
-CI builds an installable APK on every push to `main`. On PRs it also runs
-the app on an **Android emulator** (`e2e/android-smoke.mjs`), driving the
-real WebView. Device screenshots are uploaded as an artifact.
+For each release tag (`v*`), or when started by hand, CI builds an installable
+APK and runs the app on an **Android emulator** (`e2e/android-smoke.mjs`),
+driving the real WebView. Device screenshots are uploaded as an artifact.
+The same emulator test runs locally (docs/TESTING.md).
 
 ## 5. On computers — desktop app (Windows, macOS, Linux)
 

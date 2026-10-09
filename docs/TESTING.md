@@ -1,8 +1,11 @@
 # Testing
 
 There are four layers. Each catches a different kind of mistake. CI runs the
-first three on every push and PR (`.github/workflows/ci.yml`); the browser
-checks run on demand and in the Android and desktop workflows.
+first three on every push and PR (`.github/workflows/ci.yml`, about 2 minutes); the
+browser checks run on demand, and the Android and desktop workflows run them for
+release tags (`v*`) or when started by hand, to stay within GitHub's free minutes.
+Before merging app changes, run `e2e/android-smoke.mjs` and `e2e/desktop-smoke.mjs`
+locally (see below).
 
 | Layer | Runs | Catches | Where |
 |---|---|---|---|

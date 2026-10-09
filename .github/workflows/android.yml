@@ -13,12 +13,12 @@
 #                              for notifications with the app closed
 name: Android app
 
+# Cost: the APK build and the emulator test take ~20 minutes, so they run for
+# releases (v* tags) and by hand (Actions → Run workflow), not on every pull
+# request or push. The emulator test also runs locally: see docs/TESTING.md.
 on:
   push:
-    branches: [main]
     tags: ['v*']
-  pull_request:
-    paths: ['android/**', 'src/**', 'public/**', 'capacitor.config.ts', 'package*.json', '.github/workflows/android.yml']
   workflow_dispatch:
 
 concurrency:
