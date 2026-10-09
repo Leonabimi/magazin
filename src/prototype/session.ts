@@ -3,8 +3,33 @@
 
 import api from '../api.ts'
 
-/** Demo helpers (one-click accounts, offline fallback, guided tour). Off with VITE_DEMO=0. */
+/** Demo helpers (one-click accounts, offline fallback, a live tour account). Off with VITE_DEMO=0;
+ *  the product tour then runs on the built-in sample data. */
 export const DEMO_MODE: boolean = import.meta.env?.VITE_DEMO !== '0'
+
+/** One-click logins of the Kosovo demo workspace (backend/src/demo-kosovo.ts),
+ *  all with DEMO_PASSWORD. The first of each door is pre-filled; the owner also
+ *  runs the product tour. `role` is English (shown through t()); for shops it is the tier. */
+export const DEMO_PASSWORD = 'Dardania-2026'
+const D = '@dardania-demo.com'
+export const DEMO_ACCOUNTS: Record<'owner' | 'staff' | 'client', { name: string; email: string; role: string; place?: string }[]> = {
+  owner: [{ name: 'Agron Shala', email: `pronari${D}`, role: 'Owner', place: 'Dardania Pije' }],
+  staff: [
+    { name: 'Arben Krasniqi', email: `menaxheri${D}`, role: 'General Manager' },
+    { name: 'Blerta Gashi', email: `financa${D}`, role: 'Finance' },
+    { name: 'Driton Hoxha', email: `magazina${D}`, role: 'Warehouse' },
+    { name: 'Valon Berisha', email: `shoferi${D}`, role: 'Driver' },
+    { name: 'Fatos Morina', email: `shoferi2${D}`, role: 'Driver' },
+  ],
+  client: [
+    { name: 'Market Liria', email: `liria${D}`, role: 'Gold', place: 'Prishtinë' },
+    { name: 'Kafe Bar Sheshi', email: `sheshi${D}`, role: 'Silver', place: 'Prishtinë' },
+    { name: 'Restorant Te Ura', email: `teura${D}`, role: 'Platinum', place: 'Prizren' },
+    { name: 'Market Arbëria', email: `arberia${D}`, role: 'Gold', place: 'Pejë' },
+    { name: 'Hotel Bjeshkët', email: `bjeshket${D}`, role: 'Platinum', place: 'Pejë' },
+    { name: 'Pizzeria Napoli', email: `napoli${D}`, role: 'Silver', place: 'Gjakovë' },
+  ],
+}
 
 export async function sessionUser() {
   const me = await api.me();

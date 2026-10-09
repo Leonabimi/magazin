@@ -4,39 +4,16 @@ import * as React from 'react'
 import api from '../../api.ts'
 import { Icon } from '../ui.tsx'
 import { BrandMark } from './shared.tsx'
-import { DEMO_MODE, sessionUser } from '../session.ts'
+import { DEMO_ACCOUNTS, DEMO_MODE, DEMO_PASSWORD, sessionUser } from '../session.ts'
 import { isApp, nativePlatform } from '../../platform.ts'
 import { InstallButton } from '../app-chrome.tsx'
 import { t } from '../../i18n.ts'
 import { LangSwitch } from './lang-switch.tsx'
 
-// Real accounts in the seeded "Northwind Drinks" workspace (see e2e/report/SUMMARY.md).
-// One click signs in, so every role can be tested without copying passwords.
-const DEMO_ACCOUNTS = {
-  owner: [
-    { name: "Olivia Marín", role: "Owner · Northwind Drinks", email: "owner@northwind.test", password: "NW-pass-2026" },
-  ],
-  staff: [
-    { name: "Marc Talló", role: "General Manager", email: "marc@northwind.test", password: "grove-4299" },
-    { name: "Pau Ferrer", role: "Finance", email: "pau@northwind.test", password: "cedar-1220" },
-    { name: "Nadia Gómez", role: "Warehouse", email: "nadia@northwind.test", password: "grove-6198" },
-    { name: "Ismael Ruiz", role: "Driver", email: "ismael@northwind.test", password: "amber-3830" },
-    { name: "Berta Lloret", role: "Driver", email: "berta@northwind.test", password: "amber-6689" },
-  ],
-  client: [
-    { name: "Brew & Co", role: "Terrassa · Silver", email: "client+c-005@nw.test", password: "NWclient-2026" },
-    { name: "Hotel Miramar", role: "Sitges · Platinum", email: "client+c-003@nw.test", password: "NWclient-2026" },
-    { name: "Club Nàutic", role: "Mataró · Gold", email: "client+c-008@nw.test", password: "NWclient-2026" },
-    { name: "Cafè Diagonal", role: "Barcelona · Silver", email: "client+c-002@nw.test", password: "NWclient-2026" },
-    { name: "Taverna del Port", role: "Badalona · Silver", email: "client+c-004@nw.test", password: "NWclient-2026" },
-    { name: "Vermuteria Nord", role: "Girona · Silver", email: "client+c-007@nw.test", password: "NWclient-2026" },
-  ],
-};
-
 function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   const [portal, setPortal] = React.useState("owner"); // owner | client | staff
-  const [email, setEmail] = React.useState(DEMO_MODE ? "owner@northwind.test" : "");
-  const [password, setPassword] = React.useState(DEMO_MODE ? "NW-pass-2026" : "");
+  const [email, setEmail] = React.useState(DEMO_MODE ? DEMO_ACCOUNTS.owner[0].email : "");
+  const [password, setPassword] = React.useState(DEMO_MODE ? DEMO_PASSWORD : "");
   const [mode, setMode] = React.useState("signin");
   // Production servers create owners themselves (SIGNUP closed): no "Create workspace" tab.
   const [signupOpen, setSignupOpen] = React.useState(true);
@@ -55,13 +32,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   const choosePortal = (p) => {
     setPortal(p); setErr(null); setForgot(false);
     if (!DEMO_MODE) return;
-    if (p === "client") {
-      setEmail("client+c-005@nw.test"); setPassword("NWclient-2026");
-    } else if (p === "staff") {
-      setEmail("marc@northwind.test"); setPassword("grove-4299");
-    } else {
-      setEmail("owner@northwind.test"); setPassword("NW-pass-2026");
-    }
+    setEmail(DEMO_ACCOUNTS[p][0].email); setPassword(DEMO_PASSWORD);
   };
 
   // Build the prototype user object from a live /auth/login + /me response.
@@ -75,7 +46,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   }
 
   const submit = (e) => { e.preventDefault(); signIn(email, password); };
-  const pickDemo = (a) => { setEmail(a.email); setPassword(a.password); signIn(a.email, a.password); };
+  const pickDemo = (a) => { setEmail(a.email); setPassword(DEMO_PASSWORD); signIn(a.email, DEMO_PASSWORD); };
 
   const signIn = async (email, password) => {
     setBusy(true); setErr(null); setOffline(false);
@@ -161,7 +132,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
             </button>
           </div>
 
-          {onDemo && DEMO_MODE && (
+          {onDemo && (
             <button type="button" className="login-demo-btn" onClick={onDemo}>
               <span className="login-demo-play"><Icon name="play" size={12} /></span>
               {t("Watch the 60-second demo")}
@@ -268,7 +239,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
                     {DEMO_ACCOUNTS[portal].map(a => (
                       <button key={a.email} type="button" className="login-acct" disabled={busy} onClick={() => pickDemo(a)} aria-current={a.email === email || undefined}>
                         <span className="login-acct-av">{a.name.split(" ").map(w => w[0]).filter(c => /[A-Za-zÀ-ÿ]/.test(c)).slice(0, 2).join("")}</span>
-                        <span className="login-acct-meta"><b>{a.name}</b><small>{a.role}</small></span>
+                        <span className="login-acct-meta"><b>{a.name}</b><small>{portal === "client" ? `${a.place} · ${t(a.role)}` : [t(a.role), a.place].filter(Boolean).join(" · ")}</small></span>
                         <Icon name="chevron" size={12} />
                       </button>
                     ))}

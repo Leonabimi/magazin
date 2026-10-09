@@ -9,7 +9,8 @@ import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import { isDesktop, isNative, isStandalone, nativePlatform } from './platform.ts'
 
 // Backdrops that close their sheet/modal/drawer when tapped, top-most last in the DOM.
-const DISMISS = '.modal-bg, .drw-back, .cmd-back, .nav-scrim, .demo-tour-scrim'
+// The product tour isn't listed: its backdrop pauses, so back reaches it as Escape (close).
+const DISMISS = '.modal-bg, .drw-back, .cmd-back, .nav-scrim'
 
 /** Android back: close the top-most sheet or drawer; with nothing open, leave the app in the background. */
 function handleBack() {

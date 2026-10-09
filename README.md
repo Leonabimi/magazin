@@ -83,7 +83,8 @@ monitoring and security. Sign-up is closed in production. GitHub publishes the i
 
 The API serves the built web app at `/` and itself at `/api`. Put it behind
 HTTPS. The image is a client build (`VITE_DEMO=0`), so it has no demo
-accounts and never falls back to sample data. See `docs/MOBILE.md`.
+accounts and never falls back to sample data. Only the product tour uses the
+built-in sample data, without signing in. See `docs/MOBILE.md`.
 
 Phone notifications with the app closed need Firebase (Android) and/or APNs
 (iPhone) keys on the server: `FCM_SERVICE_ACCOUNT`, `APNS_*`. See
@@ -127,9 +128,15 @@ Every reset or password change signs out the devices that were signed in with th
 
 ## Guided demo
 
-The login screen has a **"Watch the 60-second demo"** button (no sign-in
-needed) — a 10-step guided tour of the offline seed data, independent of the
-backend.
+The sign-in screen has a **"Watch the 60-second demo"** button (no sign-in
+needed) on every build, phones included: a 10-step tour that opens owner screens
+and spotlights one part of each (`screens/demo-tour.tsx`). Production builds
+(`VITE_DEMO=0`) run it on the built-in sample data and never touch the server,
+and it ends with "Sign in". Demo builds sign in as the Kosovo demo owner
+(`pronari@dardania-demo.com`) when the server is up, and end with "Start
+exploring". Their sign-in screen also lists the Kosovo demo logins, one click
+each (`DEMO_ACCOUNTS` in `session.ts`, password `Dardania-2026`); the server
+needs `npm run demo:kosovo` for them to work.
 
 ## Reset / rebuild data
 

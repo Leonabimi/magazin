@@ -18,7 +18,7 @@ import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksP
 import { useTweaks } from './use-tweaks.ts'
 import { Avatar, Icon, Pill } from './ui.tsx'
 import { claude, current, mzApp, registerCommandPalette, toast } from './runtime.ts'
-import { DEMO_MODE, cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
+import { DEMO_ACCOUNTS, DEMO_MODE, DEMO_PASSWORD, cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
 import type { SessionUser } from './session.ts'
 import { modKey } from '../platform.ts'
 import { setCountryFrom } from './country.ts'
@@ -230,18 +230,22 @@ function App() {
   }, [userType]);
   React.useEffect(() => { current.CLIENTS = businesses; current.PRODUCTS = products; current.ORDERS = orders; }, [businesses, products, orders]);
 
-  // Guided demo — signs in as the demo owner (live if reachable, else offline)
-  // and flags the session so <DemoTour> overlays the owner workspace.
+  // Guided demo — flags the session so <DemoTour> overlays the owner workspace.
+  // Demo builds sign in as the demo owner (live if reachable); production
+  // builds use the built-in sample data and never sign in to the server.
   const startDemo = React.useCallback(async () => {
     setRoute("dashboard");
+    const sample = () => setUser({ type: "owner", tour: true, email: "owner@leon.es", name: "Pere Solà", company: "Leon Distribució SL" });
+    if (!DEMO_MODE) { sample(); return; }
     try {
-      await api.login("owner@northwind.test", "NW-pass-2026", "owner");
+      const { email } = DEMO_ACCOUNTS.owner[0];
+      await api.login(email, DEMO_PASSWORD, "owner");
       const me = await api.me();
-      setUser({ type: "owner", live: true, tour: true, email: "owner@northwind.test",
-                name: me.user?.name || "Owner", company: me.workspace?.name || "Leon Distribució SL",
+      setUser({ type: "owner", live: true, tour: true, email,
+                name: me.user?.name || DEMO_ACCOUNTS.owner[0].name, company: me.workspace?.name || "Dardania Pije sh.p.k.",
                 permissions: me.permissions || [] });
     } catch {
-      setUser({ type: "owner", tour: true, email: "owner@leon.es", name: "Pere Solà", company: "Leon Distribució SL" });
+      sample();
     }
   }, [setUser]);
 
