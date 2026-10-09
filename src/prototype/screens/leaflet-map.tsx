@@ -30,7 +30,8 @@ export function RouteMap({ route, height = 320 }: { route: PlannedRoute | null; 
     }).addTo(map.current);
     layer.current = L.layerGroup().addTo(map.current);
     map.current.setView([42.66, 21.17], 9); // Prishtinë until the route is planned
-    return () => { map.current?.remove(); map.current = null; };
+    // Stop a zoom still animating before removing, or Leaflet reads a removed pane.
+    return () => { map.current?.stop(); map.current?.remove(); map.current = null; };
   }, []);
 
   React.useEffect(() => {
@@ -41,8 +42,9 @@ export function RouteMap({ route, height = 320 }: { route: PlannedRoute | null; 
     L.polyline(route.path, { color: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2F5BF0', weight: 4.5, opacity: .95, dashArray: route.road ? undefined : '6 8' }).addTo(g);
     L.marker(route.depot, { icon: pinIcon('', 'depot') }).bindTooltip(t('Warehouse')).addTo(g);
     route.stops.forEach((s, i) => L.marker(s.at, { icon: pinIcon(String(i + 1), 'stop') }).bindTooltip(`${i + 1}. ${s.name}`).addTo(g));
-    m.fitBounds(L.latLngBounds([route.depot, ...route.stops.map(s => s.at)]).pad(0.25), { maxZoom: 13 });
-    setTimeout(() => m.invalidateSize(), 50);
+    m.fitBounds(L.latLngBounds([route.depot, ...route.stops.map(s => s.at)]).pad(0.25), { maxZoom: 13, animate: false });
+    const timer = setTimeout(() => { if (map.current === m) m.invalidateSize(); }, 50);
+    return () => clearTimeout(timer);
   }, [route]);
 
   return (

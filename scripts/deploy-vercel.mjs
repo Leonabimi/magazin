@@ -8,6 +8,8 @@
 //
 // Needs the Vercel CLI, signed in (`vercel login`). The first run creates the
 // project "magazin"; later runs replace it at the same address.
+// VERCEL_TEMPORARY=1 publishes without an account: a temporary deployment
+// that can be claimed into an account later (its address is new each time).
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 
@@ -43,5 +45,6 @@ writeFileSync(out + 'vercel.json', JSON.stringify({
     ] },
   ],
 }, null, 2))
-execFileSync('vercel', ['deploy', '--prod', '--yes', out], { stdio: 'inherit' })
+const temporary = process.env.VERCEL_TEMPORARY === '1'
+execFileSync('vercel', ['deploy', ...(temporary ? ['--temporary'] : ['--prod']), '--yes', out], { stdio: 'inherit' })
 console.log(`\nAPI: ${backend}`)
