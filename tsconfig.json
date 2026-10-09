@@ -20,6 +20,6 @@
     "strict": false
   },
   "include": ["src"],
-  // Unit tests run under node --test (npm test), outside the app build.
-  "exclude": ["src/**/*.test.ts"]
+  // Tests run under vitest (npm test), outside the app build.
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
 }

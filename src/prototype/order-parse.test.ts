@@ -1,6 +1,6 @@
 // order-parse.test.ts — reading orders that shops send as messages.
-//   node --test src/prototype/order-parse.test.ts      (npm test)
-import { test } from 'node:test'
+//   npm test
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import { findBusiness, parseOrderMessage, splitMessage } from './order-parse.ts'
 

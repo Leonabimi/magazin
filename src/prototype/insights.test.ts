@@ -1,5 +1,5 @@
 // insights.test.ts — spotting shops that stopped ordering.
-import { test } from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import { atRiskShops } from './insights.ts'
 
