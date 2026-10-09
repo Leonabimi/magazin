@@ -351,8 +351,7 @@ real WebView. Device screenshots are uploaded as an artifact.
 Customers are in Kosovo, so the app speaks Albanian and English. Screens write
 English and wrap it in `t()` from `src/i18n.ts` (`tr()` in `app.tsx`, where `t`
 is the tweaks object; `tn(n, "1 order", "{n} orders")` for counts). The
-Albanian is in `src/i18n-sq.ts`, keyed by the English text. A missing entry
-shows English.
+Albanian is in `src/i18n-sq.ts`, keyed by the English text. A missing entry shows English.
 
 - The language follows the device until someone picks **Shqip / English** on
   the sign-in screen (remembered per device).
@@ -360,9 +359,11 @@ shows English.
   "6 tet 2026"), because not every web view ships Albanian locale data.
 - Activity-feed entries are stored in English by the server. `tMsg()` shows
   them in Albanian through `SQ_ACTIVITY` patterns.
-- `node scripts/i18n-check.mjs` lists every `t()` text without Albanian. Run it
-  after adding UI text. Lint forbids naming a local variable `t`, because it
-  would hide the translator.
+- Push notifications use the phone's language too (`TEXT` in `backend/src/push.ts`).
+- Orders pasted from WhatsApp or Viber are read in Albanian or English
+  (`order-parse.ts`).
+- `node scripts/i18n-check.mjs` lists every `t()` text without Albanian. Run it after adding UI text. Lint forbids naming a local variable
+  `t`, because it would hide the translator.
 - Kosovo specifics (VAT 18/8/0, NUI, EUR) live in `backend/src/countries.ts`.
 - Amounts use `eur()` / `eur0()` and times use `hm()` from `format.ts`. Never build `€` by
   hand. Price fields use `DecimalInput` (`shared.tsx`), which accepts "16,80".

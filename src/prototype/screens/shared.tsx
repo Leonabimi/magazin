@@ -6,7 +6,7 @@ import type { InputHTMLAttributes, ReactNode } from 'react'
 import { Icon } from '../ui.tsx'
 import { haptic } from '../../native.ts'
 import { useEscape } from '../use-escape.ts'
-import { lang, t } from '../../i18n.ts'
+import { decimalComma, t } from '../../i18n.ts'
 
 function PageHead({ title, sub, actions }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode }) {
   return (
@@ -147,7 +147,7 @@ function toDecimal(raw: string) {
  *  Kosovo often only have one), shows the language's separator, and hands
  *  back "16.80". */
 function DecimalInput({ value, onChange, ...rest }: { value: string | number; onChange: (v: string) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
-  const shown = lang === 'sq' ? String(value ?? '').replace('.', ',') : String(value ?? '');
+  const shown = decimalComma ? String(value ?? '').replace('.', ',') : String(value ?? '');
   return <input {...rest} type="text" inputMode="decimal" autoComplete="off" value={shown} onChange={e => onChange(toDecimal(e.target.value))} />;
 }
 

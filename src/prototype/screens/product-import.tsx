@@ -31,9 +31,10 @@ const COLUMNS = {
   volume: ['volume', 'size', 'vëllimi', 'volumi', 'madhësia', 'volumen', 'formato'],
 }
 // The template and the export use the column names of the current language.
-const TEMPLATE_HEAD = lang === 'sq'
-  ? ['kodi', 'emri', 'kategoria', 'çmimi', 'tvsh', 'kosto', 'stoku', 'minimumi', 'njësia', 'njësi për arkë', 'marka', 'barkodi', 'vëllimi']
-  : ['sku', 'name', 'category', 'price', 'vat', 'cost', 'stock', 'par', 'unit', 'units per case', 'brand', 'barcode', 'volume']
+const TEMPLATE_HEAD = {
+  sq: ['kodi', 'emri', 'kategoria', 'çmimi', 'tvsh', 'kosto', 'stoku', 'minimumi', 'njësia', 'njësi për arkë', 'marka', 'barkodi', 'vëllimi'],
+  en: ['sku', 'name', 'category', 'price', 'vat', 'cost', 'stock', 'par', 'unit', 'units per case', 'brand', 'barcode', 'volume'],
+}[lang]
 
 type Check = { applied: boolean; created: number; updated: number; errors: { row: number; message: string }[] }
 

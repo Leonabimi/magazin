@@ -132,7 +132,7 @@ export function registerDevice(userId: string, workspaceId: string, token: strin
     INSERT INTO push_devices (token, user_id, workspace_id, platform, lang) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT (token) DO UPDATE SET user_id = excluded.user_id, workspace_id = excluded.workspace_id,
       platform = excluded.platform, lang = excluded.lang, updated_at = datetime('now')
-  `).run(token, userId, workspaceId, platform, lang === 'sq' ? 'sq' : 'en')
+  `).run(token, userId, workspaceId, platform, Object.hasOwn(TEXT, lang) ? lang : 'en')
 }
 export const forgetDevice = (token: string, userId: string) =>
   db.prepare('DELETE FROM push_devices WHERE token = ? AND user_id = ?').run(token, userId)
@@ -154,8 +154,9 @@ const TEXT = {
     delivered: 'Porosia {code} u dorëzua', deliveredBody: 'Faleminderit! Fatura është te Faturat.',
   },
 }
+type Lang = keyof typeof TEXT
 type Key = keyof typeof TEXT.en
-const euro = (n: number, lang: 'en' | 'sq') => lang === 'sq'
+const euro = (n: number, lang: Lang) => lang !== 'en'
   ? `${n.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.')} €`
   : `€${n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`
 
@@ -174,7 +175,7 @@ const CLIENT_FOR: Record<string, { key: Key; body: Key; stage: string }> = {
   delivered: { key: 'delivered', body: 'deliveredBody', stage: 'delivered' },
 }
 
-interface Device { token: string; platform: Platform; lang: 'en' | 'sq'; user_id: string }
+interface Device { token: string; platform: Platform; lang: Lang; user_id: string }
 
 function recipients(o: OrderRow, kind: string, actorId: string | null): { device: Device; title: string; body: string }[] {
   const out: { device: Device; title: string; body: string }[] = []
@@ -210,6 +211,8 @@ function devicesOf(users: string[], workspaceId: string): Device[] {
   return db.prepare<unknown[], Device>(`
     SELECT token, platform, lang, user_id FROM push_devices WHERE workspace_id = ? AND user_id IN (${users.map(() => '?').join(',')})
   `).all(workspaceId, ...users).filter((d) => enabled(d.platform))
+    // A phone registered in a language the server no longer has reads English.
+    .map((d) => (Object.hasOwn(TEXT, d.lang) ? d : { ...d, lang: 'en' }))
 }
 
 /** Sends the notifications for one order event. Resolves with how many were delivered. */

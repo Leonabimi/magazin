@@ -399,9 +399,16 @@ img, svg, video { max-width: 100%; }
   /* The floating AI button would cover list content above the tab bar. */
   .ai:not(:has(.ai-pnl)) { display: none; }
   /* Segmented controls scroll sideways instead of wrapping their counts. */
-  .seg { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .seg { max-width: 100%; overflow-x: auto !important; flex-wrap: nowrap; scrollbar-width: none; }
   .seg::-webkit-scrollbar { display: none; }
   .seg > button { white-space: nowrap; flex-shrink: 0; }
+  /* Filter bars: the same for their segmented filters, and a select never
+     wider than the screen (Albanian labels run long). */
+  .fseg { max-width: 100%; overflow-x: auto !important; scrollbar-width: none; }
+  .fseg::-webkit-scrollbar { display: none; }
+  .fseg > button { white-space: nowrap; flex-shrink: 0; }
+  .fselect { max-width: 100%; min-width: 0; }
+  .fselect select { min-width: 0; flex: 1; text-overflow: ellipsis; }
 }
 
 /* The desktop "sidebar on the canvas" look makes the sidebar transparent;

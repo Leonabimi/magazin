@@ -10,10 +10,10 @@ import { eur, eur0, int, matches } from '../format.ts'
 import { standardVat, vatChoices } from '../country.ts'
 import { ExportProductsButton, ImportProductsModal } from './product-import.tsx'
 import { ReceiveStockDialog } from './scanner.tsx'
-import { lang, t, tn } from '../../i18n.ts'
+import { decimalComma, t, tn } from '../../i18n.ts'
 
 // Placeholder numbers with the language's decimal separator.
-const dec = (s: string) => lang === 'sq' ? s.replace('.', ',') : s
+const dec = (s: string) => decimalComma ? s.replace('.', ',') : s
 
 // Category glyphs (24×24 stroke paths). Unknown categories fall back to a box.
 const CAT_PATHS = {

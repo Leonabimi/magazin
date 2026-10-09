@@ -23,6 +23,13 @@ const shot = async (name) => {
   console.log('  shot', file)
 }
 const step = (s) => console.log(`\n▶ ${s}`)
+// A slow emulator sometimes shows an "isn't responding" dialog for its own
+// launcher; it takes the focus and swallows the back key. Close system
+// dialogs first so BACK reaches the app.
+const back = async () => {
+  await device.shell('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS')
+  await device.shell('input keyevent KEYCODE_BACK')
+}
 const failures = []
 const check = (cond, label) => { console.log(`  ${cond ? '✓' : '✗'} ${label}`); if (!cond) failures.push(label) }
 
@@ -67,7 +74,7 @@ try {
   await page.waitForTimeout(400)
   await shot('owner-drawer')
   // Hardware back closes the drawer (and must not leave the app).
-  await device.shell('input keyevent KEYCODE_BACK')
+  await back()
   await page.waitForTimeout(600)
   check(await page.locator('.nav-scrim').count() === 0, 'back button closed the menu drawer')
   await page.locator('.tab:has-text("Orders")').click()
@@ -80,7 +87,7 @@ try {
     await page.waitForTimeout(800)
     await shot('order-detail')
     step('hardware back closes the order')
-    await device.shell('input keyevent KEYCODE_BACK')
+    await back()
     await page.waitForTimeout(800)
     check(await page.locator('.od-drawer').count() === 0, 'back button closed the order sheet')
     check(await page.locator('.main').count() === 1, 'app still open after back')
@@ -98,7 +105,7 @@ try {
   }
   check(sharing, "Export opened Android's share sheet")
   await shot('owner-export-share')
-  await device.shell('input keyevent KEYCODE_BACK')
+  await back()
   await page.waitForTimeout(800)
 
   step('session survives an app restart')
@@ -163,7 +170,7 @@ try {
   }
   check(printing, "Android's print screen is showing (Save as PDF)")
   await shot('client-invoice-print')
-  await device.shell('input keyevent KEYCODE_BACK')
+  await back()
   await p.waitForTimeout(1000)
 
   step('the app in Albanian (shqip)')

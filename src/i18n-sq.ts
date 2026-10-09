@@ -1444,4 +1444,6 @@ export const SQ: Record<string, string> = {
   "Test receipts are for trying the flow. They are not reported to ATK and don't replace your fiscal device.": "Kuponët test janë për të provuar rrjedhën. Nuk raportohen në ATK dhe nuk e zëvendësojnë pajisjen tuaj fiskale.",
   "Could not cancel the receipt": "Kuponi nuk u anulua",
   "Save receipt settings": "Ruaj cilësimet e kuponëve",
+  "no change": "pa ndryshim",
+  "What your shops see and order from": "Çfarë shohin dhe porosisin dyqanet tuaja",
 }

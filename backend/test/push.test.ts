@@ -51,6 +51,10 @@ describe('push notifications', () => {
     expect((await api('POST', '/push/devices', { tok: client, body: { token: tokenFor('client'), platform: 'ios', lang: 'en' } })).status).toBe(200)
     expect((await api('POST', '/push/devices', { tok: client, body: { token: 'short', platform: 'ios' } })).status).toBe(400)
     expect((await api('POST', '/push/devices', { tok: client, body: { token: tokenFor('x'), platform: 'web' } })).status).toBe(400)
+    expect((await api('POST', '/push/devices', { tok: owner, body: { token: tokenFor('owner'), platform: 'android', lang: 'constructor' } })).status).toBe(200)
+    expect(db.prepare('SELECT lang FROM push_devices WHERE token = ?').get(tokenFor('owner'))).toEqual({ lang: 'en' }) // unknown languages read English
+    // A phone saved in a language the app no longer has (Serbian was removed) reads English too.
+    db.prepare("UPDATE push_devices SET lang = 'sr' WHERE token = ?").run(tokenFor('warehouse'))
     expect((await api('GET', '/me', { tok: client })).body.push).toBeInstanceOf(Array)
   })
 
