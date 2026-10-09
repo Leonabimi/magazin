@@ -154,6 +154,7 @@ open the site in Safari → Share → **Add to Home Screen**.
   | Invoiced | the warehouse |
   | Picked | the assigned driver (or every driver), and the shop: "on its way" |
   | Delivered | the shop |
+  | A promotion goes live (once; on its start date if later) | the shops of its tiers: "New deal: …" |
 
   Tapping a notification opens that order. Signing out, a password change or reset, or a deleted
   account stops the notifications on that phone. Code: `backend/src/push.ts` (server) and

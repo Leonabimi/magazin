@@ -9,6 +9,7 @@ import { db } from '../db.ts'
 import { uid, badRequest, notFound } from '../util.ts'
 import { requireAuth, requirePerm } from '../auth.ts'
 import { logActivity } from '../events.ts'
+import { promotionPush } from '../push.ts'
 import { countryOf } from '../countries.ts'
 import { localToday } from '../delivery.ts'
 import { promosFor, type Promo } from '../promotions.ts'
@@ -93,6 +94,7 @@ export default async function promotionRoutes(app: FastifyInstance) {
     const cols = Object.keys(set)
     db.prepare(`INSERT INTO promotions (id, workspace_id, ${cols.join(', ')}) VALUES (@id, @workspace_id, ${cols.map((c) => '@' + c).join(', ')})`)
       .run({ ...set, id, workspace_id: req.auth.workspaceId })
+    promotionPush(req.auth.workspaceId)
     logActivity(req.auth, { kind: 'promotion.created', message: `Promotion "${set.name}" created — ${set.discount_pct}% off from ${set.min_qty}`, ref: { type: 'promotion', id } })
     return { promotion: shape(db.prepare(`${SELECT} WHERE pr.id = ?`).get(id)!) }
   })
@@ -103,6 +105,7 @@ export default async function promotionRoutes(app: FastifyInstance) {
     const cols = Object.keys(set)
     if (cols.length) {
       db.prepare(`UPDATE promotions SET ${cols.map((c) => `${c} = @${c}`).join(', ')}, updated_at = datetime('now') WHERE id = @id`).run({ ...set, id: r.id })
+      promotionPush(req.auth.workspaceId)   // a paused one resumed, or its dates now include today
       logActivity(req.auth, { kind: 'promotion.updated', message: `Promotion "${r.name}" ${set.active === 0 ? 'paused' : set.active === 1 ? 'resumed' : 'changed'}`, ref: { type: 'promotion', id: r.id } })
     }
     return { promotion: shape(db.prepare(`${SELECT} WHERE pr.id = ?`).get(r.id)!) }

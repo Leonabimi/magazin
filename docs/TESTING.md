@@ -45,7 +45,7 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `account.test.ts` | deleting an account: the owner's removes the workspace; staff/shop logins are anonymised |
 | `passwords.test.ts` | Argon2id hashing, legacy bcrypt logins upgraded on sign-in |
 | `signup.test.ts` | closed sign-up on production servers |
-| `push.test.ts` | who gets notified for each pipeline step, in which language |
+| `push.test.ts` | who gets notified for each pipeline step, in which language; promotions announced once, by tier, on their start date |
 
 **Writing one.** Copy the `api()` / `login()` helpers from an existing file.
 Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
