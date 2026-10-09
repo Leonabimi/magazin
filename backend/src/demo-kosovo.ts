@@ -110,9 +110,16 @@ await call('PATCH', '/workspace', owner, {
 
 for (const s of STAFF) await call('POST', '/team', owner, { name: s.name, email: s.email, roleKey: s.role, phone: s.phone, password: PW })
 
+// Barcodes for scanning: EAN-13 in the 20–29 range GS1 keeps for in-store
+// codes, so they never collide with a real product's.
+const ean13 = (i: number) => {
+  const body = `20${String(1000000000 + i * 7919).slice(-10)}`
+  const sum = [...body].reduce((n, d, k) => n + Number(d) * (k % 2 ? 3 : 1), 0)
+  return body + ((10 - (sum % 10)) % 10)
+}
 const imported = await call('POST', '/products/import', owner, {
-  rows: PRODUCTS.map(([sku, name, category, salePrice, vatRate, costPrice, openingStock, parLevel, unit, unitsPerCase, brand, volume]) =>
-    ({ sku, name, category, salePrice, vatRate, costPrice, openingStock, parLevel, unit, unitsPerCase, brand, volume })),
+  rows: PRODUCTS.map(([sku, name, category, salePrice, vatRate, costPrice, openingStock, parLevel, unit, unitsPerCase, brand, volume], i) =>
+    ({ sku, name, category, salePrice, vatRate, costPrice, openingStock, parLevel, unit, unitsPerCase, brand, volume, barcode: ean13(i + 1) })),
 })
 if (!imported.applied) throw new Error(`product import failed: ${JSON.stringify(imported.errors)}`)
 
@@ -189,6 +196,12 @@ for (const inv of invoices) {
   const paidOn = new Date(Date.parse(inv.issue_date) + Math.min(age - 1, randomInt(3, 25)) * 86400_000)
   db.prepare('UPDATE payments SET received_on = ?, created_at = ? WHERE invoice_id = ?').run(sqlDate(paidOn), sqlTime(paidOn), inv.id)
 }
+
+// Volume discounts the shops see in their catalog (routes/promotions.ts).
+const bySku = (sku: string) => products.find((p) => p.sku === sku)!.id
+await call('POST', '/promotions', owner, { name: 'Birra Peja 10+', productId: bySku('BIR-001'), minQty: 10, discountPct: 8 })
+await call('POST', '/promotions', owner, { name: 'Ujë me shumicë', category: 'Water', minQty: 20, discountPct: 5 })
+await call('POST', '/promotions', owner, { name: 'Klientët Gold & Platinum', minQty: 1, discountPct: 2, tiers: ['Gold', 'Platinum'] })
 
 // Market Liria restocks every Monday and Thursday without asking (routes/standing.ts).
 const liria = shops[SHOPS.findIndex((x) => x.login === 'liria')]

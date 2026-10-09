@@ -111,6 +111,7 @@ in place.
 | `idempotency_keys` | replay of `POST /orders` | scoped to the workspace |
 | `push_devices` | phone push tokens | per user, with language |
 | `standing_orders` / `standing_order_runs` | repeat orders | runs: one row per delivery day handled |
+| `promotions` | volume discounts | product / category / all; `min_qty`, `discount_pct`, `tiers`, dates; order lines record `list_price`, `discount_pct`, `promotion_id` |
 
 ### 2.4 The order pipeline (the spine)
 
@@ -161,7 +162,19 @@ Every transition writes an `order_events` row and an `activity_log` row.
     `skipped` with a warning in the activity feed.
 - The order is an ordinary pending order, so the shop can still change it before the cut-off.
 
-### 2.7 Keeping apps current
+### 2.7 Promotions (`promotions.ts`, `routes/promotions.ts`)
+
+- `insertOrder()` and `PATCH /orders/:id` price each line with `bestPromo()`:
+  the biggest discount among active promotions that match the product (or its
+  category, or the whole catalog), the shop's tier, today's date in the
+  workspace time zone, and the line quantity. Promotions don't stack.
+- A line stores its `list_price`. When an order is changed, the discount is
+  worked out again from that list price for the new quantity.
+- The app's `src/prototype/promotions.ts` has the same code below its header (a test checks
+  it), so the catalog badge, the cart and New order show the price the server
+  will charge.
+
+### 2.8 Keeping apps current
 
 - **Live polling:** `GET /pulse` returns a short version stamp built from row counts
   and `updated_at` (`routes/misc.ts`). Open apps ask every 30 s (`src/prototype/live.ts`)
@@ -173,7 +186,7 @@ Every transition writes an `order_events` row and an `activity_log` row.
   in their phone's language (FCM / APNs). It is off unless the server has
   credentials (`docs/MOBILE.md`).
 
-### 2.8 Operations
+### 2.9 Operations
 
 - `backup.ts`: an online SQLite backup at start-up and every 24 h, keeping `BACKUP_KEEP` copies.
 - `create-owner.ts`, `reset-password.ts`, `demo-kosovo.ts`: run by hand (`npm run …`).
@@ -260,6 +273,7 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
 | `prototype/insights.ts` | shops that stopped ordering (silent for twice their usual gap between orders) |
 | `screens/route-plan.ts` | delivery route: city table + nearest-neighbour + OSRM road time + Google Maps links |
 | `screens/warehouse-layout.ts` | aisles from categories, bays from SKUs, serpentine pick walk |
+| `prototype/barcode.ts` | barcode reading: hardware scanners, camera (native `BarcodeDetector` or lazy zxing WebAssembly, needs CSP `'wasm-unsafe-eval'`), product lookup |
 | `prototype/csv.ts` | spreadsheet import (BOM, `;`/`,`/tab, quotes, accents in headers) |
 
 ---

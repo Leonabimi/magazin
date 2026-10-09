@@ -123,9 +123,9 @@ function handleDownloads() {
   })
 }
 
-/** Only what the app uses: notifications, clipboard, full screen. */
+/** Only what the app uses: notifications, clipboard, full screen, a webcam for barcodes. */
 function lockDownPermissions() {
-  const allowed = new Set(['notifications', 'clipboard-sanitized-write', 'fullscreen'])
+  const allowed = new Set(['notifications', 'clipboard-sanitized-write', 'fullscreen', 'media'])
   session.defaultSession.setPermissionRequestHandler((wc, perm, done) => done(allowed.has(perm) && isAppUrl(wc.getURL())))
 }
 

@@ -10,6 +10,9 @@ import { dayLabel, eur, fmtDate, hm, km } from '../format.ts'
 import { RouteMap } from './route-map.tsx'
 import { depotCity, fmtDuration, googleMapsStopUrl, orderStop, usePlannedRoute } from './route-plan.ts'
 import { walkOrder, warehouseLayout } from './warehouse-layout.ts'
+import { ScanDialog } from './scanner.tsx'
+import { findByCode, useScannerWedge } from '../barcode.ts'
+import { haptic } from '../../native.ts'
 import { standardVat } from '../country.ts'
 import { t, tn } from '../../i18n.ts'
 
@@ -200,7 +203,7 @@ function LinesTab({ order, products }) {
                 <td className="mono">{l.sku}</td>
                 <td>{l.name}</td>
                 <td style={{textAlign:"right"}} className="mono">{l.qty}</td>
-                <td style={{textAlign:"right"}} className="mono">{eur(l.price)}</td>
+                <td style={{textAlign:"right"}} className="mono">{l.discountPct ? <><s style={{ color: "var(--ink-3)" }}>{eur(l.listPrice)}</s> {eur(l.price)}<div className="cart-save">−{l.discountPct}%</div></> : eur(l.price)}</td>
                 <td style={{textAlign:"right"}} className="mono"><b>{eur(l.price * l.qty)}</b></td>
                 <td>{!p ? "—" : low ? <Pill kind="warn" dot>Low · {p.stock}</Pill> : <Pill kind="ok" dot>{p.stock}</Pill>}</td>
               </tr>
@@ -215,25 +218,54 @@ function LinesTab({ order, products }) {
 function PickTab({ order, products }) {
   const { bySku } = warehouseLayout(products);
   const lines = walkOrder<PickLine>(order.lines, bySku);
-  const [done, setDone] = React.useState(() => new Set());
-  const toggle = (sku) => setDone(prev => { const n = new Set(prev); if (n.has(sku)) n.delete(sku); else n.add(sku); return n; });
+  // Units picked per SKU: ticking a line takes all of it; each scan takes one.
+  const [picked, setPicked] = React.useState<Map<string, number>>(() => new Map());
+  const [scanOpen, setScanOpen] = React.useState(false);
+  const [last, setLast] = React.useState<{ kind: "ok" | "warn"; text: string } | null>(null);
+  const qtyOf = (sku) => order.lines.find(l => l.sku === sku)?.qty || 0;
+  const toggle = (sku) => setPicked(prev => { const n = new Map(prev); if ((n.get(sku) || 0) >= qtyOf(sku)) n.delete(sku); else n.set(sku, qtyOf(sku)); return n; });
+  const scan = (code) => {
+    const p = findByCode<{ sku: string; name: string; barcode?: string }>(products, code);
+    const line = p && order.lines.find(l => l.sku === p.sku);
+    if (!line) { haptic("warn"); setLast({ kind: "warn", text: p ? t("{name} is not in this order", { name: p.name }) : t("Unknown code {code}", { code }) }); return; }
+    const have = picked.get(line.sku) || 0;
+    if (have >= line.qty) { haptic("warn"); setLast({ kind: "warn", text: t("{name}: all {n} already picked", { name: line.name, n: line.qty }) }); return; }
+    haptic(have + 1 === line.qty ? "ok" : "tap");
+    setPicked(prev => new Map(prev).set(line.sku, have + 1));
+    setLast({ kind: "ok", text: t("{name}: {have} of {n}", { name: line.name, have: have + 1, n: line.qty }) });
+  };
+  useScannerWedge(scan, !scanOpen);
+  const doneLines = order.lines.filter(l => (picked.get(l.sku) || 0) >= l.qty).length;
   return (
     <div className="pick-list">
-      <div className="fmeta" style={{ marginBottom: 8 }}><span>{done.size} of {order.lines.length} lines picked · {order.items} units · sorted in walking order</span></div>
+      <div className="pick-hd">
+        <span className="fmeta" style={{ margin: 0 }}>{t("{done} of {n} lines picked · {units} units · sorted in walking order", { done: doneLines, n: order.lines.length, units: order.items })}</span>
+        <button type="button" className="btn btn-sm" onClick={() => setScanOpen(true)}><Icon name="scan" size={12} />{t("Scan to pick")}</button>
+      </div>
+      {last && <div className={`pick-last ${last.kind}`} role="status"><Icon name={last.kind === "ok" ? "check" : "alert"} size={12} />{last.text}</div>}
+      {doneLines === order.lines.length && <div className="pick-last ok" role="status"><Icon name="check" size={12} />{t("Everything is picked — mark the order picked.")}</div>}
       {lines.map(l => {
         const p = products.find(x => x.sku === l.sku);
+        const have = picked.get(l.sku) || 0;
+        const full = have >= l.qty;
         return (
-          <label key={l.sku} className="pick-row" data-done={done.has(l.sku) || undefined}>
-            <input type="checkbox" checked={done.has(l.sku)} onChange={() => toggle(l.sku)} />
+          <label key={l.sku} className="pick-row" data-done={full || undefined}>
+            <input type="checkbox" checked={full} onChange={() => toggle(l.sku)} />
             <span className="pick-bay mono">{l.slot?.code || "—"}</span>
             <div style={{ flex: 1 }}>
               <div style={{ fontWeight: 500, fontSize: 13.5 }}>{l.name}</div>
               <div className="mono" style={{ fontSize: 11.5, color: "var(--ink-3)" }}>{l.sku}{p ? ` · ${t("{n} on hand", { n: p.stock })}` : ""}{p?.unitsPerCase > 1 ? ` · ${t("{n}/case", { n: p.unitsPerCase })}` : ""}</div>
             </div>
-            <span className="mono" style={{ fontWeight: 650, fontSize: 15 }}>×{l.qty}</span>
+            <span className="mono" style={{ fontWeight: 650, fontSize: 15 }}>{have > 0 && !full ? `${have}/` : ""}×{l.qty}</span>
           </label>
         );
       })}
+      {scanOpen && (
+        <ScanDialog title={t("Scan to pick")} sub={order.id} onCode={scan} onClose={() => setScanOpen(false)}>
+          {last && <div className={`pick-last ${last.kind}`} role="status"><Icon name={last.kind === "ok" ? "check" : "alert"} size={12} />{last.text}</div>}
+          <div className="fmeta" style={{ margin: 0 }}>{t("{done} of {n} lines picked", { done: doneLines, n: order.lines.length })}</div>
+        </ScanDialog>
+      )}
     </div>
   );
 }

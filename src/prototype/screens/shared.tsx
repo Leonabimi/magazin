@@ -1,6 +1,7 @@
 // screens/shared.tsx — reusable bits for the new flow
 
 import { useRef } from 'react'
+import { createPortal } from 'react-dom'
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import { Icon } from '../ui.tsx'
 import { haptic } from '../../native.ts'
@@ -32,10 +33,13 @@ function EmptyState({ icon, title, body, cta, onCta }: EmptyStateProps) {
   );
 }
 
+// Rendered into <body> (a portal): an ancestor with a transform, filter or
+// animation would otherwise trap the fixed backdrop inside itself (the scan
+// dialog opened inside the shop catalog's toolbar did).
 function Modal({ title, sub, onClose, children }: { title: ReactNode; sub?: ReactNode; onClose: () => void; children?: ReactNode }) {
   const bg = useRef<HTMLDivElement>(null);
   useEscape(bg, onClose);
-  return (
+  return createPortal(
     <div className="modal-bg" ref={bg} onClick={onClose}>
       <div className="modal" onClick={e => e.stopPropagation()}>
         <div className="modal-hd">
@@ -47,7 +51,8 @@ function Modal({ title, sub, onClose, children }: { title: ReactNode; sub?: Reac
         </div>
         <div className="modal-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

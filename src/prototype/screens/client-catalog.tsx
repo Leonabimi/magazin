@@ -3,7 +3,10 @@
 import * as React from 'react'
 import { Icon } from '../ui.tsx'
 import { CatIcon } from './products.tsx'
-import { eur, matches, productArt } from '../format.ts'
+import { eur, matches, productArt, promoLabel } from '../format.ts'
+import { promosFor } from '../promotions.ts'
+import { findByCode } from '../barcode.ts'
+import { ScanDialog } from './scanner.tsx'
 import { t, tn } from '../../i18n.ts'
 
 const CAT_ICONS = {
@@ -18,7 +21,19 @@ const CAT_ICONS = {
   "Default": "pkg",
 };
 
-function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
+function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos = [] }) {
+  const today = new Date().toISOString().slice(0, 10);
+  // The best deal on each product for this shop, shown as a badge.
+  // Walk the shelves and scan what is running low: each scan adds one to the cart.
+  const [scanOpen, setScanOpen] = React.useState(false);
+  const [scanned, setScanned] = React.useState<{ ok: boolean; text: string } | null>(null);
+  const onScan = (code) => {
+    const p = findByCode<{ sku: string; name: string; barcode?: string }>(products, code);
+    if (!p) { setScanned({ ok: false, text: t("No product with the code {code}", { code }) }); return; }
+    addToCart(p.sku, 1);
+    setScanned({ ok: true, text: t("{name} — added to the cart", { name: p.name }) });
+  };
+  const dealOf = (p) => promosFor(promos, { productId: p.id, category: p.cat }, { tier: biz?.tier, date: today }).sort((a, b) => b.discountPct - a.discountPct)[0];
   const [q, setQ] = React.useState("");
   const [cat, setCat] = React.useState("All");
   const [sort, setSort] = React.useState("popular");
@@ -51,6 +66,12 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
           <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("Search products, SKUs, brands…")} />
           {q && <button className="cat-search-clear" onClick={() => setQ("")}><Icon name="x" size={11} /></button>}
         </div>
+        <button type="button" className="btn cat-scan" onClick={() => { setScanned(null); setScanOpen(true); }} aria-label={t("Scan barcodes")}><Icon name="scan" size={14} /><span>{t("Scan")}</span></button>
+        {scanOpen && (
+          <ScanDialog title={t("Scan to order")} sub={t("Each scan adds one to your cart")} onCode={onScan} onClose={() => setScanOpen(false)}>
+            {scanned && <div className={`pick-last ${scanned.ok ? "ok" : "warn"}`} role="status"><Icon name={scanned.ok ? "check" : "alert"} size={12} />{scanned.text}</div>}
+          </ScanDialog>
+        )}
         <div className="cat-toolbar-right">
           <div className="cat-filter-chips">
             <button className={`cat-chip ${showFilters.inStock ? "on" : ""}`} onClick={() => setShowFilters(f => ({ ...f, inStock: !f.inStock }))}>
@@ -105,6 +126,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct }) {
                     <Icon name="heart" size={13} />
                   </button>
                   {!p.image && <div className="cat-card-glyph"><CatIcon cat={p.cat} size={56} /></div>}
+                  {dealOf(p) && <span className="promo-badge cat-card-promo">{promoLabel(dealOf(p))}</span>}
                   {inCart && <div className="cat-card-incart"><Icon name="check" size={10} />{t("{n} in cart", { n: inCart.qty })}</div>}
                   <div className="cat-card-overlay">
                     <span>{t("View details")}</span>

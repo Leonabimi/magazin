@@ -28,10 +28,10 @@ export async function printInvoice(invoiceId: string, supplier: string) {
   const party = (...rows: (string | null | undefined)[]) => rows.filter(Boolean).map(r => `<div class="muted">${esc(r)}</div>`).join('')
   // Prices are stored with VAT. A VAT invoice shows the net unit price, and the
   // taxable base and VAT for each rate (Kosovo: 18% / 8% / 0%).
-  type Line = { description: string; sku: string; qty: number; unit_price: number; vat_rate: number; line_total: number }
+  type Line = { description: string; sku: string; qty: number; unit_price: number; vat_rate: number; line_total: number; discount_pct?: number }
   const net = (gross: number, rate: number) => gross / (1 + rate / 100)
   const rows = lines.map((l: Line) =>
-    `<tr><td>${esc(l.description)}<small>${esc(l.sku)}</small></td><td class="n">${l.qty}</td><td class="n">${money(net(l.unit_price, l.vat_rate))}</td><td class="n">${l.vat_rate}%</td><td class="n">${money(l.line_total)}</td></tr>`).join('')
+    `<tr><td>${esc(l.description)}<small>${esc(l.sku)}${Number(l.discount_pct) > 0 ? ` · ${esc(t('volume discount {pct}%', { pct: l.discount_pct! }))}` : ''}</small></td><td class="n">${l.qty}</td><td class="n">${money(net(l.unit_price, l.vat_rate))}</td><td class="n">${l.vat_rate}%</td><td class="n">${money(l.line_total)}</td></tr>`).join('')
   const byRate = new Map<number, number>()
   lines.forEach((l: Line) => byRate.set(l.vat_rate, (byRate.get(l.vat_rate) || 0) + Number(l.line_total)))
   const single = byRate.size === 1 ? [...byRate.keys()][0] : null

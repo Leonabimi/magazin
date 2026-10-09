@@ -14,10 +14,12 @@ import { printInvoice } from '../invoice-print.ts'
 import { BrandMark, MobileBar, NavScrim, TabBar } from './shared.tsx'
 import { DeliveryDay } from './order-cards.tsx'
 import { RepeatPicker, StandingOrdersList } from './standing.tsx'
+import { bestPromo, discounted, nextPromo } from '../promotions.ts'
+import type { Promotion } from '../../api.ts'
 import { lazyScreen } from '../lazy.ts'
 
 const NewOrderModal = lazyScreen(() => import('./new-order.tsx'), 'NewOrderModal')
-import { dayLabel, eur, eur0, fmtDate, hm, weekdayNames as weekdays } from '../format.ts'
+import { dayLabel, eur, eur0, fmtDate, hm, promoLabel, weekdayNames as weekdays } from '../format.ts'
 import { t, tn } from '../../i18n.ts'
 import { useOrderFromPush } from '../../native-push.ts'
 
@@ -55,6 +57,11 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
     api.workspace().then(w => { if (alive) setSched({ dates: w.deliveryDates || [], minOrder: Number(w.minOrder) || 0, cutoff: w.orderCutoff || "", days: w.deliveryDays || [] }); }).catch(() => {});
     return () => { alive = false; };
   }, [live, cartOpen]);
+  // Volume discounts that apply to this shop (the server prices the order the same way).
+  const [promos, setPromos] = React.useState<Promotion[]>([]);
+  React.useEffect(() => { if (live) api.promotions().then(setPromos).catch(() => {}); }, [live]);
+  const promoCtx = { tier: biz?.tier, date: (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })() };
+  const linePrice = (p, qty) => { const pr = p ? bestPromo(promos, { productId: p.id, category: p.cat, qty }, promoCtx) : null; return { unit: p ? (pr ? discounted(p.price, pr.discountPct) : p.price) : 0, promo: pr }; };
   const chosenDate = sched && deliveryDate && sched.dates.includes(deliveryDate) ? deliveryDate : sched?.dates[0] || null;
   const placingRef = React.useRef(false);   // synchronous double-submit guard
   const idemKeyRef = React.useRef(null);     // stable across retries of one checkout
@@ -97,7 +104,8 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   };
 
   const updateQty = (sku, qty) => setCart(c => qty <= 0 ? c.filter(x => x.sku !== sku) : c.map(x => x.sku === sku ? { ...x, qty } : x));
-  const cartTotal = cart.reduce((s, l) => { const p = products.find(p => p.sku === l.sku); return s + (p ? p.price * l.qty : 0); }, 0);
+  const cartTotal = cart.reduce((s, l) => { const p = products.find(p => p.sku === l.sku); return s + linePrice(p, l.qty).unit * l.qty; }, 0);
+  const cartSavings = cart.reduce((s, l) => { const p = products.find(p => p.sku === l.sku); return s + (p ? (p.price - linePrice(p, l.qty).unit) * l.qty : 0); }, 0);
   const cartCount = cart.reduce((s, l) => s + l.qty, 0);
   const shortOfMin = sched && sched.minOrder > 0 ? Math.max(0, Math.round((sched.minOrder - cartTotal) * 100) / 100) : 0;
 
@@ -230,7 +238,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
       <main className="port-main port-main-hubfit">
         <MobileBar title={NAV.find(n => n.id === route)?.label} onMenu={() => setNavOpen(true)} right={<button type="button" className="iconbtn mbar-cart" onClick={() => setCartOpen(true)} aria-label={t("Cart, {n} items", { n: cartCount })}><Icon name="cart" size={16} />{cartCount > 0 && <span className="port-badge">{cartCount}</span>}</button>} />
         {route === "dashboard" && <ClientDashboard biz={biz} products={products} orders={orders} addToCart={addToCart} cart={cart} onNavigate={setRoute} onOpenProduct={setOpenProduct} />}
-        {route === "catalog" && <ClientCatalog products={products} addToCart={addToCart} cart={cart} biz={biz} onOpenProduct={setOpenProduct} />}
+        {route === "catalog" && <ClientCatalog products={products} addToCart={addToCart} cart={cart} biz={biz} onOpenProduct={setOpenProduct} promos={promos} />}
         {route === "orders" && <MyOrdersView orders={myOrders} onOpen={setOpenOrder} standing={live ? <StandingOrdersList key={standingKey} /> : null} />}
         {route === "tracking" && <TrackingView orders={active} onOpen={setOpenOrder} />}
         {route === "invoices" && <ClientInvoicesView biz={biz} supplier={user.company} />}
@@ -246,12 +254,19 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
                 <div style={{ padding: "32px 16px", textAlign: "center", color: "var(--ink-3)" }}><Icon name="cart" size={28} /><div style={{ marginTop: 8, fontSize: 13 }}>{t("Your cart is empty.")}</div></div>
               ) : cart.map(l => {
                 const p = products.find(x => x.sku === l.sku);
+                const { unit, promo } = linePrice(p, l.qty);
+                const next = p ? nextPromo(promos, { productId: p.id, category: p.cat, qty: l.qty }, promoCtx) : null;
                 return (
                   <div key={l.sku} className="cp-cart-row">
                     <div className="cp-cart-sw" style={{ background: `linear-gradient(135deg, ${biz.color}, color-mix(in srgb, ${biz.color} 40%, #000))` }}>{p?.cat?.[0] || "·"}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 500, fontSize: 13 }}>{p?.name}</div><div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{l.sku} · {eur(p?.price)}/u</div></div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 500, fontSize: 13 }}>{p?.name}</div>
+                      <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{l.sku} · {promo ? <><s>{eur(p?.price)}</s> {eur(unit)}</> : eur(p?.price)}/u</div>
+                      {promo && <div className="cart-save">{t("{rule} · you save {amount}", { rule: promoLabel(promo), amount: eur((p.price - unit) * l.qty) })}</div>}
+                      {next && <button type="button" className="linkbtn cart-next" onClick={() => updateQty(l.sku, l.qty + next.more)}>{t("Add {n} more for −{pct}%", { n: next.more, pct: next.promo.discountPct })}</button>}
+                    </div>
                     <div className="qty"><button onClick={() => updateQty(l.sku, l.qty - 1)}>−</button><span>{l.qty}</span><button onClick={() => updateQty(l.sku, l.qty + 1)}>+</button></div>
-                    <div className="mono" style={{ width: 70, textAlign: "right", fontWeight: 600 }}>{eur(p?.price * l.qty)}</div>
+                    <div className="mono" style={{ width: 70, textAlign: "right", fontWeight: 600 }}>{eur(unit * l.qty)}</div>
                   </div>
                 );
               })}
@@ -283,7 +298,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
             </div>
             <div className="cp-cart-foot">
               <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{eur0(biz.limit||0)}</div></div>
-              <div><div className="lbl">{t("Order total")}</div><div className="val mono">{eur(cartTotal)}</div></div>
+              <div><div className="lbl">{t("Order total")}</div><div className="val mono">{eur(cartTotal)}</div>{cartSavings > 0.004 && <div className="cart-save">{t("You save {amount}", { amount: eur(cartSavings) })}</div>}</div>
               <button className="btn-accent btn btn-lg" disabled={cart.length === 0 || placing || shortOfMin > 0} onClick={placeOrder}><Icon name="check" size={13} />{placing ? t("Placing…") : t("Place order")}</button>
             </div>
           </div>

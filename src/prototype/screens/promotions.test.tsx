@@ -1,0 +1,59 @@
+// @vitest-environment jsdom
+// promotions.test.tsx — the Owner's Promotions screen: the list, pause, and
+// creating one with exactly what the server needs.
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import api from '../../api.ts'
+import type { Product, Promotion } from '../../api.ts'
+import { PromotionsScreen } from './promotions.tsx'
+
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+const products = [
+  { id: 'p1', sku: 'BIR-001', name: 'Birra Peja 0.5L × 20', cat: 'Beer', price: 14.4 },
+  { id: 'p2', sku: 'UJE-001', name: 'Ujë Rugove 0.5L × 12', cat: 'Water', price: 3.6 },
+] as Product[]
+const peja: Promotion = { id: 'x1', name: 'Peja 10+', productId: 'p1', productName: 'Birra Peja 0.5L × 20', category: null, minQty: 10, discountPct: 8, tiers: [], startsOn: null, endsOn: null, active: true }
+
+describe('Promotions screen', () => {
+  test('lists promotions with their rule and target; pause calls the API', async () => {
+    vi.spyOn(api, 'promotions').mockResolvedValue([peja, { ...peja, id: 'x2', name: 'Gold', productId: null, productName: null, minQty: 1, discountPct: 2, tiers: ['Gold'] }])
+    const update = vi.spyOn(api, 'updatePromotion').mockResolvedValue({ ...peja, active: false })
+    render(<PromotionsScreen products={products} live />)
+    expect(await screen.findByText('10+ → −8%')).toBeTruthy()
+    expect(screen.getByText('−2%')).toBeTruthy()
+    expect(screen.getByText(/Whole catalog · Gold/)).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Pause' })[0])
+    await waitFor(() => expect(update).toHaveBeenCalledWith('x1', { active: false }))
+  })
+
+  test('creates a category promotion for two tiers, with a live price example', async () => {
+    vi.spyOn(api, 'promotions').mockResolvedValue([])
+    const create = vi.spyOn(api, 'createPromotion').mockResolvedValue(peja)
+    render(<PromotionsScreen products={products} live />)
+    fireEvent.click((await screen.findAllByRole('button', { name: 'New promotion' }))[0])
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Water 20+' } })
+    fireEvent.click(screen.getByRole('button', { name: 'A category' }))
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Water' } })
+    fireEvent.change(screen.getByLabelText('From quantity'), { target: { value: '20' } })
+    fireEvent.change(screen.getByLabelText('Discount (%)'), { target: { value: '5,5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Gold' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Platinum' }))
+    expect(screen.getByText(/Ujë Rugove 0.5L × 12: €3.60 → €3.40 from 20 units/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith({
+      name: 'Water 20+', productId: null, category: 'Water', minQty: 20, discountPct: 5.5, tiers: ['Gold', 'Platinum'], startsOn: null, endsOn: null,
+    }))
+  })
+
+  test('a product promotion cannot be saved until the product is picked', async () => {
+    vi.spyOn(api, 'promotions').mockResolvedValue([])
+    render(<PromotionsScreen products={products} live />)
+    fireEvent.click((await screen.findAllByRole('button', { name: 'New promotion' }))[0])
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'x' } })
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Product'), { target: { value: 'p1' } })
+    expect(save.disabled).toBe(false)
+  })
+})

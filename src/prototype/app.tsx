@@ -40,6 +40,7 @@ const InvoicesScreen = lazyScreen(() => import('./screens/invoices.tsx'), 'Invoi
 const PermissionsScreen = lazyScreen(() => import('./screens/permissions.tsx'), 'PermissionsScreen')
 const ProductsScreen = lazyScreen(() => import('./screens/products.tsx'), 'ProductsScreen')
 const NewOrderModal = lazyScreen(() => import('./screens/new-order.tsx'), 'NewOrderModal')
+const PromotionsScreen = lazyScreen(() => import('./screens/promotions.tsx'), 'PromotionsScreen')
 const AuditLogScreen = lazyScreen(() => import('./screens/audit.tsx'), 'AuditLogScreen')
 const WorkspaceSettingsScreen = lazyScreen(() => import('./screens/settings.tsx'), 'WorkspaceSettingsScreen')
 const OWNER_SCREENS = [AnalyticsScreen, BusinessesScreen, DeliveriesScreen, EmployeesScreen, InvoicesScreen, PermissionsScreen, ProductsScreen, AuditLogScreen, WorkspaceSettingsScreen]
@@ -323,6 +324,7 @@ function App() {
     { id: "employees", label: tr("Team"),       icon: "users", badge: employees.length || null },
     { id: "inventory", label: tr("Products"),   icon: "boxes", badge: products.length || null },
     { id: "orders",    label: tr("Orders"),     icon: "cart", badge: orders.length || null },
+    { id: "promotions", label: tr("Promotions"), icon: "tag" },
     { id: "deliveries",label: tr("Dispatch"),   icon: "truck" },
     { id: "invoices",  label: tr("Invoices"),   icon: "invoice" },
     { id: "analytics", label: tr("Analytics"),  icon: "chart" },
@@ -405,6 +407,7 @@ function App() {
           {route === "dashboard"  && <OwnerDashboard isLive={live} user={user} businesses={businesses} employees={employees} products={products} orders={orders} invoices={invoices} onNav={setRoute} />}
           {route === "businesses" && <BusinessesScreen businesses={businesses} setBusinesses={setBusinesses} />}
           {route === "employees"  && <EmployeesScreen employees={employees} setEmployees={setEmployees} />}
+          {route === "promotions" && <PromotionsScreen products={products} live={live} />}
           {route === "inventory"  && <ProductsScreen products={products} setProducts={setProducts} open={addProdOpen} setOpen={setAddProdOpen} />}
           {route === "orders"     && <SupplierOrdersScreen orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} invoices={invoices} />}
           {route === "deliveries" && <DeliveriesScreen orders={orders} setOrders={setOrders} employees={employees} businesses={businesses} />}

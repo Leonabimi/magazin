@@ -73,6 +73,10 @@ export function dayLabel(v: DateLike, now: Date = new Date()): string {
 /** ISO weekdays (1 = Monday) as short names: [1, 4] → "Mon, Thu" / "Hën, Enj". */
 export const weekdayNames = (days: number[]) => days.map(d => t(['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d] || '')).join(', ')
 
+/** A volume discount as a badge: "10+ → −8%", or "−3%" when it starts at one unit. */
+export const promoLabel = (p: { minQty: number; discountPct: number }) =>
+  `${p.minQty > 1 ? `${p.minQty}+ → ` : ''}−${lang === 'sq' ? String(p.discountPct).replace('.', ',') : p.discountPct}%`
+
 const MONTHS_LONG = lang === 'sq'
   ? ['janar', 'shkurt', 'mars', 'prill', 'maj', 'qershor', 'korrik', 'gusht', 'shtator', 'tetor', 'nëntor', 'dhjetor']
   : ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
