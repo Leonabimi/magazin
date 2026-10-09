@@ -190,6 +190,13 @@ for (const inv of invoices) {
   db.prepare('UPDATE payments SET received_on = ?, created_at = ? WHERE invoice_id = ?').run(sqlDate(paidOn), sqlTime(paidOn), inv.id)
 }
 
+// Market Liria restocks every Monday and Thursday without asking (routes/standing.ts).
+const liria = shops[SHOPS.findIndex((x) => x.login === 'liria')]
+await call('POST', '/standing-orders', liria.token, {
+  days: [1, 4], notes: 'Porosia e zakonshme e javës',
+  lines: favourites(0).filter((p) => ['Beer', 'Water', 'Soft drinks'].includes(p.category)).slice(0, 4).map((p) => ({ productId: p.id, qty: 4 })),
+})
+
 await app.close()
 console.log(`Done: ${STAFF.length} staff, ${SHOPS.length} shops, ${PRODUCTS.length} products, ${n} orders.\n`)
 printLogins()

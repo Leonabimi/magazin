@@ -38,6 +38,7 @@ export function migrate() {
   addColumn('workspaces', 'order_cutoff', "TEXT NOT NULL DEFAULT '16:00'")
   addColumn('workspaces', 'min_order', 'REAL NOT NULL DEFAULT 0')
   addColumn('orders', 'delivery_date', 'TEXT')
+  addColumn('orders', 'standing_order_id', 'TEXT')
   return db
 }
 

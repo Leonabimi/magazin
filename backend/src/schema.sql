@@ -149,6 +149,7 @@ CREATE TABLE IF NOT EXISTS orders (
   cancelled_by   TEXT REFERENCES users(id),  cancelled_at TEXT,
   cancel_reason  TEXT,
   delivery_date  TEXT,          -- YYYY-MM-DD the shop expects it (delivery.ts)
+  standing_order_id TEXT,       -- set when a standing order created it (routes/standing.ts)
   UNIQUE (workspace_id, code)
 );
 CREATE INDEX IF NOT EXISTS idx_ord_ws ON orders (workspace_id, stage, placed_at);
@@ -259,3 +260,31 @@ CREATE TABLE IF NOT EXISTS push_devices (
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_push_user ON push_devices (workspace_id, user_id);
+
+-- Standing orders: "every Monday and Thursday, these lines" (routes/standing.ts).
+-- The runner places a pending order when the next delivery day is one of
+-- `days`, so the shop can still change it before the cut-off.
+CREATE TABLE IF NOT EXISTS standing_orders (
+  id           TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  business_id  TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  days         TEXT NOT NULL,              -- ISO weekdays of delivery, "1,4"
+  lines        TEXT NOT NULL,              -- JSON [{ "productId": "…", "qty": 3 }]
+  notes        TEXT,
+  active       INTEGER NOT NULL DEFAULT 1,
+  created_by   TEXT REFERENCES users(id),
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_standing_ws ON standing_orders (workspace_id, active);
+
+-- One row per delivery day a standing order was handled for, so it runs once.
+CREATE TABLE IF NOT EXISTS standing_order_runs (
+  standing_order_id TEXT NOT NULL REFERENCES standing_orders(id) ON DELETE CASCADE,
+  delivery_date     TEXT NOT NULL,
+  order_id          TEXT REFERENCES orders(id) ON DELETE SET NULL,
+  status            TEXT NOT NULL CHECK (status IN ('placed','partial','skipped')),
+  detail            TEXT,
+  at                TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (standing_order_id, delivery_date)
+);

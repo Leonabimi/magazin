@@ -1,6 +1,7 @@
 // screens/client-portal.jsx — sidebar layout with Products / Orders / Invoices / Tracking
 
 import * as React from 'react'
+import { useScrollTopOn } from '../use-scroll-top.ts'
 import api from '../../api.ts'
 import { STAGES } from '../data.tsx'
 import { ClientCatalog, ProductDrawer } from './client-catalog.tsx'
@@ -12,10 +13,11 @@ import { mzApp, toast as notify } from '../runtime.ts'
 import { printInvoice } from '../invoice-print.ts'
 import { BrandMark, MobileBar, NavScrim, TabBar } from './shared.tsx'
 import { DeliveryDay } from './order-cards.tsx'
+import { RepeatPicker, StandingOrdersList } from './standing.tsx'
 import { lazyScreen } from '../lazy.ts'
 
 const NewOrderModal = lazyScreen(() => import('./new-order.tsx'), 'NewOrderModal')
-import { dayLabel, eur, eur0, fmtDate, hm } from '../format.ts'
+import { dayLabel, eur, eur0, fmtDate, hm, weekdayNames as weekdays } from '../format.ts'
 import { t, tn } from '../../i18n.ts'
 import { useOrderFromPush } from '../../native-push.ts'
 
@@ -25,6 +27,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   const [pwOpen, setPwOpen] = React.useState(false);
   const [delOpen, setDelOpen] = React.useState(false);
   const [route, setRoute] = React.useState("dashboard");
+  useScrollTopOn(route);
   // The cart and note survive the phone closing the app in the background.
   const cartKey = `mz_cart_${biz?.id}`;
   const [cart, setCart] = React.useState(() => { try { return JSON.parse(localStorage.getItem(cartKey) || "{}").lines || []; } catch { return []; } });
@@ -41,13 +44,15 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   const [placing, setPlacing] = React.useState(false);
   // The supplier's delivery schedule: which days an order can arrive, and the
   // minimum order (Workspace settings → Deliveries; backend/src/delivery.ts).
-  const [sched, setSched] = React.useState<{ dates: string[]; minOrder: number; cutoff: string } | null>(null);
+  const [sched, setSched] = React.useState<{ dates: string[]; minOrder: number; cutoff: string; days: number[] } | null>(null);
+  const [repeat, setRepeat] = React.useState<number[]>([]);
+  const [standingKey, setStandingKey] = React.useState(0);
   const [deliveryDate, setDeliveryDate] = React.useState<string | null>(null);
   const live = !!mzApp.current?.live;
   React.useEffect(() => {
     if (!live || !cartOpen) return;
     let alive = true;
-    api.workspace().then(w => { if (alive) setSched({ dates: w.deliveryDates || [], minOrder: Number(w.minOrder) || 0, cutoff: w.orderCutoff || "" }); }).catch(() => {});
+    api.workspace().then(w => { if (alive) setSched({ dates: w.deliveryDates || [], minOrder: Number(w.minOrder) || 0, cutoff: w.orderCutoff || "", days: w.deliveryDays || [] }); }).catch(() => {});
     return () => { alive = false; };
   }, [live, cartOpen]);
   const chosenDate = sched && deliveryDate && sched.dates.includes(deliveryDate) ? deliveryDate : sched?.dates[0] || null;
@@ -124,16 +129,22 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         }
         const r = await api.placeOrder(biz.id, apiLines, idemKeyRef.current, note.trim(), { deliveryDate: chosenDate || undefined });
         idemKeyRef.current = null;
+        // "Repeat every…": the same lines become a standing order for the following weeks.
+        let repeatMsg = "";
+        if (repeat.length) {
+          try { await api.createStanding({ days: repeat, lines: apiLines, notes: note.trim() || undefined }); repeatMsg = ` · ${t("repeats every {days}", { days: weekdays(repeat) })}`; setStandingKey(k => k + 1); setRepeat([]); }
+          catch (ex) { notify(t("The order was placed, but the repeat couldn't be saved: {reason}", { reason: t(ex.message || "error") }), { kind: "warn" }); }
+        }
         await mzApp.current.reload();
         setCart([]); setNote(""); setCartOpen(false); setRoute("orders");
         const when = r.order?.delivery_date ? dayLabel(r.order.delivery_date) : "";
-        setToast(when ? t("Order {code} placed — delivery {when}", { code: r.order?.code || "", when }) : t("Order {code} placed — stock reserved", { code: r.order?.code || "" })); setTimeout(() => setToast(null), 2600);
+        setToast((when ? t("Order {code} placed — delivery {when}", { code: r.order?.code || "", when }) : t("Order {code} placed — stock reserved", { code: r.order?.code || "" })) + repeatMsg); setTimeout(() => setToast(null), 3200);
       } catch (ex) {
         if (ex.code === "STOCK_SHORTAGE") { setToast(t("Some items are out of stock — adjust your cart.")); idemKeyRef.current = null; }
         else if (ex.code === "BELOW_MINIMUM" || ex.code === "DELIVERY_DATE") {
           // The supplier changed the schedule since the cart opened: show the new one.
           idemKeyRef.current = null;
-          api.workspace().then(w => setSched({ dates: w.deliveryDates || [], minOrder: Number(w.minOrder) || 0, cutoff: w.orderCutoff || "" })).catch(() => {});
+          api.workspace().then(w => setSched({ dates: w.deliveryDates || [], minOrder: Number(w.minOrder) || 0, cutoff: w.orderCutoff || "", days: w.deliveryDays || [] })).catch(() => {});
           setToast(ex.code === "BELOW_MINIMUM" ? t("This order is below the supplier's minimum.") : t("That delivery day is no longer available — pick another."));
         }
         else setToast(ex?.status === 0 ? t("Can't reach the server — try again when you're online.") : t(ex.message || "Could not place the order"));
@@ -220,7 +231,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         <MobileBar title={NAV.find(n => n.id === route)?.label} onMenu={() => setNavOpen(true)} right={<button type="button" className="iconbtn mbar-cart" onClick={() => setCartOpen(true)} aria-label={t("Cart, {n} items", { n: cartCount })}><Icon name="cart" size={16} />{cartCount > 0 && <span className="port-badge">{cartCount}</span>}</button>} />
         {route === "dashboard" && <ClientDashboard biz={biz} products={products} orders={orders} addToCart={addToCart} cart={cart} onNavigate={setRoute} onOpenProduct={setOpenProduct} />}
         {route === "catalog" && <ClientCatalog products={products} addToCart={addToCart} cart={cart} biz={biz} onOpenProduct={setOpenProduct} />}
-        {route === "orders" && <MyOrdersView orders={myOrders} onOpen={setOpenOrder} />}
+        {route === "orders" && <MyOrdersView orders={myOrders} onOpen={setOpenOrder} standing={live ? <StandingOrdersList key={standingKey} /> : null} />}
         {route === "tracking" && <TrackingView orders={active} onOpen={setOpenOrder} />}
         {route === "invoices" && <ClientInvoicesView biz={biz} supplier={user.company} />}
         {route === "account" && <ClientAccountView biz={biz} orders={myOrders} user={user} onChangePassword={() => setPwOpen(true)} onDeleteAccount={() => setDelOpen(true)} />}
@@ -260,6 +271,9 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
                   </div>
                 </div>
               )}
+              {cart.length > 0 && sched && sched.days.length > 0 && live && (
+                <div className="cp-cart-repeat"><RepeatPicker allowed={sched.days} value={repeat} onChange={setRepeat} /></div>
+              )}
               {cart.length > 0 && shortOfMin > 0 && (
                 <div className="cp-cart-min">
                   <div>{t("Add {amount} more to reach the {min} minimum order", { amount: eur(shortOfMin), min: eur(sched!.minOrder) })}</div>
@@ -284,11 +298,12 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   );
 }
 
-function MyOrdersView({ orders, onOpen }) {
-  if (orders.length === 0) return <PortEmpty icon="cart" title={t("No orders yet")} body={t("Your orders will appear here. Add products from the catalog and place your first order.")} />;
+function MyOrdersView({ orders, onOpen, standing = null }) {
+  if (orders.length === 0) return <>{standing}<PortEmpty icon="cart" title={t("No orders yet")} body={t("Your orders will appear here. Add products from the catalog and place your first order.")} /></>;
   return (
     <>
       <PortHeader title={t("My orders")} sub={`${tn(orders.length, "1 order", "{n} orders")} · ${t("{n} active", { n: orders.filter(o => o.stage !== 'delivered' && o.stage !== 'cancelled').length })}`} />
+      {standing}
       <div className="ocards only-phone">
         {orders.slice().reverse().map(o => (
           <div key={o.id} className="ocard" role="button" tabIndex={0} onClick={() => onOpen(o)} onKeyDown={e => { if (e.key === "Enter") onOpen(o); }}>

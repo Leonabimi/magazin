@@ -47,6 +47,7 @@ export function OrderCards({ orders, onOpen, actionLabel, onAction, showStage }:
               <span>{tn(o.items, "1 item", "{n} items")}</span>
               <span>{o.placed}</span>
               <DeliveryDay order={o} />
+              {o.standingOrderId && <Pill kind="accent">{t("Repeats")}</Pill>}
               {o.priority === "High" && <Pill kind="warn">{t("High")}</Pill>}
               {(showStage || !onAction) && <Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : o.stage === "cancelled" ? "" : "accent"} dot>{stage}</Pill>}
             </div>

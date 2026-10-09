@@ -518,3 +518,23 @@ img, svg, video { max-width: 100%; }
 }
 /* Changing an order opens over its detail drawer (both are .modal-bg). */
 .modal-bg:has(.nord) { z-index: 210; }
+
+/* Standing orders (screens/standing.tsx) */
+.repeat-hint { display: block; font-weight: 400; color: var(--ink-3); font-size: 11.5px; margin-top: 2px; }
+.standing { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; margin-bottom: 14px; }
+.standing > header { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.standing > header h3 { margin: 0; font-size: 14px; display: flex; gap: 6px; align-items: center; }
+.standing > header small { color: var(--ink-3); font-size: 12px; }
+.standing-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); }
+.standing-row:nth-child(2) { border-top: 0; }
+.standing-row.paused { opacity: .6; }
+.standing-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.standing-main small { color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere; }
+.standing-total { text-align: right; font-weight: 650; display: flex; flex-direction: column; }
+.standing-total small { font-family: var(--font); font-weight: 400; color: var(--ink-3); font-size: 11.5px; }
+.standing-actions { display: flex; gap: 6px; }
+@media (max-width: 640px) {
+  .standing-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .standing-actions { grid-column: 1 / -1; }
+  .standing-actions .btn { flex: 1; justify-content: center; }
+}

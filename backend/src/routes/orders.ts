@@ -3,7 +3,7 @@
 // One endpoint per transition. Stock side-effects are server-side and
 // gated by transition, never by which caller hit the route.
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import type { IdParams, JsonBody, Row } from '../types.ts'
+import type { Actor, IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
   uid, money, orderCode, invoiceCodeFromOrder, today, addDays,
@@ -47,6 +47,7 @@ function shapeOrder(o: Row, rawLines: Row[]) {
     item_count: lines.reduce((s, l) => s + l.qty, 0),
     placed_at: iso(o.placed_at),
     delivery_date: o.delivery_date || null,
+    standing_order_id: o.standing_order_id || null,
     approved_at: iso(o.approved_at),
     invoiced_at: iso(o.invoiced_at),
     picked_at: iso(o.picked_at),
@@ -61,6 +62,73 @@ function shapeOrder(o: Row, rawLines: Row[]) {
 function buildOrder(id: string) {
   const o = orderByIdStmt.get(id)
   return o ? shapeOrder(o, linesByOrderStmt.all(id)) : null
+}
+
+export interface NewOrder {
+  channel: string; priority: string; notes: string | null; deliveryDate: string | null
+  /** Refuse totals under this (shops ordering themselves); 0 = no minimum. */
+  minOrder?: number
+  /** Set when a standing order created it (routes/standing.ts). */
+  standingOrderId?: string | null
+}
+
+/** Insert a pending order and reserve its stock. Call inside tx(): it throws
+ *  STOCK_SHORTAGE / BELOW_MINIMUM and the transaction rolls back. */
+export function insertOrder(actor: Actor, biz: Row, merged: Map<string, number>, o: NewOrder): string {
+  const products = []
+  const shortages = []
+  for (const [pid, qty] of merged) {
+    const p = db.prepare('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL').get(pid, actor.workspaceId)
+    if (!p || !p.active) { shortages.push({ product_id: pid, requested: qty, available: 0, reason: 'unavailable' }); continue }
+    const available = p.on_hand - p.reserved
+    if (available < qty) shortages.push({ product_id: pid, sku: p.sku, requested: qty, available })
+    products.push({ p, qty })
+  }
+  if (shortages.length) throw conflict('STOCK_SHORTAGE', 'one or more lines exceed available stock', { shortages })
+
+  let subtotal = 0
+  let vatTotal = 0
+  let total = 0
+  const lineRows = products.map(({ p, qty }) => {
+    const lineTotal = money(p.sale_price * qty) // sale_price is VAT-inclusive
+    const sub = lineTotal / (1 + p.vat_rate / 100)
+    subtotal += sub
+    vatTotal += lineTotal - sub
+    total += lineTotal
+    return { id: uid(), product_id: p.id, sku: p.sku, name: p.name, qty, unit_price: p.sale_price, vat_rate: p.vat_rate, line_total: lineTotal }
+  })
+  if (o.minOrder && o.minOrder > 0 && money(total) < o.minOrder)
+    throw unprocessable('BELOW_MINIMUM', `the minimum order is €${o.minOrder.toFixed(2)}`, { minimum: o.minOrder, total: money(total) })
+
+  const orderId = uid()
+  const code = orderCode(actor.workspaceId)
+  db.prepare(`
+    INSERT INTO orders (id, workspace_id, code, business_id, channel, priority, stage, notes, subtotal, vat_total, total, delivery_date, standing_order_id)
+    VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?)
+  `).run(orderId, actor.workspaceId, code, biz.id, o.channel, o.priority, o.notes, money(subtotal), money(vatTotal), money(total), o.deliveryDate, o.standingOrderId ?? null)
+
+  const insLine = db.prepare(`
+    INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total)
+    VALUES (@id, @order_id, @product_id, @sku, @name, @qty, @unit_price, @vat_rate, @line_total)
+  `)
+  const bumpReserved = db.prepare('UPDATE products SET reserved = reserved + ? WHERE id = ?')
+  const insMove = db.prepare(`
+    INSERT INTO inventory_movements (id, workspace_id, product_id, kind, reserved_delta, ref_type, ref_id, performed_by)
+    VALUES (?, ?, ?, 'reserve', ?, 'order', ?, ?)
+  `)
+  for (const lr of lineRows) {
+    insLine.run({ ...lr, order_id: orderId })
+    bumpReserved.run(lr.qty, lr.product_id)
+    insMove.run(uid(), actor.workspaceId, lr.product_id, lr.qty, orderId, actor.userId ?? null)
+  }
+
+  orderEvent(orderId, actor, { kind: 'placed', toStage: 'pending', payload: { total: money(total), ...(o.standingOrderId ? { standing_order_id: o.standingOrderId } : {}) } })
+  logActivity(actor, {
+    kind: 'order.placed',
+    message: `Order ${code} placed by ${biz.name}${o.standingOrderId ? ' (standing order)' : ''} — €${money(total).toFixed(2)}`,
+    severity: 'ok', ref: { type: 'order', id: orderId, code },
+  })
+  return orderId
 }
 
 // Closed orders older than this stay out of the default list (it is reloaded
@@ -173,69 +241,10 @@ export default async function orderRoutes(app: FastifyInstance) {
     }
 
     const result = tx(() => {
-      const products = []
-      const shortages = []
-      for (const [pid, qty] of merged) {
-        const p = db.prepare('SELECT * FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL')
-          .get(pid, req.auth.workspaceId)
-        if (!p || !p.active) { shortages.push({ product_id: pid, requested: qty, available: 0, reason: 'unavailable' }); continue }
-        const available = p.on_hand - p.reserved
-        if (available < qty) shortages.push({ product_id: pid, sku: p.sku, requested: qty, available })
-        products.push({ p, qty })
-      }
-      if (shortages.length) throw conflict('STOCK_SHORTAGE', 'one or more lines exceed available stock', { shortages })
-
-      let subtotal = 0
-      let vatTotal = 0
-      let total = 0
-      const lineRows = products.map(({ p, qty }) => {
-        const lineTotal = money(p.sale_price * qty) // sale_price is VAT-inclusive
-        const sub = lineTotal / (1 + p.vat_rate / 100)
-        subtotal += sub
-        vatTotal += lineTotal - sub
-        total += lineTotal
-        return {
-          id: uid(), product_id: p.id, sku: p.sku, name: p.name,
-          qty, unit_price: p.sale_price, vat_rate: p.vat_rate, line_total: lineTotal,
-        }
-      })
-      if (isClient && rules.minOrder > 0 && money(total) < rules.minOrder)
-        throw unprocessable('BELOW_MINIMUM', `the minimum order is €${rules.minOrder.toFixed(2)}`, { minimum: rules.minOrder, total: money(total) })
-
-      const orderId = uid()
-      const code = orderCode(req.auth.workspaceId)
-      const channel = oneOf(['Portal', 'Phone', 'Email', 'Manual'], b.channel)
-        ? b.channel
-        : (req.auth.memberType === 'client_user' ? 'Portal' : 'Manual')
+      const channel = oneOf(['Portal', 'Phone', 'Email', 'Manual'], b.channel) ? b.channel : (isClient ? 'Portal' : 'Manual')
       const priority = oneOf(['Low', 'Normal', 'High'], b.priority) ? b.priority : 'Normal'
-
-      db.prepare(`
-        INSERT INTO orders (id, workspace_id, code, business_id, channel, priority, stage, notes, subtotal, vat_total, total, delivery_date)
-        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)
-      `).run(orderId, req.auth.workspaceId, code, businessId, channel, priority,
-        typeof b.notes === 'string' ? b.notes.trim().slice(0, 500) || null : null, money(subtotal), money(vatTotal), money(total), deliveryDate)
-
-      const insLine = db.prepare(`
-        INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total)
-        VALUES (@id, @order_id, @product_id, @sku, @name, @qty, @unit_price, @vat_rate, @line_total)
-      `)
-      const bumpReserved = db.prepare('UPDATE products SET reserved = reserved + ? WHERE id = ?')
-      const insMove = db.prepare(`
-        INSERT INTO inventory_movements (id, workspace_id, product_id, kind, reserved_delta, ref_type, ref_id, performed_by)
-        VALUES (?, ?, ?, 'reserve', ?, 'order', ?, ?)
-      `)
-      for (const lr of lineRows) {
-        insLine.run({ ...lr, order_id: orderId })
-        bumpReserved.run(lr.qty, lr.product_id)
-        insMove.run(uid(), req.auth.workspaceId, lr.product_id, lr.qty, orderId, req.auth.userId)
-      }
-
-      orderEvent(orderId, req.auth, { kind: 'placed', toStage: 'pending', payload: { total: money(total) } })
-      logActivity(req.auth, {
-        kind: 'order.placed',
-        message: `Order ${code} placed by ${biz.name} — €${money(total).toFixed(2)}`,
-        severity: 'ok', ref: { type: 'order', id: orderId, code },
-      })
+      const notes = typeof b.notes === 'string' ? b.notes.trim().slice(0, 500) || null : null
+      const orderId = insertOrder(req.auth, biz, merged, { channel, priority, notes, deliveryDate, minOrder: isClient ? rules.minOrder : 0 })
       return { order: buildOrder(orderId) }
     })
 

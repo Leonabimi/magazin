@@ -89,6 +89,17 @@ export interface WorkspaceInfo {
   deliveryDates?: string[]
 }
 export interface OrderLineInput { productId: string; qty: number }
+/** "Every Monday and Thursday, these lines" (backend/src/routes/standing.ts). */
+export interface StandingOrder {
+  id: string; business_id: string; business_name: string
+  /** ISO weekdays of delivery, 1 = Monday. */
+  days: number[]
+  lines: { productId: string; qty: number; sku: string | null; name: string; price: number }[]
+  notes: string; active: boolean
+  /** The next delivery day it will order for ("YYYY-MM-DD"), null when paused. */
+  next_delivery: string | null
+  last_run: { delivery_date: string; status: 'placed' | 'partial' | 'skipped'; order_id: string | null } | null
+}
 export interface EmployeeInput { name: string; email: string; phone?: string; role?: string }
 
 const api = {
@@ -224,6 +235,12 @@ const api = {
   /** Change an order before it is invoiced (shops: only while pending). Only the fields given change. */
   editOrder(id: string, body: { lines?: OrderLineInput[]; deliveryDate?: string; notes?: string }) { return this.patch(`/orders/${id}`, body) },
   approve(id: string) { return this.post(`/orders/${id}/approve`) },
+
+  // ── Standing orders ──
+  async standingOrders(businessId?: string): Promise<StandingOrder[]> { return (await this.get(`/standing-orders${businessId ? `?businessId=${encodeURIComponent(businessId)}` : ''}`)).standingOrders },
+  async createStanding(body: { businessId?: string; days: number[]; lines: OrderLineInput[]; notes?: string }): Promise<StandingOrder> { return (await this.post('/standing-orders', body)).standingOrder },
+  async updateStanding(id: string, body: { days?: number[]; lines?: OrderLineInput[]; active?: boolean; notes?: string }): Promise<StandingOrder> { return (await this.patch(`/standing-orders/${id}`, body)).standingOrder },
+  deleteStanding(id: string) { return this.del(`/standing-orders/${id}`) },
   invoiceOrder(id: string) { return this.post(`/orders/${id}/invoice`) },
   pick(id: string) { return this.post(`/orders/${id}/pick`) },
   /** cash: money the driver collected at the door, recorded as a cash payment on the invoice. */
@@ -427,6 +444,8 @@ function adaptOrder(r: Json) {
     placedAt: r.placed_at || null,
     /** "YYYY-MM-DD" the shop expects it; null for orders from before delivery schedules. */
     deliveryDate: (r.delivery_date || null) as string | null,
+    /** Set when a standing order placed it. */
+    standingOrderId: (r.standing_order_id || null) as string | null,
     approvedAt: r.approved_at || null,
     invoicedAt: r.invoiced_at || null,
     pickedAt: r.picked_at || null,

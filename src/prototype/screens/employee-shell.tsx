@@ -1,6 +1,7 @@
 // screens/employee-shell.jsx — sidebar workspace with Tasks / Done / role-specific tools
 
 import * as React from 'react'
+import { useScrollTopOn } from '../use-scroll-top.ts'
 import api from '../../api.ts'
 import type { Order } from '../../api.ts'
 import { ProductsScreen } from './products.tsx'
@@ -47,6 +48,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
   const [navOpen, setNavOpen] = React.useState(false);
   const [pwOpen, setPwOpen] = React.useState(false);
   const [route, setRoute] = React.useState("tasks");
+  useScrollTopOn(route);
   const [open, setOpen] = React.useState(null);
   useOrderFromPush(rawOrders, setOpen);
 

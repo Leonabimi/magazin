@@ -70,6 +70,9 @@ export function dayLabel(v: DateLike, now: Date = new Date()): string {
   return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`
 }
 
+/** ISO weekdays (1 = Monday) as short names: [1, 4] → "Mon, Thu" / "Hën, Enj". */
+export const weekdayNames = (days: number[]) => days.map(d => t(['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d] || '')).join(', ')
+
 const MONTHS_LONG = lang === 'sq'
   ? ['janar', 'shkurt', 'mars', 'prill', 'maj', 'qershor', 'korrik', 'gusht', 'shtator', 'tetor', 'nëntor', 'dhjetor']
   : ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']

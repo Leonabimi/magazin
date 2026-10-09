@@ -1,6 +1,7 @@
 // app.jsx — Login (Owner or Client) → workspace or client portal
 
 import * as React from 'react'
+import { useScrollTopOn } from './use-scroll-top.ts'
 import api from '../api.ts'
 import type { Order } from '../api.ts'
 import { ROLE_OPTIONS, SEED_CLIENTS, SEED_EMPLOYEES, SEED_ORDERS, SEED_PRODUCTS, applyOrderTransition } from './data.tsx'
@@ -10,6 +11,7 @@ import { OrderDetail } from './screens/order-detail.tsx'
 import { ChangePasswordModal } from './screens/account.tsx'
 import { DeliveryDay, OrderCards } from './screens/order-cards.tsx'
 import { atRiskShops } from './insights.ts'
+import { StandingOrdersList } from './screens/standing.tsx'
 import { delta, displayName, eur, eur0, fmtDate, hm, int, matches, pct1 } from './format.ts'
 import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox, TabBar } from './screens/shared.tsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
@@ -70,6 +72,7 @@ function App() {
   const [booting, setBooting] = React.useState(() => !restored && !!api.token);
   const cached = <T,>(kind: string, fallback: T): T => restored ? (cacheGet<T>(restored.email, kind) ?? ([] as T)) : fallback;
   const [route, setRoute] = React.useState("dashboard");
+  useScrollTopOn(route);
   const [navOpen, setNavOpen] = React.useState(false);
   const [pwOpen, setPwOpen] = React.useState(false);
   const go = (id: string) => { setRoute(id); setNavOpen(false); };
@@ -556,6 +559,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
         </label>
       </div>
       <FilterChips label={tr("Order views")} options={SAVED_VIEWS.map(v => ({ id: v.id, label: v.label, count: orders.filter(v.fn).length }))} value={view} onChange={(v) => { setView(v); setSel(new Set()); }} />
+      {mzApp.current?.live && view === "all" && !q && biz === "all" && <StandingOrdersList showShop key={orders.length} />}
       {rows.length === 0 ? (
         <div className="fempty">{tr("No orders match.")} <button type="button" className="linkbtn" onClick={() => { setView("all"); setQ(""); setBiz("all"); }}>{tr("Clear filters")}</button></div>
       ) : (
@@ -574,7 +578,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
               return (
                 <tr key={o.id} className="emp-row" onClick={() => setOpenOrder(o)}>
                   <td onClick={e => e.stopPropagation()}>{!closed && <input type="checkbox" aria-label={tr("Select {code}", { code: o.id })} checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} />}</td>
-                  <td><b className="mono">{o.id}</b><div className="prod-sub">{o.channel}{o.priority === "High" ? ` · ${tr("High priority")}` : ""}</div></td>
+                  <td><b className="mono">{o.id}</b><div className="prod-sub">{o.standingOrderId ? tr("Standing order") : o.channel}{o.priority === "High" ? ` · ${tr("High priority")}` : ""}</div></td>
                   <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={28} /><div><div style={{ fontWeight: 500 }}>{o.client.name}</div><div className="prod-sub">{o.client.city}</div></div></div></td>
                   <td style={{ color: "var(--ink-2)" }}>{o.placed}<div className="prod-sub"><DeliveryDay order={o} /></div></td>
                   <td className="num">{o.items}</td>

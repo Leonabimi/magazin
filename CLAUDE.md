@@ -237,7 +237,13 @@ savings, a 12-week spend trend, and top categories.
 ![Client catalog](docs/screenshots/61-client-catalog.png)
 **Catalog** — the supplier's products, tier-adjusted pricing, add to cart. The
 cart offers the next delivery days and shows how far the order is from the
-supplier's minimum.
+supplier's minimum. **Repeat every…** turns the cart into a **standing order**
+(`backend/src/routes/standing.ts`): the server checks every 5 minutes and
+places a pending order whenever the next delivery day is one of its weekdays
+(once per day, capped at available stock, skipped for shops on hold), so the
+shop can still change it before the cut-off. Standing orders are listed at the
+top of **My orders** (pause / resume / stop) and on the Owner's Orders screen;
+staff can set one up from **New order**.
 
 ![Client orders](docs/screenshots/62-client-orders.png)
 **My orders** — every order this business has placed, with live stage.

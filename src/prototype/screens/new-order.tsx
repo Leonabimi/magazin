@@ -13,8 +13,9 @@ import api from '../../api.ts'
 import type { Business, Order, Product } from '../../api.ts'
 import { findBusiness, parseOrderMessage } from '../order-parse.ts'
 import { Modal, FormField, SearchBox } from './shared.tsx'
+import { RepeatPicker } from './standing.tsx'
 import { Icon } from '../ui.tsx'
-import { dayLabel, eur, matches } from '../format.ts'
+import { dayLabel, eur, matches, weekdayNames as weekdays } from '../format.ts'
 import { mzApp, toast } from '../runtime.ts'
 import { t, tn } from '../../i18n.ts'
 
@@ -52,6 +53,8 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
   const [channel, setChannel] = React.useState("Phone");
   const [note, setNote] = React.useState(editing?.notes || "");
   const [dates, setDates] = React.useState<string[]>([]);
+  const [allowedDays, setAllowedDays] = React.useState<number[]>([]);
+  const [repeat, setRepeat] = React.useState<number[]>([]);
   const [date, setDate] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
@@ -59,7 +62,7 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
 
   React.useEffect(() => {
     let alive = true;
-    api.workspace().then(w => { if (alive) setDates(w.deliveryDates || []); }).catch(() => {});
+    api.workspace().then(w => { if (alive) { setDates(w.deliveryDates || []); setAllowedDays(w.deliveryDays || []); } }).catch(() => {});
     return () => { alive = false; };
   }, []);
   // Staff can also promise today (a rush order) on top of the shop's choices.
@@ -114,8 +117,13 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
       }
       const r = await api.placeOrder(biz.id, apiLines, idem.current, note.trim(), { deliveryDate: chosenDate, channel });
       idem.current = null;
+      let repeatMsg = "";
+      if (repeat.length) {
+        try { await api.createStanding({ businessId: biz.id, days: repeat, lines: apiLines, notes: note.trim() || undefined }); repeatMsg = ` · ${t("repeats every {days}", { days: weekdays(repeat) })}`; }
+        catch (ex) { toast(t("The order was placed, but the repeat couldn't be saved: {reason}", { reason: t(ex?.message || "error") }), { kind: "warn" }); }
+      }
       await mzApp.current?.reload?.();
-      toast(t("Order {code} created for {shop} — delivery {day}", { code: r.order?.code || "", shop: biz.name, day: dayLabel(r.order?.delivery_date || chosenDate) }), { kind: "ok" });
+      toast(t("Order {code} created for {shop} — delivery {day}", { code: r.order?.code || "", shop: biz.name, day: dayLabel(r.order?.delivery_date || chosenDate) }) + repeatMsg, { kind: "ok" });
       onPlaced?.(r.order?.code || "");
       onClose();
     } catch (ex) {
@@ -193,6 +201,7 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
             {dayOptions.map(d => <button key={d} type="button" role="radio" aria-checked={d === chosenDate} onClick={() => setDate(d)}>{dayLabel(d)}</button>)}
           </div>
         </div>
+        {!editing && <RepeatPicker allowed={allowedDays} value={repeat} onChange={setRepeat} />}
         <div className="settings-pair">
           {!editing && <FormField label={t("Came in by")}>
             <select value={channel} onChange={e => setChannel(e.target.value)}>{CHANNELS.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
