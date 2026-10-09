@@ -3,7 +3,8 @@
 
 import api from '../api.ts'
 
-/** Demo helpers (one-click accounts, offline fallback, guided tour). Off with VITE_DEMO=0. */
+/** Demo helpers (one-click accounts, offline fallback, a live tour account). Off with VITE_DEMO=0;
+ *  the product tour then runs on the built-in sample data. */
 export const DEMO_MODE: boolean = import.meta.env?.VITE_DEMO !== '0'
 
 export async function sessionUser() {

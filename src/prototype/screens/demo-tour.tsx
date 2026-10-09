@@ -1,202 +1,277 @@
-// screens/demo-tour.tsx — guided product tour clients can watch before signing in.
+// screens/demo-tour.tsx — the 60-second product tour visitors can watch before signing in.
 //
-// Rendered by <App> when user.tour is set (triggered by "Watch the demo" on the
-// login screen, which signs in as the demo owner). Drives the owner shell route
-// and spotlights key UI, auto-advancing with play/pause/prev/next/skip controls.
+// Rendered by <App> when user.tour is set ("Watch the 60-second demo" on the
+// sign-in screen). Demo builds sign in as the demo owner; production builds
+// (VITE_DEMO=0) run it on the built-in sample data and never touch the server.
+// Each step opens an owner screen and spotlights one part of it. The tour
+// plays by itself; back / pause / next, the step bar, ← → space and Esc steer it.
+// Styles: "Product tour" in styles-responsive.css.
 
 import * as React from 'react'
+import { Icon } from '../ui.tsx'
+import { BrandMark } from './shared.tsx'
+import { DEMO_MODE } from '../session.ts'
+import { t } from '../../i18n.ts'
 
-const DEMO_STEPS = [
+type Step = { route?: string; sel?: string; title: string; body: string; finish?: boolean }
+type Box = { top: number; left: number; width: number; height: number }
+
+// `sel` may list several targets; the first one showing at this screen size
+// (table on wide screens, cards on phones) is spotlit. No target → centred card.
+const STEPS: Step[] = [
   {
-    center: true,
-    title: "Welcome to Magazin",
-    body: "The operating system for beverage distribution — Owner, staff and clients on one platform, always in sync. Here's the 60-second tour.",
+    route: "dashboard",
+    title: t("Welcome to Magazin"),
+    body: t("Orders, stock, invoices and deliveries for drinks distributors. The owner, the team and the shops work on one platform, always in sync. Here's the 60-second tour."),
   },
   {
     route: "dashboard", sel: ".kpi-grid",
-    title: "One command center",
-    body: "Live revenue, gross margin, on-time delivery and fill rate — recalculated as every order moves through the pipeline.",
+    title: t("One command center"),
+    body: t("Revenue, margin and what's waiting on you, updated as every order moves."),
   },
   {
-    route: "businesses", sel: ".biz-grid",
-    title: "The businesses you supply",
-    body: "Bars, restaurants and hotels — each with its own tier pricing, credit limit and payment terms.",
+    route: "businesses", sel: ".biz-grid > :first-child",
+    title: t("The shops you supply"),
+    body: t("Bars, restaurants and markets, each with its own prices, credit limit and payment terms."),
   },
   {
-    route: "inventory", sel: ".biz-grid",
-    title: "Your live catalog",
-    body: "Stock and reservations update the moment a client places an order. Low-stock SKUs flag automatically.",
+    route: "inventory", sel: ".prod-grid > :first-child, .prod-table tbody tr:first-child",
+    title: t("Your live catalog"),
+    body: t("Stock and reservations change the moment a shop orders. Low stock is flagged for you."),
   },
   {
-    route: "orders", sel: ".saved-views",
-    title: "Orders flow in from the client portal",
-    body: "Filter to exactly what needs attention — awaiting approval, high priority, or in flight.",
+    route: "orders", sel: ".fchips",
+    title: t("Every order in one place"),
+    body: t("From the shops' app, or pasted from WhatsApp and Viber. Filter to what needs you: awaiting approval, high priority, on the way."),
   },
   {
-    route: "orders", sel: ".cp-order",
-    title: "A controlled pipeline",
-    body: "Pending → Approved → Picking → Out for delivery → Delivered. Each step is a different role with precisely the permissions it needs. Click any order for the full record.",
+    route: "orders", sel: ".ord-table tbody tr:first-child, .ocard:first-child",
+    title: t("A clear pipeline"),
+    body: t("Pending → Approved → Picking → Out for delivery → Delivered. Each step belongs to one role, with only the permissions it needs."),
   },
   {
     route: "deliveries", sel: ".kpi-grid",
-    title: "Dispatch & routing",
-    body: "Assign drivers, track routes in real time and capture proof of delivery at the door.",
+    title: t("Dispatch and routes"),
+    body: t("Assign drivers, plan routes and get proof of delivery at the door, even without signal."),
   },
   {
-    route: "invoices", sel: ".page-body",
-    title: "Invoicing, handled for you",
-    body: "An invoice is raised automatically on the finance step. Record payments to the cent — overpayment is blocked.",
+    route: "invoices", sel: ".kpi-grid",
+    title: t("Invoices without the paperwork"),
+    body: t("An invoice is made at the finance step, with your VAT and tax number. Payments are recorded to the cent."),
   },
   {
-    route: "analytics", sel: ".analytics-grid",
-    title: "Know your business",
-    body: "Revenue trend, category mix, top products and top customers — at a glance.",
+    route: "analytics", sel: ".analytics-grid > :first-child",
+    title: t("Know your business"),
+    body: t("Revenue trend, category mix, best products and best customers at a glance."),
   },
   {
-    center: true, finish: true,
-    title: "That's Magazin.",
-    body: "Sign in as Owner, Staff or Client to explore with live demo data. Every button works.",
+    finish: true,
+    title: t("That's Magazin."),
+    body: DEMO_MODE
+      ? t("Look around this sample workspace, or sign in as Owner, Staff or Client.")
+      : t("Sign in with your Magazin account to start."),
   },
 ];
 
 const STEP_MS = 6500;
+const PHONE = 640;   // at or below: the card docks to the bottom of the screen
+const EDGE = 16;
+const GAP = 14;
 
-function DemoTour({ route, setRoute, onExit, onEnter }) {
+/** The first element matching `sel` that is actually on screen (not display:none). */
+function findTarget(sel: string): HTMLElement | null {
+  for (const el of document.querySelectorAll<HTMLElement>(sel)) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 1 && r.height > 1) return el;
+  }
+  return null;
+}
+
+function DemoTour({ route, setRoute, onExit, onEnter }: {
+  route: string; setRoute: (r: string) => void; onExit: () => void; onEnter: () => void;
+}) {
   const [i, setI] = React.useState(0);
-  const [playing, setPlaying] = React.useState(true);
-  const [measured, setMeasured] = React.useState(null); // { i, rect }
-  const step = DEMO_STEPS[i];
-  const rect = measured && measured.i === i ? measured.rect : null;
-  const setRect = (r) => setMeasured({ i, rect: r });
-  const last = i === DEMO_STEPS.length - 1;
+  const [paused, setPaused] = React.useState(false);
+  const [spot, setSpot] = React.useState<{ i: number; box: Box | null } | null>(null);
+  const [view, setView] = React.useState({ w: window.innerWidth, h: window.innerHeight });
+  const [capH, setCapH] = React.useState(200);
+  const capRef = React.useRef<HTMLDivElement>(null);
+  const primaryRef = React.useRef<HTMLButtonElement>(null);
+  // Time left on the current step, so pausing and resuming keeps its place.
+  const left = React.useRef({ i: 0, ms: STEP_MS });
 
-  // Drive the app route for the current step.
+  const step = STEPS[i];
+  const last = i === STEPS.length - 1;
+  const phone = view.w <= PHONE;
+  const box = spot && spot.i === i ? spot.box : null;
+  // A spotlight step waits for its screen to render before the card shows.
+  const ready = !step.sel || (spot != null && spot.i === i);
+
+  const go = React.useCallback((n: number) => {
+    const to = Math.max(0, Math.min(STEPS.length - 1, n));
+    left.current = { i: to, ms: STEP_MS };
+    setI(to);
+  }, []);
+
+  // Open the step's screen.
   React.useEffect(() => {
     if (step.route && step.route !== route) setRoute(step.route);
-  }, [i]); // eslint-disable-line
+  }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Measure the spotlight target once the route has rendered and any scroll
-  // has settled. A box measured for an earlier step is ignored (see `rect`).
+  // Wait for the target (its screen may still be loading), scroll it into view,
+  // then measure it. On phones it goes near the top, so the docked card
+  // doesn't cover it.
   React.useEffect(() => {
-    if (step.center || !step.sel) return;
-    const timers = [];
+    const sel = step.sel;
+    if (!sel) return;
+    let scrolled = false;
     const measure = () => {
-      const el = document.querySelector(step.sel);
-      if (!el) { setRect(null); return; }
-      const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) { setRect(null); return; }
-      const pad = 8;
-      setRect({
-        top: Math.max(8, r.top - pad),
-        left: Math.max(8, r.left - pad),
+      const r = findTarget(sel)?.getBoundingClientRect();
+      if (!r) { setSpot({ i, box: null }); return; }
+      const pad = 6;
+      const top = Math.max(8, r.top - pad);
+      const bottom = Math.min(r.bottom + pad, window.innerHeight - 8);
+      setSpot({ i, box: {
+        top, left: Math.max(8, r.left - pad),
         width: Math.min(window.innerWidth - 16, r.width + pad * 2),
-        height: r.height + pad * 2,
-      });
+        height: Math.max(0, bottom - top),
+      } });
     };
-    const scroll = () => {
-      const el = document.querySelector(step.sel);
-      if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const find = (tries: number) => {
+      const el = findTarget(sel);
+      if (!el) {
+        if (tries < 16) timers.push(setTimeout(() => find(tries + 1), 150));
+        else setSpot({ i, box: null });   // not on this screen: centred card
+        return;
+      }
+      const narrow = window.innerWidth <= PHONE;
+      el.style.scrollMarginTop = narrow ? "72px" : "96px";
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ block: narrow ? "start" : "center", behavior: still ? "auto" : "smooth" });
+      scrolled = true;
+      timers.push(setTimeout(measure, 550), setTimeout(measure, 1100));
     };
-    timers.push(setTimeout(scroll, 350));
-    timers.push(setTimeout(measure, 900));
-    timers.push(setTimeout(measure, 1500));
-    const onResize = () => measure();
-    window.addEventListener("resize", onResize);
-    window.addEventListener("scroll", measure, true);
+    const follow = () => { if (scrolled) measure(); };
+    timers.push(setTimeout(() => find(0), 250));
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
     return () => {
       timers.forEach(clearTimeout);
-      window.removeEventListener("resize", onResize);
-      window.removeEventListener("scroll", measure, true);
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
     };
-  }, [i]); // eslint-disable-line
+  }, [i]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Auto-advance.
   React.useEffect(() => {
-    if (!playing || last) return;
-    const timer = setTimeout(() => setI(n => Math.min(DEMO_STEPS.length - 1, n + 1)), STEP_MS);
-    return () => clearTimeout(timer);
-  }, [i, playing, last]);
+    const onResize = () => setView({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
-  // Keyboard: ← → space esc
+  // The card's height decides whether it fits under or over the spotlight.
+  React.useLayoutEffect(() => {
+    const el = capRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setCapH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Play: move on when the step's time is up. Pausing keeps the time left.
   React.useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "ArrowRight") setI(n => Math.min(DEMO_STEPS.length - 1, n + 1));
-      else if (e.key === "ArrowLeft") setI(n => Math.max(0, n - 1));
-      else if (e.key === " ") { e.preventDefault(); setPlaying(p => !p); }
+    if (!ready || paused || last) return;
+    if (left.current.i !== i) left.current = { i, ms: STEP_MS };
+    const started = Date.now();
+    const timer = setTimeout(() => go(i + 1), left.current.ms);
+    return () => {
+      clearTimeout(timer);
+      if (left.current.i === i) left.current.ms = Math.max(0, left.current.ms - (Date.now() - started));
+    };
+  }, [i, ready, paused, last, go]);
+
+  React.useEffect(() => { primaryRef.current?.focus({ preventScroll: true }); }, []);
+
+  // ← → step, space pauses (on a focused button it presses it instead), Esc closes.
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowRight") go(i + 1);
+      else if (e.key === "ArrowLeft") go(i - 1);
+      else if (e.key === " " && !(e.target instanceof HTMLButtonElement)) { e.preventDefault(); setPaused(p => !p); }
       else if (e.key === "Escape") onExit();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onExit]);
+  }, [i, go, onExit]);
 
-  const next = () => (last ? null : setI(n => n + 1));
-  const prev = () => setI(n => Math.max(0, n - 1));
+  // On phones the spotlight stops above the docked card; if nothing of it
+  // would show, the card is centred over a dimmed page instead.
+  let hole = box && phone ? { ...box, height: Math.min(box.height, view.h - capH - 28 - box.top) } : box;
+  if (hole && hole.height < 24) hole = null;
 
-  // Caption position: under the spotlight if room, else above; centered when no rect.
-  let capStyle;
-  if (rect) {
-    const below = rect.top + rect.height + 20;
-    const roomBelow = window.innerHeight - below > 220;
-    capStyle = roomBelow
-      ? { top: below, left: Math.min(Math.max(16, rect.left), window.innerWidth - 436) }
-      : { top: Math.max(16, rect.top - 210), left: Math.min(Math.max(16, rect.left), window.innerWidth - 436) };
-  } else {
-    capStyle = { top: "50%", left: "50%", transform: "translate(-50%,-50%)", textAlign: "center" };
+  let place: React.CSSProperties | undefined;
+  let mode = "is-center";
+  if (phone) mode = "is-docked";
+  else if (hole) {
+    mode = "";
+    const w = Math.min(400, view.w - EDGE * 2);
+    const x = Math.min(Math.max(EDGE, hole.left), view.w - w - EDGE);
+    const below = hole.top + hole.height + GAP;
+    const y = below + capH + EDGE <= view.h ? below
+      : hole.top - GAP - capH >= EDGE ? hole.top - GAP - capH
+      : view.h - capH - EDGE;
+    place = { top: y, left: x };
   }
 
+  const restart = () => { setPaused(false); go(0); setRoute("dashboard"); };
+  const rootStyle = { "--tour-ms": `${STEP_MS}ms` } as React.CSSProperties;
+
   return (
-    <div className="demo-tour">
-      <style>{`
-        .demo-tour { position: fixed; inset: 0; z-index: 100000; font-family: var(--sans, system-ui); }
-        .demo-tour-scrim { position: absolute; inset: 0; background: rgba(9,11,20,0.55); backdrop-filter: blur(1.5px); transition: opacity .3s ease; }
-        .demo-tour-hole { position: absolute; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(9,11,20,0.62), 0 0 0 2px var(--accent, #2563EB) inset; transition: all .45s cubic-bezier(.4,.15,.2,1); pointer-events: none; }
-        .demo-tour-hole::after { content: ""; position: absolute; inset: -2px; border-radius: 14px; border: 2px solid var(--accent, #2563EB); animation: demoPulse 2s ease-out infinite; }
-        @keyframes demoPulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent,#2563EB) 55%, transparent); } 100% { box-shadow: 0 0 0 16px transparent; } }
-        .demo-cap { position: absolute; width: 420px; max-width: calc(100vw - 32px); background: var(--surface, #fff); color: var(--ink, #12151f); border: 1px solid var(--line, #e6e8ef); border-radius: 16px; padding: 20px 22px; box-shadow: 0 24px 60px -12px rgba(9,11,20,.4); }
-        .demo-cap h3 { margin: 0 0 6px; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
-        .demo-cap p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-2, #444b5c); }
-        .demo-cap-eyebrow { font-family: var(--mono, ui-monospace); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent, #2563EB); margin-bottom: 8px; font-weight: 600; }
-        .demo-bar { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
-        .demo-bar .prog { flex: 1; height: 4px; border-radius: 99px; background: var(--line, #e6e8ef); overflow: hidden; }
-        .demo-bar .prog i { display: block; height: 100%; background: var(--accent, #2563EB); border-radius: 99px; transition: width .4s ease; }
-        .demo-btn { border: 1px solid var(--line,#e6e8ef); background: var(--surface,#fff); color: var(--ink,#12151f); height: 30px; min-width: 30px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 550; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
-        .demo-btn:hover { background: var(--bg-1, #f6f7fb); }
-        .demo-btn.primary { background: var(--accent, #2563EB); border-color: var(--accent, #2563EB); color: #fff; }
-        .demo-btn.ghost { border-color: transparent; color: var(--ink-3, #7a8194); }
-        .demo-dots { display: flex; gap: 5px; }
-        .demo-dots i { width: 6px; height: 6px; border-radius: 99px; background: var(--line, #d7dae4); transition: all .3s; }
-        .demo-dots i.on { background: var(--accent, #2563EB); width: 18px; }
-        .demo-skip { position: absolute; top: 20px; right: 22px; }
-      `}</style>
+    <div className={`tour${hole ? " has-spot" : ""}${paused || !ready ? " is-paused" : ""}`} style={rootStyle}>
+      <div className="tour-scrim" onClick={() => setPaused(p => !p)} />
+      {hole && <div className="tour-hole" style={hole} />}
 
-      <div className="demo-tour-scrim" onClick={() => setPlaying(p => !p)} />
-      {rect && (
-        <div className="demo-tour-hole" style={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }} />
-      )}
+      <div ref={capRef} className={`tour-cap ${mode}${ready ? "" : " is-hidden"}`} style={place}
+        role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-body">
+        {(i === 0 || step.finish) && !phone && <div className="tour-brand"><BrandMark size={40} /></div>}
+        <div className="tour-head">
+          <span className="tour-count">{t("Product tour · {n} of {total}", { n: i + 1, total: STEPS.length })}</span>
+          <button type="button" className="tour-x" onClick={onExit} aria-label={t("Close the tour")} title={t("Close the tour")}>
+            <Icon name="x" size={14} />
+          </button>
+        </div>
+        <div aria-live="polite">
+          <h2 id="tour-title">{step.title}</h2>
+          <p id="tour-body">{step.body}</p>
+        </div>
 
-      <button className="demo-btn ghost demo-skip" onClick={onExit}>Skip tour ✕</button>
-
-      <div className="demo-cap" style={capStyle}>
-        <div className="demo-cap-eyebrow">Product tour · {i + 1} / {DEMO_STEPS.length}</div>
-        <h3>{step.title}</h3>
-        <p>{step.body}</p>
+        <div className="tour-segs">
+          {STEPS.map((s, k) => (
+            <button key={k} type="button" className={`tour-seg${k < i || (k === i && last) ? " is-done" : k === i ? " is-now" : ""}`}
+              onClick={() => go(k)} aria-label={t("Step {n}: {title}", { n: k + 1, title: s.title })} aria-current={k === i ? "step" : undefined}>
+              <i key={k === i ? `now-${i}` : "seg"} />
+            </button>
+          ))}
+        </div>
 
         {step.finish ? (
-          <div className="demo-bar" style={{ justifyContent: "center", flexWrap: "wrap" }}>
-            <button className="demo-btn primary" onClick={() => onEnter()}>Start exploring →</button>
-            <button className="demo-btn" onClick={onExit}>Back to sign in</button>
+          <div className="tour-actions">
+            <button type="button" className="btn" onClick={restart}><Icon name="refresh" size={13} />{t("Watch again")}</button>
+            {DEMO_MODE
+              ? <button ref={primaryRef} type="button" className="btn btn-accent tour-next" onClick={onEnter}>{t("Start exploring")}<Icon name="chevron" size={13} /></button>
+              : <button ref={primaryRef} type="button" className="btn btn-accent tour-next" onClick={onExit}>{t("Sign in")}<Icon name="chevron" size={13} /></button>}
           </div>
         ) : (
-          <div className="demo-bar">
-            <button className="demo-btn" onClick={prev} disabled={i === 0} title="Previous">‹</button>
-            <button className="demo-btn" onClick={() => setPlaying(p => !p)} title={playing ? "Pause" : "Play"}>
-              {playing ? "❚❚" : "▶"}
+          <div className="tour-actions">
+            <button type="button" className="btn tour-icon" onClick={() => go(i - 1)} disabled={i === 0} aria-label={t("Previous")} title={t("Previous")}>
+              <Icon name="chevron" size={14} className="tour-flip" />
             </button>
-            <button className="demo-btn" onClick={next} title="Next">›</button>
-            <div className="prog"><i style={{ width: `${((i + 1) / DEMO_STEPS.length) * 100}%` }} /></div>
-            <div className="demo-dots">
-              {DEMO_STEPS.map((_, k) => <i key={k} className={k === i ? "on" : ""} />)}
-            </div>
+            <button type="button" className="btn tour-icon" onClick={() => setPaused(p => !p)} aria-label={paused ? t("Play") : t("Pause")} title={paused ? t("Play") : t("Pause")}>
+              <Icon name={paused ? "play" : "pause"} size={13} />
+            </button>
+            <button ref={primaryRef} type="button" className="btn btn-accent tour-next" onClick={() => go(i + 1)}>
+              {t("Next")}<Icon name="chevron" size={13} />
+            </button>
           </div>
         )}
       </div>

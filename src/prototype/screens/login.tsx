@@ -161,7 +161,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
             </button>
           </div>
 
-          {onDemo && DEMO_MODE && (
+          {onDemo && (
             <button type="button" className="login-demo-btn" onClick={onDemo}>
               <span className="login-demo-play"><Icon name="play" size={12} /></span>
               {t("Watch the 60-second demo")}

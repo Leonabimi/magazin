@@ -230,10 +230,13 @@ function App() {
   }, [userType]);
   React.useEffect(() => { current.CLIENTS = businesses; current.PRODUCTS = products; current.ORDERS = orders; }, [businesses, products, orders]);
 
-  // Guided demo — signs in as the demo owner (live if reachable, else offline)
-  // and flags the session so <DemoTour> overlays the owner workspace.
+  // Guided demo — flags the session so <DemoTour> overlays the owner workspace.
+  // Demo builds sign in as the demo owner (live if reachable); production
+  // builds use the built-in sample data and never sign in to the server.
   const startDemo = React.useCallback(async () => {
     setRoute("dashboard");
+    const sample = () => setUser({ type: "owner", tour: true, email: "owner@leon.es", name: "Pere Solà", company: "Leon Distribució SL" });
+    if (!DEMO_MODE) { sample(); return; }
     try {
       await api.login("owner@northwind.test", "NW-pass-2026", "owner");
       const me = await api.me();
@@ -241,7 +244,7 @@ function App() {
                 name: me.user?.name || "Owner", company: me.workspace?.name || "Leon Distribució SL",
                 permissions: me.permissions || [] });
     } catch {
-      setUser({ type: "owner", tour: true, email: "owner@leon.es", name: "Pere Solà", company: "Leon Distribució SL" });
+      sample();
     }
   }, [setUser]);
 

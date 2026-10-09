@@ -239,7 +239,9 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
   with their real time; `withOutbox` shows them as delivered meanwhile.
 - **Demo mode** (`VITE_DEMO` not `0`, `session.ts → DEMO_MODE`): when the API
   can't be reached, sign-in falls back to the seed data in `data.tsx`. The app
-  tests use this to render every screen without a server.
+  tests use this to render every screen without a server. The product tour
+  (`demo-tour.tsx`) uses that seed data in every build; only demo builds sign
+  it in to the demo account.
 
 ### 3.4 Language and formatting
 

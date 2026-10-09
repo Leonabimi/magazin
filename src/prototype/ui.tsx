@@ -61,6 +61,7 @@ const Icon = ({ name, size = 16, stroke = 1.5, className = "" }: IconProps) => {
     sun:      <><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></>,
     expand:   <><path d="M4 14v6h6M20 10V4h-6M4 20l7-7M20 4l-7 7"/></>,
     play:     <><path d="M6 4l14 8-14 8z"/></>,
+    pause:    <><path d="M8 5v14M16 5v14"/></>,
     user:     <><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></>,
     company:  <><path d="M3 21V8l9-5 9 5v13"/><path d="M9 21V12h6v9"/></>,
     history:  <><path d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8"/><path d="M3 4v4h4"/><path d="M12 7v5l3 2"/></>,
