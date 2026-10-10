@@ -12,6 +12,10 @@ updates:
       # TypeScript majors wait for typescript-eslint to support them (npm ci fails otherwise)
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
+      # Babel majors wait for babel-plugin-react-compiler (still Babel 7): under Babel 8 the
+      # build passes but silently skips memoizing some components
+      - dependency-name: '@babel/*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: npm
     directory: /backend
     schedule: { interval: weekly }
