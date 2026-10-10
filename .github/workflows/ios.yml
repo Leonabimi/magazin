@@ -15,8 +15,8 @@ jobs:
       VITE_API_URL: ${{ vars.MZ_API_URL }}
       VITE_DEMO: ${{ vars.MZ_DEMO || '1' }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
@@ -31,7 +31,7 @@ jobs:
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
       - name: Zip the simulator app
         run: cd ios/App/build/Build/Products/Debug-iphonesimulator && zip -qr "$GITHUB_WORKSPACE/magazin-ios-simulator.zip" App.app
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: magazin-ios-simulator
           path: magazin-ios-simulator.zip
