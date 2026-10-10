@@ -643,3 +643,9 @@ img, svg, video { max-width: 100%; }
   .tour-cap h2 { font-size: 17px; }
   .tour-cap p { font-size: 13.5px; }
 }
+
+/* KPI labels wrap before the corner icon instead of running under it
+   ("Të ardhurat · 30 ditë", "Në pritje të miratimit" on a phone). */
+.kpi:has(.kpi-ic) .kpi-lbl { padding-right: 36px; }
+/* A card's headline amount stays on one line ("5.258 €", not "5.258" / "€"). */
+.dcard-big { white-space: nowrap; }

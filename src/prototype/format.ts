@@ -20,7 +20,8 @@ export const eur0 = (n: unknown) => decimalComma ? `${sqNum(Math.round(Number(n)
 /** "202.9 km" / "202,9 km". */
 export const km = (n: number) => `${decimalComma ? n.toFixed(1).replace('.', ',') : n.toFixed(1)} km`
 /** "40.3%" / "40,3%". */
-export const pct1 = (n: number) => `${decimalComma ? n.toFixed(1).replace('.', ',') : n.toFixed(1)}%`
+export const num1 = (n: number) => decimalComma ? n.toFixed(1).replace('.', ',') : n.toFixed(1)
+export const pct1 = (n: number) => `${num1(n)}%`
 export const int = (n: unknown) => decimalComma ? sqNum(Math.round(Number(n) || 0), 0) : INT.format(Math.round(Number(n) || 0))
 
 const MONTHS = {
@@ -113,7 +114,7 @@ export function delta(cur: number, prev: number): { flat?: boolean; up?: boolean
   if (!prev) return { flat: true, label: '—' }
   const pct = ((cur - prev) / prev) * 100
   if (Math.abs(pct) < 0.05) return { flat: true, label: t('no change') }
-  return { up: pct > 0, label: `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct).toFixed(1)}%` }
+  return { up: pct > 0, label: `${pct > 0 ? '▲' : '▼'} ${pct1(Math.abs(pct))}` }
 }
 
 // Background for a product picture: the uploaded image, else a soft brand tint.

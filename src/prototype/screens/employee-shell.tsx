@@ -389,7 +389,7 @@ function WarehouseInventory({ products }) {
     <div className="fbar">
       <SearchBox value={q} onChange={setQ} placeholder={t("Search name or SKU")} width={240} />
       {mzApp.current?.live && <button className="btn-accent btn" onClick={() => setReceiveOpen(true)}><Icon name="scan" size={13} />{t("Receive stock")}</button>}
-      <div className="fseg" role="group" aria-label="Stock status">
+      <div className="fseg" role="group" aria-label={t("Stock status")}>
         {[["all", t("All")], ["low", t("Low")], ["out", t("Out of stock")], ["ok", t("Healthy")]].map(([id, label]) => (
           <button key={id} type="button" aria-pressed={status === id} onClick={() => setStatus(id)}>{label}{id !== "all" && <span className="fchip-n">{inCat.filter(p => state(p) === id).length}</span>}</button>
         ))}

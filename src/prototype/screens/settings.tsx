@@ -82,7 +82,7 @@ export function WorkspaceSettingsScreen({ live, onSaved }: { live: boolean; onSa
           <h3>{t("Company")}</h3>
           <FormField label={t("Legal name")}><input value={form.name} onChange={set("name")} required maxLength={120} /></FormField>
           <FormField label={t("Country")}><select value={form.country} onChange={set("country")}>{COUNTRIES.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></FormField>
-          <FormField label={`Tax ID (${idLabel})`}><input value={form.vatId} onChange={set("vatId")} placeholder={form.country === "ES" ? "B12345678" : "811234567"} autoCapitalize="characters" maxLength={24} /></FormField>
+          <FormField label={t("Tax ID ({label})", { label: idLabel })}><input value={form.vatId} onChange={set("vatId")} placeholder={form.country === "ES" ? "B12345678" : "811234567"} autoCapitalize="characters" maxLength={24} /></FormField>
           <FormField label={t("VAT number (Nr. TVSH), if VAT-registered")}><input value={form.vatNumber} onChange={set("vatNumber")} placeholder="330123456" autoCapitalize="characters" maxLength={24} /></FormField>
           <FormField label={t("Address")}><textarea rows={2} value={form.address} onChange={set("address")} placeholder={form.country === "ES" ? "Carrer de la Indústria 12, 08025 Barcelona" : "Rr. Nëna Terezë 12, 10000 Prishtinë"} maxLength={300} /></FormField>
           <div className="settings-pair">

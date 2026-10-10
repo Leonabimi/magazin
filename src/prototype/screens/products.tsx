@@ -6,7 +6,7 @@ import api from '../../api.ts'
 import { DecimalInput, EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
-import { eur, eur0, int, matches } from '../format.ts'
+import { eur, eur0, int, matches, num1, pct1 } from '../format.ts'
 import { standardVat, vatChoices } from '../country.ts'
 import { ExportProductsButton, ImportProductsModal } from './product-import.tsx'
 import { ReceiveStockDialog } from './scanner.tsx'
@@ -162,7 +162,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
     <div className="prod-acts" onClick={e => e.stopPropagation()}>
       {confirmSku === p.sku
         ? <><button className="btn btn-sm" onClick={() => setConfirmSku(null)}>{t("Keep")}</button><button className="btn btn-sm btn-danger" onClick={() => remove(p)}>{t("Remove")}</button></>
-        : <><button className="iconbtn" onClick={() => setOpen(p)} aria-label={`Edit ${p.name}`} title={t("Edit")}><Icon name="edit" size={13} /></button>
+        : <><button className="iconbtn" onClick={() => setOpen(p)} aria-label={t("Edit {name}", { name: p.name })} title={t("Edit")}><Icon name="edit" size={13} /></button>
             <button className="iconbtn" onClick={() => setConfirmSku(p.sku)} aria-label={`Remove ${p.name}`} title={t("Remove")}><Icon name="x" size={13} /></button></>}
     </div>
   );
@@ -204,7 +204,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
       </div>
       <FilterChips label={t("Category")} options={catOpts} value={f.cat} onChange={v => setF("cat", v)} />
       <div className="fmeta" style={{ marginTop: 12 }}>
-        <span>{filtered ? `${list.length} of ${products.length} products` : `${products.length} products`}</span>
+        <span>{filtered ? t("{n} of {total} products", { n: list.length, total: products.length }) : tn(products.length, "1 product", "{n} products")}</span>
         {filtered && <button type="button" className="linkbtn" style={{ fontSize: 13 }} onClick={clearAll}>{t("Clear filters")}</button>}
       </div>
 
@@ -230,10 +230,10 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
                   <div><small>{t("Stock")}</small><b className={tone ? `tone-${tone === "is-bad" ? "bad" : "warn"}` : ""}>{int(p.stock)}</b></div>
                   <div><small>{t("Reserved")}</small><b>{int(p.reserved || 0)}</b></div>
                 </div>
-                <div className="pbar" title={`${p.stock} on hand · par ${p.par}`}><i className={tone} style={{ width: `${Math.max(pct, p.stock > 0 ? 3 : 0)}%` }} /></div>
+                <div className="pbar" title={t("{n} on hand · par {par}", { n: p.stock, par: p.par })}><i className={tone} style={{ width: `${Math.max(pct, p.stock > 0 ? 3 : 0)}%` }} /></div>
                 <div className="prod-foot">
                   <span>{t("Par")} {int(p.par)}</span>
-                  {p.stock <= 0 ? <span className="tone-bad">{t("Out of stock")}</span> : tone ? <span className="tone-warn">{t("Low stock")}</span> : <span>{t("{x}× par", { x: (p.stock / (p.par || 1)).toFixed(1) })}</span>}
+                  {p.stock <= 0 ? <span className="tone-bad">{t("Out of stock")}</span> : tone ? <span className="tone-warn">{t("Low stock")}</span> : <span>{t("{x}× par", { x: num1(p.stock / (p.par || 1)) })}</span>}
                 </div>
                 {p.active === false && <div className="prod-inactive">{t("Inactive · hidden from clients")}</div>}
               </div>
@@ -286,7 +286,7 @@ function CategoryManager({ products, onRename, onClose }) {
           <div key={c} className="catmgr-row">
             <div className="prod-ic sm"><CatIcon cat={names[c] || c} size={15} /></div>
             <FormField label={tn(products.filter(p => p.cat === c).length, "1 product", "{n} products")}>
-              <input value={names[c]} onChange={e => setNames(n => ({ ...n, [c]: e.target.value }))} aria-label={`Rename ${c}`} />
+              <input value={names[c]} onChange={e => setNames(n => ({ ...n, [c]: e.target.value }))} aria-label={t("Rename {name}", { name: c })} />
             </FormField>
           </div>
         ))}
@@ -333,7 +333,7 @@ function ProductForm({ initial, onSubmit, onClose }) {
           </div>
           <FormField label={t("Image URL")}><input value={f.image} onChange={e => set("image", e.target.value)} placeholder={t("https://…")} /></FormField>
           <div className="pf-prev">
-            <div className="pf-prev-row"><span>{t("Margin")}</span><b className="mono">{margin ? `${margin.toFixed(1)}%` : "—"}</b></div>
+            <div className="pf-prev-row"><span>{t("Margin")}</span><b className="mono">{margin ? pct1(margin) : "—"}</b></div>
             <div className="pf-prev-row"><span>{t("Price inc. VAT")}</span><b className="mono">{priceIncVat ? eur(priceIncVat) : "—"}</b></div>
             <div className="pf-prev-row"><span>{t("Case price")}</span><b className="mono">{(+f.price && +f.unitsPerCase) ? eur(+f.price * +f.unitsPerCase) : "—"}</b></div>
             <div className="pf-prev-row"><span>{t("Stock value")}</span><b className="mono">{(+f.cost && +f.stock) ? eur0(+f.cost * +f.stock) : "—"}</b></div>

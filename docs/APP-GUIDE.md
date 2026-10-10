@@ -49,11 +49,10 @@ ordered; the Manager sees the same under Alerts.
 ### Businesses
 ![Owner businesses](screenshots/02-owner-businesses.png)
 The client roster — every shop/bar/restaurant this magazine supplies. Each
-card shows tier (Silver/Gold/Platinum), credit limit, and current balance.
-"Add business" is also where a supplier onboards a new client; a new
-business needs a **client-portal login** created separately (via
-`POST /businesses/:id/contacts` — there's no dedicated UI screen for this
-yet, see the "Issues found" note in `e2e/report/SUMMARY.md`).
+card shows tier (Bronze/Silver/Gold/Platinum), credit limit, and current
+balance. "Add business" is also where a supplier onboards a new client; the
+shop's people then get a **client-portal login** from the card's **Portal
+logins** button (`POST /businesses/:id/contacts`).
 
 ### Team
 ![Owner team](screenshots/03-owner-team.png)
