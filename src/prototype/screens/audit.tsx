@@ -19,6 +19,8 @@ const AREAS = [
   { id: "team", label: t("Team") },
 ];
 const area = (kind) => String(kind || "").split(".")[0];
+// Entries drawn at a time: 200 at once made a very long, slow page on phones.
+const PAGE = 50;
 const SEV_ICON = { ok: "check", warn: "alert", danger: "alert", info: "history" };
 
 // `embedded` drops the page header (and the event codes) so staff portals can show the same feed.
@@ -28,6 +30,8 @@ function AuditLogScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const [err, setErr] = React.useState(null);
   const [q, setQ] = React.useState("");
   const [f, setF] = React.useState("all");
+  const [shown, setShown] = React.useState(PAGE);
+  const refilter = (set) => (v) => { set(v); setShown(PAGE); };
 
   React.useEffect(() => {
     if (!live) return;
@@ -49,7 +53,7 @@ function AuditLogScreen({ embedded = false }: { embedded?: boolean } = {}) {
 
   // group by day
   const groups = [];
-  for (const r of list) {
+  for (const r of list.slice(0, shown)) {
     const day = fmtDate(r.at);
     if (!groups.length || groups[groups.length - 1].day !== day) groups.push({ day, items: [] });
     groups[groups.length - 1].items.push(r);
@@ -59,8 +63,8 @@ function AuditLogScreen({ embedded = false }: { embedded?: boolean } = {}) {
     {head}
     <div className={embedded ? "" : "page-body"}>
       <div className="fbar">
-        <SearchBox value={q} onChange={setQ} placeholder={t("Search changes or people")} />
-        <FilterChips label={t("Area")} options={opts} value={f} onChange={setF} />
+        <SearchBox value={q} onChange={refilter(setQ)} placeholder={t("Search changes or people")} />
+        <FilterChips label={t("Area")} options={opts} value={f} onChange={refilter(setF)} />
       </div>
       <div className="fmeta"><span>{t("{n} of {total} entries", { n: list.length, total: rows.length })}</span></div>
       {list.length === 0 ? <div className="fempty">{t("Nothing matches these filters.")}</div> : groups.map(g => (
@@ -80,6 +84,7 @@ function AuditLogScreen({ embedded = false }: { embedded?: boolean } = {}) {
           </div>
         </section>
       ))}
+      {list.length > shown && <button type="button" className="btn audit-more" onClick={() => setShown(n => n + PAGE)}>{t("Show {n} more", { n: Math.min(PAGE, list.length - shown) })}</button>}
     </div>
   </>);
 }

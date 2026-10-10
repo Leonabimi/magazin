@@ -53,7 +53,7 @@ describe('Albanian', () => {
     expect(samples.filter(m => !SQ_ACTIVITY.some(([re]) => re.test(m)))).toEqual([])
   })
   test('tMsg writes amounts the Albanian way, like eur()', () => {
-    expect(i18n.tMsg('Order ORD-30157 placed by Market Liria — €246.90')).toBe('Porosia ORD-30157 u bë nga Market Liria — 246,90 €')
+    expect(i18n.tMsg('Order ORD-30157 placed by Market Liria — €246.90')).toBe('Porosia ORD-30157 u bë nga Market Liria — 246,90\u00a0€')
     expect(i18n.tMsg('Payment €1234.50 recorded for INV-2026-00054 (Market Liria)')).toBe(`Pagesa ${format.eur(1234.5)} u regjistrua për INV-2026-00054 (Market Liria)`)
   })
   test('the server acting on its own is named in Albanian; people keep their names', () => {
@@ -66,8 +66,8 @@ describe('Albanian', () => {
     expect(i18n.tChannel('Portal')).toBe('Portali')
   })
   test('money: 1.234,50 € — not every web view ships Albanian locale data', () => {
-    expect(format.eur(1234.5)).toBe('1.234,50 €')
-    expect(format.eur0(-1234.5)).toBe('−1.234 €')
+    expect(format.eur(1234.5)).toBe('1.234,50\u00a0€')   // non-breaking: € never wraps alone
+    expect(format.eur0(-1234.5)).toBe('−1.234\u00a0€')
     expect(format.km(12.34)).toBe('12,3 km')
   })
   test('dates and delivery days', () => {

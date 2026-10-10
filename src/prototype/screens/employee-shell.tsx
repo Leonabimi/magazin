@@ -89,6 +89,9 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
     if (!matches(q, o.id, o.client.name, o.client.city)) return false;
     return true;
   });
+  const doneList = myDone.filter(o => matches(q, o.id, o.client.name, o.client.city)).reverse();
+  // The header search filters these screens; the others have their own search or none.
+  const searchable = route === "tasks" || route === "done" || route === "ar";
 
   const [addProdOpen, setAddProdOpen] = React.useState(false);
   const NAV = [
@@ -157,7 +160,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         <header className="port-hd">
           <div><h1>{routeLabel}</h1><div className="sub">{routeSub(route, me.role, myQueue, myDone)}</div></div>
           <div className="port-hd-actions">
-            <div className="search" style={{ maxWidth: 260 }}><Icon name="search" size={13} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t("Search orders or businesses")} aria-label={t("Search orders or businesses")} /></div>
+            {searchable && <div className="search" style={{ maxWidth: 260 }}><Icon name="search" size={13} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t("Search orders or businesses")} aria-label={t("Search orders or businesses")} /></div>}
             {me.role === "manager" && route === "tasks" && mzApp.current?.live && <button className="btn-accent btn" onClick={() => setNewOpen(true)}><Icon name="plus" size={13} />{t("New order")}</button>}
           </div>
         </header>
@@ -213,13 +216,14 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         )}
 
         {route === "done" && (
-          myDone.length === 0 ? <PortEmpty icon="check" title={t("Nothing completed yet")} body={t("Orders you move on show up here.")} /> : (
+          myDone.length === 0 ? <PortEmpty icon="check" title={t("Nothing completed yet")} body={t("Orders you move on show up here.")} />
+          : doneList.length === 0 ? <div className="fempty">{t("Nothing matches these filters.")}</div> : (
             <>
-            <OrderCards orders={myDone.slice().reverse()} onOpen={setOpen} />
+            <OrderCards orders={doneList} onOpen={setOpen} />
             <div className="tbl-scroll only-wide"><table className="emp-table">
               <thead><tr><th>{t("Order")}</th><th>{t("Business")}</th><th>{t("Total")}</th><th>{t("Stage")}</th><th>{t("When")}</th><th></th></tr></thead>
               <tbody>
-                {myDone.slice().reverse().map(o => (
+                {doneList.map(o => (
                   <tr key={o.id} className="emp-row" onClick={() => setOpen(o)}>
                     <td className="mono"><b>{o.id}</b></td>
                     <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={24} /><span>{o.client.name}</span></div></td>

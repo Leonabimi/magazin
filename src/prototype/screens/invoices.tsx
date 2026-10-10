@@ -108,16 +108,36 @@ function LiveInvoices({ invoices, onRefresh }) {
 
       {rows.length === 0 ? (
         <EmptyState icon="invoice" title={t("No invoices yet")} body={t("Invoices are created automatically when finance runs the invoice step on an approved order. Advance an order past “Approved” to see one here.")} />
-      ) : (
-        <div className="tbl-scroll"><table className="emp-table">
+      ) : (<>
+        {/* Phones: one card per invoice, the next step as a full-width button (same shape as Receivables). */}
+        <div className="ocards only-phone">
+          {filtered.map(r => (
+            <div key={r.id} className="ocard" role="button" tabIndex={0} onClick={() => setOpenInv(r)} onKeyDown={e => { if (e.key === "Enter") setOpenInv(r); }}>
+              <div className="ocard-top">
+                <div className="ocard-who"><b>{r.customer}</b><small><span className="mono">{r.code}</span>{r.orderCode ? ` · ${r.orderCode}` : ""}</small></div>
+                <div className="ocard-total tnum">{eur(r.total)}</div>
+              </div>
+              <div className="ocard-meta">
+                <span>{t("due {date}", { date: fmtDate(r.due) })}</span>
+                {late(r) > 0 && <span className="inv-late">{tn(late(r), "1 day late", "{n} days late")}</span>}
+                {r.balance > 0 && r.balance < r.total - 0.004 && <span>{t("Balance")} <b className="tnum">{eur(r.balance)}</b></span>}
+                {pill(r.status)}
+              </div>
+              {r.status !== "paid" && r.status !== "void" && (
+                <button className={`btn ocard-cta${r.status === "overdue" ? " btn-accent" : ""}`} onClick={e => { e.stopPropagation(); setPayFor(r); }}><Icon name="check" size={14} />{t("Record payment")}</button>
+              )}
+            </div>
+          ))}
+        </div>
+        <div className="tbl-scroll only-wide"><table className="emp-table">
           <thead><tr><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Order")}</th><th>{t("Issued")}</th><th>{t("Due")}</th><th className="num">{t("Total")}</th><th className="num">{t("Balance")}</th><th>{t("Status")}</th><th></th></tr></thead>
           <tbody>{filtered.map(r => (
             <tr key={r.id} className="emp-row" onClick={() => setOpenInv(r)}>
               <td className="mono"><b>{r.code}</b></td>
               <td>{r.customer}</td>
-              <td className="mono">{r.orderCode || (r.orderId ? "—" : "Manual")}</td>
-              <td>{fmtDate(r.issued)}</td>
-              <td>{fmtDate(r.due)}{late(r) > 0 && <div className="inv-late">{tn(late(r), "1 day late", "{n} days late")}</div>}</td>
+              <td className="mono">{r.orderCode || (r.orderId ? "—" : t("Manual"))}</td>
+              <td className="nowrap">{fmtDate(r.issued)}</td>
+              <td className="nowrap">{fmtDate(r.due)}{late(r) > 0 && <div className="inv-late">{tn(late(r), "1 day late", "{n} days late")}</div>}</td>
               <td className="num"><b>{eur(r.total)}</b></td>
               <td className="num">{eur(r.balance)}</td>
               <td>{pill(r.status)}</td>
@@ -129,7 +149,7 @@ function LiveInvoices({ invoices, onRefresh }) {
             </tr>
           ))}</tbody>
         </table></div>
-      )}
+      </>)}
     </div>
 
     {openInv && <LiveInvoiceDoc inv={openInv} company={company} onClose={() => setOpenInv(null)} onPay={() => { setPayFor(openInv); setOpenInv(null); }} onVoid={async () => {
@@ -162,8 +182,8 @@ function PaymentModal({ inv, onClose, onDone }) {
   const amt = Number(amount);
   const ok = amt > 0 && amt <= inv.balance + 0.001;
   return (
-    <Modal onClose={onClose} title={`${t("Record payment")} · ${inv.code}`} sub={`${inv.customer} · ${t("balance {amount}", { amount: eur(inv.balance) })}`}>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+    <Modal onClose={onClose} title={<>{t("Record payment")} · <span className="nowrap">{inv.code}</span></>} sub={`${inv.customer} · ${t("balance {amount}", { amount: eur(inv.balance) })}`}>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 10 }}>
         <FormField label={t("Amount (€)")}><DecimalInput value={amount} onChange={setAmount} autoFocus /></FormField>
         <FormField label={t("Method")}>
           <select value={method} onChange={e => setMethod(e.target.value)}>
@@ -233,9 +253,9 @@ function LiveInvoiceDoc({ inv, company, onClose, onPay, onVoid }: { inv: any; co
               <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>{t("Add your address and tax ID in Workspace settings")}</div>
             )}
           </div>
-          <div style={{ textAlign: "right" }}>
+          <div className="inv-doc-no">
             <div style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-3)" }}>{t("Invoice")}</div>
-            <div className="mono" style={{ fontSize: 24, fontWeight: 600, letterSpacing: "-0.02em" }}>{inv.code}</div>
+            <div className="mono nowrap" style={{ fontSize: 24, fontWeight: 600, letterSpacing: "-0.02em" }}>{inv.code}</div>
             <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4 }}>{t("Issued")} {fmtDate(inv.issued)}{inv.supplied ? ` · ${t("Date of supply")} ${fmtDate(inv.supplied)}` : ""} · {t("Due")} {fmtDate(inv.due)}</div>
             {inv.sealed && <div className="inv-sealed" title={t("Sealed in the fiscal register when it was issued; it can't be changed, only cancelled by a credit note.")}><Icon name="lock" size={10} />{t("Sealed")}</div>}
           </div>
@@ -261,12 +281,12 @@ function LiveInvoiceDoc({ inv, company, onClose, onPay, onVoid }: { inv: any; co
         <div className="inv-doc-totals" style={{ marginTop: 20 }}>
           <div><span>{t("Subtotal")}</span><span className="tnum">{eur(inv.subtotal)}</span></div>
           <div><span>{t("VAT")}</span><span className="tnum">{eur(inv.vat)}</span></div>
-          <div><span>{t("Paid")}</span><span className="tnum">−{eur(inv.paid)}</span></div>
+          <div><span>{t("Paid")}</span><span className="tnum">{inv.paid > 0 ? `−${eur(inv.paid)}` : eur(0)}</span></div>
           <div className="grand"><span>{t("Balance due")}</span><span className="tnum">{eur(inv.balance)}</span></div>
         </div>
         <div className="inv-doc-foot">
           <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{company?.iban ? <>{t("Bank transfer")} · <span className="mono">IBAN {groupIban(company.iban)}</span></> : t("Payment by bank transfer")}</div>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div className="inv-doc-actions">
             <button className="btn" onClick={onClose}>{t("Close")}</button>
             <button className="btn" onClick={() => printInvoice(inv.id, supplier).catch(ex => toast(t(ex.message || "Could not print the invoice"), { kind: "danger" }))}><Icon name="download" size={12} />{t("Print / PDF")}</button>
             {inv.email && inv.status !== "void" && <a className="btn" href={invoiceMailto(inv, supplier)}><Icon name="msg" size={12} />{t("Email customer")}</a>}
