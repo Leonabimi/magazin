@@ -46,6 +46,13 @@ describe('flushOutbox', () => {
     await flushOutbox()
     expect(post.mock.calls[0][1]).toMatchObject({ emptiesReturned: { crate: 3 } })
   })
+  test('goods returned offline travel with the delivery, by SKU', async () => {
+    const post = vi.spyOn(api, 'post').mockResolvedValue({})
+    mzApp.current = { reload: vi.fn() } as never
+    queueDelivery({ ...d('o4'), returns: { 'BIR-001': { qty: '2', reason: 'damaged' }, 'UJE-001': { qty: '', reason: 'refused' } } })
+    await flushOutbox()
+    expect(post.mock.calls[0][1]).toMatchObject({ returns: [{ sku: 'BIR-001', qty: 2, reason: 'damaged' }] })
+  })
   test('still offline: keeps everything for later', async () => {
     vi.spyOn(api, 'post').mockRejectedValue(new ApiError(0, 'NETWORK'))
     queueDelivery(d('o1')); queueDelivery(d('o2'))

@@ -34,7 +34,7 @@ Every role above sees a different slice of that one pipeline.
 ## 1. Owner — running the distribution business
 
 Signed in as `owner@northwind.test`. The Owner is the only role with the full
-sidebar: 8 day-to-day screens, plus 3 admin-only screens under "Owner".
+sidebar: 10 day-to-day screens, plus 3 admin-only screens under "Owner".
 
 ### Dashboard
 ![Owner dashboard](screenshots/01-owner-dashboard.png)
@@ -130,6 +130,25 @@ value), and **Empties** opens the balance per product, its history, and a
 **count** to correct it (`inv.receive`: owner, managers, warehouse). The shop
 sees "Empties to give back" under Account. It is a count, not money: nothing
 is added to invoices (`backend/src/empties.ts`).
+
+### Returns
+Goods a shop gives back at delivery. The driver records them on the stop's
+**Proof** tab: for each line, how many came back and why (**Damaged**,
+**Refused by shop**, **Wrong product**, **Expired**). The screen shows the
+invoice, the returns and what is left to pay, and won't confirm more than was
+delivered. Confirming the delivery issues a **credit note** for just those lines
+straight away, so the shop's balance and the cash the driver collects match what
+the shop kept (an order refused in full cancels its invoice this way). This works
+offline too.
+
+Stock doesn't move yet. **Returns → To check** (Owner, General Manager,
+Warehouse) lists what is on its way back: the warehouse counts the truck and
+presses **Back to stock** (refused or wrong goods) or **Write off** (damaged or
+expired). A count lower than the driver's shows as missing. **Report** sums a
+month: value returned, value lost (damaged and expired), missing units, and the
+top products, shops and drivers, with every return and its credit note
+(`backend/src/returns.ts`). The invoice shows the credit and prints it; the
+shop sees the lower balance on its invoices.
 
 ### Dispatch
 ![Owner dispatch](screenshots/06-owner-dispatch.png)
@@ -260,6 +279,9 @@ Signed in as `nadia@northwind.test`.
 (`inv.adjust`, `inv.move` grants — this role can move stock between
 warehouses, unlike Manager).
 
+**Returns** — goods drivers brought back: count them, and refused goods go
+back into stock (see Owner → Returns). The General Manager has it too.
+
 ![Warehouse completed](screenshots/42-warehouse-completed.png) ![Warehouse activity](screenshots/43-warehouse-activity.png)
 
 ### Driver
@@ -273,8 +295,8 @@ done.
 **Today's route** — an optimized stop sequence with map + ETA per stop, the
 narrowest role in the system (`ord.view`, `log.view`, `log.assign` only —
 drivers can't see finance or inventory at all). On each stop's **Proof** tab
-the driver records the signature, cash received and the empty crates the shop
-gives back.
+the driver records the signature, cash received, goods the shop gives back
+(see Owner → Returns) and the empty crates it returns.
 
 ![Driver completed](screenshots/52-driver-completed.png) ![Driver activity](screenshots/53-driver-activity.png)
 

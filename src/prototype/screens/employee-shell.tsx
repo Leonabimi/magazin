@@ -18,6 +18,7 @@ import { onOutboxChange, queueDelivery, withOutbox } from '../outbox.ts'
 import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox, TabBar } from './shared.tsx'
 import { CatIcon } from './products.tsx'
 import { AuditLogScreen } from './audit.tsx'
+import { lazyScreen } from '../lazy.ts'
 import { PaymentModal } from './invoices.tsx'
 import { RouteMap } from './route-map.tsx'
 import { depotCity, fmtDuration, googleMapsStopUrl, googleMapsUrl, groupStops, orderStop, usePlannedRoute } from './route-plan.ts'
@@ -65,7 +66,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
       catch (ex) {
         if (ex?.status === 0 && order.stage === "delivery") {
           // No signal at the door: keep the delivery on the phone and sync it later.
-          queueDelivery({ apiId: order.apiId, code: order.id, signedByName: proof?.signedByName || order.client?.contact, notes: proof?.notes, cash: Number(proof?.cash) || 0, empties: proof?.empties, at: new Date().toISOString() });
+          queueDelivery({ apiId: order.apiId, code: order.id, signedByName: proof?.signedByName || order.client?.contact, notes: proof?.notes, cash: Number(proof?.cash) || 0, empties: proof?.empties, returns: proof?.returns, at: new Date().toISOString() });
           toast(t("{code} saved on this phone — it will sync when you're back online", { code: order.id }), { kind: "ok", ttl: 7000 });
         } else if (ex?.status === 0) {
           toast(t("You're offline — try again when you have a connection"), { kind: "warn" });
@@ -100,6 +101,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
       { id: "alerts",  label: t("Alerts"),         icon: "alert", badge: managerAlerts(orders, products, businesses).filter(a => a.kind !== "ok").length || null },
     ] : []),
     ...(me.role === "warehouse" ? [{ id: "inventory", label: t("Inventory"),     icon: "boxes", badge: products.length }] : []),
+    ...(me.role === "warehouse" || me.role === "manager" ? [{ id: "returns", label: t("Returns"), icon: "return" }] : []),
     ...(me.role === "finance"   ? [{ id: "ar",        label: t("Receivables"),   short: t("Receivables"), icon: "invoice" }] : []),
     ...(me.role === "driver"    ? [{ id: "route",     label: t("Today's route"), short: t("Route"), icon: "truck" }] : []),
     { id: "history", label: t("Activity"), icon: "history" },
@@ -241,6 +243,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "inventory" && me.role === "warehouse" && <WarehouseInventory products={products} />}
         {route === "ar" && me.role === "finance" && <FinanceAR q={q} />}
         {route === "route" && me.role === "driver" && <DriverRoute orders={myQueue} me={me} businesses={businesses} onOpen={setOpen} onDeliver={advance} />}
+        {route === "returns" && (me.role === "warehouse" || me.role === "manager") && <React.Suspense fallback={null}><ReturnsScreen canCheck embedded /></React.Suspense>}
         {route === "history" && <AuditLogScreen embedded />}
       </main>
 
@@ -248,6 +251,8 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
     </div>
   );
 }
+
+const ReturnsScreen = lazyScreen(() => import('./returns.tsx'), 'ReturnsScreen');
 
 function routeSub(r, role, q, d) {
   if (r === "tasks") return `${tn(q.length, "1 waiting", "{n} waiting")} · ${t("{n} completed", { n: d.length })}`;
@@ -257,6 +262,7 @@ function routeSub(r, role, q, d) {
   if (r === "alerts") return t("What needs a look today");
   if (r === "inventory") return t("Stock against par levels, lowest first");
   if (r === "ar") return t("Unpaid invoices by days past due");
+  if (r === "returns") return t("Goods shops gave back: count them, and refused goods go back into stock");
   if (r === "route") return t("Shortest loop from the warehouse, with live road directions");
   return t("Every change in this workspace, newest first");
 }
@@ -443,7 +449,7 @@ function FinanceAR({ q = "" }) {
   if (err) return <PortEmpty icon="alert" title={t("Couldn't load receivables")} body={err} />;
   if (!rows) return <div className="fmeta">{t("Loading invoices…")}</div>;
   const open = rows.filter(i => i.status !== "paid" && i.status !== "void").map(i => ({
-    ...i, bal: Number(i.total) - Number(i.amount_paid || 0),
+    ...i, bal: Number(i.total) - Number(i.amount_paid || 0) - Number(i.amount_credited || 0),
     late: i.due_date ? Math.max(0, Math.floor((now - Date.parse(i.due_date + "T00:00:00")) / 86400000)) : 0,
   })).filter(i => matches(q, i.code, i.business_name)).sort((x, y) => y.late - x.late);   // most overdue first
   const buckets = [[t("Current & 0–30 days"), 0, 30], [t("31–60 days"), 31, 60], [t("61–90 days"), 61, 90], [t("90+ days"), 91, Infinity]].map(([label, lo, hi]) => {

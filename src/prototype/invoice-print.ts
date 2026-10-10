@@ -75,6 +75,7 @@ export function invoiceHtml({ invoice: inv, lines, payments, supplier: co = {}, 
     <table class="tot"><tbody>${rateRows}
     <tr${rateRows ? ' class="sum"' : ''}><td>${t('Subtotal excl. VAT')}</td><td class="n">${money(inv.subtotal)}</td></tr><tr><td>${single !== null ? t('VAT {rate}%', { rate: single }) : t('VAT total')}</td><td class="n">${money(inv.vat_total)}</td></tr>
     <tr class="grand"><td>${t('Total')}</td><td class="n">${money(inv.total)}</td></tr>
+    ${Number(inv.amount_credited) > 0 ? `<tr><td>${t('Returned goods credited')} (${(inv.returns || []).map((c: { code: string }) => esc(c.code)).join(', ')})</td><td class="n">−${money(inv.amount_credited)}</td></tr>` : ''}
     ${Number(inv.amount_paid) > 0 ? `<tr><td>${t('Paid')}</td><td class="n">${money(inv.amount_paid)}</td></tr>` : ''}<tr class="due"><td>${t('Balance due')}</td><td class="n">${money(inv.balance)}</td></tr></tbody></table>
     ${pays}
     ${co.iban && Number(inv.balance) > 0 ? `<p style="margin-top:28px">${t('Please pay by bank transfer to IBAN {iban}, quoting {code}.', { iban: `<b>${esc(groupIban(co.iban))}</b>`, code: `<b>${esc(inv.code)}</b>` })}</p>` : ''}

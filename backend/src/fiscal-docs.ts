@@ -97,9 +97,43 @@ export function issueCreditNote(actor: Actor, inv: Row, reason: string): { id: s
   const hash = seal(actor.workspaceId, 'credit_note', id, code, canonical({ kind: 'credit_note', code, issue_date: issue, seller: s, buyer: b, lines, subtotal: inv.subtotal, vat_total: inv.vat_total, total: inv.total, ref: inv.code }))
   db.prepare('UPDATE credit_notes SET hash = ? WHERE id = ?').run(hash, id)
   db.prepare("UPDATE invoices SET status = 'void' WHERE id = ?").run(inv.id)
-  db.prepare('UPDATE businesses SET balance = MAX(0, balance - ?) WHERE id = ?').run(money(inv.total - inv.amount_paid), inv.business_id)
+  db.prepare('UPDATE businesses SET balance = MAX(0, balance - ?) WHERE id = ?').run(money(inv.total - inv.amount_paid - (inv.amount_credited || 0)), inv.business_id)
   logActivity(actor, { kind: 'invoice.credited', severity: 'warning', message: `Credit note ${code} cancels invoice ${inv.code} — ${reason}`, ref: { type: 'credit_note', id, code } })
   return { id, code }
+}
+
+/**
+ * Credit part of an invoice: the goods the shop gave back at delivery
+ * (returns.ts). The invoice stays valid; what is due drops by the credit note's
+ * total (`amount_credited`), and an invoice credited in full with nothing paid
+ * counts as cancelled. Prices are VAT-inclusive, as on the order. Call inside tx().
+ */
+export function issueReturnCreditNote(actor: Actor, inv: Row, returned: { sku: string; description: string; qty: number; unit_price: number; vat_rate: number; discount_pct: number }[], reason: string): { id: string; code: string; total: number } {
+  const issue = yearOf(actor.workspaceId)
+  const year = issue.slice(0, 4)
+  const code = `CN-${year}-${String(nextSeq(actor.workspaceId, `credit:${year}`, 1)).padStart(5, '0')}`
+  const s: Party = inv.seller_json ? JSON.parse(inv.seller_json) : seller(actor.workspaceId)
+  const b: Party = inv.buyer_json ? JSON.parse(inv.buyer_json) : buyer(inv.business_id)
+  const lines: DocLine[] = returned.map((l) => ({ ...l, line_total: money(l.unit_price * l.qty) }))
+  let net = 0
+  for (const l of lines) net += l.line_total / (1 + l.vat_rate / 100)
+  const total = money(lines.reduce((sum, l) => sum + l.line_total, 0))
+  const subtotal = money(net), vatTotal = money(total - net)
+  const id = uid()
+  db.prepare(`
+    INSERT INTO credit_notes (id, workspace_id, code, invoice_id, business_id, issue_date, reason, subtotal, vat_total, total, lines_json, seller_json, buyer_json, created_by, kind)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'return')
+  `).run(id, actor.workspaceId, code, inv.id, inv.business_id, issue, reason, subtotal, vatTotal, total, JSON.stringify(lines), JSON.stringify(s), JSON.stringify(b), actor.userId ?? null)
+  const hash = seal(actor.workspaceId, 'credit_note', id, code, canonical({ kind: 'credit_note', code, issue_date: issue, seller: s, buyer: b, lines, subtotal, vat_total: vatTotal, total, ref: inv.code }))
+  db.prepare('UPDATE credit_notes SET hash = ? WHERE id = ?').run(hash, id)
+  const due = money(inv.total - inv.amount_paid - (inv.amount_credited || 0))
+  const credited = money((inv.amount_credited || 0) + total)
+  const settled = inv.amount_paid + credited >= inv.total - 0.001
+  const status = !settled ? inv.status : inv.amount_paid > 0 ? 'paid' : 'void'
+  db.prepare('UPDATE invoices SET amount_credited = ?, status = ? WHERE id = ?').run(credited, status, inv.id)
+  db.prepare('UPDATE businesses SET balance = MAX(0, balance - ?) WHERE id = ?').run(Math.min(total, Math.max(0, due)), inv.business_id)
+  logActivity(actor, { kind: 'invoice.credited', severity: 'warning', message: `Credit note ${code} for ${inv.code}: €${total.toFixed(2)} — ${reason}`, ref: { type: 'credit_note', id, code } })
+  return { id, code, total }
 }
 
 /** Recompute every hash in the register and compare it with the documents. */

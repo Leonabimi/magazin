@@ -39,6 +39,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `barcode.ts` | barcodes: hardware scanners (`useScannerWedge`), camera (`startCameraScan`), `findByCode`, `validEan` |
 | `promotions.ts` | volume discount rules (`bestPromo`, `nextPromo`); identical copy of `backend/src/promotions.ts` |
 | `empties.ts` | `useEmpties`: crates and kegs each shop holds, `emptiesTotal` |
+| `returns.ts` | returns at delivery: the driver's entry (`returnsOf`, `returnsValue`, `overReturned`), reasons, the month's `summarize` |
 | `sales-book.ts` | the sales and purchase books as CSV rows (`salesBookCsv`, `purchaseBookCsv`) |
 | `invoice-print.ts` | printable tax invoice and credit note (`invoiceHtml`, `creditNoteHtml`); `printHtml` (iframe on web/desktop, native plugin on phones) |
 | `receipt-print.ts` | fiscal receipt on 58–80 mm paper, laid out like ATK's examples, with the QR drawn by zxing's writer |
@@ -61,6 +62,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `standing.tsx` | Owner, Shop | standing orders: `RepeatPicker`, `StandingOrdersList` |
 | `promotions.tsx` | Owner | volume discounts: list, pause, the promotion form |
 | `empties.tsx` | Owner, Manager, Shop | empties per shop: `EmptiesList`, `EmptiesDialog` (count, history) |
+| `returns.tsx` | Owner, Manager, Warehouse | returns at delivery: To check (count the truck), Report (the month by reason, product, shop, driver) |
 | `sales-book.tsx` | Owner, Finance | VAT books: VAT to pay, the sales book, the purchase book (add supplier invoices), CSVs |
 | `scanner.tsx` | Owner, Manager, Warehouse, Shop | the scan dialog (camera + code field); `ReceiveStockDialog` |
 | `products.tsx`, `product-import.tsx` | Owner, Manager | catalog and product form; CSV import/export |

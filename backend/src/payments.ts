@@ -12,7 +12,7 @@ export function applyPayment(auth: Actor, inv: Row, amount: number, method: stri
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(uid(), auth.workspaceId, inv.id, inv.business_id, method, amount, today(), reference, auth.userId || null)
   const paid = money(inv.amount_paid + amount)
-  const status = paid >= inv.total - 0.001 ? 'paid' : inv.status
+  const status = paid + (inv.amount_credited || 0) >= inv.total - 0.001 ? 'paid' : inv.status
   db.prepare('UPDATE invoices SET amount_paid = ?, status = ? WHERE id = ?').run(paid, status, inv.id)
   db.prepare('UPDATE businesses SET balance = MAX(0, balance - ?) WHERE id = ?').run(amount, inv.business_id)
   const biz = db.prepare('SELECT name FROM businesses WHERE id = ?').get(inv.business_id)
