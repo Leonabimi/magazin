@@ -59,6 +59,7 @@ export const SQ_ACTIVITY: [RegExp, string][] = [
   [/^Promotion "(.+)" removed$/, 'Promocioni "$1" u hoq'],
   [/^Order (\S+): (\d+) items returned at delivery — (€[\d.,]+)$/, 'Porosia $1: $2 artikuj u kthyen në dorëzim — $3'],
   [/^Credit note (\S+) for (\S+): (€[\d.,]+) — Returned at delivery of (\S+)$/, 'Nota e kreditit $1 për $2: $3 — mallra të kthyera në dorëzimin e $4'],
+  [/^Credit note (\S+) for (\S+): (€[\d.,]+) — (.+)$/, 'Nota e kreditit $1 për $2: $3 — $4'],
   [/^Return checked for (\S+): (\d+) × (.+) back in stock — (\d+) missing$/, 'Kthimi u kontrollua për $1: $2 × $3 u kthyen në stok — mungojnë $4'],
   [/^Return checked for (\S+): (\d+) × (.+) back in stock$/, 'Kthimi u kontrollua për $1: $2 × $3 u kthyen në stok'],
   [/^Return checked for (\S+): (\d+) × (.+) written off — (\d+) missing$/, 'Kthimi u kontrollua për $1: $2 × $3 u regjistruan si humbje — mungojnë $4'],

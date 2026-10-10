@@ -122,7 +122,9 @@ export function receiveReturn(auth: Actor, id: string, rawQty: unknown) {
   const missing = r.qty - qty
   logActivity(auth, {
     kind: 'return.checked', severity: missing ? 'warning' : 'ok',
-    message: `Return checked for ${r.order_code}: ${qty} × ${r.name}${restocks(r.reason) ? ' back in stock' : ' written off'}${missing ? ` — ${missing} missing` : ''}`,
+    message: missing
+      ? `Return checked for ${r.order_code}: ${qty} × ${r.name} ${restocks(r.reason) ? 'back in stock' : 'written off'} — ${missing} missing`
+      : `Return checked for ${r.order_code}: ${qty} × ${r.name} ${restocks(r.reason) ? 'back in stock' : 'written off'}`,
     ref: { type: 'order', id: r.order_id, code: r.order_code },
   })
 }
