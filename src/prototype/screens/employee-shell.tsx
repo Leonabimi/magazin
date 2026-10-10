@@ -262,6 +262,9 @@ function routeSub(r, role, q, d) {
   if (r === "inventory") return t("Stock against par levels, lowest first");
   if (r === "ar") return t("Unpaid invoices by days past due");
   if (r === "route") return t("Shortest loop from the warehouse, with live road directions");
+  // Without the audit log (adm.audit) the server sends only the role's own areas.
+  if (role === "driver") return t("Order updates, newest first");
+  if (role === "warehouse") return t("Order and stock updates, newest first");
   return t("Every change in this workspace, newest first");
 }
 
