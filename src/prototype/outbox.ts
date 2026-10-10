@@ -26,6 +26,9 @@ export interface QueuedDelivery {
   /** Goods the shop gave back, by SKU. */
   returns?: ReturnDraft
   at: string
+  /** Who recorded it (email): only that person's sign-in sends it, so the cash and
+   *  the delivery are never booked to whoever uses the phone next. */
+  by?: string
 }
 
 const listeners = new Set<() => void>()
@@ -39,8 +42,17 @@ function save(list: QueuedDelivery[]) {
   try { localStorage.setItem(KEY, JSON.stringify(list)) } catch { /* storage full/blocked */ }
   emit()
 }
+const signedIn = () => (mzApp.current?.user?.email as string | undefined) || undefined
 export function queueDelivery(d: QueuedDelivery) {
-  save([...queued().filter((q) => q.apiId !== d.apiId), d])
+  save([...queued().filter((q) => q.apiId !== d.apiId), { by: signedIn(), ...d }])
+}
+
+/** Worth trying again later: no connection, the server or a gateway down, too many
+ *  requests, or signed out (the same person signs in again). Anything else is a
+ *  real answer about this delivery. */
+const retryLater = (ex: { status?: unknown } | null | undefined) => {
+  const s = ex?.status
+  return typeof s !== 'number' || s === 0 || s === 401 || s === 408 || s === 429 || s >= 500
 }
 export function clearOutbox() { save([]) }
 
@@ -70,12 +82,13 @@ export async function flushOutbox() {
   let synced = 0
   try {
     for (const d of items) {
+      if (d.by && d.by !== signedIn()) continue // someone else's delivery: it waits for them
       try {
         await api.post(`/orders/${d.apiId}/deliver`, { signedByName: d.signedByName || 'Signed on delivery', notes: d.notes || undefined, cashCollected: d.cash || undefined, emptiesReturned: emptiesOf(d.empties), returns: returnsOf(d.returns), deliveredAt: d.at })
         synced++
       } catch (ex) {
-        if (ex?.status === 0) break // still offline — keep the rest for later
         if (ex?.code === 'WRONG_STAGE') synced++ // already delivered (an earlier sync got through)
+        else if (retryLater(ex)) break // keep it, and the rest, for the next try
         else toast(t("{code} couldn't be synced: {reason}", { code: d.code, reason: t(ex?.message || 'error') }), { kind: 'danger', ttl: 9000 })
       }
       save(queued().filter((q) => q.apiId !== d.apiId))
