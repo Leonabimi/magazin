@@ -122,17 +122,22 @@ Below the list, **Special prices this month** shows the discount each shop got
 through its own prices (see below).
 
 ### Prices per shop
-**Businesses → Prices** on a shop's card holds the prices agreed with that shop:
-a **fixed price** or a **% off** for one product, or a **% off the whole
-catalog**, each optionally **until** a date. Saving a product again replaces its
-price. Every order for that shop gets them automatically (from its portal, a
+**Businesses → Prices** on a shop's card (the General Manager: **Shop prices**
+in the staff portal, with a shop picker) holds the prices agreed with that shop:
+a **fixed price** (below the catalog price) or a **% off** for one product, or a
+**% off the whole catalog**, each optionally **until** a date. Saving a product
+again replaces its price. A product's own price counts while it is below the
+catalog price; otherwise the whole-catalog discount applies. Every order for that shop gets them automatically (from its portal, a
 phone order, a pasted message or a standing order), and if a promotion is
 cheaper, the promotion counts: they never add up (`backend/src/shop-prices.ts`;
 the app's copy `src/prototype/shop-prices.ts` must stay identical). The shop
 sees **Your price** with the catalog price struck through in its catalog, and the
-cart shows the saving; New order shows **Shop price** on those lines. Orders keep
-the price they were placed at, and invoices show the discount per line. A shop
-never sees another shop's prices. Setting them needs `ord.discount` (owner,
+cart shows the saving (the catalog shows exactly what one unit costs in the
+cart, sorts by it, and only badges a deal that beats it); New order shows
+**Shop price** on those lines. Orders keep the price they were placed at: when an
+order is changed, only the lines whose quantity changed are priced again. Invoices
+show the discount per line. A shop never sees another shop's prices, and drivers,
+warehouse and finance staff can't read them. Setting them needs `ord.discount` (owner,
 General Manager).
 
 ### Empties (crates and kegs)

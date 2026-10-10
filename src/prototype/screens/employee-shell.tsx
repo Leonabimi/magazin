@@ -101,6 +101,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
     ...(me.role === "manager"   ? [
       { id: "team",    label: t("Team load"),      short: t("Team"), icon: "users" },
       { id: "catalog", label: t("Product catalog"), short: t("Catalog"), icon: "boxes", badge: products.length },
+      { id: "prices",  label: t("Shop prices"),    short: t("Prices"), icon: "tag" },
       { id: "alerts",  label: t("Alerts"),         icon: "alert", badge: managerAlerts(orders, products, businesses).filter(a => a.kind !== "ok").length || null },
     ] : []),
     ...(me.role === "warehouse" ? [{ id: "inventory", label: t("Inventory"),     icon: "boxes", badge: products.length }] : []),
@@ -249,6 +250,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "ar" && me.role === "finance" && <FinanceAR q={q} />}
         {route === "route" && me.role === "driver" && <DriverRoute orders={myQueue} me={me} businesses={businesses} onOpen={setOpen} onDeliver={advance} />}
         {route === "returns" && (me.role === "warehouse" || me.role === "manager") && <React.Suspense fallback={null}><ReturnsScreen canCheck embedded /></React.Suspense>}
+        {route === "prices" && me.role === "manager" && <React.Suspense fallback={null}><ShopPricesPanel businesses={businesses} products={products} /></React.Suspense>}
         {route === "cash" && me.role === "driver" && <React.Suspense fallback={null}><MyCash /></React.Suspense>}
         {route === "drivercash" && me.role === "finance" && <React.Suspense fallback={null}><DriverCash canConfirm /></React.Suspense>}
         {route === "history" && <AuditLogScreen embedded />}
@@ -260,6 +262,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
 }
 
 const ReturnsScreen = lazyScreen(() => import('./returns.tsx'), 'ReturnsScreen');
+const ShopPricesPanel = lazyScreen(() => import('./shop-prices.tsx'), 'ShopPricesPanel');
 const MyCash = lazyScreen(() => import('./cash.tsx'), 'MyCash');
 const DriverCash = lazyScreen(() => import('./cash.tsx'), 'DriverCash');
 const StatementDialog = lazyScreen(() => import('./statement.tsx'), 'StatementDialog');
@@ -269,6 +272,7 @@ function routeSub(r, role, q, d) {
   if (r === "done") return t("{n} completed", { n: d.length });
   if (r === "team") return t("Orders at each step, live");
   if (r === "catalog") return t("What your shops see and order from");
+  if (r === "prices") return t("Prices agreed with each shop");
   if (r === "alerts") return t("What needs a look today");
   if (r === "inventory") return t("Stock against par levels, lowest first");
   if (r === "ar") return t("Unpaid invoices by days past due");

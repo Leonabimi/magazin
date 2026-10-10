@@ -1644,6 +1644,9 @@ export const SQ: Record<string, string> = {
   "Discount given through shop prices: {amount}": "Zbritje e dhënë me çmimet e dyqaneve: {amount}",
   "1 price": "1 çmim",
   "{n} prices": "{n} çmime",
+  "Shop prices": "Çmimet e dyqaneve",
+  "Prices agreed with each shop": "Çmimet e dakorduara me çdo dyqan",
+  "A fixed price must be below the catalog price ({price}).": "Çmimi fiks duhet të jetë nën çmimin e katalogut ({price}).",
   // ── Driver cash and the account statement (screens/cash.tsx, statement.tsx) ──
   "Credit note for {code}": "Notë krediti për {code}",
   "Payment": "Pagesë",

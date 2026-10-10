@@ -143,8 +143,8 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days |
 | `GET /promotions` | signed in | staff: all; a shop: only those that apply to it today |
 | `POST /promotions` · `PATCH/DELETE /promotions/:id` | `ord.discount` | product / category / all, `minQty`, `discountPct` (≤ 90), `tiers`, dates |
-| `GET /shop-prices` | `ord.view` or the shop's own | staff `?businessId=`; a shop sees only its own |
-| `POST /shop-prices` · `DELETE /shop-prices/:id` | `ord.discount` | `{ businessId, productId \| null, kind: 'price' \| 'pct', value, endsOn? }`; one per shop and product (replaces); a fixed price needs a product |
+| `GET /shop-prices` | `ord.discount`, `ord.create` with `?businessId=`, or the shop's own | drivers / warehouse / finance get 403; a shop sees only its own |
+| `POST /shop-prices` · `DELETE /shop-prices/:id` | `ord.discount` | `{ businessId, productId \| null, kind: 'price' \| 'pct', value, endsOn? }`; one per shop and product (replaces); a fixed price needs a product and must be below its catalog price |
 | `GET /shop-prices/report?month=` | `ord.discount` | per shop: its prices, orders and the discount they gave |
 | `GET /cash/mine?day=` · `POST /cash/mine/handover` | `log.view` | the signed-in driver's door cash that day; Hand over records it (`NOTHING_TO_HAND_OVER`, `ALREADY_CONFIRMED`) |
 | `GET /cash/drivers?day=` \| `?month=` | `fin.view` | every driver-day: total, declared, expected, counted, difference, late |

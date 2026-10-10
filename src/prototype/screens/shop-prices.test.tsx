@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import api from '../../api.ts'
 import type { Product, ShopPriceRow } from '../../api.ts'
 import { mzApp } from '../runtime.ts'
-import { ShopPriceReport, ShopPricesDialog } from './shop-prices.tsx'
+import { ShopPriceReport, ShopPricesDialog, ShopPricesPanel } from './shop-prices.tsx'
 import { ClientCatalog } from './client-catalog.tsx'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
@@ -25,11 +25,17 @@ describe('Prices dialog', () => {
     render(<ShopPricesDialog biz={{ id: 'b1', name: 'Market Liria' }} products={products} onClose={() => {}} />)
     expect(await screen.findByText('every product without its own price')).toBeTruthy()
     expect(screen.getByText(/until/).textContent).toContain('2026')
+    expect(screen.getByText('−3%')).toBeTruthy()
     const fixed = screen.getByRole('button', { name: 'Fixed price' }) as HTMLButtonElement
     expect(fixed.disabled).toBe(true)                                  // a fixed price needs a product
     fireEvent.change(screen.getByLabelText('Product'), { target: { value: 'p1' } })
     fireEvent.click(fixed)
-    fireEvent.change(screen.getByPlaceholderText('14,4'), { target: { value: '13,50' } })
+    const value = screen.getByLabelText('Price per unit (€, incl. VAT)')
+    expect((value as HTMLInputElement).placeholder).toBe('14.4')       // English: a decimal point
+    fireEvent.change(value, { target: { value: '15' } })
+    expect(screen.getByRole('alert').textContent).toMatch(/below the catalog price/)
+    expect((screen.getByRole('button', { name: 'Save price' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(value, { target: { value: '13.50' } })
     expect(screen.getByText(/Birra Peja 0.5L × 20: .* → /)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Save price' }))
     await waitFor(() => expect(save).toHaveBeenCalledWith({ businessId: 'b1', productId: 'p1', kind: 'price', value: 13.5, endsOn: null }))
@@ -56,6 +62,17 @@ describe('Prices dialog', () => {
   })
 })
 
+describe('the General Manager\'s Shop prices page', () => {
+  test('picking a shop shows that shop\'s prices', async () => {
+    mzApp.current = { live: true } as never
+    const list = vi.spyOn(api, 'shopPrices').mockResolvedValue([row({ value: 2.5 })])
+    render(<ShopPricesPanel businesses={[{ id: 'b1', name: 'Market Liria' }, { id: 'b2', name: 'Bar Sheshi' }]} products={products} />)
+    expect(await screen.findByText('−2.5%')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Shop'), { target: { value: 'b2' } })
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith('b2'))
+  })
+})
+
 describe('the shop\'s catalog', () => {
   test('a product with the shop\'s own price shows it, with the catalog price struck through', () => {
     render(<ClientCatalog products={[{ ...products[0], ownPrice: 13 }, products[1]]} addToCart={() => {}} cart={[]} biz={{ tier: 'Gold' }} onOpenProduct={() => {}} />)
@@ -63,5 +80,12 @@ describe('the shop\'s catalog', () => {
     const was = document.querySelector('.cat-card-was')!
     expect(was.tagName).toBe('S')
     expect(was.textContent).toMatch(/14[.,]40/)
+  })
+  test('sorting by price uses the shop\'s price; a deal that doesn\'t beat it shows no badge', () => {
+    const promos = [{ id: 'x', name: 'x', productId: 'p1', category: null, minQty: 1, discountPct: 5, tiers: [], startsOn: null, endsOn: null, active: true }]
+    render(<ClientCatalog products={[{ ...products[0], ownPrice: 3 }, products[1]]} promos={promos} addToCart={() => {}} cart={[]} biz={{ tier: 'Gold' }} onOpenProduct={() => {}} />)
+    fireEvent.change(screen.getByDisplayValue('Most popular'), { target: { value: 'price-asc' } })
+    expect([...document.querySelectorAll('.cat-card-name')].map(e => e.textContent)).toEqual(['Birra Peja 0.5L × 20', 'Ujë Rugove 0.5L × 12'])
+    expect(document.querySelector('.cat-card-promo')).toBeNull()        // −5% of 14,40 is 13,68: not below 3,00
   })
 })

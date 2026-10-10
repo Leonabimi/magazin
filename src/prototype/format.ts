@@ -23,6 +23,8 @@ export const km = (n: number) => `${decimalComma ? n.toFixed(1).replace('.', ','
 /** "40.3%" / "40,3%". */
 export const num1 = (n: number) => decimalComma ? n.toFixed(1).replace('.', ',') : n.toFixed(1)
 export const pct1 = (n: number) => `${num1(n)}%`
+/** A number as typed and read in the app's language: 2.5 in English, 2,5 in Albanian. */
+export const decimal = (n: number) => decimalComma ? String(n).replace('.', ',') : String(n)
 export const int = (n: unknown) => decimalComma ? sqNum(Math.round(Number(n) || 0), 0) : INT.format(Math.round(Number(n) || 0))
 
 const MONTHS = {
@@ -79,7 +81,7 @@ export const weekdayNames = (days: number[]) => days.map(d => t(['', 'Mon', 'Tue
 
 /** A volume discount as a badge: "10+ → −8%", or "−3%" when it starts at one unit. */
 export const promoLabel = (p: { minQty: number; discountPct: number }) =>
-  `${p.minQty > 1 ? `${p.minQty}+ → ` : ''}−${decimalComma ? String(p.discountPct).replace('.', ',') : p.discountPct}%`
+  `${p.minQty > 1 ? `${p.minQty}+ → ` : ''}−${decimal(p.discountPct)}%`
 
 const MONTHS_LONG = {
   en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],

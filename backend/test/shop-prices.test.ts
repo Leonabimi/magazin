@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
-import { priceLine, shopPriceFor, type ShopPrice } from '../src/shop-prices.ts'
+import { linePriceFor, priceLine, shopPriceFor, type ShopPrice } from '../src/shop-prices.ts'
+import { db } from '../src/db.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
 const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
@@ -29,10 +30,23 @@ const rule = (o: Partial<ShopPrice>): ShopPrice => ({ id: 'r', productId: null, 
 describe('the price rule', () => {
   test('a product\'s own price beats the whole catalog; an ended one no longer counts', () => {
     const rules = [rule({ id: 'all' }), rule({ id: 'beer', productId: 'p1', kind: 'price', value: 16.2 }), rule({ id: 'old', productId: 'p2', endsOn: '2026-01-31' })]
-    expect(shopPriceFor(rules, 'p1', '2026-10-10')?.id).toBe('beer')
-    expect(shopPriceFor(rules, 'p2', '2026-10-10')?.id).toBe('all')
-    expect(shopPriceFor(rules, 'p2', '2026-01-31')?.id).toBe('old')
-    expect(shopPriceFor([], 'p1', '2026-10-10')).toBeNull()
+    expect(shopPriceFor(rules, 'p1', '2026-10-10', 16.8)?.id).toBe('beer')
+    expect(shopPriceFor(rules, 'p2', '2026-10-10', 10)?.id).toBe('all')
+    expect(shopPriceFor(rules, 'p2', '2026-01-31', 10)?.id).toBe('old')
+    expect(shopPriceFor([], 'p1', '2026-10-10', 10)).toBeNull()
+  })
+  test('a product price no longer below the list price does not hide the catalog discount', () => {
+    // −5% on everything, and Birra fixed at 14,40 €; the list price then drops to 14,00 €.
+    const rules = [rule({ id: 'all', value: 5 }), rule({ id: 'beer', productId: 'p1', kind: 'price', value: 14.4 })]
+    expect(shopPriceFor(rules, 'p1', '2026-10-10', 14)?.id).toBe('all')
+    expect(priceLine(14, null, shopPriceFor(rules, 'p1', '2026-10-10', 14))).toEqual({ unit: 13.3, discountPct: 5, by: 'shop' })
+  })
+  test('linePriceFor: the promotion for the quantity, the shop rule, and which one set the price', () => {
+    const promo = { id: 'pr', name: 'x', productId: 'p1', category: null, minQty: 10, discountPct: 10, tiers: [], startsOn: null, endsOn: null, active: true }
+    const rules = [rule({ id: 'all', value: 3 })]
+    const at = (qty: number) => linePriceFor([promo], rules, { productId: 'p1', list: 20, qty }, { tier: 'Gold', date: '2026-10-10' })
+    expect(at(1)).toMatchObject({ unit: 19.4, by: 'shop', promo: null, rule: { id: 'all' } })
+    expect(at(10)).toMatchObject({ unit: 18, by: 'promo', promo: { id: 'pr' }, rule: null })
   })
   test('the cheaper of promotion and shop price wins; they never add up', () => {
     expect(priceLine(16.8, null, rule({ kind: 'price', value: 16.2 }))).toEqual({ unit: 16.2, discountPct: 3.57, by: 'shop' })
@@ -43,7 +57,7 @@ describe('the price rule', () => {
     expect(priceLine(10, null, null)).toEqual({ unit: 10, discountPct: 0, by: null })
   })
   test('the app uses the same rule (src/prototype/shop-prices.ts)', () => {
-    const body = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8').split("\nimport { discounted }")[1]
+    const body = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8').split("\nimport ")[1]
     expect(body('../../src/prototype/shop-prices.ts')).toBe(body('../src/shop-prices.ts'))
   })
 })
@@ -140,6 +154,60 @@ describe('shop prices in the API', () => {
       expect((await api('POST', '/shop-prices', tok, { businessId: biz.id, productId: beer.id, kind: 'pct', value: 50 })).status).toBe(403)
       expect((await api('DELETE', `/shop-prices/${fixed.id}`, tok)).status).toBe(403)
     }
+  })
+
+  test('changing one line leaves the others at the price they were placed at, whatever happened to the shop price since', async () => {
+    const p = (await api('POST', '/shop-prices', owner, { businessId: biz.id, productId: third.id, kind: 'pct', value: 15 })).body.shopPrice
+    const o = (await api('POST', '/orders', client, { lines: [{ productId: third.id, qty: 2 }, { productId: other.id, qty: 1 }] })).body.order
+    const placed = o.lines.find((l: Json) => l.sku === third.sku)
+    expect(placed.discount_pct).toBe(15)
+    await api('DELETE', `/shop-prices/${p.id}`, owner)                // the agreed price ends
+    const changed = (await api('PATCH', `/orders/${o.id}`, client, { lines: [{ productId: third.id, qty: 2 }, { productId: other.id, qty: 3 }] })).body.order
+    expect(changed.lines.find((l: Json) => l.sku === third.sku)).toMatchObject({ price: placed.price, discount_pct: 15 })
+    // a price added after the order doesn't reach a line that didn't change either
+    const later = (await api('POST', '/shop-prices', owner, { businessId: biz.id, productId: other.id, kind: 'pct', value: 40 })).body.shopPrice
+    const again = (await api('PATCH', `/orders/${o.id}`, client, { lines: [{ productId: third.id, qty: 3 }, { productId: other.id, qty: 3 }] })).body.order
+    expect(again.lines.find((l: Json) => l.sku === other.sku).discount_pct).toBe(3)
+    // the line that did change is priced again: its 15% is gone, the catalog's 3% applies
+    expect(again.lines.find((l: Json) => l.sku === third.sku).discount_pct).toBe(3)
+    expect(again.total).toBeCloseTo(again.lines.reduce((s: number, l: Json) => s + l.price * l.qty, 0), 2)
+    await api('DELETE', `/shop-prices/${later.id}`, owner)
+  })
+
+  test('a fixed price at or above the catalog price is refused', async () => {
+    for (const value of [third.sale_price, third.sale_price + 1]) {
+      const r = await api('POST', '/shop-prices', owner, { businessId: biz.id, productId: third.id, kind: 'price', value })
+      expect(r.status).toBe(400)
+      expect(r.body.error.message).toMatch(/below the catalog price/)
+    }
+  })
+
+  test('agreed prices are not for drivers, warehouse or finance; the manager who sells reads them', async () => {
+    const wh = await login('sergi@leon.es', 'staff')
+    for (const tok of [driver, wh, finance]) {
+      expect((await api('GET', '/shop-prices', tok)).status).toBe(403)
+      expect((await api('GET', `/shop-prices?businessId=${biz.id}`, tok)).status).toBe(403)
+    }
+    expect((await api('GET', '/shop-prices', manager)).body.shopPrices.length).toBeGreaterThan(0)
+  })
+
+  test('the report\'s month is the workspace\'s month: an order at 00:30 local on the 1st counts in that month', async () => {
+    const o = (await api('POST', '/orders', client, { lines: [{ productId: other.id, qty: 1 }] })).body.order
+    db.prepare('UPDATE orders SET placed_at = ? WHERE id = ?').run('2026-08-31 22:30:00', o.id)   // 1 Sep 00:30 in Madrid / Prishtina
+    const sep = (await api('GET', '/shop-prices/report?month=2026-09', owner)).body.shops.find((s: Json) => s.businessId === biz.id)
+    const aug = (await api('GET', '/shop-prices/report?month=2026-08', owner)).body.shops.find((s: Json) => s.businessId === biz.id)
+    expect(sep.orders).toBe(1)
+    expect(aug?.orders ?? 0).toBe(0)
+  })
+
+  test('archived shops are left out of the report', async () => {
+    await api('POST', '/shop-prices', owner, { businessId: elsewhere.id, productId: null, kind: 'pct', value: 2 })
+    const month = new Date().toISOString().slice(0, 7)
+    const has = async () => (await api('GET', `/shop-prices/report?month=${month}`, owner)).body.shops.some((s: Json) => s.businessId === elsewhere.id)
+    expect(await has()).toBe(true)
+    db.prepare("UPDATE businesses SET deleted_at = datetime('now') WHERE id = ?").run(elsewhere.id)
+    expect(await has()).toBe(false)
+    db.prepare('UPDATE businesses SET deleted_at = NULL WHERE id = ?').run(elsewhere.id)
   })
 
   test('removing a price; another workspace\'s ids answer 404', async () => {
