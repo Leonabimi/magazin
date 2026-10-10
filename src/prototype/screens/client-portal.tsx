@@ -14,8 +14,8 @@ import { printInvoice } from '../invoice-print.ts'
 import { BrandMark, MobileBar, NavScrim, TabBar } from './shared.tsx'
 import { DeliveryDay } from './order-cards.tsx'
 import { RepeatPicker, StandingOrdersList } from './standing.tsx'
-import { bestPromo, discounted, nextPromo } from '../promotions.ts'
-import { priceLine, shopPriceFor } from '../shop-prices.ts'
+import { discounted, nextPromo } from '../promotions.ts'
+import { linePriceFor } from '../shop-prices.ts'
 import type { Promotion, ShopPriceRow } from '../../api.ts'
 import { lazyScreen } from '../lazy.ts'
 import { EmptiesList } from './empties.tsx'
@@ -63,22 +63,25 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   // Volume discounts that apply to this shop (the server prices the order the same way).
   const [promos, setPromos] = React.useState<Promotion[]>([]);
   React.useEffect(() => { if (live) api.promotions().then(setPromos).catch(() => {}); }, [live]);
-  const promoCtx = { tier: biz?.tier, date: (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })() };
+  const now = new Date();
+  const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const promoCtx = { tier: biz?.tier, date: todayLocal };
   // Prices agreed with this shop (Businesses → Prices); the cheaper of those and a promotion wins.
   const [shopRules, setShopRules] = React.useState<ShopPriceRow[]>([]);
   React.useEffect(() => { if (live) api.shopPrices().then(setShopRules).catch(() => {}); }, [live]);
+  // One calculation for the cart, the catalog and the server (prototype/shop-prices.ts → linePriceFor).
   const linePrice = (p, qty) => {
     if (!p) return { unit: 0, promo: null, own: false };
-    const pr = bestPromo(promos, { productId: p.id, category: p.cat, qty }, promoCtx);
-    const lp = priceLine(p.price, pr?.discountPct ?? null, shopPriceFor(shopRules, p.id, promoCtx.date));
-    return { unit: lp.unit, promo: lp.by === "promo" ? pr : null, own: lp.by === "shop" };
+    const lp = linePriceFor(promos, shopRules, { productId: p.id, category: p.cat, list: p.price, qty }, promoCtx);
+    return { unit: lp.unit, promo: lp.promo, own: lp.by === "shop" };
   };
-  // The catalog shows this shop's own price on each product it has one for.
-  const shopProducts = !shopRules.length ? products : products.map(p => {
-    const rule = shopPriceFor(shopRules, p.id, promoCtx.date);
-    const own = rule ? priceLine(p.price, null, rule) : null;
-    return own?.by === "shop" ? { ...p, ownPrice: own.unit } : p;
-  });
+  // The catalog shows what one unit costs this shop when its own price sets it,
+  // exactly as the cart will charge it (a cheaper promotion for 1 unit wins there too).
+  const tier = biz?.tier;
+  const shopProducts = React.useMemo(() => !shopRules.length ? products : products.map(p => {
+    const lp = linePriceFor(promos, shopRules, { productId: p.id, category: p.cat, list: p.price, qty: 1 }, { tier, date: todayLocal });
+    return lp.by === "shop" ? { ...p, ownPrice: lp.unit } : p;
+  }), [products, promos, shopRules, tier, todayLocal]);
   const chosenDate = sched && deliveryDate && sched.dates.includes(deliveryDate) ? deliveryDate : sched?.dates[0] || null;
   const placingRef = React.useRef(false);   // synchronous double-submit guard
   const idemKeyRef = React.useRef(null);     // stable across retries of one checkout

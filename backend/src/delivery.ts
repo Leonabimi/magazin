@@ -51,5 +51,22 @@ export function deliveryDates(rules: Pick<DeliveryRules, 'days' | 'cutoff'>, now
   return out
 }
 
+/**
+ * The UTC moment ("YYYY-MM-DD HH:MM:SS", as SQLite stores datetime('now'))
+ * when `date` begins in `tz`: local midnight on the 1st of a month in Kosovo
+ * is 22:00 or 23:00 UTC the day before, so a month's orders are those placed
+ * from its start to the next month's start.
+ */
+export function localDayStartUtc(date: string, tz: string): string {
+  const guess = Date.parse(`${date}T00:00:00Z`)
+  const offsetAt = (t: number) => {
+    const { date: d, time } = localParts(new Date(t), tz)
+    return Date.parse(`${d}T${time}:00Z`) - t
+  }
+  let t = guess - offsetAt(guess)
+  t = guess - offsetAt(t)                     // again, in case a clock change falls in between
+  return new Date(t).toISOString().replace('T', ' ').slice(0, 19)
+}
+
 /** Today's date where the workspace is, for checking staff-chosen dates. */
 export const localToday = (now: Date, tz: string) => localParts(now, tz).date

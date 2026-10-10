@@ -11,8 +11,7 @@
 import * as React from 'react'
 import api from '../../api.ts'
 import type { Business, Order, Product, Promotion, ShopPriceRow } from '../../api.ts'
-import { bestPromo } from '../promotions.ts'
-import { priceLine, shopPriceFor } from '../shop-prices.ts'
+import { linePriceFor } from '../shop-prices.ts'
 import { findBusiness, parseOrderMessage } from '../order-parse.ts'
 import { Modal, FormField, SearchBox } from './shared.tsx'
 import { RepeatPicker } from './standing.tsx'
@@ -114,9 +113,8 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
   // price when that is cheaper (prototype/promotions.ts, prototype/shop-prices.ts).
   const today = localToday();
   const priced = (p: Product, qty: number) => {
-    const pr = bestPromo(promos, { productId: p.id, category: p.cat, qty }, { tier: biz?.tier, date: today });
-    const lp = priceLine(p.price, pr?.discountPct ?? null, shopPriceFor(shopRules.filter(r => r.businessId === biz?.id), p.id, today));
-    return { unit: lp.unit, promo: lp.by === "promo" ? pr : null, own: lp.by === "shop" };
+    const lp = linePriceFor(promos, shopRules.filter(r => r.businessId === biz?.id), { productId: p.id, category: p.cat, list: p.price, qty }, { tier: biz?.tier, date: today });
+    return { unit: lp.unit, promo: lp.promo, own: lp.by === "shop" };
   };
   const total = ready.reduce((s, l) => { const p = byId.get(l.productId!); return s + (p ? priced(p, l.qty).unit * l.qty : 0); }, 0);
   const short = ready.filter(l => { const p = byId.get(l.productId!); return !p || l.qty > availableOf(p); });

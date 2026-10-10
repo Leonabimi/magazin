@@ -15,8 +15,7 @@ import { countryOf } from '../countries.ts'
 import { deliveryDates, localToday } from '../delivery.ts'
 import { deliveryRules } from './workspace.ts'
 import { activePromos } from './promotions.ts'
-import { bestPromo } from '../promotions.ts'
-import { priceLine, shopPriceFor } from '../shop-prices.ts'
+import { linePriceFor } from '../shop-prices.ts'
 import { shopPricesOf } from './shop-prices.ts'
 import { issueCreditNote, issueInvoice } from '../fiscal-docs.ts'
 import { flushReceipts, issueReceipt } from '../fiscal-receipts.ts'
@@ -103,9 +102,7 @@ export function insertOrder(actor: Actor, biz: Row, merged: Map<string, number>,
   let vatTotal = 0
   let total = 0
   const lineRows = products.map(({ p, qty }) => {
-    const promo = bestPromo(promos, { productId: p.id, category: p.category, qty }, { tier: biz.tier, date: today })
-    const rule = shopPriceFor(shopRules, p.id, today)
-    const priced = priceLine(p.sale_price, promo?.discountPct ?? null, rule)
+    const priced = linePriceFor(promos, shopRules, { productId: p.id, category: p.category, list: p.sale_price, qty }, { tier: biz.tier, date: today })
     const unit = priced.unit
     const lineTotal = money(unit * qty) // prices are VAT-inclusive
     const sub = lineTotal / (1 + p.vat_rate / 100)
@@ -114,7 +111,7 @@ export function insertOrder(actor: Actor, biz: Row, merged: Map<string, number>,
     total += lineTotal
     return { id: uid(), product_id: p.id, sku: p.sku, name: p.name, qty, unit_price: unit, vat_rate: p.vat_rate, line_total: lineTotal,
       list_price: p.sale_price, discount_pct: priced.discountPct,
-      promotion_id: priced.by === 'promo' ? promo!.id : null, shop_price_id: priced.by === 'shop' ? rule!.id : null }
+      promotion_id: priced.promo?.id ?? null, shop_price_id: priced.rule?.id ?? null }
   })
   if (o.minOrder && o.minOrder > 0 && money(total) < o.minOrder)
     throw unprocessable('BELOW_MINIMUM', `the minimum order is €${o.minOrder.toFixed(2)}`, { minimum: o.minOrder, total: money(total) })
@@ -347,8 +344,10 @@ export default async function orderRoutes(app: FastifyInstance) {
           INSERT INTO order_lines (id, order_id, product_id, sku, name_at_purchase, qty, unit_price, vat_rate, line_total, list_price, discount_pct, promotion_id, shop_price_id)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
-        // Lines already ordered keep their list price; the volume discount follows the
-        // new quantity, and the shop's own price applies when it is cheaper.
+        // A line whose quantity didn't change keeps exactly the price it was placed
+        // at (a shop price that ended or was added since doesn't touch it). A changed
+        // or new line is priced again from its list price: the volume discount follows
+        // the new quantity, and the shop's own price applies when it is cheaper.
         const promos = activePromos(req.auth.workspaceId)
         const shopRules = shopPricesOf(req.auth.workspaceId, o.business_id)
         const biz = db.prepare('SELECT tier FROM businesses WHERE id = ?').get(o.business_id)
@@ -356,16 +355,17 @@ export default async function orderRoutes(app: FastifyInstance) {
         let subtotal = 0, vatTotal = 0, total = 0
         for (const { p, qty, old } of rows) {
           const list = old ? (old.list_price ?? old.unit_price) : p.sale_price
-          const promo = bestPromo(promos, { productId: p.id, category: p.category, qty }, { tier: biz?.tier, date: today })
-          const rule = shopPriceFor(shopRules, p.id, today)
-          const priced = priceLine(list, promo?.discountPct ?? null, rule)
+          const kept = old && old.qty === qty
+          const priced = kept
+            ? { unit: old.unit_price, discountPct: old.discount_pct ?? 0, promo: old.promotion_id ? { id: old.promotion_id } : null, rule: old.shop_price_id ? { id: old.shop_price_id } : null }
+            : linePriceFor(promos, shopRules, { productId: p.id, category: p.category, list, qty }, { tier: biz?.tier, date: today })
           const price = priced.unit
           const vat = old ? old.vat_rate : p.vat_rate
-          const lineTotal = money(price * qty)
+          const lineTotal = kept ? old.line_total : money(price * qty)
           const sub = lineTotal / (1 + vat / 100)
           subtotal += sub; vatTotal += lineTotal - sub; total += lineTotal
           ins.run(uid(), o.id, p.id, old ? old.sku : p.sku, old ? old.name_at_purchase : p.name, qty, price, vat, lineTotal, list, priced.discountPct,
-            priced.by === 'promo' ? promo!.id : null, priced.by === 'shop' ? rule!.id : null)
+            priced.promo?.id ?? null, priced.rule?.id ?? null)
         }
         if (isClient && rules.minOrder > 0 && money(total) < rules.minOrder)
           throw unprocessable('BELOW_MINIMUM', `the minimum order is €${rules.minOrder.toFixed(2)}`, { minimum: rules.minOrder, total: money(total) })

@@ -180,12 +180,17 @@ Every transition writes an `order_events` row and an `activity_log` row.
   it), so the catalog badge, the cart and New order show the price the server
   will charge.
 - **Prices per shop** (`shop-prices.ts`, `routes/shop-prices.ts`): a shop can have
-  a fixed price or a percent off for a product, and a percent off the whole
-  catalog; the product's own beats the whole catalog's, and an `ends_on` in the
-  past drops it. `priceLine()` gives each line the **cheaper** of the best
-  promotion and the shop's price (never both) and records which one set it
-  (`promotion_id` or `shop_price_id`, `discount_pct` either way). The app's
-  `src/prototype/shop-prices.ts` is identical below its header (a test checks it).
+  a fixed price (below the catalog price) or a percent off for a product, and a
+  percent off the whole catalog; the product's own beats the whole catalog's while
+  it is below the list price, and an `ends_on` in the past drops it.
+  `linePriceFor()` is the one calculation everything uses (insertOrder, PATCH,
+  the app's cart, catalog and New order): the best promotion for the quantity,
+  the shop's rule, and the **cheaper** of the two (never both); the line records
+  which one set it (`promotion_id` or `shop_price_id`, `discount_pct` either way).
+  `PATCH /orders/:id` keeps a line whose quantity didn't change exactly as placed.
+  The app's `src/prototype/shop-prices.ts` is identical below its header (a test
+  checks it). Reading prices needs `ord.discount` (or `ord.create` for one shop);
+  the report counts months in the workspace time zone.
 
 ### 2.8 Returns at delivery (`returns.ts`, `routes/returns.ts`)
 

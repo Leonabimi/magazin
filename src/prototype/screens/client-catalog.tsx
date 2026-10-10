@@ -4,7 +4,7 @@ import * as React from 'react'
 import { Icon } from '../ui.tsx'
 import { CatIcon } from './products.tsx'
 import { eur, matches, productArt, promoLabel } from '../format.ts'
-import { promosFor } from '../promotions.ts'
+import { discounted, promosFor } from '../promotions.ts'
 import { findByCode } from '../barcode.ts'
 import { ScanDialog } from './scanner.tsx'
 import { t, tn } from '../../i18n.ts'
@@ -33,7 +33,10 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos =
     addToCart(p.sku, 1);
     setScanned({ ok: true, text: t("{name} — added to the cart", { name: p.name }) });
   };
-  const dealOf = (p) => promosFor(promos, { productId: p.id, category: p.cat }, { tier: biz?.tier, date: today }).sort((a, b) => b.discountPct - a.discountPct)[0];
+  // A deal is only worth a badge when it beats the price this shop already pays.
+  const dealOf = (p) => promosFor(promos, { productId: p.id, category: p.cat }, { tier: biz?.tier, date: today })
+    .filter(d => p.ownPrice == null || discounted(p.price, d.discountPct) < p.ownPrice)
+    .sort((a, b) => b.discountPct - a.discountPct)[0];
   const [q, setQ] = React.useState("");
   const [cat, setCat] = React.useState("All");
   const [sort, setSort] = React.useState("popular");
@@ -48,8 +51,10 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos =
   if (showFilters.fav) filtered = filtered.filter(p => favs.has(p.sku));
 
   // "popular" keeps the default order.
-  if (sort === "price-asc") filtered = [...filtered].sort((a,b) => a.price - b.price);
-  else if (sort === "price-desc") filtered = [...filtered].sort((a,b) => b.price - a.price);
+  // Sorted by what this shop pays (its own price where it has one).
+  const pay = (p) => p.ownPrice ?? p.price;
+  if (sort === "price-asc") filtered = [...filtered].sort((a,b) => pay(a) - pay(b));
+  else if (sort === "price-desc") filtered = [...filtered].sort((a,b) => pay(b) - pay(a));
   else if (sort === "name") filtered = [...filtered].sort((a,b) => a.name.localeCompare(b.name));
 
   const toggleFav = (sku) => setFavs(f => { const n = new Set(f); if (n.has(sku)) n.delete(sku); else n.add(sku); return n; });

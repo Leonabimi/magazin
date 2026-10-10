@@ -1,5 +1,6 @@
 // routes/shop-prices.ts — prices agreed with one shop (shop-prices.ts).
-//   GET    /shop-prices[?businessId=]   the rules; a shop sees only its own (ord.view for staff)
+//   GET    /shop-prices[?businessId=]   the rules: a shop its own; staff with ord.discount any shop's or
+//                                       all, with ord.create one shop's (to price its order); others 403
 //   POST   /shop-prices                 set one: { businessId, productId|null, kind, value, endsOn } (ord.discount)
 //   DELETE /shop-prices/:id             remove one (ord.discount)
 //   GET    /shop-prices/report?month=   per shop: its rules and the discount they gave that month (ord.discount)
@@ -7,8 +8,10 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { IdParams, JsonBody, Row } from '../types.ts'
 import { db } from '../db.ts'
-import { badRequest, money, notFound, uid } from '../util.ts'
+import { badRequest, forbidden, money, notFound, uid } from '../util.ts'
 import { authenticate, requirePerm } from '../auth.ts'
+import { countryOf } from '../countries.ts'
+import { localDayStartUtc } from '../delivery.ts'
 import { logActivity } from '../events.ts'
 import { periodOf } from '../sales-book.ts'
 import type { ShopPrice } from '../shop-prices.ts'
@@ -35,11 +38,17 @@ export function shopPricesOf(workspaceId: string, businessId: string): ShopPrice
 /** "Birra Peja €16.20", "Whole catalog −3%": how the activity feed names a rule. */
 const label = (product: string | null, kind: string, value: number) => `${product ?? 'Whole catalog'} ${kind === 'price' ? `€${value.toFixed(2)}` : `−${value}%`}`
 
-/** A shop's login reads its own rules; staff need ord.view. */
-async function viewGuard(req: FastifyRequest) {
+/**
+ * Agreed prices are commercial: a shop reads its own; staff who set them
+ * (ord.discount) read any; staff who take orders (ord.create) read one shop's
+ * at a time, to price that order. Drivers and warehouse can't.
+ */
+async function viewGuard(req: FastifyRequest<{ Querystring: { businessId?: string } }>) {
   authenticate(req)
-  if (req.auth.memberType === 'client_user') return
-  return requirePerm('ord.view')(req)
+  const { memberType, perms } = req.auth
+  if (memberType === 'client_user' || memberType === 'owner' || perms.has('ord.discount')) return
+  if (perms.has('ord.create') && req.query.businessId) return
+  throw forbidden()
 }
 
 export default async function shopPriceRoutes(app: FastifyInstance) {
@@ -65,6 +74,8 @@ export default async function shopPriceRoutes(app: FastifyInstance) {
     const value = Math.round(Number(b.value) * 100) / 100
     if (kind === 'pct' && !(value > 0 && value <= 90)) throw badRequest('the discount must be between 0 and 90%')
     if (kind === 'price' && !(value > 0 && value < 1_000_000)) throw badRequest('the price must be more than 0')
+    // A fixed price at or above the catalog price would never be charged (shop-prices.ts).
+    if (kind === 'price' && product && value >= product.sale_price) throw badRequest(`a fixed price must be below the catalog price (€${Number(product.sale_price).toFixed(2)})`)
     const endsOn = b.endsOn ? String(b.endsOn) : null
     if (endsOn && !DATE.test(endsOn)) throw badRequest('endsOn must be YYYY-MM-DD')
 
@@ -97,15 +108,18 @@ export default async function shopPriceRoutes(app: FastifyInstance) {
 
   app.get<{ Querystring: { month?: string; from?: string; to?: string } }>('/shop-prices/report', { preHandler: requirePerm('ord.discount') }, async (req) => {
     const { from, to } = periodOf(req.query)
+    // The month as the workspace lives it: Kosovo midnight, not UTC midnight.
+    const tz = countryOf(req.auth.workspaceId).timeZone
+    const next = new Date(Date.parse(`${to}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10)
     const given = db.prepare(`
       SELECT o.business_id, b.name AS business_name, COUNT(DISTINCT o.id) AS orders,
              SUM((COALESCE(l.list_price, l.unit_price) - l.unit_price) * l.qty) AS discount
       FROM order_lines l JOIN orders o ON o.id = l.order_id JOIN businesses b ON b.id = o.business_id
-      WHERE o.workspace_id = ? AND l.shop_price_id IS NOT NULL AND o.stage != 'cancelled'
-        AND date(o.placed_at) BETWEEN ? AND ?
+      WHERE o.workspace_id = ? AND l.shop_price_id IS NOT NULL AND o.stage != 'cancelled' AND b.deleted_at IS NULL
+        AND o.placed_at >= ? AND o.placed_at < ?
       GROUP BY o.business_id
-    `).all(req.auth.workspaceId, from, to) as Row[]
-    const rules = db.prepare(`${SELECT} WHERE sp.workspace_id = ?`).all(req.auth.workspaceId).map(shape)
+    `).all(req.auth.workspaceId, localDayStartUtc(from, tz), localDayStartUtc(next, tz)) as Row[]
+    const rules = db.prepare(`${SELECT} WHERE sp.workspace_id = ? AND b.deleted_at IS NULL`).all(req.auth.workspaceId).map(shape)
     const ids = new Set([...given.map((g) => g.business_id), ...rules.map((r) => r.businessId)])
     const shops = [...ids].map((id) => {
       const g = given.find((x) => x.business_id === id)

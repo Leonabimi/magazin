@@ -140,8 +140,8 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days |
 | `GET /promotions` | signed in | staff: all; a shop: only those that apply to it today |
 | `POST /promotions` · `PATCH/DELETE /promotions/:id` | `ord.discount` | product / category / all, `minQty`, `discountPct` (≤ 90), `tiers`, dates |
-| `GET /shop-prices` | `ord.view` or the shop's own | staff `?businessId=`; a shop sees only its own |
-| `POST /shop-prices` · `DELETE /shop-prices/:id` | `ord.discount` | `{ businessId, productId \| null, kind: 'price' \| 'pct', value, endsOn? }`; one per shop and product (replaces); a fixed price needs a product |
+| `GET /shop-prices` | `ord.discount`, `ord.create` with `?businessId=`, or the shop's own | drivers / warehouse / finance get 403; a shop sees only its own |
+| `POST /shop-prices` · `DELETE /shop-prices/:id` | `ord.discount` | `{ businessId, productId \| null, kind: 'price' \| 'pct', value, endsOn? }`; one per shop and product (replaces); a fixed price needs a product and must be below its catalog price |
 | `GET /shop-prices/report?month=` | `ord.discount` | per shop: its prices, orders and the discount they gave |
 | `GET /fiscal/sales-book?month=YYYY-MM` (or `from`/`to`) | `fin.vat` | the sales book: one row per invoice and credit note (negative), VAT per rate, totals |
 | `GET /purchases?month=` · `POST /purchases` · `DELETE /purchases/:id` | `fin.vat` | supplier invoices: `supplier`, `number`, `date`, `rates: { "18": { net, vat? } }` (VAT worked out when left out; must match within rounding) |

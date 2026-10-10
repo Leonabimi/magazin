@@ -38,7 +38,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `insights.ts` | shops that stopped ordering (`atRiskShops`) |
 | `barcode.ts` | barcodes: hardware scanners (`useScannerWedge`), camera (`startCameraScan`), `findByCode`, `validEan` |
 | `promotions.ts` | volume discount rules (`bestPromo`, `nextPromo`); identical copy of `backend/src/promotions.ts` |
-| `shop-prices.ts` | prices agreed with one shop (`shopPriceFor`, `priceLine`: the cheaper of shop price and promotion); identical copy of `backend/src/shop-prices.ts` |
+| `shop-prices.ts` | prices agreed with one shop (`linePriceFor`: the best promotion, the shop's rule, the cheaper of the two); identical copy of `backend/src/shop-prices.ts` |
 | `empties.ts` | `useEmpties`: crates and kegs each shop holds, `emptiesTotal` |
 | `returns.ts` | returns at delivery: the driver's entry (`returnsOf`, `returnsValue`, `overReturned`), reasons, the month's `summarize` |
 | `sales-book.ts` | the sales and purchase books as CSV rows (`salesBookCsv`, `purchaseBookCsv`) |
@@ -62,7 +62,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `new-order.tsx` | Owner, Manager, Shop | New order (paste a message) and Change order |
 | `standing.tsx` | Owner, Shop | standing orders: `RepeatPicker`, `StandingOrdersList` |
 | `promotions.tsx` | Owner | volume discounts: list, pause, the promotion form |
-| `shop-prices.tsx` | Owner | prices per shop: `ShopPricesDialog` (Businesses → Prices), `ShopPriceReport` (on Promotions) |
+| `shop-prices.tsx` | Owner, Manager | prices per shop: `ShopPricesDialog` (Businesses → Prices), `ShopPricesPanel` (staff portal → Shop prices), `ShopPriceReport` (on Promotions) |
 | `empties.tsx` | Owner, Manager, Shop | empties per shop: `EmptiesList`, `EmptiesDialog` (count, history) |
 | `returns.tsx` | Owner, Manager, Warehouse | returns at delivery: To check (count the truck), Report (the month by reason, product, shop, driver) |
 | `sales-book.tsx` | Owner, Finance | VAT books: VAT to pay, the sales book, the purchase book (add supplier invoices), CSVs |
