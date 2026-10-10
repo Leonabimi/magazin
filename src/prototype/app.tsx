@@ -12,7 +12,7 @@ import { ChangePasswordModal } from './screens/account.tsx'
 import { DeliveryDay, OrderCards } from './screens/order-cards.tsx'
 import { atRiskShops } from './insights.ts'
 import { StandingOrdersList } from './screens/standing.tsx'
-import { delta, displayName, eur, eur0, fmtDate, hm, int, matches, pct1 } from './format.ts'
+import { delta, displayName, eur, eur0, fmtDate, hm, initials, int, matches, pct1, sevTone } from './format.ts'
 import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox, TabBar } from './screens/shared.tsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
 import { useTweaks } from './use-tweaks.ts'
@@ -349,7 +349,7 @@ function App() {
         </div>
 
         <div className="sb-org">
-          <div className="av">{(user.company[0] + (user.company.split(" ")[1]?.[0] || "")).toUpperCase()}</div>
+          <div className="av">{initials(user.company)}</div>
           <div className="sb-org-meta">
             <b>{user.company}</b>
             <small>{tr("Owner workspace")}</small>
@@ -376,7 +376,7 @@ function App() {
         </nav>
 
         <div className="sb-foot">
-          <div className="sb-user-av" style={{ background: "linear-gradient(135deg, #2E3B6B, #6B7AB8)" }}>{user.name.split(" ").map(s => s[0]).slice(0,2).join("")}</div>
+          <div className="sb-user-av" style={{ background: "linear-gradient(135deg, #2E3B6B, #6B7AB8)" }}>{initials(user.name)}</div>
           <div className="sb-user-meta">
             <b>{user.name}</b>
             <small>{tr("Owner · Super admin")}</small>
@@ -709,7 +709,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   return (<>
     <div className="page-hd">
       <div>
-        <h1>{greet}, {user.name.split(" ")[0]}</h1>
+        <h1>{greet}, {(user.name || "").split(" ")[0]}</h1>
         <div className="sub">{user.company} · {setupPct < 100 && !orders.length ? tr("Finish setting up to start taking orders.") : attention.length ? tn(attention.length, "1 thing needs your attention", "{n} things need your attention") : tr("Everything is on track")}</div>
       </div>
       <div className="actions">
@@ -883,7 +883,7 @@ function RecentActivity({ live }) {
   return (
     <div className="act-list">
       {rows.map(r => (
-        <div key={r.id} className={`act-row sev-${r.severity || "info"}`}>
+        <div key={r.id} className={`act-row sev-${sevTone(r.severity)}`}>
           <span className="act-dot" />
           <span className="act-txt"><span>{tMsg(r.message)}</span><small>{r.actor_name} · {fmtDate(r.at, { year: false })}, {hm(r.at)}</small></span>
         </div>
