@@ -2,11 +2,19 @@
 //
 // Dev convenience only. Disabled when NODE_ENV=production or DB_VIEWER=off.
 // Rejects non-local requests unless DB_VIEWER=all. Redacts secret columns.
+// Free-form queries run on a separate read-only connection, so "read-only" holds
+// even for SQL like `WITH x AS (…) DELETE …`, and a secret stays redacted when the
+// query renames it (`password_hash AS p`).
+import Database from 'better-sqlite3'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { JsonBody, PageQuery, Row } from '../types.ts'
 import { db, DB_PATH } from '../db.ts'
 
 const REDACT = new Set(['password_hash', 'mfa_secret', 'fiscal_key'])
+const SECRET_NAMED = new RegExp([...REDACT].join('|'), 'i')
+
+let readonlyDb: Database.Database | null = null
+const reader = () => (readonlyDb ??= new Database(DB_PATH, { readonly: true, fileMustExist: true }))
 
 const listTables = () =>
   db.prepare<[], { name: string }>(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
@@ -32,7 +40,9 @@ const redact = (rows: Row[]) =>
 
 function localOnly(req: FastifyRequest, reply: FastifyReply) {
   if (process.env.DB_VIEWER === 'all') return true
-  const ip = (req.ip || '').replace('::ffff:', '')
+  // The socket's own address: req.ip follows X-Forwarded-For when TRUST_PROXY is
+  // on, and a client can send that header itself.
+  const ip = (req.socket.remoteAddress || '').replace('::ffff:', '')
   if (ip === '127.0.0.1' || ip === '::1' || ip === 'localhost') return true
   reply.code(403).send({ error: { code: 'FORBIDDEN', message: 'DB viewer is local-only; set DB_VIEWER=all to override' } })
   return false
@@ -69,10 +79,15 @@ export default async function dbViewerRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: 'read-only queries only (SELECT / WITH / PRAGMA / EXPLAIN)' } })
     }
     try {
-      const stmt = db.prepare(sql)
-      const rows = stmt.reader ? stmt.all() : (stmt.run(), [])
-      const columns = rows.length ? Object.keys(rows[0]) : (stmt.columns ? stmt.columns().map((c) => c.name) : [])
-      return { columns, rows: redact(rows), rowCount: rows.length }
+      const stmt = reader().prepare(sql)
+      if (!stmt.reader) return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: 'read-only queries only (SELECT / WITH / PRAGMA / EXPLAIN)' } })
+      const rows = stmt.all() as Row[]
+      const cols = stmt.columns()
+      // Redact by where a value comes from, not by what the query calls it; a value
+      // computed from a secret (substr(password_hash, 1)) has no source column.
+      const secret = new Set(cols.filter((c) => (c.column && REDACT.has(c.column)) || (!c.column && SECRET_NAMED.test(sql))).map((c) => c.name))
+      for (const r of rows) for (const k of secret) if (r[k] != null) r[k] = '••• redacted •••'
+      return { columns: cols.map((c) => c.name), rows: redact(rows), rowCount: rows.length }
     } catch (err) {
       return reply.code(400).send({ error: { code: 'SQL_ERROR', message: (err as Error).message } })
     }

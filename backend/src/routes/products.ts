@@ -18,8 +18,11 @@ const SELECT_COLS = `
   created_at, updated_at
 `
 const BOOL_KEYS = ['active', 'featured', 'perishable', 'age_restricted', 'returnable']
+// What the distributor pays and who it buys from are its business, not the shop's.
+const SHOP_HIDDEN = ['cost_price', 'supplier']
 
-function outProduct(row: Row | undefined) {
+function outProduct(row: Row | undefined, forShop = false) {
+  if (row && forShop) for (const k of SHOP_HIDDEN) delete row[k]
   return jsonBools(row, BOOL_KEYS)
 }
 
@@ -77,7 +80,7 @@ export default async function productRoutes(app: FastifyInstance) {
       ${clientView ? 'AND active = 1' : ''}
       ORDER BY category, name
     `).all(req.auth.workspaceId)
-    return { products: rows.map(outProduct) }
+    return { products: rows.map((r) => outProduct(r, clientView)) }
   })
 
   // ── GET /products/:id ──
@@ -85,7 +88,7 @@ export default async function productRoutes(app: FastifyInstance) {
     const row = db.prepare(`SELECT ${SELECT_COLS} FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`)
       .get(req.params.id, req.auth.workspaceId)
     if (!row) throw notFound('product not found')
-    return { product: outProduct(row) }
+    return { product: outProduct(row, req.auth.memberType === 'client_user') }
   })
 
   // ── POST /products ──
@@ -206,8 +209,9 @@ export default async function productRoutes(app: FastifyInstance) {
       .get(req.params.id, req.auth.workspaceId)
     if (!cur) throw notFound('product not found')
     const b: JsonBody = req.body ?? {}
+    if (b.name != null && !String(b.name).trim()) throw badRequest('name is required')
     const map: Record<string, unknown> = {
-      name: b.name, brand: b.brand, supplier: b.supplier, category: b.category,
+      name: b.name != null ? String(b.name).trim() : null, brand: b.brand, supplier: b.supplier, category: b.category,
       description: b.description, image_url: b.imageUrl, barcode: b.barcode,
       unit: b.unit, volume: b.volume,
     }
