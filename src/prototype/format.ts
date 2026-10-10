@@ -100,6 +100,11 @@ export function initials(name: string | null | undefined, max = 2): string {
   return parts.slice(0, max).map(p => p[0]).join('').toUpperCase()
 }
 
+// Activity severity from the API (ok/info/warning/error/critical) → the tone
+// classes the styles know (sev-ok / sev-info / sev-warn / sev-danger).
+const SEV_TONE: Record<string, string> = { ok: 'ok', info: 'info', warning: 'warn', error: 'danger', critical: 'danger' }
+export const sevTone = (severity: string | null | undefined) => SEV_TONE[severity || ''] || 'info'
+
 // Display name without the demo-tenant "[XX] " prefix.
 export const displayName = (name: string | null | undefined) => String(name || '').replace(/^\s*\[[^\]]*\]\s*/, '')
 

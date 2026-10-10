@@ -6,7 +6,7 @@ import api from '../../api.ts'
 import { EmptyState, FilterChips, PageHead, SearchBox } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp } from '../runtime.ts'
-import { fmtDate, hm, matches } from '../format.ts'
+import { fmtDate, hm, matches, sevTone } from '../format.ts'
 import { t, tMsg } from '../../i18n.ts'
 
 const AREAS = [
@@ -68,8 +68,8 @@ function AuditLogScreen({ embedded = false }: { embedded?: boolean } = {}) {
           <h3>{g.day}</h3>
           <div className="card" style={{ overflow: "hidden" }}>
             {g.items.map(r => (
-              <div key={r.id} className={`audit-row sev-${r.severity || "info"}`}>
-                <span className="audit-ic"><Icon name={SEV_ICON[r.severity] || "history"} size={13} /></span>
+              <div key={r.id} className={`audit-row sev-${sevTone(r.severity)}`}>
+                <span className="audit-ic"><Icon name={SEV_ICON[sevTone(r.severity)] || "history"} size={13} /></span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="audit-msg">{tMsg(r.message)}</div>
                   <div className="audit-meta">{r.actor_name} · <span className="mono">{r.kind}</span></div>

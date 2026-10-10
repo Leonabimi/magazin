@@ -9,6 +9,7 @@ import { Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
 import { ResetPasswordButton, TempPasswordModal } from './account.tsx'
 import { t, tn } from '../../i18n.ts'
+import { initials } from '../format.ts'
 
 function EmployeesScreen({ employees, setEmployees }) {
   const [open, setOpen] = React.useState(false);
@@ -30,7 +31,7 @@ function EmployeesScreen({ employees, setEmployees }) {
     }
     // Use the same EMP-NN scheme as the seed data, with `joined` (not `added`)
     // to match the seed field name.
-    setEmployees(prev => [...prev, { ...e, id: `EMP-${String(prev.length + 1).padStart(2, "0")}`, joined: t("Just now"), color: ROLE_OPTIONS.find(r => r.id === e.role).color }]);
+    setEmployees(prev => [...prev, { ...e, id: `EMP-${String(prev.length + 1).padStart(2, "0")}`, joined: t("Just now"), color: ROLE_OPTIONS.find(r => r.id === e.role)?.color }]);
     setOpen(false);
   };
   const remove = async (id) => {
@@ -81,7 +82,7 @@ function EmployeesScreen({ employees, setEmployees }) {
             return (
               <div className="emp-card" key={e.id}>
                 <div className="emp-card-hd">
-                  <div className="role-av" style={{ background: e.color, width: 40, height: 40, borderRadius: 10, fontSize: 13 }}>{e.name.split(" ").map(s => s[0]).slice(0, 2).join("")}</div>
+                  <div className="role-av" style={{ background: e.color, width: 40, height: 40, borderRadius: 10, fontSize: 13 }}>{initials(e.name)}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 500, fontSize: 14 }}>{e.name}</div>
                     <div style={{ fontSize: 11.5, color: "var(--ink-3)" }}>{e.email}</div>
@@ -96,7 +97,7 @@ function EmployeesScreen({ employees, setEmployees }) {
                   </div>
                 )}
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: 10, borderTop: "1px dashed var(--line)" }}>
-                  <Pill dot kind="accent">{r.name}</Pill>
+                  <Pill dot kind="accent">{r?.name ?? e.role}</Pill>
                   <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-3)" }}>{e.joined}</span>
                 </div>
                 {mzApp.current?.live && <div className="emp-card-actions"><ResetPasswordButton memberId={e.id} name={e.name} /></div>}
