@@ -11,6 +11,7 @@ import { Icon, Pill } from '../ui.tsx'
 import { eur, fmtDate, promoLabel } from '../format.ts'
 import { discounted } from '../promotions.ts'
 import { toast } from '../runtime.ts'
+import { ShopPriceReport } from './shop-prices.tsx'
 import { t } from '../../i18n.ts'
 
 const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum'];
@@ -69,6 +70,7 @@ export function PromotionsScreen({ products, live }: { products: Product[]; live
           ))}
         </div>
       )}
+      <ShopPriceReport />
     </div>
     {editing && <PromotionForm initial={editing === "new" ? null : editing} products={products} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
   </>);

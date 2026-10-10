@@ -104,6 +104,12 @@ export interface Promotion {
   id: string; name: string; productId: string | null; productName?: string | null; category: string | null
   minQty: number; discountPct: number; tiers: string[]; startsOn: string | null; endsOn: string | null; active: boolean
 }
+/** A price agreed with one shop (backend/src/routes/shop-prices.ts; rules in prototype/shop-prices.ts). */
+export interface ShopPriceRow {
+  id: string; businessId: string; businessName: string; productId: string | null; productName: string | null; listPrice: number | null
+  kind: 'price' | 'pct'; value: number; endsOn: string | null
+}
+export interface ShopPriceReport { from: string; to: string; total: number; shops: { businessId: string; businessName: string; prices: number; orders: number; discount: number }[] }
 /** A fiscal receipt as issued (backend/src/fiscal-receipts.ts → Receipt). */
 export interface FiscalReceipt {
   id: string; code: string; number: number; daily_no: number; kind: 'regular' | 'cancellation'; order_id: string | null
@@ -296,6 +302,13 @@ const api = {
   // ── Promotions (volume discounts) ──
   /** Staff: all of them. A shop: only those that apply to it today. */
   async promotions(): Promise<Promotion[]> { return (await this.get('/promotions')).promotions },
+  // ── Prices per shop ──
+  /** Staff: one shop's (or every shop's) prices; a shop: its own. */
+  async shopPrices(businessId?: string): Promise<ShopPriceRow[]> { return (await this.get(`/shop-prices${businessId ? `?businessId=${encodeURIComponent(businessId)}` : ''}`)).shopPrices },
+  /** Set a shop's price for a product (or, with productId null, a percent off the whole catalog); replaces the one there was. */
+  async saveShopPrice(p: { businessId: string; productId: string | null; kind: 'price' | 'pct'; value: number; endsOn?: string | null }): Promise<ShopPriceRow> { return (await this.post('/shop-prices', p)).shopPrice },
+  deleteShopPrice(id: string) { return this.del(`/shop-prices/${id}`) },
+  async shopPriceReport(month: string): Promise<ShopPriceReport> { return this.get(`/shop-prices/report?month=${month}`) },
   async createPromotion(p: PromotionInput): Promise<Promotion> { return (await this.post('/promotions', p)).promotion },
   async updatePromotion(id: string, p: PromotionInput): Promise<Promotion> { return (await this.patch(`/promotions/${id}`, p)).promotion },
   deletePromotion(id: string) { return this.del(`/promotions/${id}`) },

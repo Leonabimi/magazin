@@ -224,7 +224,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 500, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.product.name}</div>
-                  <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{s.count > 0 ? `${t("Ordered {n}×", { n: s.count })} · ${eur(s.product.price)}` : `${eur(s.product.price)} ${t("per unit")}`}</div>
+                  <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)", marginTop: 2 }}>{s.count > 0 ? `${t("Ordered {n}×", { n: s.count })} · ${eur(s.product.ownPrice ?? s.product.price)}` : `${eur(s.product.ownPrice ?? s.product.price)} ${t("per unit")}`}</div>
                 </div>
                 <button className="cdash-freq-add" onClick={e => { e.stopPropagation(); addToCart(s.sku, 1); }}>
                   {inCart ? <><Icon name="check" size={11} />{inCart.qty}</> : <><Icon name="plus" size={12} />{t("Add")}</>}

@@ -694,3 +694,14 @@ a.btn, a.btn:hover { text-decoration: none; }
   .ret-actions { width: 100%; }
   .ret-actions .btn { flex: 1; justify-content: center; }
 }
+
+/* Prices per shop (screens/shop-prices.tsx) and "Your price" in the shop's catalog */
+.sp-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.sp-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.sp-row:first-child { border-top: 0; }
+.sp-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sp-main small { color: var(--ink-3); font-size: 12px; }
+.sp-val { white-space: nowrap; }
+.sp-val small { color: var(--ink-3); font-weight: 500; }
+.cat-card-was { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--ink-3); }
+.own-price { color: var(--ok, #15803d) !important; font-weight: 600; }

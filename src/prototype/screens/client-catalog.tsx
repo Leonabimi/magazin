@@ -143,8 +143,9 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos =
                   </div>
                   <div className="cat-card-foot">
                     <div className="cat-card-price">
-                      <div className="big">{eur(p.price)}</div>
-                      <div className="sub">{t("per unit")}</div>
+                      {p.ownPrice != null
+                        ? <><div className="big">{eur(p.ownPrice)} <s className="cat-card-was">{eur(p.price)}</s></div><div className="sub own-price">{t("Your price")}</div></>
+                        : <><div className="big">{eur(p.price)}</div><div className="sub">{t("per unit")}</div></>}
                     </div>
                     {outOfStock ? (
                       <button className="cat-card-add" disabled style={{ opacity: 0.4, cursor: "not-allowed" }} onClick={e => e.stopPropagation()}>—</button>
@@ -211,8 +212,8 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
 
           <div className="pdrawer-pricing">
             <div>
-              <div className="pdrawer-price">{eur(product.price)}</div>
-              <div className="pdrawer-unit">{t("per unit")}{product.vat != null ? ` · ${t("incl. {n}% VAT", { n: product.vat })}` : ""}</div>
+              <div className="pdrawer-price">{eur(product.ownPrice ?? product.price)}{product.ownPrice != null && <s className="cat-card-was">{eur(product.price)}</s>}</div>
+              <div className="pdrawer-unit">{product.ownPrice != null ? t("Your price") : t("per unit")}{product.vat != null ? ` · ${t("incl. {n}% VAT", { n: product.vat })}` : ""}</div>
             </div>
             <div className={`pdrawer-stock ${lowStock ? "low" : ""}`}>
               <span className="dot" />
@@ -256,7 +257,7 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
                       <div className="img" style={productArt(pp)}>{!pp.image && <span><CatIcon cat={pp.cat} size={18} /></span>}</div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div className="name">{pp.name}</div>
-                        <div className="mono" style={{ fontSize: 10, color: "var(--ink-3)" }}>{eur(pp.price)}</div>
+                        <div className="mono" style={{ fontSize: 10, color: "var(--ink-3)" }}>{eur(pp.ownPrice ?? pp.price)}</div>
                       </div>
                       <button className="add" onClick={e => { e.stopPropagation(); addToCart(pp.sku, 1); }}><Icon name="plus" size={12} /></button>
                     </div>
@@ -273,7 +274,7 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
             <span className="mono">{qty}</span>
             <button onClick={() => setQty(qty + 1)}>+</button>
           </div>
-          <div className="pdrawer-foot-total mono">{eur(product.price * qty)}</div>
+          <div className="pdrawer-foot-total mono">{eur((product.ownPrice ?? product.price) * qty)}</div>
           <button className="btn-accent btn btn-lg" onClick={() => { addToCart(product.sku, qty); onClose(); }}>
             <Icon name="cart" size={13} />{inCart ? t("Update cart") : t("Add to cart")}
           </button>
