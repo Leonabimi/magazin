@@ -442,6 +442,8 @@ export const SQ: Record<string, string> = {
   "Unpaid invoices by days past due": "Faturat e papaguara sipas ditëve të vonesës",
   "Shortest loop from the warehouse, with live road directions": "Rruga më e shkurtër nga magazina, me udhëzime live",
   "Every change in this workspace, newest first": "Çdo ndryshim në këtë hapësirë pune, më i riu në krye",
+  "Order updates, newest first": "Ndryshimet e porosive, më i riu në krye",
+  "Order and stock updates, newest first": "Ndryshimet e porosive dhe stokut, më i riu në krye",
   "Value awaiting approval": "Vlera në pritje të miratimit",
   "approve these first": "miratojini këto të parat",
   "none waiting": "asnjë në pritje",
