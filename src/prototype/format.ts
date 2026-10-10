@@ -15,8 +15,9 @@ const EUR0 = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR',
 const EUR2 = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const INT = new Intl.NumberFormat(locale)
 
-export const eur = (n: unknown) => decimalComma ? `${sqNum(Number(n) || 0, 2)} €` : EUR2.format(Number(n) || 0)
-export const eur0 = (n: unknown) => decimalComma ? `${sqNum(Math.round(Number(n) || 0), 0)} €` : EUR0.format(Math.round(Number(n) || 0))
+// \u00a0: a non-breaking space, so "€" never wraps onto a line of its own.
+export const eur = (n: unknown) => decimalComma ? `${sqNum(Number(n) || 0, 2)}\u00a0€` : EUR2.format(Number(n) || 0)
+export const eur0 = (n: unknown) => decimalComma ? `${sqNum(Math.round(Number(n) || 0), 0)}\u00a0€` : EUR0.format(Math.round(Number(n) || 0))
 /** "202.9 km" / "202,9 km". */
 export const km = (n: number) => `${decimalComma ? n.toFixed(1).replace('.', ',') : n.toFixed(1)} km`
 /** "40.3%" / "40,3%". */

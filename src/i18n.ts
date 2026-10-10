@@ -63,6 +63,6 @@ export function tMsg(message: string): string {
   if (lang === 'en' || !message) return message
   const found = DICTS[lang].activity.find(([re]) => re.test(message))
   const local = found ? message.replace(found[0], found[1]) : message
-  // The server writes amounts as €1234.50; Albanian shows 1.234,50 €.
-  return local.replace(/€(\d+)\.(\d{2})\b/g, (_, int: string, dec: string) => `${int.replace(/\B(?=(\d{3})+$)/g, '.')},${dec} €`)
+  // The server writes amounts as €1234.50; Albanian shows 1.234,50 € (non-breaking space, like eur()).
+  return local.replace(/€(\d+)\.(\d{2})\b/g, (_, int: string, dec: string) => `${int.replace(/\B(?=(\d{3})+$)/g, '.')},${dec}\u00a0€`)
 }
