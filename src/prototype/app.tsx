@@ -12,7 +12,7 @@ import { ChangePasswordModal } from './screens/account.tsx'
 import { DeliveryDay, OrderCards } from './screens/order-cards.tsx'
 import { atRiskShops } from './insights.ts'
 import { StandingOrdersList } from './screens/standing.tsx'
-import { delta, displayName, eur, eur0, fmtDate, hm, int, matches, pct1 } from './format.ts'
+import { delta, displayName, eur, eur0, fmtDate, hm, initials, int, matches, pct1, sevTone } from './format.ts'
 import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox, TabBar } from './screens/shared.tsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
 import { useTweaks } from './use-tweaks.ts'
@@ -23,7 +23,7 @@ import type { SessionUser } from './session.ts'
 import { modKey } from '../platform.ts'
 import { setCountryFrom } from './country.ts'
 import { monthYear } from './format.ts'
-import { t as tr, tMsg, tn } from '../i18n.ts'
+import { t as tr, tActor, tChannel, tMsg, tn } from '../i18n.ts'
 import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
 import { lazyScreen, preload } from './lazy.ts'
 import { forgetPush, setupPush, useOrderFromPush } from '../native-push.ts'
@@ -351,7 +351,7 @@ function App() {
         </div>
 
         <div className="sb-org">
-          <div className="av">{(user.company[0] + (user.company.split(" ")[1]?.[0] || "")).toUpperCase()}</div>
+          <div className="av">{initials(user.company)}</div>
           <div className="sb-org-meta">
             <b>{user.company}</b>
             <small>{tr("Owner workspace")}</small>
@@ -378,7 +378,7 @@ function App() {
         </nav>
 
         <div className="sb-foot">
-          <div className="sb-user-av" style={{ background: "linear-gradient(135deg, #2E3B6B, #6B7AB8)" }}>{user.name.split(" ").map(s => s[0]).slice(0,2).join("")}</div>
+          <div className="sb-user-av" style={{ background: "linear-gradient(135deg, #2E3B6B, #6B7AB8)" }}>{initials(user.name)}</div>
           <div className="sb-user-meta">
             <b>{user.name}</b>
             <small>{tr("Owner · Super admin")}</small>
@@ -398,7 +398,7 @@ function App() {
             <b>{routeLabel}</b>
           </div>
           <div className="topbar-spacer" />
-          <div className="search" onClick={() => setCmdOpen(true)} role="button" title={`Search (${modKey()}K)`}>
+          <div className="search" onClick={() => setCmdOpen(true)} role="button" title={tr("Search ({key})", { key: `${modKey()}K` })}>
             <Icon name="search" size={13} />
             <input placeholder={tr("Search orders, businesses, SKUs…")} readOnly style={{ cursor: "pointer" }} />
             <span className="kbd">{modKey()}K</span>
@@ -588,7 +588,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
               return (
                 <tr key={o.id} className="emp-row" onClick={() => setOpenOrder(o)}>
                   <td onClick={e => e.stopPropagation()}>{!closed && <input type="checkbox" aria-label={tr("Select {code}", { code: o.id })} checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} />}</td>
-                  <td><b className="mono">{o.id}</b><div className="prod-sub">{o.standingOrderId ? tr("Standing order") : o.channel}{o.priority === "High" ? ` · ${tr("High priority")}` : ""}</div></td>
+                  <td><b className="mono">{o.id}</b><div className="prod-sub">{o.standingOrderId ? tr("Standing order") : tChannel(o.channel)}{o.priority === "High" ? ` · ${tr("High priority")}` : ""}</div></td>
                   <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={28} /><div><div style={{ fontWeight: 500 }}>{o.client.name}</div><div className="prod-sub">{o.client.city}</div></div></div></td>
                   <td style={{ color: "var(--ink-2)" }}>{o.placed}<div className="prod-sub"><DeliveryDay order={o} /></div></td>
                   <td className="num">{o.items}</td>
@@ -713,7 +713,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   return (<>
     <div className="page-hd">
       <div>
-        <h1>{greet}, {user.name.split(" ")[0]}</h1>
+        <h1>{greet}, {(user.name || "").split(" ")[0]}</h1>
         <div className="sub">{user.company} · {setupPct < 100 && !orders.length ? tr("Finish setting up to start taking orders.") : attention.length ? tn(attention.length, "1 thing needs your attention", "{n} things need your attention") : tr("Everything is on track")}</div>
       </div>
       <div className="actions">
@@ -887,9 +887,9 @@ function RecentActivity({ live }) {
   return (
     <div className="act-list">
       {rows.map(r => (
-        <div key={r.id} className={`act-row sev-${r.severity || "info"}`}>
+        <div key={r.id} className={`act-row sev-${sevTone(r.severity)}`}>
           <span className="act-dot" />
-          <span className="act-txt"><span>{tMsg(r.message)}</span><small>{r.actor_name} · {fmtDate(r.at, { year: false })}, {hm(r.at)}</small></span>
+          <span className="act-txt"><span>{tMsg(r.message)}</span><small>{tActor(r.actor_name)} · {fmtDate(r.at, { year: false })}, {hm(r.at)}</small></span>
         </div>
       ))}
     </div>

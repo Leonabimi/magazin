@@ -15,12 +15,14 @@ const EUR0 = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR',
 const EUR2 = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const INT = new Intl.NumberFormat(locale)
 
-export const eur = (n: unknown) => decimalComma ? `${sqNum(Number(n) || 0, 2)} €` : EUR2.format(Number(n) || 0)
-export const eur0 = (n: unknown) => decimalComma ? `${sqNum(Math.round(Number(n) || 0), 0)} €` : EUR0.format(Math.round(Number(n) || 0))
+// \u00a0: a non-breaking space, so "€" never wraps onto a line of its own.
+export const eur = (n: unknown) => decimalComma ? `${sqNum(Number(n) || 0, 2)}\u00a0€` : EUR2.format(Number(n) || 0)
+export const eur0 = (n: unknown) => decimalComma ? `${sqNum(Math.round(Number(n) || 0), 0)}\u00a0€` : EUR0.format(Math.round(Number(n) || 0))
 /** "202.9 km" / "202,9 km". */
 export const km = (n: number) => `${decimalComma ? n.toFixed(1).replace('.', ',') : n.toFixed(1)} km`
 /** "40.3%" / "40,3%". */
-export const pct1 = (n: number) => `${decimalComma ? n.toFixed(1).replace('.', ',') : n.toFixed(1)}%`
+export const num1 = (n: number) => decimalComma ? n.toFixed(1).replace('.', ',') : n.toFixed(1)
+export const pct1 = (n: number) => `${num1(n)}%`
 export const int = (n: unknown) => decimalComma ? sqNum(Math.round(Number(n) || 0), 0) : INT.format(Math.round(Number(n) || 0))
 
 const MONTHS = {
@@ -100,6 +102,11 @@ export function initials(name: string | null | undefined, max = 2): string {
   return parts.slice(0, max).map(p => p[0]).join('').toUpperCase()
 }
 
+// Activity severity from the API (ok/info/warning/error/critical) → the tone
+// classes the styles know (sev-ok / sev-info / sev-warn / sev-danger).
+const SEV_TONE: Record<string, string> = { ok: 'ok', info: 'info', warning: 'warn', error: 'danger', critical: 'danger' }
+export const sevTone = (severity: string | null | undefined) => SEV_TONE[severity || ''] || 'info'
+
 // Display name without the demo-tenant "[XX] " prefix.
 export const displayName = (name: string | null | undefined) => String(name || '').replace(/^\s*\[[^\]]*\]\s*/, '')
 
@@ -108,7 +115,7 @@ export function delta(cur: number, prev: number): { flat?: boolean; up?: boolean
   if (!prev) return { flat: true, label: '—' }
   const pct = ((cur - prev) / prev) * 100
   if (Math.abs(pct) < 0.05) return { flat: true, label: t('no change') }
-  return { up: pct > 0, label: `${pct > 0 ? '▲' : '▼'} ${Math.abs(pct).toFixed(1)}%` }
+  return { up: pct > 0, label: `${pct > 0 ? '▲' : '▼'} ${pct1(Math.abs(pct))}` }
 }
 
 // Background for a product picture: the uploaded image, else a soft brand tint.

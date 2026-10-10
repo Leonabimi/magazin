@@ -22,7 +22,7 @@ import { useEmpties } from '../empties.ts'
 
 const NewOrderModal = lazyScreen(() => import('./new-order.tsx'), 'NewOrderModal')
 import { dayLabel, eur, eur0, fmtDate, hm, promoLabel, weekdayNames as weekdays } from '../format.ts'
-import { t, tn } from '../../i18n.ts'
+import { t, tChannel, tn } from '../../i18n.ts'
 import { useOrderFromPush } from '../../native-push.ts'
 
 function ClientPortal({ user, businesses, setBusinesses, products, setProducts, orders, setOrders, onSignOut }) {
@@ -375,12 +375,12 @@ function TrackingView({ orders, onOpen }) {
               <div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span className="mono" style={{ fontWeight: 700, fontSize: 14 }}>{o.id}</span>
-                  <Pill kind="accent">{o.channel}</Pill>
+                  <Pill kind="accent">{tChannel(o.channel)}</Pill>
                   {o.priority === "High" && <Pill kind="warn">{t("High")}</Pill>}
                 </div>
                 <div style={{ fontSize: 12.5, color: "var(--ink-3)", marginTop: 4 }}>{t("Placed {when}", { when: o.placed })} · {tn(o.items, "1 item", "{n} items")}{o.deliveryDate ? ` · ${t("Delivery {day}", { day: dayLabel(o.deliveryDate) })}` : ""}{o.driver ? ` · ${t("driver {name}", { name: o.driver })}` : ""}</div>
               </div>
-              <div className="mono" style={{ fontSize: 20, fontWeight: 700 }}>{eur(o.total)}</div>
+              <div className="mono" style={{ fontSize: 20, fontWeight: 700, whiteSpace: "nowrap" }}>{eur(o.total)}</div>
             </div>
             <Pipeline stage={o.stage} />
             <div className="port-track-foot">

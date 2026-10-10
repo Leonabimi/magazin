@@ -38,8 +38,8 @@ jobs:
       VITE_DEMO: ${{ vars.MZ_DEMO || '1' }}
       MZ_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v1.0.{0}', github.run_number) }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
@@ -90,13 +90,13 @@ jobs:
           (cd e2e && npm ci)
           xvfb-run -a node e2e/desktop-smoke.mjs
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         if: runner.os == 'Linux' && always()
         with:
           name: desktop-screenshots
           path: e2e/desktop-shots/
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: magazin-desktop-${{ runner.os }}-${{ env.MZ_VERSION }}
           path: |
@@ -108,7 +108,7 @@ jobs:
 
       - name: Attach to the GitHub release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             desktop/release/*.exe

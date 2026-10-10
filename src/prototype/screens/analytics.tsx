@@ -3,7 +3,7 @@
 import * as React from 'react'
 import { PageHead } from './shared.tsx'
 import { Avatar, Icon } from '../ui.tsx'
-import { delta, eur0, fmtDate } from '../format.ts'
+import { delta, eur0, fmtDate, num1 } from '../format.ts'
 import { t, tn } from '../../i18n.ts'
 
 const PERIODS = [{ id: "14", label: "14d", days: 14 }, { id: "30", label: "30d", days: 30 }, { id: "90", label: "90d", days: 90 }, { id: "ytd", label: t("YTD") }];
@@ -59,7 +59,7 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
   const ops = [
     { lbl: t("Delivered"), val: orders.length ? (delivered.length / orders.length) * 100 : 0, fmt: v => `${v.toFixed(0)}%`, sub: t("{n} of {total} orders", { n: delivered.length, total: orders.length }) },
     { lbl: t("Cancelled"), val: (orders.length + cancelled) ? (cancelled / (orders.length + cancelled)) * 100 : 0, fmt: v => `${v.toFixed(0)}%`, sub: tn(cancelled, "1 order", "{n} orders"), bad: true },
-    { lbl: t("Items per order"), val: avgItems, fmt: v => v.toFixed(1), sub: t("average"), noBar: true },
+    { lbl: t("Items per order"), val: avgItems, fmt: num1, sub: t("average"), noBar: true },
     { lbl: t("Active customers"), val: businesses.length ? (Object.keys(custTotals).length / businesses.length) * 100 : 0, fmt: v => `${v.toFixed(0)}%`, sub: t("{n} of {total} ordered", { n: Object.keys(custTotals).length, total: businesses.length }) },
   ];
 

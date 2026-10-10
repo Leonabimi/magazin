@@ -644,6 +644,38 @@ img, svg, video { max-width: 100%; }
   .tour-cap p { font-size: 13.5px; }
 }
 
+/* KPI labels wrap before the corner icon instead of running under it
+   ("Të ardhurat · 30 ditë", "Në pritje të miratimit" on a phone). */
+.kpi:has(.kpi-ic) .kpi-lbl { padding-right: 36px; }
+/* A card's headline amount stays on one line ("5.258 €", not "5.258" / "€"). */
+.dcard-big { white-space: nowrap; }
+
+/* Codes like INV-2026-00010 never break across lines. */
+.nowrap { white-space: nowrap; }
+
+/* Invoice dialog. The number column sits on the right on wide screens. On phones the
+   header stacks and every action stays reachable: Record payment on its own row first,
+   the rest two per row. */
+.inv-doc-no { text-align: right; }
+.inv-doc-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .inv-doc { padding: 22px 18px; gap: 16px; }
+  .inv-doc-hd { flex-direction: column; gap: 14px; }
+  .inv-doc-no { text-align: left; }
+  .inv-doc-no .mono { font-size: 20px !important; }
+  .inv-doc-totals { min-width: 0; align-self: stretch; }
+  .inv-doc-actions { width: 100%; }
+  .inv-doc-actions > * { flex: 1 1 calc(50% - 4px); justify-content: center; }
+  .inv-doc-actions > .btn-accent { order: -1; flex-basis: 100%; }
+}
+
+.audit-more { display: flex; width: 100%; justify-content: center; margin-top: 12px; }
+
+/* Links styled as buttons (Email customer, Call) look like the other buttons. */
+a.btn, a.btn:hover { text-decoration: none; }
+/* Table codes (INV-2026-00010, ORD-30110) stay on one line; the table scrolls instead. */
+.emp-table td.mono, .emp-table td .mono { white-space: nowrap; }
+
 /* Returns at delivery (screens/returns.tsx) */
 .ret-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
 .ret-list > .fmeta { padding: 12px 16px 0; }

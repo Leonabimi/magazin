@@ -13,7 +13,7 @@ import { Modal } from './screens/shared.tsx'
 import { Icon } from './ui.tsx'
 import { mzApp, openCommandPalette, registerActivity, registerToast } from './runtime.ts'
 import { modKey } from '../platform.ts'
-import { t, tMsg } from '../i18n.ts'
+import { t, tActor, tMsg } from '../i18n.ts'
 import { ROLE_OPTIONS, STAGES } from './data.tsx'
 import { eur, eur0, fmtDate, matches } from './format.ts'
 
@@ -92,7 +92,7 @@ function ActivityFeedPanel({ events, setEvents, onClose }) {
           id: r.id,
           msg: tMsg(r.message) || r.kind,
           kind: sev[r.severity] || "info",
-          who: r.actor_name || "System",
+          who: tActor(r.actor_name),
           t: new Date(r.at),
         })));
       }).catch(() => {}).finally(() => setLoading(false));

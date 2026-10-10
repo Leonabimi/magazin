@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   dayLabel, daysBetween, delta, displayName, eur, eur0, fmtDate, fold, groupIban, hm, initials, int, km,
-  matches, monthYear, pct1, productArt, weekdayNames,
+  matches, monthYear, pct1, productArt, sevTone, weekdayNames,
 } from './format.ts'
 
 describe('money and numbers', () => {
@@ -58,6 +58,13 @@ describe('names and search', () => {
     expect(initials('[NW] Hotel Miramar')).toBe('HM')
     expect(initials('Ujë Rugove', 1)).toBe('U')
     expect(initials('')).toBe('?')
+  })
+  test('activity severities map to the tones the styles know', () => {
+    expect(sevTone('warning')).toBe('warn')
+    expect(sevTone('error')).toBe('danger')
+    expect(sevTone('critical')).toBe('danger')
+    expect(sevTone('ok')).toBe('ok')
+    expect(sevTone(undefined)).toBe('info')
   })
   test('displayName drops the "[XX] " demo prefix only at the start', () => {
     expect(displayName('[NW] Brew & Co')).toBe('Brew & Co')

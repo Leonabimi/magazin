@@ -158,6 +158,23 @@ describe("Tenant isolation", () => {
     ok((await api('GET', '/team', { tok: leonClient1.token })).status === 403, 'client cannot list the team -> 403')
   })
 
+  test("staff without the audit log see only their own areas of the activity feed", async () => {
+    // Workspace A so far: a product, a business, an order placed and approved.
+    const login = async (roleKey: string) => {
+      const inv = (await api('POST', '/team', { tok: A.token, body: { name: roleKey, email: `${roleKey}-${Date.now()}@t.test`, roleKey } })).body
+      return (await api('POST', '/auth/login', { body: { email: inv.member.email, password: inv.tempPassword, portal: 'staff' } })).body.token
+    }
+    const kinds = async (tok: string) => (await api('GET', '/activity?limit=200', { tok })).body.activity.map((a: Json) => a.kind as string)
+    const owner = await kinds(A.token)
+    ok(owner.includes('business.created') && owner.includes('team.invited'), 'owner sees the whole log')
+    const finance = await kinds(await login('finance'))
+    ok(finance.includes('team.invited'), 'finance (adm.audit) sees the whole log')
+    const driver = await kinds(await login('driver'))
+    ok(driver.includes('order.placed') && driver.every((k: string) => /^(order|standing|empties)\./.test(k)), `driver sees order events only: ${driver}`)
+    const warehouse = await kinds(await login('warehouse'))
+    ok(warehouse.includes('product.created') && !warehouse.some((k: string) => /^(team|business|payment|workspace)\./.test(k)), `warehouse sees orders and stock, no team or business changes: ${warehouse}`)
+  })
+
   test("a workspace cannot reset a login that also belongs to another workspace", async () => {
     // A invites an employee; B then invites the same email (an existing user).
     const email = `shared-${Date.now()}@t.test`

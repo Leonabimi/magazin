@@ -4,10 +4,18 @@ import type { FastifyInstance } from 'fastify'
 import type { PageQuery } from '../types.ts'
 import { db } from '../db.ts'
 import { requireAuth, requireStaff } from '../auth.ts'
-import { rolesCatalog, PERMISSIONS } from '../permissions.ts'
+import { rolesCatalog, PERMISSIONS, type Perm } from '../permissions.ts'
 import { money } from '../util.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
+
+// Activity areas (the part of `kind` before the dot) that staff without the
+// audit log may see, and the permission each needs.
+const ACTIVITY_AREAS: [string, Perm][] = [
+  ['order', 'ord.view'], ['standing', 'ord.view'],
+  ['product', 'inv.view'], ['stock', 'inv.view'], ['return', 'inv.view'],
+  ['empties', 'log.view'],
+]
 
 // Version stamps for GET /pulse. activity_log and order_events are append-only,
 // so their counts move on every write; products/businesses carry updated_at and
@@ -41,14 +49,21 @@ export default async function miscRoutes(app: FastifyInstance) {
   })
 
   // ── GET /activity ── workspace-wide event stream (staff/owner only:
-  // it names every client's orders, so client accounts must not see it)
+  // it names every client's orders, so client accounts must not see it).
+  // The whole log is the audit log (adm.audit). Staff without it see only the
+  // areas they work in: a driver gets order events, not payments, team
+  // changes or company settings.
   app.get<{ Querystring: PageQuery }>('/activity', { preHandler: requireStaff }, async (req) => {
     const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50))
+    const { perms, memberType } = req.auth
+    const areas = memberType === 'owner' || perms.has('adm.audit') ? null
+      : ACTIVITY_AREAS.filter(([, perm]) => perms.has(perm)).map(([area]) => area)
+    const only = areas ? ` AND substr(kind, 1, instr(kind, '.') - 1) IN (${areas.map(() => '?').join(', ') || 'NULL'})` : ''
     const rows = db.prepare(`
       SELECT id, actor_name, kind, severity, message, ref, at
-      FROM activity_log WHERE workspace_id = ?
+      FROM activity_log WHERE workspace_id = ?${only}
       ORDER BY at DESC, rowid DESC LIMIT ?
-    `).all(req.auth.workspaceId, limit)
+    `).all(req.auth.workspaceId, ...(areas || []), limit)
     return {
       activity: rows.map((r) => ({
         id: r.id,

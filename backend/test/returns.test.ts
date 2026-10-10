@@ -99,6 +99,7 @@ describe('returns at delivery', () => {
     expect((await api('POST', `/returns/${damaged.id}/receive`, manager, {})).status).toBe(200)
     expect(await stock(a.id)).toBe(a.on_hand - 10 + 1)              // written off, not restocked
     expect(JSON.stringify((await api('GET', '/activity', owner)).body)).toContain('1 missing')
+    expect(JSON.stringify((await api('GET', '/activity', wh)).body)).toContain('Return checked for')   // the warehouse sees its own checks
     const all = (await api('GET', '/returns', owner)).body.returns
     expect(all.find((x: Json) => x.id === refused.id)).toMatchObject({ received_qty: 1, received_by_name: expect.any(String) })
     expect((await api('GET', '/returns?open=1', wh)).body.returns).toHaveLength(1)
