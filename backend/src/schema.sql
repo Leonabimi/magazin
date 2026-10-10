@@ -207,6 +207,7 @@ CREATE TABLE IF NOT EXISTS invoices (
   vat_total    REAL NOT NULL DEFAULT 0,
   total        REAL NOT NULL DEFAULT 0,
   amount_paid  REAL NOT NULL DEFAULT 0,
+  amount_credited REAL NOT NULL DEFAULT 0, -- returns credited by credit notes (returns.ts); due = total − paid − credited
   supply_date  TEXT,          -- date of supply when it differs from the issue date
   seller_json  TEXT,          -- seller and buyer frozen at issue (fiscal-docs.ts)
   buyer_json   TEXT,
@@ -343,6 +344,7 @@ CREATE TABLE IF NOT EXISTS credit_notes (
   seller_json  TEXT NOT NULL,
   buyer_json   TEXT NOT NULL,
   hash         TEXT,
+  kind         TEXT NOT NULL DEFAULT 'cancel', -- 'cancel' = the whole invoice; 'return' = goods given back at delivery
   created_by   TEXT REFERENCES users(id),
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (workspace_id, code)
@@ -433,3 +435,28 @@ CREATE TABLE IF NOT EXISTS purchase_invoices (
   deleted_at    TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_purchases_ws ON purchase_invoices (workspace_id, issue_date);
+
+-- Goods the shop gave back at delivery (returns.ts): the driver records them,
+-- a credit note covers them at once, and the warehouse checks what arrived
+-- (received_at). Refused or wrong goods go back into stock; damaged or
+-- expired ones are a loss.
+CREATE TABLE IF NOT EXISTS order_returns (
+  id             TEXT PRIMARY KEY,
+  workspace_id   TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  order_id       TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  business_id    TEXT NOT NULL REFERENCES businesses(id),
+  product_id     TEXT NOT NULL REFERENCES products(id),
+  sku            TEXT NOT NULL,
+  name           TEXT NOT NULL,
+  qty            INTEGER NOT NULL CHECK (qty > 0),
+  unit_price     REAL NOT NULL,             -- VAT-inclusive, as on the order line
+  reason         TEXT NOT NULL CHECK (reason IN ('damaged','refused','wrong','expired')),
+  credit_note_id TEXT REFERENCES credit_notes(id),
+  recorded_by    TEXT REFERENCES users(id),
+  recorded_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  received_qty   INTEGER,                   -- what the warehouse counted; NULL = not checked yet
+  received_by    TEXT REFERENCES users(id),
+  received_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_returns_ws ON order_returns (workspace_id, received_at, recorded_at);
+CREATE INDEX IF NOT EXISTS idx_returns_order ON order_returns (order_id);

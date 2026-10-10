@@ -19,6 +19,7 @@ import api from '../../api.ts'
 import type { FiscalReceipt } from '../../api.ts'
 import { mzApp, toast } from '../runtime.ts'
 import { printReceipt } from '../receipt-print.ts'
+import { REASONS, overReturned, returnsValue } from '../returns.ts'
 
 function OrderDetail(props) {
   return props.order ? <OrderDrawer {...props} /> : null;
@@ -68,7 +69,8 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, on
   ];
   const [tab, setTab] = React.useState(tabs[0]);
   const [now] = React.useState(() => Date.now());
-  const [proof, setProof] = React.useState({ signedByName: client.contact || "", notes: "", cash: "", empties: {} });
+  const [proof, setProof] = React.useState({ signedByName: client.contact || "", notes: "", cash: "", empties: {}, returns: {} });
+  const tooMany = overReturned(order.lines, proof.returns).length > 0;
 
   React.useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
@@ -110,7 +112,7 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, on
               </button>
             )}
             {canAct && (
-              <button className="btn-accent btn" onClick={() => onAdvance(order.id, order.stage === "delivery" ? proof : undefined)}>
+              <button className="btn-accent btn" disabled={order.stage === "delivery" && tooMany} onClick={() => onAdvance(order.id, order.stage === "delivery" ? proof : undefined)}>
                 <Icon name="check" size={13} />{actionLabel(role, order.stage)}
               </button>
             )}
@@ -452,6 +454,49 @@ function EmptiesReturned({ order, products, value, onChange }) {
   );
 }
 
+/** Goods the shop gives back: a count and a reason per line. A credit note covers them when the delivery is confirmed. */
+function ReturnsEntry({ order, value, onChange }) {
+  const credit = returnsValue(order.lines, value);
+  const over = new Set(overReturned(order.lines, value));
+  const set = (sku, patch) => onChange({ ...value, [sku]: { qty: "", reason: "refused", ...value?.[sku], ...patch } });
+  return (
+    <div className="od-section">
+      <h3>{t("Returns")}</h3>
+      <div className="fmeta">{t("Anything the shop gives back. The invoice is credited for it; refused or wrong goods go back into stock once the warehouse checks them.")}</div>
+      {order.lines.map(l => {
+        const v = value?.[l.sku];
+        return (
+          <div key={l.sku} className="od-grid-2" style={{ alignItems: "end" }}>
+            <div>
+              <div style={{ fontWeight: 600 }}>{l.name}</div>
+              <div className="fmeta">{t("Delivered {n}", { n: l.qty })} · {eur(l.price)}</div>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <FormField label={t("Returned")}>
+                <input type="number" inputMode="numeric" min="0" max={l.qty} step="1" value={v?.qty ?? ""} placeholder="0" aria-invalid={over.has(l.sku) || undefined}
+                  onChange={e => set(l.sku, { qty: e.target.value })} aria-label={t("Returned: {name}", { name: l.name })} />
+              </FormField>
+              <FormField label={t("Reason")}>
+                <select value={v?.reason || "refused"} onChange={e => set(l.sku, { reason: e.target.value })} aria-label={t("Reason: {name}", { name: l.name })}>
+                  {REASONS.map(r => <option key={r.id} value={r.id}>{t(r.label)}</option>)}
+                </select>
+              </FormField>
+            </div>
+          </div>
+        );
+      })}
+      {over.size > 0 && <div className="fmeta" role="alert" style={{ color: "var(--danger)" }}>{t("More returned than delivered.")}</div>}
+      {credit > 0 && (
+        <div className="od-kv">
+          <div><div className="lbl">{t("Invoice")}</div><div className="val tnum">{eur(order.total)}</div></div>
+          <div><div className="lbl">{t("Returns")}</div><div className="val tnum">−{eur(credit)}</div></div>
+          <div><div className="lbl">{t("To pay")}</div><div className="val tnum"><b>{eur(Math.max(0, order.total - credit))}</b></div></div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ProofTab({ proof, setProof, order, products }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -462,6 +507,7 @@ function ProofTab({ proof, setProof, order, products }) {
         <FormField label={t("Cash received (€)")}><DecimalInput value={proof.cash} onChange={v => setProof(p => ({ ...p, cash: v }))} placeholder={t("Only if paid in cash")} /></FormField>
       </div>
       <div className="fmeta">{t("Cash is recorded as a payment on this order's invoice.")}</div>
+      <ReturnsEntry order={order} value={proof.returns} onChange={v => setProof(p => ({ ...p, returns: v }))} />
       <EmptiesReturned order={order} products={products} value={proof.empties} onChange={v => setProof(p => ({ ...p, empties: v }))} />
     </div>
   );

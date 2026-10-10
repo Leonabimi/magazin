@@ -35,6 +35,7 @@ function LiveInvoices({ invoices, onRefresh }) {
   const norm = (i) => {
     const paid = Number(i.amount_paid) || 0;
     const total = Number(i.total) || 0;
+    const credited = Number(i.amount_credited) || 0; // goods returned at delivery
     let status = i.status;
     if (status !== "void" && status !== "paid") status = paid > 0 ? "partial" : (i.overdue ? "overdue" : "open");
     return {
@@ -42,9 +43,9 @@ function LiveInvoices({ invoices, onRefresh }) {
       customer: i.business_name || "—", email: i.business_email || "",
       customerVat: i.business_vat_id || "", customerAddress: [i.business_address, i.business_city].filter(Boolean).join(", "),
       issued: i.issue_date, due: i.due_date, supplied: i.supply_date || null,
-      creditNote: i.credit_note || null, sealed: !!i.sealed,
+      creditNote: i.credit_note || null, sealed: !!i.sealed, returns: i.returns || [], credited,
       subtotal: Number(i.subtotal) || 0, vat: Number(i.vat_total) || 0,
-      total, paid, balance: status === "void" ? 0 : total - paid, status, raw: i,
+      total, paid, balance: status === "void" ? 0 : total - paid - credited, status, raw: i,
     };
   };
   // Overdue first (oldest due date first), then open, then paid/void.
@@ -265,6 +266,15 @@ function LiveInvoiceDoc({ inv, company, onClose, onPay, onVoid }: { inv: any; co
             <Icon name="alert" size={13} />
             <span>{t("Cancelled by credit note {code} on {date}: {reason}", { code: inv.creditNote.code, date: fmtDate(inv.creditNote.issue_date), reason: inv.creditNote.reason })}</span>
             <button type="button" className="btn btn-sm" onClick={() => printCreditNote(inv.creditNote.id).catch(ex => toast(t(ex.message || "Could not print"), { kind: "danger" }))}><Icon name="download" size={11} />{t("Credit note")}</button>
+          </div>
+        )}
+        {inv.returns?.length > 0 && (
+          <div className="inv-credit">
+            <Icon name="return" size={13} />
+            <span>{t("Goods returned at delivery: {amount} credited", { amount: eur(inv.credited) })}</span>
+            {inv.returns.map(cn => (
+              <button key={cn.id} type="button" className="btn btn-sm" onClick={() => printCreditNote(cn.id).catch(ex => toast(t(ex.message || "Could not print"), { kind: "danger" }))}><Icon name="download" size={11} />{cn.code}</button>
+            ))}
           </div>
         )}
         <div className="inv-doc-billto">

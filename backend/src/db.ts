@@ -61,6 +61,9 @@ export function migrate() {
   addColumn('products', 'deposit', 'REAL NOT NULL DEFAULT 0')
   // Promotion push (push.ts → announcePromotions): when it was announced to the shops
   addColumn('promotions', 'announced_at', 'TEXT')
+  // Returns at delivery (returns.ts): partial credit notes
+  addColumn('invoices', 'amount_credited', 'REAL NOT NULL DEFAULT 0')
+  addColumn('credit_notes', 'kind', "TEXT NOT NULL DEFAULT 'cancel'")
   return db
 }
 

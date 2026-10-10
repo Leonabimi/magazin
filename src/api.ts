@@ -8,6 +8,8 @@
 // Loosely-typed JSON straight off the wire; the adapters below give it shape.
 import { locale, t } from './i18n.ts'
 import { fmtDate } from './prototype/format.ts'
+import { returnsOf } from './prototype/returns.ts'
+import type { ReturnDraft, ReturnRecord } from './prototype/returns.ts'
 
 type Json = any
 type Body = Record<string, unknown>
@@ -139,7 +141,7 @@ export interface PurchaseInput { supplier: string; supplierNui?: string; supplie
 export interface EmptiesBalance { business_id: string; business_name: string; product_id: string; sku: string; name: string; deposit: number; qty: number; value: number }
 export interface EmptiesMovement { id: string; kind: 'delivered' | 'returned' | 'adjusted'; qty: number; note: string | null; at: string; product_id: string; name: string; order_code: string | null; by_name: string | null }
 /** What the driver records at the door. */
-export interface DeliveryProof { signedByName?: string; notes?: string; cash?: string | number; empties?: Record<string, number | string> }
+export interface DeliveryProof { signedByName?: string; notes?: string; cash?: string | number; empties?: Record<string, number | string>; returns?: ReturnDraft }
 export interface EmployeeInput { name: string; email: string; phone?: string; role?: string }
 
 const api = {
@@ -306,10 +308,18 @@ const api = {
   invoiceOrder(id: string) { return this.post(`/orders/${id}/invoice`) },
   pick(id: string) { return this.post(`/orders/${id}/pick`) },
   /** cash: money the driver collected at the door, recorded as a cash payment on the invoice.
-   *  empties: crates/kegs the shop gave back, by product id. */
-  deliver(id: string, signedByName?: string, notes?: string, cash?: number, empties?: Record<string, number>) {
-    return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery', notes: notes || undefined, cashCollected: cash || undefined, emptiesReturned: emptiesOf(empties) })
+   *  empties: crates/kegs the shop gave back, by product id.
+   *  returns: goods the shop gave back, by SKU; a credit note covers them before the cash is applied. */
+  deliver(id: string, signedByName?: string, notes?: string, cash?: number, empties?: Record<string, number>, returns?: ReturnDraft) {
+    return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery', notes: notes || undefined, cashCollected: cash || undefined, emptiesReturned: emptiesOf(empties), returns: returnsOf(returns) })
   },
+  // ── Returns at delivery ──
+  /** open: only those the warehouse hasn't checked; month: YYYY-MM. A shop gets only its own. */
+  async returns(q: { open?: boolean; month?: string } = {}): Promise<ReturnRecord[]> {
+    return (await this.get(`/returns${q.open ? '?open=1' : q.month ? `?month=${q.month}` : ''}`)).returns
+  },
+  /** The warehouse counted `qty` of this return on the truck; refused or wrong goods go back into stock. */
+  receiveReturn(id: string, qty: number) { return this.post(`/returns/${id}/receive`, { qty }) },
   // ── Empties (returnable crates and kegs) ──
   async empties(businessId?: string): Promise<{ balances: EmptiesBalance[]; total: { qty: number; value: number } }> { return this.get(`/empties${businessId ? `?businessId=${encodeURIComponent(businessId)}` : ''}`) },
   async emptiesHistory(businessId: string, productId?: string): Promise<EmptiesMovement[]> {
@@ -328,7 +338,7 @@ const api = {
       case 'pending':  return this.approve(order.apiId)
       case 'approved': return this.invoiceOrder(order.apiId)
       case 'picking':  return this.pick(order.apiId)
-      case 'delivery': return this.deliver(order.apiId, proof?.signedByName || order.client?.contact, proof?.notes, Number(proof?.cash) || 0, emptiesOf(proof?.empties))
+      case 'delivery': return this.deliver(order.apiId, proof?.signedByName || order.client?.contact, proof?.notes, Number(proof?.cash) || 0, emptiesOf(proof?.empties), proof?.returns)
       default: return Promise.reject(new ApiError(422, 'WRONG_STAGE', `cannot advance from ${order.stage}`))
     }
   },
