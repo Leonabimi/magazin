@@ -36,7 +36,7 @@ jobs:
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -88,7 +88,7 @@ jobs:
           if [ -d android/app/build/outputs/bundle/release ]; then cp android/app/build/outputs/bundle/release/*.aab "out/magazin-$MZ_VERSION_NAME.aab"; fi
           ls -la out
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: magazin-android-${{ env.MZ_VERSION_NAME }}
           path: out/*
@@ -110,7 +110,7 @@ jobs:
       JWT_SECRET: ci-only-secret-for-the-emulator-smoke-test-0123456789
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -166,7 +166,7 @@ jobs:
             adb install -r android/app/build/outputs/apk/debug/app-debug.apk
             cd e2e && node android-smoke.mjs
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: android-emulator-screenshots
