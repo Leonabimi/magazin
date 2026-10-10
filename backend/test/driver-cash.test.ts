@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
+import { db } from '../src/db.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
 const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
@@ -22,8 +23,10 @@ async function api(method: NonNullable<InjectOptions['method']>, url: string, to
 }
 const login = async (email: string, portal: string) => (await api('POST', '/auth/login', undefined, { email, password: 'demo1234', portal })).body.token as string
 const money = (n: number) => Math.round(n * 100) / 100
-const today = new Date().toISOString().slice(0, 10)
-const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+// The fixture workspace is in Spain (Europe/Madrid): its days, not UTC's.
+const local = (t: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date(t))
+const today = local(Date.now())
+const yesterday = local(Date.now() - 86_400_000)
 
 describe('driver cash and the shop statement', () => {
   let owner: string, client: string, manager: string, finance: string, wh: string, driver: string
@@ -66,6 +69,20 @@ describe('driver cash and the shop statement', () => {
     await delivered(1, 7, late)
     expect((await api('GET', `/cash/mine?day=${yesterday}`, driver)).body.total).toBe(7)
     expect((await api('GET', '/cash/mine', driver)).body.total).toBe(15)
+  })
+
+  test('cash taken just after local midnight counts on that local day, not the UTC day before', async () => {
+    const midnight = Date.parse(`${today}T00:00:00Z`)
+    const offset = Date.parse(`${local(midnight)}T${new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(midnight))}:00Z`) - midnight
+    const at = midnight - offset + 10 * 60_000                   // 00:10 local today = 22:10 or 23:10 UTC yesterday
+    if (at > Date.now()) return                                  // the test runs in the first minutes of the day
+    const o = await delivered(1, 3, new Date(at).toISOString())
+    const pay = (await api('GET', '/cash/mine', driver)).body.payments.find((p: Json) => p.order_code === o.code)
+    expect(pay?.amount).toBe(3)
+    const inv = (await api('GET', '/invoices', owner)).body.invoices.find((i: Json) => i.order_id === o.id)
+    const detail = (await api('GET', `/invoices/${inv.id}`, owner)).body
+    expect(detail.payments[0].received_on).toBe(today)
+    db.prepare('DELETE FROM payments WHERE order_id = ?').run(o.id)   // keep the day's totals below as they were
   })
 
   test('Hand over records what the phone showed; a day with no cash cannot be handed over', async () => {

@@ -12,7 +12,8 @@ import { eur, fmtDate, hm } from '../format.ts'
 import { mzApp, toast } from '../runtime.ts'
 import { t, tn } from '../../i18n.ts'
 
-const todayIso = () => new Date().toISOString().slice(0, 10)
+// Today on this device's clock (the shop's day), not UTC: cash taken at 00:30 belongs to today.
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const at = (s: string) => hm(s.replace(' ', 'T') + 'Z')
 
 function Status({ d }: { d: CashDay }) {

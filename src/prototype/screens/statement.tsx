@@ -14,7 +14,8 @@ import { toast } from '../runtime.ts'
 import { downloadCsv, printHtml, statementCsv, statementHtml, statementText } from '../invoice-print.ts'
 import { t } from '../../i18n.ts'
 
-const iso = (d: Date) => d.toISOString().slice(0, 10)
+// A local date (not UTC), as the server's statement reads it.
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 export function StatementDialog({ biz, supplier, email, onClose }: {
   biz: { id: string; name: string }
