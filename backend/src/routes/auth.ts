@@ -65,21 +65,15 @@ interface LoginBody { email?: string; password?: string; portal?: 'owner' | 'sta
 
 const PORTAL_MEMBER_TYPE = { owner: 'owner', staff: 'employee', client: 'client_user' } as const
 
-/** Everything a workspace owns, children before parents. */
+/** Everything a workspace owns. Every table that holds its data points at the
+ *  workspace with ON DELETE CASCADE (or at one of its orders or standing orders),
+ *  so deleting the workspace row removes all of it, tables added later included.
+ *  Rows inside it point at each other (a credit note at an invoice, a return at a
+ *  business), so foreign keys are checked once, at commit. The fiscal register
+ *  refuses deletes only while its workspace exists. Call inside tx(). */
 function deleteWorkspace(wsId: string) {
-  const orders = "SELECT id FROM orders WHERE workspace_id = ?"
+  db.pragma('defer_foreign_keys = ON')
   for (const sql of [
-    'DELETE FROM payments WHERE workspace_id = ?',
-    'DELETE FROM invoices WHERE workspace_id = ?',
-    `DELETE FROM deliveries WHERE order_id IN (${orders})`,
-    `DELETE FROM order_events WHERE order_id IN (${orders})`,
-    `DELETE FROM order_lines WHERE order_id IN (${orders})`,
-    'DELETE FROM orders WHERE workspace_id = ?',
-    'DELETE FROM inventory_movements WHERE workspace_id = ?',
-    'DELETE FROM products WHERE workspace_id = ?',
-    'DELETE FROM activity_log WHERE workspace_id = ?',
-    'DELETE FROM workspace_members WHERE workspace_id = ?',
-    'DELETE FROM businesses WHERE workspace_id = ?',
     'DELETE FROM counters WHERE workspace_id = ?',
     'DELETE FROM idempotency_keys WHERE workspace_id = ?',
     'DELETE FROM workspaces WHERE id = ?',

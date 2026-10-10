@@ -520,33 +520,38 @@ export default async function orderRoutes(app: FastifyInstance) {
     if (!['pending', 'approved', 'picking'].includes(o.stage)) {
       throw unprocessable('WRONG_STAGE', o.stage === 'delivery' ? 'this order is out for delivery — it can no longer be cancelled' : `cannot cancel a ${o.stage} order`)
     }
+    const reason = String(req.body?.reason ?? '').trim().slice(0, 200) || 'cancelled'
+    // An issued invoice is cancelled by a credit note, never deleted (fiscal-docs.ts).
+    // Money already received (in part or in full) has to be refunded first.
+    const inv = db.prepare("SELECT * FROM invoices WHERE order_id = ? AND status != 'void'").get(o.id)
+    if (inv && inv.amount_paid > 0) throw unprocessable('INVOICE_HAS_PAYMENTS', 'this order has payments — refund them before cancelling it')
     tx(() => {
-      // Reservation is still held for pending/approved/picking — release it.
-      const lines = db.prepare('SELECT * FROM order_lines WHERE order_id = ?').all(o.id)
-      const rel = db.prepare('UPDATE products SET reserved = MAX(0, reserved - ?) WHERE id = ?')
-      const mv = db.prepare(`
-        INSERT INTO inventory_movements (id, workspace_id, product_id, kind, reserved_delta, ref_type, ref_id, performed_by)
-        VALUES (?, ?, ?, 'release', ?, 'order', ?, ?)
-      `)
-      for (const l of lines) {
-        rel.run(l.qty, l.product_id)
-        mv.run(uid(), req.auth.workspaceId, l.product_id, -l.qty, o.id, req.auth.userId)
-      }
-      db.prepare("UPDATE orders SET stage = 'cancelled', cancelled_by = ?, cancelled_at = datetime('now'), cancel_reason = ? WHERE id = ?")
-        .run(req.auth.userId, req.body?.reason || 'cancelled', o.id)
-      // An issued invoice is cancelled by a credit note, never deleted (fiscal-docs.ts).
-      const inv = db.prepare("SELECT * FROM invoices WHERE order_id = ? AND status IN ('draft','open')").get(o.id)
-      if (inv) {
-        if (inv.amount_paid > 0) throw unprocessable('INVOICE_HAS_PAYMENTS', 'this order is partly paid — refund the payment before cancelling it')
-        issueCreditNote(req.auth, inv, `order ${o.code} cancelled: ${String(req.body?.reason || 'cancelled').slice(0, 200)}`)
-      }
-      orderEvent(o.id, req.auth, { kind: 'cancelled', fromStage: o.stage, toStage: 'cancelled' })
-      logActivity(req.auth, {
-        kind: 'order.cancelled', message: `Order ${o.code} cancelled`,
-        severity: 'warning', ref: { type: 'order', id: o.id, code: o.code },
-      })
+      if (inv) issueCreditNote(req.auth, inv, `order ${o.code} cancelled: ${reason}`)
+      cancelInWarehouse(req.auth, o, reason)
     })
     return { order: buildOrder(o.id) }
+  })
+}
+
+/** Cancel an order whose goods are still in the warehouse: release its stock
+ *  reservation and close it. The caller deals with the invoice. Call inside tx(). */
+export function cancelInWarehouse(actor: Actor, o: Row, reason: string) {
+  const lines = db.prepare('SELECT * FROM order_lines WHERE order_id = ?').all(o.id)
+  const rel = db.prepare('UPDATE products SET reserved = MAX(0, reserved - ?) WHERE id = ?')
+  const mv = db.prepare(`
+    INSERT INTO inventory_movements (id, workspace_id, product_id, kind, reserved_delta, ref_type, ref_id, performed_by)
+    VALUES (?, ?, ?, 'release', ?, 'order', ?, ?)
+  `)
+  for (const l of lines) {
+    rel.run(l.qty, l.product_id)
+    mv.run(uid(), actor.workspaceId, l.product_id, -l.qty, o.id, actor.userId ?? null)
+  }
+  db.prepare("UPDATE orders SET stage = 'cancelled', cancelled_by = ?, cancelled_at = datetime('now'), cancel_reason = ? WHERE id = ?")
+    .run(actor.userId ?? null, reason, o.id)
+  orderEvent(o.id, actor, { kind: 'cancelled', fromStage: o.stage, toStage: 'cancelled' })
+  logActivity(actor, {
+    kind: 'order.cancelled', message: `Order ${o.code} cancelled`,
+    severity: 'warning', ref: { type: 'order', id: o.id, code: o.code },
   })
 }
 

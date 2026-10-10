@@ -125,7 +125,7 @@ in place.
    reserve stock                              creates invoice,      on_hand −= qty            deliveries row,
    (reserved += qty)                          shop.balance += total reserved −= qty           optional cash payment
         │                                                           (stock leaves)
-        └─ cancel (ord.approve) from pending/approved/picking: releases the reservation, voids an unpaid invoice
+        └─ cancel (ord.approve) from pending/approved/picking: releases the reservation, voids an unpaid invoice (refused once anything is paid)
 ```
 
 | Step | Endpoint (`routes/orders.ts`) | Stock / money effect |
@@ -138,7 +138,7 @@ in place.
 | assign | `POST /orders/:id/assign-driver` | sets `driver_user_id` |
 | deliver | `POST /orders/:id/deliver` | `deliveries` row; `returns` → `order_returns` rows and one `return` credit note (before the cash); `cashCollected` → cash payment up to what is still due; `deliveredAt` accepted up to 3 days back (offline phones) |
 | check a return | `POST /returns/:id/receive` | refused or wrong goods: `on_hand += counted`, a `return` movement; damaged or expired: nothing (a loss) |
-| cancel | `POST /orders/:id/cancel` | releases what is still reserved; voids an unpaid invoice and reduces the shop's balance |
+| cancel | `POST /orders/:id/cancel` | releases what is still reserved; voids an unpaid invoice and reduces the shop's balance; refused with `INVOICE_HAS_PAYMENTS` once anything was paid (refund first) |
 
 Each transition checks the current stage (`assertStage` → `422 WRONG_STAGE`).
 Every transition writes an `order_events` row and an `activity_log` row.
@@ -195,6 +195,13 @@ Every transition writes an `order_events` row and an `activity_log` row.
 - Returned returnable units are left out of the shop's empties.
 - `POST /invoices/:id/void` refuses an invoice that already has returns
   (`INVOICE_HAS_RETURNS`), so nothing is credited twice.
+- An order never leaves the warehouse without a valid invoice (nothing issues a
+  second one). Voiding the invoice of an order still in the warehouse cancels the
+  order too and releases its stock; while the order is out for delivery the void is
+  refused (`ORDER_OUT_FOR_DELIVERY`); after delivery the credit note cancels what
+  the shop owes.
+- A consumer's fiscal receipt (`issueReceipt`, after the returns) lists only what
+  they kept. When everything was given back nothing was sold, so there is no receipt.
 
 ### 2.9 Keeping apps current
 

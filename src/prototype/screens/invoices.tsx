@@ -157,7 +157,7 @@ function LiveInvoices({ invoices, onRefresh }) {
       // An issued invoice is never deleted: a credit note cancels it, with the reason on it.
       const reason = window.prompt(t("Why is {code} being cancelled? This goes on the credit note.", { code: openInv.code }));
       if (reason == null) return;
-      try { const r = await api.voidInvoice(openInv.id, reason.trim() || t("cancelled")); toast(t("{code} cancelled by credit note {credit}", { code: openInv.code, credit: r.creditNote?.code || "" }), { kind: "warn" }); setOpenInv(null); onRefresh?.(); }
+      try { const r = await api.voidInvoice(openInv.id, reason.trim() || t("cancelled")); toast(r.orderCancelled ? t("{code} cancelled by credit note {credit}; order {order} is cancelled too", { code: openInv.code, credit: r.creditNote?.code || "", order: openInv.orderCode || "" }) : t("{code} cancelled by credit note {credit}", { code: openInv.code, credit: r.creditNote?.code || "" }), { kind: "warn" }); setOpenInv(null); onRefresh?.(); }
       catch (ex) { toast(t(ex.message || "Void failed"), { kind: "danger" }); }
     }} />}
 

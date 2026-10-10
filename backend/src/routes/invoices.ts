@@ -10,8 +10,20 @@ import type { FastifyRequest } from 'fastify'
 import { authenticate, requirePerm } from '../auth.ts'
 import { applyPayment } from '../payments.ts'
 import { issueCreditNote, verifyJournal } from '../fiscal-docs.ts'
+import { cancelInWarehouse } from './orders.ts'
 
 const METHODS = ['transfer', 'cash', 'card', 'cheque', 'direct_debit', 'other']
+
+/** Days sales outstanding: what shops owe now, in days of the last 90 days'
+ *  invoicing. null when nothing was invoiced in that time. */
+export function dsoDays(workspaceId: string): number | null {
+  const r = db.prepare<[string, string], { owed: number; billed: number }>(`
+    SELECT
+      (SELECT COALESCE(SUM(total - amount_paid - amount_credited), 0) FROM invoices WHERE workspace_id = ? AND status IN ('open','draft')) AS owed,
+      (SELECT COALESCE(SUM(total), 0) FROM invoices WHERE workspace_id = ? AND status <> 'void' AND issue_date >= date('now', '-90 days')) AS billed
+  `).get(workspaceId, workspaceId)!
+  return r.billed > 0 ? Math.round(r.owed / (r.billed / 90)) : null
+}
 
 function outInvoice(row: Row) {
   const overdue =
@@ -134,9 +146,20 @@ export default async function invoiceRoutes(app: FastifyInstance) {
     if (inv.status === 'void') return { ok: true }
     if (inv.amount_paid > 0) throw unprocessable('INVOICE_HAS_PAYMENTS', 'refund the payments before voiding this invoice')
     if (inv.amount_credited > 0) throw unprocessable('INVOICE_HAS_RETURNS', 'part of this invoice was already credited for returned goods')
+    // Without its invoice an order must not leave the warehouse: there is no step
+    // that issues a new one, and cash collected for it would have nothing to pay.
+    // Still in the warehouse → the order is cancelled with it. Out for delivery →
+    // the driver records what the shop refuses. Delivered → the credit note
+    // cancels what the shop owes.
+    const order = inv.order_id ? db.prepare('SELECT * FROM orders WHERE id = ?').get(inv.order_id) : undefined
+    if (order?.stage === 'delivery') throw unprocessable('ORDER_OUT_FOR_DELIVERY', 'this order is out for delivery — record what the shop refuses at the door, or void the invoice once it is delivered')
     const reason = String(req.body?.reason ?? '').trim().slice(0, 300) || 'cancelled'
-    const credit = tx(() => issueCreditNote(req.auth, inv, reason))
-    return { ok: true, creditNote: credit }
+    const credit = tx(() => {
+      const cn = issueCreditNote(req.auth, inv, reason)
+      if (order && ['pending', 'approved', 'picking'].includes(order.stage)) cancelInWarehouse(req.auth, order, `invoice ${inv.code} cancelled: ${reason}`.slice(0, 200))
+      return cn
+    })
+    return { ok: true, creditNote: credit, orderCancelled: !!order && ['pending', 'approved', 'picking'].includes(order.stage) }
   })
 
   // ── GET /credit-notes ── and one with its frozen parties and lines
@@ -178,6 +201,6 @@ export default async function invoiceRoutes(app: FastifyInstance) {
       else buckets['90+'] += bal
     }
     for (const k of Object.keys(buckets)) buckets[k] = money(buckets[k])
-    return { buckets, outstanding: money(Object.values(buckets).reduce((a, b) => a + b, 0)), dso: 22 }
+    return { buckets, outstanding: money(Object.values(buckets).reduce((a, b) => a + b, 0)), dso: dsoDays(req.auth.workspaceId) }
   })
 }
