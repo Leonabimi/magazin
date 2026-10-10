@@ -228,6 +228,7 @@ CREATE TABLE IF NOT EXISTS payments (
   received_on  TEXT NOT NULL DEFAULT (date('now')),
   reference    TEXT,
   recorded_by  TEXT REFERENCES users(id),
+  order_id     TEXT REFERENCES orders(id), -- set when a driver collected it at the door (cash.ts)
   created_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -479,3 +480,22 @@ CREATE TABLE IF NOT EXISTS shop_prices (
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_prices_one ON shop_prices (workspace_id, business_id, COALESCE(product_id, ''));
+
+-- A driver's cash for one day (cash.ts): the cash payments they took at the
+-- door (payments.order_id), handed over (declared) and counted by Finance.
+-- A count below what was expected is recorded as the difference; nothing else.
+CREATE TABLE IF NOT EXISTS cash_handovers (
+  id             TEXT PRIMARY KEY,
+  workspace_id   TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  driver_user_id TEXT NOT NULL REFERENCES users(id),
+  day            TEXT NOT NULL,              -- YYYY-MM-DD, the payments' received_on
+  declared       REAL,                       -- what the driver's phone showed at Hand over
+  declared_at    TEXT,
+  expected       REAL,                       -- what the payments added up to when counted
+  counted        REAL,
+  difference     REAL,                       -- counted − expected (negative = short)
+  note           TEXT,
+  confirmed_by   TEXT REFERENCES users(id),
+  confirmed_at   TEXT,
+  UNIQUE (workspace_id, driver_user_id, day)
+);

@@ -16,6 +16,7 @@ import { downloadCsv, printCreditNote, printInvoice } from '../invoice-print.ts'
 import { standardVat, taxIdLabel } from '../country.ts'
 import { useEscape } from '../use-escape.ts'
 import { SalesBookDialog } from './sales-book.tsx'
+import { DriverCash } from './cash.tsx'
 import { t, tn } from '../../i18n.ts'
 
 function InvoicesScreen({ orders, setOrders, invoices: liveInvoices = [], live = false, onRefresh }) {
@@ -31,6 +32,7 @@ function LiveInvoices({ invoices, onRefresh }) {
   const [openInv, setOpenInv] = React.useState(null);
   const [payFor, setPayFor] = React.useState(null);
   const [bookOpen, setBookOpen] = React.useState(false);
+  const [cashOpen, setCashOpen] = React.useState(false);
 
   const norm = (i) => {
     const paid = Number(i.amount_paid) || 0;
@@ -83,6 +85,7 @@ function LiveInvoices({ invoices, onRefresh }) {
         ...rows.map(r => [r.code, r.orderCode, r.customer, r.issued, r.due, r.subtotal.toFixed(2), r.vat.toFixed(2), r.total.toFixed(2), r.paid.toFixed(2), r.balance.toFixed(2), t({ open: "Open", overdue: "Overdue", partial: "Part-paid", paid: "Paid", void: "Void" }[r.status] || r.status)]),
       ])}><Icon name="download" size={13} />{t("Export CSV")}</button>
       <button className="btn" onClick={() => setBookOpen(true)}><Icon name="book" size={13} />{t("VAT books")}</button>
+      <button className="btn" onClick={() => setCashOpen(true)}><Icon name="truck" size={13} />{t("Driver cash")}</button>
       <button className="btn" onClick={() => onRefresh?.()}><Icon name="history" size={13} />{t("Refresh")}</button>
     </>} />
     <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -169,6 +172,7 @@ function LiveInvoices({ invoices, onRefresh }) {
       } catch (ex) { toast(t(ex.message || "Payment failed"), { kind: "danger" }); }
     }} />}
     {bookOpen && <SalesBookDialog onClose={() => setBookOpen(false)} />}
+    {cashOpen && <Modal onClose={() => setCashOpen(false)} title={t("Driver cash")} sub={t("Count each driver's cash against what they took at the door")}><DriverCash canConfirm /></Modal>}
   </>);
 }
 

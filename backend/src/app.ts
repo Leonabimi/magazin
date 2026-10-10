@@ -27,6 +27,7 @@ import emptiesRoutes from './routes/empties.ts'
 import purchaseRoutes from './routes/purchases.ts'
 import returnRoutes from './routes/returns.ts'
 import shopPriceRoutes from './routes/shop-prices.ts'
+import cashRoutes from './routes/cash.ts'
 
 export async function buildApp({
   logger = { level: process.env.LOG_LEVEL || 'info' },
@@ -181,6 +182,7 @@ export async function buildApp({
   await app.register(emptiesRoutes)
   await app.register(returnRoutes)
   await app.register(shopPriceRoutes)
+  await app.register(cashRoutes)
   await app.register(purchaseRoutes)
 
   return app

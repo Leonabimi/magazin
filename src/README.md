@@ -42,7 +42,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `empties.ts` | `useEmpties`: crates and kegs each shop holds, `emptiesTotal` |
 | `returns.ts` | returns at delivery: the driver's entry (`returnsOf`, `returnsValue`, `overReturned`), reasons, the month's `summarize` |
 | `sales-book.ts` | the sales and purchase books as CSV rows (`salesBookCsv`, `purchaseBookCsv`) |
-| `invoice-print.ts` | printable tax invoice and credit note (`invoiceHtml`, `creditNoteHtml`); `printHtml` (iframe on web/desktop, native plugin on phones) |
+| `invoice-print.ts` | printable tax invoice, credit note and account statement (`invoiceHtml`, `creditNoteHtml`, `statementHtml`, `statementCsv`); `printHtml` (iframe on web/desktop, native plugin on phones) |
 | `receipt-print.ts` | fiscal receipt on 58–80 mm paper, laid out like ATK's examples, with the QR drawn by zxing's writer |
 | `improvements.tsx` | toast host, command palette (Ctrl/⌘+K), activity drawer |
 | `tweaks-panel.tsx`, `use-tweaks.ts` | the design tweaks panel: dark mode, density, accent colour, sidebar width, assistant button |
@@ -63,6 +63,8 @@ one-line header saying what it is; this list mirrors those headers.
 | `standing.tsx` | Owner, Shop | standing orders: `RepeatPicker`, `StandingOrdersList` |
 | `promotions.tsx` | Owner | volume discounts: list, pause, the promotion form |
 | `shop-prices.tsx` | Owner | prices per shop: `ShopPricesDialog` (Businesses → Prices), `ShopPriceReport` (on Promotions) |
+| `cash.tsx` | Driver, Finance, Owner | drivers' door cash: `MyCash` (Hand over), `DriverCash` (count per driver and day, month view) |
+| `statement.tsx` | Owner, Finance, Shop | the account statement (kartela): `StatementDialog` with print / PDF, CSV, email |
 | `empties.tsx` | Owner, Manager, Shop | empties per shop: `EmptiesList`, `EmptiesDialog` (count, history) |
 | `returns.tsx` | Owner, Manager, Warehouse | returns at delivery: To check (count the truck), Report (the month by reason, product, shop, driver) |
 | `sales-book.tsx` | Owner, Finance | VAT books: VAT to pay, the sales book, the purchase book (add supplier invoices), CSVs |

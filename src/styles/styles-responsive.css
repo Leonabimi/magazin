@@ -718,3 +718,21 @@ a.btn, a.btn:hover { text-decoration: none; }
 .sp-val small { color: var(--ink-3); font-weight: 500; }
 .cat-card-was { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--ink-3); }
 .own-price { color: var(--ok, #15803d) !important; font-weight: 600; }
+
+/* Driver cash and the account statement (screens/cash.tsx, screens/statement.tsx) */
+.cash-total { background: var(--surface-2, var(--bg)); }
+.cash-row { flex-wrap: wrap; }
+.ret-actions .cash-note { width: 140px; }
+.ret-actions input[inputmode="decimal"] { width: 96px; }
+.stmt-table td.num, .stmt-table th.num { white-space: nowrap; }
+@media (max-width: 640px) {
+  .ret-actions .cash-note { flex: 1; width: auto; min-width: 0; }
+}
+.stmt-table td:first-child { white-space: nowrap; }
+.stmt-cards { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.stmt-card { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); }
+.stmt-card:first-child { border-top: 0; }
+.stmt-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.stmt-card-main small, .stmt-card-amt small { color: var(--ink-3); font-size: 12px; }
+.stmt-card-amt { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; font-weight: 600; }
+.stmt-card-amt .is-credit { color: var(--ok, #15803d); }

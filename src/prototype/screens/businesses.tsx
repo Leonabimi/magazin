@@ -12,6 +12,7 @@ import { activity, mzApp, toast } from '../runtime.ts'
 import { taxIdLabel } from '../country.ts'
 import { EmptiesDialog } from './empties.tsx'
 import { ShopPricesDialog } from './shop-prices.tsx'
+import { StatementDialog } from './statement.tsx'
 import { emptiesTotal, useEmpties } from '../empties.ts'
 import { t, tn } from '../../i18n.ts'
 
@@ -26,6 +27,7 @@ function BusinessesScreen({ businesses, setBusinesses, products = [] }) {
   const [loginsFor, setLoginsFor] = React.useState<Business | null>(null);
   const [emptiesFor, setEmptiesFor] = React.useState<Business | null>(null);
   const [pricesFor, setPricesFor] = React.useState<Business | null>(null);
+  const [statementFor, setStatementFor] = React.useState<Business | null>(null);
   const empties = useEmpties();
   const returnable = products.filter(p => p.returnable);
 
@@ -126,6 +128,7 @@ function BusinessesScreen({ businesses, setBusinesses, products = [] }) {
                 <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setOpen(b)}><Icon name="edit" size={12} />{t("Edit")}</button>
                 {mzApp.current?.live && <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setLoginsFor(b)}><Icon name="user" size={12} />{t("Portal logins")}</button>}
                 {mzApp.current?.live && <button className="btn btn-sm" onClick={() => setPricesFor(b)} title={t("Prices for this shop")}><Icon name="tag" size={12} />{t("Prices")}</button>}
+                {mzApp.current?.live && <button className="btn btn-sm" onClick={() => setStatementFor(b)} title={t("Account statement")}><Icon name="book" size={12} />{t("Statement")}</button>}
                 {mzApp.current?.live && (returnable.length > 0 || empties.balances.some(x => x.business_id === b.id)) && <button className="btn btn-sm" onClick={() => setEmptiesFor(b)} title={t("Empties")}><Icon name="boxes" size={12} />{t("Empties")}</button>}
                 {confirmId === b.id
                   ? <><button className="btn btn-sm" onClick={() => setConfirmId(null)}>{t("Keep")}</button><button className="btn btn-sm btn-danger" onClick={(e) => { setConfirmId(null); remove(b, e); }}>{t("Remove")}</button></>
@@ -144,6 +147,7 @@ function BusinessesScreen({ businesses, setBusinesses, products = [] }) {
       {open && <BusinessForm initial={editing} onSubmit={save} onClose={() => setOpen(false)} />}
       {loginsFor && <PortalLogins biz={loginsFor} onClose={() => setLoginsFor(null)} />}
       {pricesFor && <ShopPricesDialog biz={pricesFor} products={products} onClose={() => setPricesFor(null)} />}
+      {statementFor && <StatementDialog biz={statementFor} email={statementFor.email} supplier={mzApp.current?.user?.company || ""} onClose={() => setStatementFor(null)} />}
       {emptiesFor && <EmptiesDialog biz={emptiesFor} returnable={returnable} onClose={() => setEmptiesFor(null)} onChanged={empties.reload} />}
     </>
   );

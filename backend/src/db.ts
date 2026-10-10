@@ -66,6 +66,8 @@ export function migrate() {
   addColumn('credit_notes', 'kind', "TEXT NOT NULL DEFAULT 'cancel'")
   // Prices per shop (shop-prices.ts): which shop price set a line
   addColumn('order_lines', 'shop_price_id', 'TEXT')
+  // Driver cash (cash.ts): the order a cash payment was taken for at the door
+  addColumn('payments', 'order_id', 'TEXT')
   return db
 }
 

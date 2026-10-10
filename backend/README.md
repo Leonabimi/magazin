@@ -65,6 +65,8 @@ src/
   delivery.ts      delivery days, cut-off and the next delivery dates (pure)
   promotions.ts    volume discount rules (pure; the app has an identical copy)
   shop-prices.ts   prices agreed with one shop; the cheaper of those and a promotion (pure; the app has an identical copy)
+  cash.ts          drivers' door cash per day: Hand over, Finance's count, the difference
+  statement.ts     a shop's account statement (kartela): opening, lines with running balance, closing, unpaid by age
   payments.ts      applyPayment(): invoice amount_paid + shop balance
   empties.ts       returnable crates and kegs: the movements ledger and each shop's balance
   returns.ts       goods given back at delivery: the credit note, the warehouse check, restocking
@@ -83,6 +85,7 @@ src/
     standing.ts    standing orders + runStandingOrders()
     promotions.ts  volume discounts; activePromos() used to price orders
     shop-prices.ts prices per shop; shopPricesOf() used to price orders; the month's report
+    cash.ts        drivers' cash (mine, hand over, count) and GET /businesses/:id/statement
     fiscal.ts      fiscal receipts: list, read, cancel
     empties.ts     empties balances, history, counted corrections
     returns.ts     returns at delivery: the list and the warehouse check
@@ -143,6 +146,10 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /shop-prices` | `ord.view` or the shop's own | staff `?businessId=`; a shop sees only its own |
 | `POST /shop-prices` · `DELETE /shop-prices/:id` | `ord.discount` | `{ businessId, productId \| null, kind: 'price' \| 'pct', value, endsOn? }`; one per shop and product (replaces); a fixed price needs a product |
 | `GET /shop-prices/report?month=` | `ord.discount` | per shop: its prices, orders and the discount they gave |
+| `GET /cash/mine?day=` · `POST /cash/mine/handover` | `log.view` | the signed-in driver's door cash that day; Hand over records it (`NOTHING_TO_HAND_OVER`, `ALREADY_CONFIRMED`) |
+| `GET /cash/drivers?day=` \| `?month=` | `fin.view` | every driver-day: total, declared, expected, counted, difference, late |
+| `POST /cash/drivers/confirm` | `fin.payment` | `{ driverId, day, counted, note? }`; a shortfall is only recorded (`ALREADY_CONFIRMED`, `NOTHING_TO_COUNT`) |
+| `GET /businesses/:id/statement?from=&to=` | `fin.view` or the shop's own | the kartela; default this year to today |
 | `GET /fiscal/sales-book?month=YYYY-MM` (or `from`/`to`) | `fin.vat` | the sales book: one row per invoice and credit note (negative), VAT per rate, totals |
 | `GET /purchases?month=` · `POST /purchases` · `DELETE /purchases/:id` | `fin.vat` | supplier invoices: `supplier`, `number`, `date`, `rates: { "18": { net, vat? } }` (VAT worked out when left out; must match within rounding) |
 | `GET /fiscal/vat?month=` | `fin.vat` | VAT on sales, on purchases, and to pay |
