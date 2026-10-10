@@ -7,7 +7,7 @@ import { EmptyState, FilterChips, PageHead, SearchBox } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp } from '../runtime.ts'
 import { fmtDate, hm, matches, sevTone } from '../format.ts'
-import { t, tMsg } from '../../i18n.ts'
+import { t, tActor, tMsg } from '../../i18n.ts'
 
 const AREAS = [
   { id: "all", label: t("Everything") },
@@ -21,7 +21,7 @@ const AREAS = [
 const area = (kind) => String(kind || "").split(".")[0];
 const SEV_ICON = { ok: "check", warn: "alert", danger: "alert", info: "history" };
 
-// `embedded` drops the page header so staff portals can show the same feed.
+// `embedded` drops the page header (and the event codes) so staff portals can show the same feed.
 function AuditLogScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const live = !!mzApp.current?.live;
   const [rows, setRows] = React.useState(null);
@@ -72,7 +72,7 @@ function AuditLogScreen({ embedded = false }: { embedded?: boolean } = {}) {
                 <span className="audit-ic"><Icon name={SEV_ICON[sevTone(r.severity)] || "history"} size={13} /></span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="audit-msg">{tMsg(r.message)}</div>
-                  <div className="audit-meta">{r.actor_name} · <span className="mono">{r.kind}</span></div>
+                  <div className="audit-meta">{tActor(r.actor_name)}{!embedded && <> · <span className="mono">{r.kind}</span></>}</div>
                 </div>
                 <time className="audit-time tnum" dateTime={r.at}>{hm(r.at)}</time>
               </div>

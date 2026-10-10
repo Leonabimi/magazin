@@ -23,7 +23,7 @@ import type { SessionUser } from './session.ts'
 import { modKey } from '../platform.ts'
 import { setCountryFrom } from './country.ts'
 import { monthYear } from './format.ts'
-import { t as tr, tMsg, tn } from '../i18n.ts'
+import { t as tr, tActor, tChannel, tMsg, tn } from '../i18n.ts'
 import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
 import { lazyScreen, preload } from './lazy.ts'
 import { forgetPush, setupPush, useOrderFromPush } from '../native-push.ts'
@@ -396,7 +396,7 @@ function App() {
             <b>{routeLabel}</b>
           </div>
           <div className="topbar-spacer" />
-          <div className="search" onClick={() => setCmdOpen(true)} role="button" title={`Search (${modKey()}K)`}>
+          <div className="search" onClick={() => setCmdOpen(true)} role="button" title={tr("Search ({key})", { key: `${modKey()}K` })}>
             <Icon name="search" size={13} />
             <input placeholder={tr("Search orders, businesses, SKUs…")} readOnly style={{ cursor: "pointer" }} />
             <span className="kbd">{modKey()}K</span>
@@ -585,7 +585,7 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
               return (
                 <tr key={o.id} className="emp-row" onClick={() => setOpenOrder(o)}>
                   <td onClick={e => e.stopPropagation()}>{!closed && <input type="checkbox" aria-label={tr("Select {code}", { code: o.id })} checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} />}</td>
-                  <td><b className="mono">{o.id}</b><div className="prod-sub">{o.standingOrderId ? tr("Standing order") : o.channel}{o.priority === "High" ? ` · ${tr("High priority")}` : ""}</div></td>
+                  <td><b className="mono">{o.id}</b><div className="prod-sub">{o.standingOrderId ? tr("Standing order") : tChannel(o.channel)}{o.priority === "High" ? ` · ${tr("High priority")}` : ""}</div></td>
                   <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={28} /><div><div style={{ fontWeight: 500 }}>{o.client.name}</div><div className="prod-sub">{o.client.city}</div></div></div></td>
                   <td style={{ color: "var(--ink-2)" }}>{o.placed}<div className="prod-sub"><DeliveryDay order={o} /></div></td>
                   <td className="num">{o.items}</td>
@@ -885,7 +885,7 @@ function RecentActivity({ live }) {
       {rows.map(r => (
         <div key={r.id} className={`act-row sev-${sevTone(r.severity)}`}>
           <span className="act-dot" />
-          <span className="act-txt"><span>{tMsg(r.message)}</span><small>{r.actor_name} · {fmtDate(r.at, { year: false })}, {hm(r.at)}</small></span>
+          <span className="act-txt"><span>{tMsg(r.message)}</span><small>{tActor(r.actor_name)} · {fmtDate(r.at, { year: false })}, {hm(r.at)}</small></span>
         </div>
       ))}
     </div>

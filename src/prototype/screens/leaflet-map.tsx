@@ -23,7 +23,8 @@ export function RouteMap({ route, height = 320 }: { route: PlannedRoute | null; 
 
   React.useEffect(() => {
     if (!el.current || map.current) return;
-    map.current = L.map(el.current, { zoomControl: true, attributionControl: true, scrollWheelZoom: false });
+    map.current = L.map(el.current, { zoomControl: false, attributionControl: true, scrollWheelZoom: false });
+    L.control.zoom({ zoomInTitle: t("Zoom in"), zoomOutTitle: t("Zoom out") }).addTo(map.current);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',

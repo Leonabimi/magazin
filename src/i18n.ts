@@ -53,9 +53,16 @@ export function t(en: string, vars?: Record<string, string | number>): string {
 export const tn = (n: number, one: string, many: string, vars: Record<string, string | number> = {}) =>
   t(n === 1 ? one : many, { n, ...vars })
 
+// Order channel as stored (Portal / Phone / Email / Manual) → shown to people.
+export const tChannel = (channel: string) => t(channel === 'Manual' ? 'In person' : channel)
+// Who did it, in the activity feed: a person's name, or the server acting on its own.
+export const tActor = (name: string | null | undefined) => !name || name === 'System' ? t('System') : name === 'Standing order' ? t(name) : name
+
 /** An activity-feed entry (stored in English by the server) in the current language. */
 export function tMsg(message: string): string {
   if (lang === 'en' || !message) return message
-  for (const [re, to] of DICTS[lang].activity) if (re.test(message)) return message.replace(re, to)
-  return message
+  const found = DICTS[lang].activity.find(([re]) => re.test(message))
+  const local = found ? message.replace(found[0], found[1]) : message
+  // The server writes amounts as €1234.50; Albanian shows 1.234,50 €.
+  return local.replace(/€(\d+)\.(\d{2})\b/g, (_, int: string, dec: string) => `${int.replace(/\B(?=(\d{3})+$)/g, '.')},${dec} €`)
 }

@@ -120,7 +120,8 @@
 
 .port-track { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; cursor: pointer; transition: transform .15s, box-shadow .15s, border-color .15s; }
 .port-track:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--accent) 25%, var(--line)); box-shadow: 0 12px 28px -16px rgba(15,18,36,0.18); }
-.port-track-foot { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-3); }
+.port-track-foot { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--ink-3); }
+.port-track-foot span:last-child { flex-shrink: 0; }
 .port-track-foot span { display: inline-flex; align-items: center; gap: 5px; }
 
 .emp-main-x .port-hd { margin-bottom: 4px; }

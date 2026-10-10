@@ -251,8 +251,8 @@ function BusinessForm({ initial, onSubmit, onClose }) {
         </select>
       </FormField>
       <FormField label={t("Tier")}>
-        <div className="seg" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(3,1fr)" }}>
-          {["Silver","Gold","Platinum"].map(tt => (
+        <div className="seg" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(4,1fr)" }}>
+          {["Bronze","Silver","Gold","Platinum"].map(tt => (
             <button key={tt} type="button" aria-pressed={tier === tt} onClick={() => setTier(tt)}>{t(tt)}</button>
           ))}
         </div>
