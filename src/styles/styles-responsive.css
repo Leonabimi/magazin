@@ -676,6 +676,19 @@ a.btn, a.btn:hover { text-decoration: none; }
 /* Table codes (INV-2026-00010, ORD-30110) stay on one line; the table scrolls instead. */
 .emp-table td.mono, .emp-table td .mono { white-space: nowrap; }
 
+/* Analytics: the revenue chart spans the whole row. `span 2` made a one-column phone
+   grid grow a second, off-screen column, so every card was twice the screen wide. */
+.analytics-wide { grid-column: span 2; }
+@media (max-width: 1100px) { .analytics-wide { grid-column: 1 / -1; } }
+.analytics-grid > * { min-width: 0; }
+@media (max-width: 640px) {
+  .analytics-grid { gap: 12px; }
+  .analytics-grid .card-x { padding: 16px; }
+  .analytics-grid .card-x-hd { margin-bottom: 10px; gap: 10px; }
+  .cat-mix { flex-direction: column; align-items: stretch; }
+  .cat-mix svg { align-self: center; }
+}
+
 /* Returns at delivery (screens/returns.tsx) */
 .ret-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
 .ret-list > .fmeta { padding: 12px 16px 0; }

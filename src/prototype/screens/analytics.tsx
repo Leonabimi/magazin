@@ -13,6 +13,15 @@ const ts = (o) => o.placedAt ? Date.parse(String(o.placedAt).replace(" ", "T") +
 function AnalyticsScreen({ orders: allOrders, products, businesses }) {
   const [period, setPeriod] = React.useState("30");
   const [now] = React.useState(() => Date.now());
+  const chartBox = React.useRef<HTMLDivElement>(null);
+  const [chartW, setChartW] = React.useState(700);
+  React.useEffect(() => {
+    const el = chartBox.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setChartW(Math.max(260, Math.round(el.clientWidth))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const P = PERIODS.find(x => x.id === period);
   const start = P.id === "ytd" ? Date.UTC(new Date(now).getUTCFullYear(), 0, 1) : now - P.days * DAY;
   const span = now - start;
@@ -34,7 +43,12 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
   orders.forEach(o => { const at = ts(o); if (at == null) return; const i = Math.min(nB - 1, Math.floor((at - start) / (bucketDays * DAY))); buckets[i].rev += o.total; });
   const maxRev = Math.max(1, ...buckets.map(d => d.rev));
   const niceMax = Math.ceil(maxRev / 50) * 50 || 50;
-  const X = (i) => 40 + (nB === 1 ? 0 : (i / (nB - 1)) * 640);
+  // The chart is drawn at its real width (not a 700-wide drawing squeezed onto a phone),
+  // so labels keep their size; the left margin fits the longest axis label.
+  const yLabels = [0, 0.5, 1].map(f => eur0(niceMax * f));
+  const left = 10 + Math.max(...yLabels.map(l => l.length)) * 6.5;
+  const right = chartW - 12;
+  const X = (i) => left + (nB === 1 ? 0 : (i / (nB - 1)) * (right - left));
   const Y = (v) => 180 - (v / niceMax) * 150;
   const tickIdx = [0, Math.floor((nB - 1) / 2), nB - 1].filter((v, i, arr) => arr.indexOf(v) === i);
   // top products
@@ -76,17 +90,17 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
       </div>
 
       <div className="analytics-grid">
-        <div className="card-x" style={{ gridColumn: "span 2" }}>
+        <div className="card-x analytics-wide">
           <div className="card-x-hd"><h3>{bucketDays === 7 ? t("Revenue per week") : t("Revenue per day")}</h3><span style={{ fontSize: 13, color: "var(--ink-3)" }}>{dated ? tn(orders.length, "1 order", "{n} orders") : t("order dates unavailable")}</span></div>
-          <div className="rev-chart">
-            <svg width="100%" height="230" viewBox="0 0 700 230" preserveAspectRatio="none" role="img" aria-label={t("Revenue chart")}>
+          <div className="rev-chart" ref={chartBox}>
+            <svg width="100%" height="230" viewBox={`0 0 ${chartW} 230`} role="img" aria-label={t("Revenue chart")}>
               <defs>
                 <linearGradient id="revFill" x1="0" x2="0" y1="0" y2="1">
                   <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.28" />
                   <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
                 </linearGradient>
               </defs>
-              {[0, 0.5, 1].map(f => <g key={f}><line x1="40" x2="680" y1={Y(niceMax * f)} y2={Y(niceMax * f)} stroke="var(--line)" strokeDasharray="3 5" /><text x="34" y={Y(niceMax * f) + 4} textAnchor="end" fontSize="11" fill="var(--ink-3)">{eur0(niceMax * f)}</text></g>)}
+              {[0, 0.5, 1].map((f, k) => <g key={f}><line x1={left} x2={right} y1={Y(niceMax * f)} y2={Y(niceMax * f)} stroke="var(--line)" strokeDasharray="3 5" /><text x={left - 6} y={Y(niceMax * f) + 4} textAnchor="end" fontSize="11" fill="var(--ink-3)">{yLabels[k]}</text></g>)}
               <path d={`M ${X(0)},${Y(buckets[0].rev)} ${buckets.map((d,i) => `L ${X(i)},${Y(d.rev)}`).join(" ")} L ${X(nB - 1)},180 L ${X(0)},180 Z`} fill="url(#revFill)" />
               <path d={`M ${X(0)},${Y(buckets[0].rev)} ${buckets.map((d,i) => `L ${X(i)},${Y(d.rev)}`).join(" ")}`} stroke="var(--accent)" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
               {buckets.map((d,i) => d.rev > 0 && <circle key={i} cx={X(i)} cy={Y(d.rev)} r="3.5" fill="var(--surface)" stroke="var(--accent)" strokeWidth="2" />)}
