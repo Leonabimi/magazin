@@ -13,6 +13,7 @@
 import type { Actor, Row } from './types.ts'
 import { db } from './db.ts'
 import { uid } from './util.ts'
+import { returnedByProduct } from './returns.ts'
 
 export interface EmptiesBalance {
   business_id: string
@@ -46,7 +47,9 @@ export function emptiesAtDelivery(auth: Actor, order: Row, returned: unknown) {
     SELECT l.product_id, SUM(l.qty) AS qty FROM order_lines l JOIN products p ON p.id = l.product_id
     WHERE l.order_id = ? AND p.returnable = 1 GROUP BY l.product_id
   `).all(order.id)
-  for (const l of lines) recordEmpties(auth, { businessId: order.business_id, productId: l.product_id, orderId: order.id, kind: 'delivered', qty: l.qty })
+  // Units the shop gave back at the door (returns.ts) never left in its crates.
+  const back = returnedByProduct(order.id)
+  for (const l of lines) recordEmpties(auth, { businessId: order.business_id, productId: l.product_id, orderId: order.id, kind: 'delivered', qty: l.qty - (back.get(l.product_id) ?? 0) })
   if (!returned || typeof returned !== 'object') return
   const ok = db.prepare<[string, string], { id: string }>('SELECT id FROM products WHERE id = ? AND workspace_id = ? AND returnable = 1')
   for (const [productId, raw] of Object.entries(returned as Record<string, unknown>)) {

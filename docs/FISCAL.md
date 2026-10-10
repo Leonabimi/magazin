@@ -32,7 +32,7 @@ Magazin's main use, a distributor supplying shops, is the **tax invoice** case.
 | Taxable amount per rate, unit price excluding VAT, discounts | Net unit price, per-rate taxable base and VAT, "volume discount N%" per line |
 | VAT rate and VAT amount | Per line and per rate |
 | Legal basis for exempt (0%) lines | A note printed when the invoice has 0% lines. The default cites Law No. 05/L-037; set the exact article for your goods in Workspace settings |
-| Corrections by credit note referencing the invoice | Cancelling an invoice, or cancelling an order after invoicing, issues **`CN-<year>-00001…`**, which references the invoice, gives the reason, and repeats its frozen parties and lines. Invoices are never edited or deleted |
+| Corrections by credit note referencing the invoice | Cancelling an invoice, or cancelling an order after invoicing, issues **`CN-<year>-00001…`**, which references the invoice, gives the reason, and repeats its frozen parties and lines. Goods the shop gives back at delivery get a credit note for **only those lines** (same numbering, reason "Returned at delivery of ORD-…"); the invoice stays valid and what is due drops by the credit. Invoices are never edited or deleted |
 | Records kept unchanged (ATK's requirements for fiscal software: write-once logs, corrections only as new entries) | **Fiscal register** (`fiscal_journal`): every issued invoice and credit note is sealed with SHA-256 over its legal content plus the previous entry. The database refuses updates and deletes on the register (triggers). Workspace settings → **Check the register** recomputes it and names any document changed since issue |
 
 Invoices issued before this feature have no seal and are reported as "issued

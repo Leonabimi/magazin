@@ -66,6 +66,7 @@ src/
   promotions.ts    volume discount rules (pure; the app has an identical copy)
   payments.ts      applyPayment(): invoice amount_paid + shop balance
   empties.ts       returnable crates and kegs: the movements ledger and each shop's balance
+  returns.ts       goods given back at delivery: the credit note, the warehouse check, restocking
   fiscal-docs.ts   tax invoices and credit notes: sequential numbers, frozen parties, the sealed register
   fiscal-receipts.ts  receipts for final consumers: content per ATK's spec, test signing, queue, cancellation
   sales-book.ts    the monthly sales book: invoices and credit notes, buyer NUI, taxable amount and VAT per rate; periodOf()
@@ -82,6 +83,7 @@ src/
     promotions.ts  volume discounts; activePromos() used to price orders
     fiscal.ts      fiscal receipts: list, read, cancel
     empties.ts     empties balances, history, counted corrections
+    returns.ts     returns at delivery: the list and the warehouse check
     purchases.ts   the purchase book and the month's VAT to pay
     products.ts    catalog, stock receive, CSV import
     businesses.ts  shops, their portal logins
@@ -131,7 +133,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /orders/:id/invoice` | `fin.invoice` | creates the invoice |
 | `POST /orders/:id/pick` | `inv.adjust` | stock leaves |
 | `POST /orders/:id/assign-driver` | `log.assign` | |
-| `POST /orders/:id/deliver` | `log.view` | proof, `cashCollected`, `deliveredAt` (offline) |
+| `POST /orders/:id/deliver` | `log.view` | proof, `cashCollected`, `deliveredAt` (offline), `returns: [{ sku, qty, reason }]` (credited before the cash) |
 | `GET /standing-orders` | `ord.view` | shops see their own; staff `?businessId=` |
 | `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days |
 | `GET /promotions` | signed in | staff: all; a shop: only those that apply to it today |
@@ -141,9 +143,11 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /fiscal/vat?month=` | `fin.vat` | VAT on sales, on purchases, and to pay |
 | `GET /empties` · `GET /empties/history` | `ord.view` | crates/kegs each shop holds; a shop sees only its own; staff `?businessId=` (`&productId=` for history) |
 | `POST /empties/adjust` | `inv.receive` | `{ businessId, productId, count }` (the counted balance) or `qty` (a change), optional `note` |
+| `GET /returns` | `ord.view` | `?open=1` (not yet checked) or `?month=` / `from`/`to`; a shop sees only its own |
+| `POST /returns/:id/receive` | `inv.receive` | `{ qty }` counted on the truck; refused/wrong goods go back into stock; `ALREADY_CHECKED` |
 | `GET /invoices` · `GET /invoices/:id` | `fin.view` or the shop's own | |
 | `POST /invoices/:id/payments` | `fin.payment` | |
-| `POST /invoices/:id/void` | `fin.invoice` | cancels by credit note; `reason` goes on it |
+| `POST /invoices/:id/void` | `fin.invoice` | cancels by credit note; `reason` goes on it; `INVOICE_HAS_RETURNS` once returns were credited |
 | `GET /credit-notes` · `GET /credit-notes/:id` | `fin.view` or the shop's own | with frozen parties and lines |
 | `GET /fiscal/receipts` · `GET /fiscal/receipts/:id` | `fin.view` or the shop's own | `?orderId=` narrows to one order |
 | `POST /fiscal/receipts/:id/cancel` | `fin.invoice` | cancellation receipt; `reason` required |

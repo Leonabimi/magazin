@@ -41,6 +41,7 @@ const PermissionsScreen = lazyScreen(() => import('./screens/permissions.tsx'), 
 const ProductsScreen = lazyScreen(() => import('./screens/products.tsx'), 'ProductsScreen')
 const NewOrderModal = lazyScreen(() => import('./screens/new-order.tsx'), 'NewOrderModal')
 const PromotionsScreen = lazyScreen(() => import('./screens/promotions.tsx'), 'PromotionsScreen')
+const ReturnsScreen = lazyScreen(() => import('./screens/returns.tsx'), 'ReturnsScreen')
 const AuditLogScreen = lazyScreen(() => import('./screens/audit.tsx'), 'AuditLogScreen')
 const WorkspaceSettingsScreen = lazyScreen(() => import('./screens/settings.tsx'), 'WorkspaceSettingsScreen')
 const OWNER_SCREENS = [AnalyticsScreen, BusinessesScreen, DeliveriesScreen, EmployeesScreen, InvoicesScreen, PermissionsScreen, ProductsScreen, AuditLogScreen, WorkspaceSettingsScreen]
@@ -330,6 +331,7 @@ function App() {
     { id: "orders",    label: tr("Orders"),     icon: "cart", badge: orders.length || null },
     { id: "promotions", label: tr("Promotions"), icon: "tag" },
     { id: "deliveries",label: tr("Dispatch"),   icon: "truck" },
+    { id: "returns",   label: tr("Returns"),    icon: "return" },
     { id: "invoices",  label: tr("Invoices"),   icon: "invoice" },
     { id: "analytics", label: tr("Analytics"),  icon: "chart" },
   ];
@@ -414,6 +416,7 @@ function App() {
           {route === "promotions" && <PromotionsScreen products={products} live={live} />}
           {route === "inventory"  && <ProductsScreen products={products} setProducts={setProducts} open={addProdOpen} setOpen={setAddProdOpen} />}
           {route === "orders"     && <SupplierOrdersScreen orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} invoices={invoices} />}
+          {route === "returns"    && <ReturnsScreen canCheck />}
           {route === "deliveries" && <DeliveriesScreen orders={orders} setOrders={setOrders} employees={employees} businesses={businesses} />}
           {route === "invoices"   && <InvoicesScreen orders={orders} setOrders={setOrders} invoices={invoices} live={live} onRefresh={reload} />}
           {route === "analytics"  && <AnalyticsScreen orders={orders} products={products} businesses={businesses} />}
@@ -646,8 +649,9 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   const pendingOrders = byStage("pending");
   const unassigned = orders.filter(o => o.stage === "delivery" && !o.driver);
   const overdueInv = invoices.filter(i => i.overdue && i.status !== "paid" && i.status !== "void");
-  const overdueAmt = overdueInv.reduce((s, i) => s + (Number(i.total) - Number(i.amount_paid || 0)), 0);
-  const openAR = invoices.filter(i => i.status !== "paid" && i.status !== "void").reduce((s, i) => s + (Number(i.total) - Number(i.amount_paid || 0)), 0);
+  const due = (i) => Number(i.total) - Number(i.amount_paid || 0) - Number(i.amount_credited || 0);
+  const overdueAmt = overdueInv.reduce((s, i) => s + due(i), 0);
+  const openAR = invoices.filter(i => i.status !== "paid" && i.status !== "void").reduce((s, i) => s + due(i), 0);
   const low = products.filter(p => p.par && p.stock <= p.par).sort((a, b) => a.stock / (a.par || 1) - b.stock / (b.par || 1));
   const d = revPrev > 0 ? delta(rev30, revPrev) : null;
 
@@ -678,7 +682,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
 
   const attention = [
     ...pendingOrders.slice(0, 3).map(o => ({ key: o.id, tone: "warn", icon: "cart", title: tr("Approve {code}", { code: o.id }), sub: `${displayName(o.client.name)} · ${eur(o.total)}`, route: "orders" })),
-    ...overdueInv.slice(0, 3).map(i => ({ key: i.id, tone: "bad", icon: "invoice", title: tr("{code} overdue", { code: i.code }), sub: `${displayName(i.business_name)} · ${tr("{amount} due {date}", { amount: eur(Number(i.total) - Number(i.amount_paid || 0)), date: fmtDate(i.due_date) })}`, route: "invoices" })),
+    ...overdueInv.slice(0, 3).map(i => ({ key: i.id, tone: "bad", icon: "invoice", title: tr("{code} overdue", { code: i.code }), sub: `${displayName(i.business_name)} · ${tr("{amount} due {date}", { amount: eur(due(i)), date: fmtDate(i.due_date) })}`, route: "invoices" })),
     ...(unassigned.length ? [{ key: "dispatch", tone: "warn", icon: "truck", title: tn(unassigned.length, "1 order needs a driver", "{n} orders need a driver"), sub: unassigned.map(o => o.client.city).filter((c, i, a) => a.indexOf(c) === i).join(", "), route: "deliveries" }] : []),
     ...low.slice(0, 3).map(p => ({ key: p.id, tone: p.stock === 0 ? "bad" : "warn", icon: "alert", title: `${displayName(p.name)} · ${p.stock === 0 ? tr("out of stock") : tr("low stock")}`, sub: tr("{n} on hand · par {par}", { n: p.stock, par: p.par }), route: "inventory" })),
   ];

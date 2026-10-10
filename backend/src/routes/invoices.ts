@@ -17,7 +17,7 @@ function outInvoice(row: Row) {
   const overdue =
     (row.status === 'open' || row.status === 'draft') &&
     row.due_date && row.due_date < today() &&
-    row.amount_paid < row.total
+    row.amount_paid + row.amount_credited < row.total
   return {
     id: row.id,
     code: row.code,
@@ -38,7 +38,10 @@ function outInvoice(row: Row) {
     vat_total: row.vat_total,
     total: row.total,
     amount_paid: row.amount_paid,
-    balance: row.status === 'void' ? 0 : money(row.total - row.amount_paid), // a credit note cancelled it
+    // Goods returned at delivery, credited by credit notes (returns.ts).
+    amount_credited: row.amount_credited || 0,
+    returns: row.return_notes ? JSON.parse(row.return_notes) : [],
+    balance: row.status === 'void' ? 0 : money(row.total - row.amount_paid - (row.amount_credited || 0)), // a credit note cancelled it
     status: row.status,
     overdue: !!overdue,
     created_at: row.created_at,
@@ -48,10 +51,12 @@ function outInvoice(row: Row) {
 const JOINED = `
   SELECT i.*, b.name AS business_name, b.email AS business_email, b.address AS business_address,
          b.city AS business_city, b.vat_id AS business_vat_id, o.code AS order_code,
-         cn.id AS credit_id, cn.code AS credit_code, cn.issue_date AS credit_date, cn.reason AS credit_reason
+         cn.id AS credit_id, cn.code AS credit_code, cn.issue_date AS credit_date, cn.reason AS credit_reason,
+         (SELECT json_group_array(json_object('id', r.id, 'code', r.code, 'issue_date', r.issue_date, 'total', r.total))
+            FROM credit_notes r WHERE r.invoice_id = i.id AND r.kind = 'return') AS return_notes
   FROM invoices i JOIN businesses b ON b.id = i.business_id
   LEFT JOIN orders o ON o.id = i.order_id
-  LEFT JOIN credit_notes cn ON cn.invoice_id = i.id
+  LEFT JOIN credit_notes cn ON cn.invoice_id = i.id AND cn.kind = 'cancel'
   WHERE i.workspace_id = ?
 `
 
@@ -109,7 +114,7 @@ export default async function invoiceRoutes(app: FastifyInstance) {
     if (inv.status === 'paid') throw unprocessable('INVOICE_PAID', 'invoice is already fully paid')
     const b: JsonBody = req.body ?? {}
     const amount = money(b.amount)
-    const balance = money(inv.total - inv.amount_paid)
+    const balance = money(inv.total - inv.amount_paid - inv.amount_credited)
     if (!(amount > 0)) throw badRequest('amount must be greater than 0')
     if (amount > balance + 0.001) throw badRequest(`amount exceeds the outstanding balance (€${balance.toFixed(2)})`)
     const method = oneOf(METHODS, b.method) ? b.method : 'transfer'
@@ -128,6 +133,7 @@ export default async function invoiceRoutes(app: FastifyInstance) {
     if (!inv) throw notFound('invoice not found')
     if (inv.status === 'void') return { ok: true }
     if (inv.amount_paid > 0) throw unprocessable('INVOICE_HAS_PAYMENTS', 'refund the payments before voiding this invoice')
+    if (inv.amount_credited > 0) throw unprocessable('INVOICE_HAS_RETURNS', 'part of this invoice was already credited for returned goods')
     const reason = String(req.body?.reason ?? '').trim().slice(0, 300) || 'cancelled'
     const credit = tx(() => issueCreditNote(req.auth, inv, reason))
     return { ok: true, creditNote: credit }
@@ -159,13 +165,13 @@ export default async function invoiceRoutes(app: FastifyInstance) {
   // ── GET /receivables/aging ── 0-30 / 31-60 / 61-90 / 90+ buckets + DSO
   app.get('/receivables/aging', { preHandler: requirePerm('fin.view') }, async (req) => {
     const rows = db.prepare(`
-      ${JOINED} AND i.status IN ('open','draft') AND i.amount_paid < i.total
+      ${JOINED} AND i.status IN ('open','draft') AND i.amount_paid + i.amount_credited < i.total
     `).all(req.auth.workspaceId)
     const buckets: Record<string, number> = { '0-30': 0, '31-60': 0, '61-90': 0, '90+': 0 }
     const now = Date.parse(today())
     for (const r of rows) {
       const days = Math.max(0, Math.round((now - Date.parse(r.due_date || r.issue_date || today())) / 86400000))
-      const bal = r.total - r.amount_paid
+      const bal = r.total - r.amount_paid - r.amount_credited
       if (days <= 30) buckets['0-30'] += bal
       else if (days <= 60) buckets['31-60'] += bal
       else if (days <= 90) buckets['61-90'] += bal

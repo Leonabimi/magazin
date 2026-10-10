@@ -104,8 +104,9 @@ in place.
 | `orders` | the pipeline row | `stage`, `channel`, totals, per-stage actor + time, `delivery_date`, `standing_order_id` |
 | `order_lines` | what was ordered | `unit_price` and `vat_rate` frozen at order time |
 | `order_events` | an order's timeline | append-only; `kind` placed/approved/invoiced/picked/delivered/cancelled/edited/… |
-| `invoices` / `payments` | receivables | one invoice per order, created at the Finance step (`fiscal-docs.ts`: `INV-<year>-NNNNN`, parties frozen in `seller_json`/`buyer_json`, `supply_date`, `hash`); payments update `amount_paid` and the shop's `balance` (`payments.ts`) |
-| `credit_notes` | invoice cancellations | `CN-<year>-NNNNN`, reason, frozen copy of the invoice's parties and lines |
+| `invoices` / `payments` | receivables | one invoice per order, created at the Finance step (`fiscal-docs.ts`: `INV-<year>-NNNNN`, parties frozen in `seller_json`/`buyer_json`, `supply_date`, `hash`); payments update `amount_paid` and the shop's `balance` (`payments.ts`); returns credited at delivery add to `amount_credited`, and what is due is `total − amount_paid − amount_credited` |
+| `credit_notes` | corrections to an issued invoice | `CN-<year>-NNNNN`, reason, frozen parties; `kind` `cancel` (the whole invoice, its lines copied) or `return` (only the goods given back at delivery) |
+| `order_returns` | goods given back at delivery (`returns.ts`) | per line: qty, reason damaged/refused/wrong/expired, the credit note; `received_qty`/`received_at` once the warehouse checked the truck |
 | `fiscal_receipts` | consumer receipts (`fiscal-receipts.ts`) | `FR-<running no>`, daily number, payload as issued, mode test/atk, status pending/fiscalized, NUIKF, QR; cancellation receipts reference the original |
 | `fiscal_journal` | the fiscal register | append-only (triggers refuse UPDATE/DELETE), SHA-256 chain over each issued document; `verifyJournal()` |
 | `deliveries` | proof of delivery | who signed, notes; cash at the door becomes a payment |
@@ -135,7 +136,8 @@ in place.
 | invoice | `POST /orders/:id/invoice` | creates `invoices` row (due = terms); `businesses.balance += total` |
 | pick | `POST /orders/:id/pick` | `on_hand −= qty`, `reserved −= qty` |
 | assign | `POST /orders/:id/assign-driver` | sets `driver_user_id` |
-| deliver | `POST /orders/:id/deliver` | `deliveries` row; `cashCollected` → cash payment; `deliveredAt` accepted up to 3 days back (offline phones) |
+| deliver | `POST /orders/:id/deliver` | `deliveries` row; `returns` → `order_returns` rows and one `return` credit note (before the cash); `cashCollected` → cash payment up to what is still due; `deliveredAt` accepted up to 3 days back (offline phones) |
+| check a return | `POST /returns/:id/receive` | refused or wrong goods: `on_hand += counted`, a `return` movement; damaged or expired: nothing (a loss) |
 | cancel | `POST /orders/:id/cancel` | releases what is still reserved; voids an unpaid invoice and reduces the shop's balance |
 
 Each transition checks the current stage (`assertStage` → `422 WRONG_STAGE`).
@@ -177,7 +179,24 @@ Every transition writes an `order_events` row and an `activity_log` row.
   it), so the catalog badge, the cart and New order show the price the server
   will charge.
 
-### 2.8 Keeping apps current
+### 2.8 Returns at delivery (`returns.ts`, `routes/returns.ts`)
+
+- The driver records what the shop gave back, per line, on the Proof tab:
+  a count and a reason (damaged, refused by the shop, wrong product, expired).
+- In the delivery's transaction, `recordReturns()` writes the `order_returns`
+  rows and `issueReturnCreditNote()` (`fiscal-docs.ts`) credits only those
+  lines. The invoice stays valid and sealed; its `amount_credited` grows and the
+  shop's balance drops. An invoice credited in full with nothing paid becomes
+  `void`. The cash at the door is applied afterwards, up to what is still due.
+- Stock does not move then. The warehouse counts the truck on **Returns → To check**
+  (`inv.receive`). Refused or wrong goods go back into stock with a `return`
+  movement; damaged or expired ones never do. A count below what the driver
+  recorded is reported as missing.
+- Returned returnable units are left out of the shop's empties.
+- `POST /invoices/:id/void` refuses an invoice that already has returns
+  (`INVOICE_HAS_RETURNS`), so nothing is credited twice.
+
+### 2.9 Keeping apps current
 
 - **Live polling:** `GET /pulse` returns a short version stamp built from row counts
   and `updated_at` (`routes/misc.ts`). Open apps ask every 30 s (`src/prototype/live.ts`)
@@ -189,7 +208,7 @@ Every transition writes an `order_events` row and an `activity_log` row.
   in their phone's language (FCM / APNs). It is off unless the server has
   credentials (`docs/MOBILE.md`).
 
-### 2.9 Operations
+### 2.10 Operations
 
 - `backup.ts`: an online SQLite backup at start-up and every 24 h, keeping `BACKUP_KEEP` copies.
 - `create-owner.ts`, `reset-password.ts`, `demo-kosovo.ts`: run by hand (`npm run …`).
@@ -235,8 +254,9 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
 
 - `session.ts`: the signed-in user and the last-synced lists are cached per email,
   so the app opens straight into the workspace, even offline.
-- `outbox.ts`: drivers can confirm deliveries without signal. They sync later
-  with their real time; `withOutbox` shows them as delivered meanwhile.
+- `outbox.ts`: drivers can confirm deliveries without signal, with cash, empties
+  and returns. They sync later with their real time; `withOutbox` shows them as
+  delivered meanwhile.
 - **Demo mode** (`VITE_DEMO` not `0`, `session.ts → DEMO_MODE`): when the API
   can't be reached, sign-in falls back to the seed data in `data.tsx`. The app
   tests use this to render every screen without a server. The product tour
@@ -298,8 +318,8 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
    `counters` inside the issuing transaction, so there are no gaps.
 5. **Stage changes** only go through the transition endpoints (each asserts the
    current stage) and always write an `order_events` row.
-6. **AR:** `businesses.balance` equals the open invoice totals minus payments,
-   maintained by invoice / payment / void / cancel together.
+6. **AR:** `businesses.balance` equals the open invoice totals minus payments
+   and credited returns, maintained by invoice / payment / return / void / cancel together.
 7. **Retries are safe:** `POST /orders` with the same `Idempotency-Key` replays
    the stored result; the delivery outbox treats `WRONG_STAGE` as already done.
 8. **Every visible text** goes through `t()` and has Albanian
