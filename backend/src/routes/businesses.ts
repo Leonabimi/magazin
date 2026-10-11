@@ -16,13 +16,19 @@ const COLS = `id, code, name, city, address, vat_id, vat_number, kind, contact_n
 
 const canWrite = requirePerm('adm.users', 'ord.approve', 'fin.credit')
 
+/** A shop's own login reads its record without the supplier's internal notes about it. */
+const forShop = <T extends Record<string, unknown> | undefined>(row: T): T => {
+  if (row) delete row.notes
+  return row
+}
+
 export default async function businessRoutes(app: FastifyInstance) {
   // ── GET /businesses ──
   app.get('/businesses', { preHandler: requirePerm('ord.view') }, async (req) => {
     let rows
     if (req.auth.memberType === 'client_user') {
       rows = db.prepare(`SELECT ${COLS} FROM businesses WHERE workspace_id = ? AND id = ? AND deleted_at IS NULL`)
-        .all(req.auth.workspaceId, req.auth.businessId)
+        .all(req.auth.workspaceId, req.auth.businessId).map(forShop)
     } else {
       rows = db.prepare(`SELECT ${COLS} FROM businesses WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY name`)
         .all(req.auth.workspaceId)
@@ -35,7 +41,10 @@ export default async function businessRoutes(app: FastifyInstance) {
     const row = db.prepare(`SELECT ${COLS} FROM businesses WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`)
       .get(req.params.id, req.auth.workspaceId)
     if (!row) throw notFound('business not found')
-    if (req.auth.memberType === 'client_user' && row.id !== req.auth.businessId) throw notFound('business not found')
+    if (req.auth.memberType === 'client_user') {
+      if (row.id !== req.auth.businessId) throw notFound('business not found')
+      return { business: forShop(row) }
+    }
     return { business: row }
   })
 
@@ -85,8 +94,9 @@ export default async function businessRoutes(app: FastifyInstance) {
       .get(req.params.id, req.auth.workspaceId)
     if (!cur) throw notFound('business not found')
     const b: JsonBody = req.body ?? {}
+    if (b.name != null && !String(b.name).trim()) throw badRequest('name is required')
     const map: Record<string, unknown> = {
-      name: b.name, city: b.city, address: b.address,
+      name: b.name != null ? String(b.name).trim() : null, city: b.city, address: b.address,
       vat_id: b.vatId != null ? String(b.vatId).trim().toUpperCase() : null,
       vat_number: b.vatNumber != null ? String(b.vatNumber).replace(/\s/g, '').toUpperCase() : null,
       kind: b.kind === 'consumer' || b.kind === 'business' ? b.kind : null,

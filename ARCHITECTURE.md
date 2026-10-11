@@ -76,7 +76,10 @@ in the same change.
   `req.auth.workspaceId`**.
 - Shop logins (`member_type = 'client_user'`) are also pinned to their
   `business_id`. Shops only ever see their own orders, invoices and standing
-  orders.
+  orders. They never receive a product's `cost_price` or `supplier`, or the
+  supplier's `notes` about their business, and their login can't be given a
+  staff role (`PATCH /team/:id` only edits staff). `backend/test/exposure.test.ts`
+  proves these.
 - A cross-tenant id returns **404** (not 403), so ids can't be probed.
   `backend/test/tenancy.test.ts` proves this.
 - Permissions: 24 ids in 5 groups (`permissions.ts → PERMISSIONS`), granted per

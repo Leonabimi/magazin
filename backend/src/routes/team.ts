@@ -124,15 +124,22 @@ export default async function teamRoutes(app: FastifyInstance) {
       .get(req.params.id, req.auth.workspaceId)
     if (!m) throw notFound('team member not found')
     if (m.member_type === 'owner') throw badRequest('the owner membership cannot be edited here')
+    // Only staff are edited here. A shop's login given a staff role would keep its
+    // shop scoping but gain staff permissions (approve its own orders, invite people).
+    if (m.member_type !== 'employee') throw notFound('team member not found')
     const b: JsonBody = req.body ?? {}
     const roleKey = b.roleKey || b.role || b.role_key
     if (roleKey && !oneOf(EMP_ROLES, roleKey)) throw badRequest('invalid role')
+    // A login is shared between workspaces; one workspace must not rename it for the others.
+    if (b.name && db.prepare('SELECT COUNT(*) c FROM workspace_members WHERE user_id = ? AND workspace_id != ?').get(m.user_id, req.auth.workspaceId)!.c > 0) {
+      throw forbidden('this login also belongs to another workspace — they change their own name')
+    }
     if (roleKey) db.prepare('UPDATE workspace_members SET role_key = ? WHERE id = ?').run(roleKey, m.id)
     if (b.status && oneOf(['active', 'invited', 'disabled'], b.status)) {
       db.prepare('UPDATE workspace_members SET status = ? WHERE id = ?').run(b.status, m.id)
     }
     if (b.phone != null) db.prepare('UPDATE workspace_members SET phone = ? WHERE id = ?').run(b.phone || null, m.id)
-    if (b.name) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(b.name, m.user_id)
+    if (b.name && String(b.name).trim()) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(String(b.name).trim().slice(0, 120), m.user_id)
     const row = db.prepare(MEMBER_COLS.replace('ORDER BY', 'AND wm.id = ? ORDER BY')).get(req.auth.workspaceId, m.id)!
     return { member: outMember(row) }
   })

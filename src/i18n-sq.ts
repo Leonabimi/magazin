@@ -1231,6 +1231,7 @@ export const SQ: Record<string, string> = {
   "the tax id may only contain letters, digits and dashes": "Numri fiskal mund të ketë vetëm shkronja, shifra dhe viza.",
   "this account has no workspace access": "Kjo llogari nuk ka akses në asnjë hapësirë pune.",
   "this login also belongs to another workspace — ask them to change it themselves": "Kjo llogari i përket edhe një hapësire tjetër — kërkojuni ta ndryshojnë vetë.",
+  "this login also belongs to another workspace — they change their own name": "Kjo llogari i përket edhe një hapësire tjetër — emrin e ndryshojnë vetë.",
   "this person already has access to this workspace": "Ky person ka tashmë akses në këtë hapësirë.",
   "this person is already on the team": "Ky person është tashmë në ekip.",
   "unknown business": "Biznes i panjohur.",
