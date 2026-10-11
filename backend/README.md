@@ -134,7 +134,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /orders/:id` | `ord.view` | with its events |
 | `POST /orders` | `ord.create` | `Idempotency-Key`; `deliveryDate`, `channel`; shops get the minimum |
 | `PATCH /orders/:id` | `ord.create` | change lines / day / note before invoicing (shops: while pending) |
-| `POST /orders/:id/approve` · `/cancel` | `ord.approve` | cancel only before delivery |
+| `POST /orders/:id/approve` · `/cancel` | `ord.approve` | cancel only before delivery, and not once anything is paid (`INVOICE_HAS_PAYMENTS`) |
 | `POST /orders/:id/invoice` | `fin.invoice` | creates the invoice |
 | `POST /orders/:id/pick` | `inv.adjust` | stock leaves |
 | `POST /orders/:id/assign-driver` | `log.assign` | |
@@ -159,12 +159,12 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /returns/:id/receive` | `inv.receive` | `{ qty }` counted on the truck; refused/wrong goods go back into stock; `ALREADY_CHECKED` |
 | `GET /invoices` · `GET /invoices/:id` | `fin.view` or the shop's own | |
 | `POST /invoices/:id/payments` | `fin.payment` | |
-| `POST /invoices/:id/void` | `fin.invoice` | cancels by credit note; `reason` goes on it; `INVOICE_HAS_RETURNS` once returns were credited |
+| `POST /invoices/:id/void` | `fin.invoice` | cancels by credit note; `reason` goes on it; `INVOICE_HAS_RETURNS` once returns were credited; an order still in the warehouse is cancelled with it (`orderCancelled`), one out for delivery refuses (`ORDER_OUT_FOR_DELIVERY`) |
 | `GET /credit-notes` · `GET /credit-notes/:id` | `fin.view` or the shop's own | with frozen parties and lines |
 | `GET /fiscal/receipts` · `GET /fiscal/receipts/:id` | `fin.view` or the shop's own | `?orderId=` narrows to one order |
 | `POST /fiscal/receipts/:id/cancel` | `fin.invoice` | cancellation receipt; `reason` required |
 | `GET /fiscal/journal` | `fin.view` | recomputes the register: `{ ok, documents, problems, beforeRegister }` |
-| `GET /receivables/aging` | `fin.view` | 0–30 / 31–60 / 61–90 / 90+ |
+| `GET /receivables/aging` | `fin.view` | 0–30 / 31–60 / 61–90 / 90+, and `dso` (days of the last 90 days' invoicing still owed; null without invoices) |
 | `GET /team` | `adm.users`, `ord.view` or `log.view` | |
 | `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | |
 | `GET /activity` · `/deliveries` · `/analytics/dashboard` | staff | |

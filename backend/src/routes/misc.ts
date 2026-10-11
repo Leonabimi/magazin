@@ -6,6 +6,7 @@ import { db } from '../db.ts'
 import { requireAuth, requireStaff } from '../auth.ts'
 import { rolesCatalog, PERMISSIONS, type Perm } from '../permissions.ts'
 import { money } from '../util.ts'
+import { dsoDays } from './invoices.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
 
@@ -127,6 +128,9 @@ export default async function miscRoutes(app: FastifyInstance) {
       WHERE o.workspace_id = ? AND o.stage != 'cancelled'
     `).get(ws)!.v
     const margin = revenue > 0 ? ((revenue - cogs) / revenue) * 100 : 0
+    // Delivered on or before the day it was promised, of the delivered orders that had one.
+    const onTime = g(`SELECT COUNT(*) AS n, COALESCE(SUM(date(delivered_at) <= delivery_date), 0) AS v FROM orders
+      WHERE workspace_id = ? AND stage = 'delivered' AND delivery_date IS NOT NULL AND delivered_at IS NOT NULL`)
     return {
       revenue: money(revenue),
       orders: orderCount,
@@ -137,9 +141,8 @@ export default async function miscRoutes(app: FastifyInstance) {
       low_stock: lowStock,
       ar_outstanding: money(outstanding),
       gross_margin: Math.round(margin * 10) / 10,
-      on_time_delivery: orderCount ? Math.round((delivered / orderCount) * 92 + 5) : 0,
-      fill_rate: 96,
-      dso: 22,
+      on_time_delivery: onTime.n ? Math.round((onTime.v / onTime.n) * 100) : null,
+      dso: dsoDays(ws),
     }
   })
 }
