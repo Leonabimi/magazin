@@ -177,7 +177,8 @@ CREATE TABLE IF NOT EXISTS order_lines (
   line_total       REAL NOT NULL,
   list_price       REAL,                 -- catalog price before a promotion (NULL on old rows = unit_price)
   discount_pct     REAL NOT NULL DEFAULT 0,
-  promotion_id     TEXT                  -- the promotion that set the discount, if any
+  promotion_id     TEXT,                 -- the promotion that set the discount, if any
+  shop_price_id    TEXT                  -- or the shop's own price (shop_prices), if that was cheaper
 );
 CREATE INDEX IF NOT EXISTS idx_lines_ord ON order_lines (order_id);
 
@@ -460,3 +461,21 @@ CREATE TABLE IF NOT EXISTS order_returns (
 );
 CREATE INDEX IF NOT EXISTS idx_returns_ws ON order_returns (workspace_id, received_at, recorded_at);
 CREATE INDEX IF NOT EXISTS idx_returns_order ON order_returns (order_id);
+
+-- Prices agreed with one shop (shop-prices.ts): a fixed price or a percent off
+-- for one product, or a percent off the whole catalog (product_id NULL),
+-- optionally until ends_on. Orders record which one priced a line
+-- (order_lines.shop_price_id).
+CREATE TABLE IF NOT EXISTS shop_prices (
+  id           TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  business_id  TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  product_id   TEXT REFERENCES products(id) ON DELETE CASCADE,
+  kind         TEXT NOT NULL CHECK (kind IN ('price','pct')),
+  value        REAL NOT NULL CHECK (value > 0),
+  ends_on      TEXT,
+  created_by   TEXT REFERENCES users(id),
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_shop_prices_one ON shop_prices (workspace_id, business_id, COALESCE(product_id, ''));

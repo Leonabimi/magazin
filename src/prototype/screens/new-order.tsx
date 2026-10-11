@@ -10,8 +10,8 @@
 
 import * as React from 'react'
 import api from '../../api.ts'
-import type { Business, Order, Product, Promotion } from '../../api.ts'
-import { bestPromo, discounted } from '../promotions.ts'
+import type { Business, Order, Product, Promotion, ShopPriceRow } from '../../api.ts'
+import { linePriceFor } from '../shop-prices.ts'
 import { findBusiness, parseOrderMessage } from '../order-parse.ts'
 import { Modal, FormField, SearchBox } from './shared.tsx'
 import { RepeatPicker } from './standing.tsx'
@@ -57,6 +57,7 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
   const [allowedDays, setAllowedDays] = React.useState<number[]>([]);
   const [repeat, setRepeat] = React.useState<number[]>([]);
   const [promos, setPromos] = React.useState<Promotion[]>([]);
+  const [shopRules, setShopRules] = React.useState<ShopPriceRow[]>([]);
   const [date, setDate] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
@@ -75,6 +76,13 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
 
   const byId = React.useMemo(() => new Map(sellable.map(p => [p.id, p])), [sellable]);
   const biz = shops.find(b => b.id === bizId) || null;
+  // The chosen shop's own prices (a shop changing its order gets its own).
+  React.useEffect(() => {
+    if (!bizId || !mzApp.current?.live) return;
+    let alive = true;
+    api.shopPrices(asShop ? undefined : bizId).then(r => { if (alive) setShopRules(r); }).catch(() => {});
+    return () => { alive = false; };
+  }, [bizId, asShop]);
 
   const addLines = (incoming: Line[]) => setLines(cur => {
     const next = [...cur];
@@ -101,9 +109,13 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
   const ready = lines.filter(l => l.productId && l.qty > 0);
   const unresolved = lines.filter(l => !l.productId).length;
   const toCheck = lines.filter(l => l.productId && l.confidence === "low").length;
-  // Same volume discounts the server will apply (prototype/promotions.ts).
+  // Same prices the server will charge: the best promotion, or this shop's own
+  // price when that is cheaper (prototype/promotions.ts, prototype/shop-prices.ts).
   const today = localToday();
-  const priced = (p: Product, qty: number) => { const pr = bestPromo(promos, { productId: p.id, category: p.cat, qty }, { tier: biz?.tier, date: today }); return { unit: pr ? discounted(p.price, pr.discountPct) : p.price, promo: pr }; };
+  const priced = (p: Product, qty: number) => {
+    const lp = linePriceFor(promos, shopRules.filter(r => r.businessId === biz?.id), { productId: p.id, category: p.cat, list: p.price, qty }, { tier: biz?.tier, date: today });
+    return { unit: lp.unit, promo: lp.promo, own: lp.by === "shop" };
+  };
   const total = ready.reduce((s, l) => { const p = byId.get(l.productId!); return s + (p ? priced(p, l.qty).unit * l.qty : 0); }, 0);
   const short = ready.filter(l => { const p = byId.get(l.productId!); return !p || l.qty > availableOf(p); });
   const overCredit = !asShop && biz && biz.limit > 0 && biz.balance + total - (editing?.total || 0) > biz.limit;
@@ -181,7 +193,7 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
                     {l.raw && <small className="nord-raw">“{l.raw}”{!p ? ` · ${t("not found")}` : l.confidence === "low" ? ` · ${t("check this match")}` : ""}</small>}
                   </div>
                   <input type="number" inputMode="numeric" min={1} value={l.qty} onChange={e => update(l.key, { qty: Math.max(0, Math.round(Number(e.target.value) || 0)) })} aria-label={t("Quantity")} className={over ? "bad" : undefined} />
-                  <div className="nord-line-total mono">{price ? eur(price.unit * l.qty) : "—"}{price?.promo && <small className="cart-save">{promoLabel(price.promo)}</small>}{over && <small>{t("{n} left", { n: availableOf(p) })}</small>}</div>
+                  <div className="nord-line-total mono">{price ? eur(price.unit * l.qty) : "—"}{price?.promo && <small className="cart-save">{promoLabel(price.promo)}</small>}{price?.own && <small className="cart-save">{t("Shop price")}</small>}{over && <small>{t("{n} left", { n: availableOf(p) })}</small>}</div>
                   <button type="button" className="iconbtn" onClick={() => remove(l.key)} aria-label={t("Remove line")}><Icon name="x" size={12} /></button>
                 </div>
               );

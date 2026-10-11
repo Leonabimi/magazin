@@ -64,6 +64,7 @@ src/
   countries.ts     per-country VAT rates, tax-id label, time zone (Kosovo, Spain)
   delivery.ts      delivery days, cut-off and the next delivery dates (pure)
   promotions.ts    volume discount rules (pure; the app has an identical copy)
+  shop-prices.ts   prices agreed with one shop; the cheaper of those and a promotion (pure; the app has an identical copy)
   payments.ts      applyPayment(): invoice amount_paid + shop balance
   empties.ts       returnable crates and kegs: the movements ledger and each shop's balance
   returns.ts       goods given back at delivery: the credit note, the warehouse check, restocking
@@ -81,6 +82,7 @@ src/
     orders.ts      the pipeline; insertOrder() shared with standing orders; PATCH (change order)
     standing.ts    standing orders + runStandingOrders()
     promotions.ts  volume discounts; activePromos() used to price orders
+    shop-prices.ts prices per shop; shopPricesOf() used to price orders; the month's report
     fiscal.ts      fiscal receipts: list, read, cancel
     empties.ts     empties balances, history, counted corrections
     returns.ts     returns at delivery: the list and the warehouse check
@@ -138,6 +140,9 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days |
 | `GET /promotions` | signed in | staff: all; a shop: only those that apply to it today |
 | `POST /promotions` · `PATCH/DELETE /promotions/:id` | `ord.discount` | product / category / all, `minQty`, `discountPct` (≤ 90), `tiers`, dates |
+| `GET /shop-prices` | `ord.discount`, `ord.create` with `?businessId=`, or the shop's own | drivers / warehouse / finance get 403; a shop sees only its own |
+| `POST /shop-prices` · `DELETE /shop-prices/:id` | `ord.discount` | `{ businessId, productId \| null, kind: 'price' \| 'pct', value, endsOn? }`; one per shop and product (replaces); a fixed price needs a product and must be below its catalog price |
+| `GET /shop-prices/report?month=` | `ord.discount` | per shop: its prices, orders and the discount they gave |
 | `GET /fiscal/sales-book?month=YYYY-MM` (or `from`/`to`) | `fin.vat` | the sales book: one row per invoice and credit note (negative), VAT per rate, totals |
 | `GET /purchases?month=` · `POST /purchases` · `DELETE /purchases/:id` | `fin.vat` | supplier invoices: `supplier`, `number`, `date`, `rates: { "18": { net, vat? } }` (VAT worked out when left out; must match within rounding) |
 | `GET /fiscal/vat?month=` | `fin.vat` | VAT on sales, on purchases, and to pay |

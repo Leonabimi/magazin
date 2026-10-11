@@ -24,6 +24,7 @@ const shops = [
 beforeEach(() => {
   vi.spyOn(api, 'workspace').mockResolvedValue({ name: 'Dardania', deliveryDates: ['2099-01-02', '2099-01-03'], deliveryDays: [1, 4] })
   vi.spyOn(api, 'promotions').mockResolvedValue([])
+  vi.spyOn(api, 'shopPrices').mockResolvedValue([])
   mzApp.current = { live: true, reload: vi.fn(async () => {}) } as never
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); mzApp.current = null })
@@ -35,6 +36,18 @@ const paste = (text: string) => {
 const lineTexts = () => [...document.querySelectorAll('.nord-line')].map((l) => `${(l.querySelector('select') as HTMLSelectElement).selectedOptions[0]?.textContent}×${(l.querySelector('input') as HTMLInputElement).value}`)
 
 describe('New order', () => {
+  test('the chosen shop\'s own price is used when it is cheaper than the catalog', async () => {
+    vi.spyOn(api, 'shopPrices').mockResolvedValue([
+      { id: 'sp1', businessId: 'b1', businessName: 'Market Liria', productId: 'BIR-001', productName: 'Birra Peja 0.5L × 20', listPrice: 14.4, kind: 'price', value: 13, endsOn: null },
+    ])
+    render(<NewOrderModal products={products} businesses={shops} onClose={() => {}} />)
+    paste('Liria\n2 arka peja\n1 uje rugove')
+    await waitFor(() => expect(document.querySelector('.nord-line-total')!.textContent).toContain('Shop price'))
+    const totals = [...document.querySelectorAll('.nord-line-total')].map((e) => e.textContent)
+    expect(totals[0]).toMatch(/26[.,]00/)                            // 2 × 13,00, not 2 × 14,40
+    expect(totals[1]).toMatch(/3[.,]60/)
+    expect(api.shopPrices).toHaveBeenCalledWith('b1')
+  })
   test('a pasted message becomes lines, finds the shop, and creates the order', async () => {
     const place = vi.spyOn(api, 'placeOrder').mockResolvedValue({ order: { code: 'ORD-9', delivery_date: '2099-01-02' } })
     const onClose = vi.fn()

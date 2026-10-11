@@ -116,6 +116,7 @@ in place.
 | `push_devices` | phone push tokens | per user, with language |
 | `standing_orders` / `standing_order_runs` | repeat orders | runs: one row per delivery day handled |
 | `promotions` | volume discounts | product / category / all; `min_qty`, `discount_pct`, `tiers`, dates; order lines record `list_price`, `discount_pct`, `promotion_id` |
+| `shop_prices` | prices agreed with one shop (`shop-prices.ts`) | `product_id` (NULL = whole catalog), `kind` price/pct, `value`, `ends_on`; one per shop and product; order lines record `shop_price_id` when it set the price |
 
 ### 2.4 The order pipeline (the spine)
 
@@ -178,6 +179,18 @@ Every transition writes an `order_events` row and an `activity_log` row.
 - The app's `src/prototype/promotions.ts` has the same code below its header (a test checks
   it), so the catalog badge, the cart and New order show the price the server
   will charge.
+- **Prices per shop** (`shop-prices.ts`, `routes/shop-prices.ts`): a shop can have
+  a fixed price (below the catalog price) or a percent off for a product, and a
+  percent off the whole catalog; the product's own beats the whole catalog's while
+  it is below the list price, and an `ends_on` in the past drops it.
+  `linePriceFor()` is the one calculation everything uses (insertOrder, PATCH,
+  the app's cart, catalog and New order): the best promotion for the quantity,
+  the shop's rule, and the **cheaper** of the two (never both); the line records
+  which one set it (`promotion_id` or `shop_price_id`, `discount_pct` either way).
+  `PATCH /orders/:id` keeps a line whose quantity didn't change exactly as placed.
+  The app's `src/prototype/shop-prices.ts` is identical below its header (a test
+  checks it). Reading prices needs `ord.discount` (or `ord.create` for one shop);
+  the report counts months in the workspace time zone.
 
 ### 2.8 Returns at delivery (`returns.ts`, `routes/returns.ts`)
 

@@ -64,6 +64,8 @@ export function migrate() {
   // Returns at delivery (returns.ts): partial credit notes
   addColumn('invoices', 'amount_credited', 'REAL NOT NULL DEFAULT 0')
   addColumn('credit_notes', 'kind', "TEXT NOT NULL DEFAULT 'cancel'")
+  // Prices per shop (shop-prices.ts): which shop price set a line
+  addColumn('order_lines', 'shop_price_id', 'TEXT')
   return db
 }
 

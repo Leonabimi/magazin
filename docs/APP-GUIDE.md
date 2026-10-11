@@ -118,6 +118,27 @@ must stay identical, a test checks it). Shops see a badge on each product, the
 cart shows the saving and nudges "Add 2 more for −8%", and orders and invoices
 show the discount per line. Managing them needs `ord.discount`. When a
 promotion goes live, the shops it is for get a push notification, once.
+Below the list, **Special prices this month** shows the discount each shop got
+through its own prices (see below).
+
+### Prices per shop
+**Businesses → Prices** on a shop's card (the General Manager: **Shop prices**
+in the staff portal, with a shop picker) holds the prices agreed with that shop:
+a **fixed price** (below the catalog price) or a **% off** for one product, or a
+**% off the whole catalog**, each optionally **until** a date. Saving a product
+again replaces its price. A product's own price counts while it is below the
+catalog price; otherwise the whole-catalog discount applies. Every order for that shop gets them automatically (from its portal, a
+phone order, a pasted message or a standing order), and if a promotion is
+cheaper, the promotion counts: they never add up (`backend/src/shop-prices.ts`;
+the app's copy `src/prototype/shop-prices.ts` must stay identical). The shop
+sees **Your price** with the catalog price struck through in its catalog, and the
+cart shows the saving (the catalog shows exactly what one unit costs in the
+cart, sorts by it, and only badges a deal that beats it); New order shows
+**Shop price** on those lines. Orders keep the price they were placed at: when an
+order is changed, only the lines whose quantity changed are priced again. Invoices
+show the discount per line. A shop never sees another shop's prices, and drivers,
+warehouse and finance staff can't read them. Setting them needs `ord.discount` (owner,
+General Manager).
 
 ### Empties (crates and kegs)
 Glass-bottle beer and kegs go out full and come back empty. Mark a product
@@ -314,7 +335,8 @@ server-side; see the tenant-isolation checks in
 savings, a 12-week spend trend, and top categories.
 
 ![Client catalog](screenshots/61-client-catalog.png)
-**Catalog** — the supplier's products, tier-adjusted pricing, add to cart. The
+**Catalog** — the supplier's products at this shop's prices (its own price, if
+agreed, shown as **Your price**), add to cart. The
 cart offers the next delivery days and shows how far the order is from the
 supplier's minimum. **Repeat every…** turns the cart into a **standing order**
 (`backend/src/routes/standing.ts`): the server checks every 5 minutes and

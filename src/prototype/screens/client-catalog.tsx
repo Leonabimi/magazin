@@ -4,7 +4,7 @@ import * as React from 'react'
 import { Icon } from '../ui.tsx'
 import { CatIcon } from './products.tsx'
 import { eur, matches, productArt, promoLabel } from '../format.ts'
-import { promosFor } from '../promotions.ts'
+import { discounted, promosFor } from '../promotions.ts'
 import { findByCode } from '../barcode.ts'
 import { ScanDialog } from './scanner.tsx'
 import { t, tn } from '../../i18n.ts'
@@ -33,7 +33,10 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos =
     addToCart(p.sku, 1);
     setScanned({ ok: true, text: t("{name} — added to the cart", { name: p.name }) });
   };
-  const dealOf = (p) => promosFor(promos, { productId: p.id, category: p.cat }, { tier: biz?.tier, date: today }).sort((a, b) => b.discountPct - a.discountPct)[0];
+  // A deal is only worth a badge when it beats the price this shop already pays.
+  const dealOf = (p) => promosFor(promos, { productId: p.id, category: p.cat }, { tier: biz?.tier, date: today })
+    .filter(d => p.ownPrice == null || discounted(p.price, d.discountPct) < p.ownPrice)
+    .sort((a, b) => b.discountPct - a.discountPct)[0];
   const [q, setQ] = React.useState("");
   const [cat, setCat] = React.useState("All");
   const [sort, setSort] = React.useState("popular");
@@ -48,8 +51,10 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos =
   if (showFilters.fav) filtered = filtered.filter(p => favs.has(p.sku));
 
   // "popular" keeps the default order.
-  if (sort === "price-asc") filtered = [...filtered].sort((a,b) => a.price - b.price);
-  else if (sort === "price-desc") filtered = [...filtered].sort((a,b) => b.price - a.price);
+  // Sorted by what this shop pays (its own price where it has one).
+  const pay = (p) => p.ownPrice ?? p.price;
+  if (sort === "price-asc") filtered = [...filtered].sort((a,b) => pay(a) - pay(b));
+  else if (sort === "price-desc") filtered = [...filtered].sort((a,b) => pay(b) - pay(a));
   else if (sort === "name") filtered = [...filtered].sort((a,b) => a.name.localeCompare(b.name));
 
   const toggleFav = (sku) => setFavs(f => { const n = new Set(f); if (n.has(sku)) n.delete(sku); else n.add(sku); return n; });
@@ -143,8 +148,9 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos =
                   </div>
                   <div className="cat-card-foot">
                     <div className="cat-card-price">
-                      <div className="big">{eur(p.price)}</div>
-                      <div className="sub">{t("per unit")}</div>
+                      {p.ownPrice != null
+                        ? <><div className="big">{eur(p.ownPrice)} <s className="cat-card-was">{eur(p.price)}</s></div><div className="sub own-price">{t("Your price")}</div></>
+                        : <><div className="big">{eur(p.price)}</div><div className="sub">{t("per unit")}</div></>}
                     </div>
                     {outOfStock ? (
                       <button className="cat-card-add" disabled style={{ opacity: 0.4, cursor: "not-allowed" }} onClick={e => e.stopPropagation()}>—</button>
@@ -211,8 +217,8 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
 
           <div className="pdrawer-pricing">
             <div>
-              <div className="pdrawer-price">{eur(product.price)}</div>
-              <div className="pdrawer-unit">{t("per unit")}{product.vat != null ? ` · ${t("incl. {n}% VAT", { n: product.vat })}` : ""}</div>
+              <div className="pdrawer-price">{eur(product.ownPrice ?? product.price)}{product.ownPrice != null && <s className="cat-card-was">{eur(product.price)}</s>}</div>
+              <div className="pdrawer-unit">{product.ownPrice != null ? t("Your price") : t("per unit")}{product.vat != null ? ` · ${t("incl. {n}% VAT", { n: product.vat })}` : ""}</div>
             </div>
             <div className={`pdrawer-stock ${lowStock ? "low" : ""}`}>
               <span className="dot" />
@@ -256,7 +262,7 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
                       <div className="img" style={productArt(pp)}>{!pp.image && <span><CatIcon cat={pp.cat} size={18} /></span>}</div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div className="name">{pp.name}</div>
-                        <div className="mono" style={{ fontSize: 10, color: "var(--ink-3)" }}>{eur(pp.price)}</div>
+                        <div className="mono" style={{ fontSize: 10, color: "var(--ink-3)" }}>{eur(pp.ownPrice ?? pp.price)}</div>
                       </div>
                       <button className="add" onClick={e => { e.stopPropagation(); addToCart(pp.sku, 1); }}><Icon name="plus" size={12} /></button>
                     </div>
@@ -273,7 +279,7 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
             <span className="mono">{qty}</span>
             <button onClick={() => setQty(qty + 1)}>+</button>
           </div>
-          <div className="pdrawer-foot-total mono">{eur(product.price * qty)}</div>
+          <div className="pdrawer-foot-total mono">{eur((product.ownPrice ?? product.price) * qty)}</div>
           <button className="btn-accent btn btn-lg" onClick={() => { addToCart(product.sku, qty); onClose(); }}>
             <Icon name="cart" size={13} />{inCart ? t("Update cart") : t("Add to cart")}
           </button>
