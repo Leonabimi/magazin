@@ -24,6 +24,7 @@ import type { Actor, Row } from './types.ts'
 import { uid, money, nextSeq, unprocessable } from './util.ts'
 import { logActivity } from './events.ts'
 import { countryOf } from './countries.ts'
+import { returnedByProduct } from './returns.ts'
 
 export type FiscalMode = 'off' | 'test' | 'atk'
 export const EFS_VERSION = 'Magazin EFS 0.1 (not certified)'
@@ -133,15 +134,22 @@ function store(actor: Actor, order: Row | null, businessId: string, r: Receipt, 
   return id
 }
 
-/** On delivery to a final consumer: issue the receipt. Call inside tx(); returns its id, or null when receipts are off. */
+/** On delivery to a final consumer: issue the receipt for what the consumer kept
+ *  (goods given back at the door are not sold, returns.ts). Call inside tx(), after
+ *  the returns are recorded; returns its id, or null when receipts are off or
+ *  nothing was kept. */
 export function issueReceipt(actor: Actor, order: Row, cash: number): string | null {
   const ws = db.prepare('SELECT * FROM workspaces WHERE id = ?').get(actor.workspaceId)!
   const mode = (ws.fiscal_mode || 'off') as FiscalMode
   if (mode === 'off' || countryOf(actor.workspaceId).code !== 'XK') return null
+  const back = returnedByProduct(order.id)
+  const lines = (db.prepare('SELECT * FROM order_lines WHERE order_id = ?').all(order.id) as Row[])
+    .map((l) => { const kept = l.qty - (back.get(l.product_id) ?? 0); return { ...l, qty: kept, line_total: money(l.unit_price * kept) } })
+    .filter((l) => l.qty > 0)
+  if (!lines.length) return null
   const tz = countryOf(actor.workspaceId).timeZone
   const issuedAt = localNow(tz)
   const numbers = { issuedAt, dailyNo: nextSeq(actor.workspaceId, `receipt:${issuedAt.slice(0, 10)}`, 1), number: nextSeq(actor.workspaceId, 'receipt', 1) }
-  const lines = db.prepare('SELECT * FROM order_lines WHERE order_id = ?').all(order.id)
   const r = buildReceipt(ws, order, lines, { name: actor.name || 'Operator', id: actor.userId ?? null }, cash, numbers, mode)
   return store(actor, order, order.business_id, r, mode, null)
 }
