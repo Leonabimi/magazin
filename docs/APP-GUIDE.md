@@ -38,8 +38,9 @@ sidebar: 10 day-to-day screens, plus 3 admin-only screens under "Owner".
 
 ### Dashboard
 ![Owner dashboard](screenshots/01-owner-dashboard.png)
-Landing screen after sign-in. KPI tiles (revenue, gross margin, on-time
-delivery, fill rate, DSO, active businesses) plus a 5-step "getting started"
+Landing screen after sign-in. KPI tiles (revenue over 30 days against the 30
+before, gross margin, orders awaiting approval, receivables with what is
+overdue) plus a 5-step "getting started"
 checklist for a brand-new workspace (create account → invite team → add
 businesses → add products → receive first order). **Shops to call** lists
 regular customers who stopped ordering (silent for twice their usual gap
@@ -218,9 +219,10 @@ the declaration in ATK's EDI. See [FISCAL.md](FISCAL.md) §2a.
 
 ### Analytics
 ![Owner analytics](screenshots/08-owner-analytics.png)
-Revenue trend, category mix, top products, top customers, and operational
-KPIs (fulfillment rate, on-time delivery, order accuracy) over a selectable
-window (14d/30d/90d/YTD).
+Revenue, orders, average basket and active customers; the revenue trend,
+category mix, top products, top customers, and operations (share delivered,
+share cancelled, items per order, share of customers who ordered) over a
+selectable window (14d/30d/90d/YTD). Cancelled orders are left out.
 
 ### Roles & permissions *(Owner-only)*
 ![Owner permissions](screenshots/09-owner-permissions.png)
@@ -312,12 +314,13 @@ role's reason for existing (`fin.invoice`, `fin.payment`, `fin.vat`,
 Signed in as `nadia@northwind.test`.
 
 ![Warehouse tasks](screenshots/40-warehouse-tasks.png)
-**My tasks** — orders to pick, with a walk-distance estimate per queue.
+**My tasks** — orders to pick. Each opens a pick list in shelf order, so the
+picker walks the warehouse once.
 
 ![Warehouse inventory](screenshots/41-warehouse-inventory.png)
-**Inventory** — read/adjust stock levels and par thresholds
-(`inv.adjust`, `inv.move` grants — this role can move stock between
-warehouses, unlike Manager).
+**Inventory** — stock against par levels, lowest first, and **Receive stock**
+for deliveries from suppliers (`inv.receive`). Stock only goes down through
+picking: there is one warehouse, and no count or write-off screen yet.
 
 **Returns** — goods drivers brought back: count them, and refused goods go
 back into stock (see Owner → Returns). The General Manager has it too.
@@ -332,9 +335,10 @@ Signed in as `ismael@northwind.test`.
 done.
 
 ![Driver route](screenshots/51-driver-route.png)
-**Today's route** — an optimized stop sequence with map + ETA per stop, the
-narrowest role in the system (`ord.view`, `log.view`, `log.assign` only —
-drivers can't see finance or inventory at all). On each stop's **Proof** tab
+**Today's route** — the shortest loop from the warehouse through today's stops,
+on a map with the total distance and time, and a Call and a Directions button per
+stop. Drivers are the narrowest role in the system (`ord.view`, `log.view`,
+`log.assign` only: no finance or inventory at all). On each stop's **Proof** tab
 the driver records the signature, cash received, goods the shop gives back
 (see Owner → Returns) and the empty crates it returns.
 
