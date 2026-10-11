@@ -503,7 +503,9 @@ export default async function orderRoutes(app: FastifyInstance) {
       if (cash > 0) {
         const inv = db.prepare("SELECT * FROM invoices WHERE order_id = ? AND status NOT IN ('void', 'paid')").get(o.id)
         const due = inv ? money(inv.total - inv.amount_paid - inv.amount_credited) : 0
-        if (inv && due > 0) applyPayment(req.auth, inv, Math.min(cash, due), 'cash', `${o.code} · delivery`)
+        // On the day it was taken (an offline delivery syncs later), for the driver's cash count (cash.ts).
+        const on = localToday(deliveredAt ? new Date(`${deliveredAt.replace(' ', 'T')}Z`) : new Date(), countryOf(req.auth.workspaceId).timeZone)
+        if (inv && due > 0) applyPayment(req.auth, inv, Math.min(cash, due), 'cash', `${o.code} · delivery`, { orderId: o.id, on })
       }
       orderEvent(o.id, req.auth, {
         kind: 'delivered', fromStage: 'delivery', toStage: 'delivered',

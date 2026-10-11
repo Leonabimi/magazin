@@ -107,7 +107,8 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
     ...(me.role === "warehouse" ? [{ id: "inventory", label: t("Inventory"),     icon: "boxes", badge: products.length }] : []),
     ...(me.role === "warehouse" || me.role === "manager" ? [{ id: "returns", label: t("Returns"), icon: "return" }] : []),
     ...(me.role === "finance"   ? [{ id: "ar",        label: t("Receivables"),   short: t("Receivables"), icon: "invoice" }] : []),
-    ...(me.role === "driver"    ? [{ id: "route",     label: t("Today's route"), short: t("Route"), icon: "truck" }] : []),
+    ...(me.role === "driver"    ? [{ id: "route",     label: t("Today's route"), short: t("Route"), icon: "truck" }, { id: "cash", label: t("My cash"), short: t("Cash"), icon: "invoice" }] : []),
+    ...(me.role === "finance"   ? [{ id: "drivercash", label: t("Driver cash"), short: t("Cash"), icon: "truck" }] : []),
     { id: "history", label: t("Activity"), icon: "history" },
   ];
 
@@ -250,6 +251,8 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "route" && me.role === "driver" && <DriverRoute orders={myQueue} me={me} businesses={businesses} onOpen={setOpen} onDeliver={advance} />}
         {route === "returns" && (me.role === "warehouse" || me.role === "manager") && <React.Suspense fallback={null}><ReturnsScreen canCheck embedded /></React.Suspense>}
         {route === "prices" && me.role === "manager" && <React.Suspense fallback={null}><ShopPricesPanel businesses={businesses} products={products} /></React.Suspense>}
+        {route === "cash" && me.role === "driver" && <React.Suspense fallback={null}><MyCash /></React.Suspense>}
+        {route === "drivercash" && me.role === "finance" && <React.Suspense fallback={null}><DriverCash canConfirm /></React.Suspense>}
         {route === "history" && <AuditLogScreen embedded />}
       </main>
 
@@ -260,6 +263,9 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
 
 const ReturnsScreen = lazyScreen(() => import('./returns.tsx'), 'ReturnsScreen');
 const ShopPricesPanel = lazyScreen(() => import('./shop-prices.tsx'), 'ShopPricesPanel');
+const MyCash = lazyScreen(() => import('./cash.tsx'), 'MyCash');
+const DriverCash = lazyScreen(() => import('./cash.tsx'), 'DriverCash');
+const StatementDialog = lazyScreen(() => import('./statement.tsx'), 'StatementDialog');
 
 function routeSub(r, role, q, d) {
   if (r === "tasks") return `${tn(q.length, "1 waiting", "{n} waiting")} · ${t("{n} completed", { n: d.length })}`;
@@ -270,6 +276,8 @@ function routeSub(r, role, q, d) {
   if (r === "alerts") return t("What needs a look today");
   if (r === "inventory") return t("Stock against par levels, lowest first");
   if (r === "ar") return t("Unpaid invoices by days past due");
+  if (r === "cash") return t("Cash you took at the door, to hand over at the end of the day");
+  if (r === "drivercash") return t("Count each driver's cash against what they took at the door");
   if (r === "returns") return t("Goods shops gave back: count them, and refused goods go back into stock");
   if (r === "route") return t("Shortest loop from the warehouse, with live road directions");
   // Without the audit log (adm.audit) the server sends only the role's own areas.
@@ -443,6 +451,7 @@ function FinanceAR({ q = "" }) {
   const [now] = React.useState(() => Date.now());
   const [version, setVersion] = React.useState(0);
   const [payFor, setPayFor] = React.useState(null);
+  const [stmtFor, setStmtFor] = React.useState(null);
   React.useEffect(() => {
     if (!mzApp.current?.live) return;
     let alive = true;
@@ -483,7 +492,7 @@ function FinanceAR({ q = "" }) {
       {open.map(i => (
         <div key={i.id} className="ocard">
           <div className="ocard-top">
-            <div className="ocard-who"><b>{i.business_name}</b><small className="mono">{i.code}</small></div>
+            <div className="ocard-who"><button type="button" className="linkbtn" onClick={() => setStmtFor({ id: i.business_id, name: i.business_name, email: i.business_email })}><b>{i.business_name}</b></button><small className="mono">{i.code}</small></div>
             <div className="ocard-total tnum">{eur(i.bal)}</div>
           </div>
           <div className="ocard-meta">
@@ -500,7 +509,7 @@ function FinanceAR({ q = "" }) {
       <tbody>{open.map(i => (
         <tr key={i.id}>
           <td><b className="mono">{i.code}</b></td>
-          <td>{i.business_name}</td>
+          <td><button type="button" className="linkbtn" onClick={() => setStmtFor({ id: i.business_id, name: i.business_name, email: i.business_email })} title={t("Account statement")}>{i.business_name}</button></td>
           <td>{fmtDate(i.due_date)}{i.late > 0 && <div className="inv-late">{tn(i.late, "1 day late", "{n} days late")}</div>}</td>
           <td className="num"><b>{eur(i.bal)}</b></td>
           <td>{i.overdue ? <Pill kind="danger" dot>{t("Overdue")}</Pill> : <Pill kind="warn" dot>{t("Open")}</Pill>}</td>
@@ -509,6 +518,7 @@ function FinanceAR({ q = "" }) {
       ))}</tbody>
     </table></div>
     {payFor && <PaymentModal inv={{ code: payFor.code, customer: payFor.business_name, balance: payFor.bal }} onClose={() => setPayFor(null)} onDone={pay} />}
+    {stmtFor && <React.Suspense fallback={null}><StatementDialog biz={stmtFor} email={stmtFor.email} supplier={mzApp.current?.user?.company || ""} onClose={() => setStmtFor(null)} /></React.Suspense>}
   </>);
 }
 function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {

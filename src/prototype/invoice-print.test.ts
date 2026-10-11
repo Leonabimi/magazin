@@ -1,7 +1,9 @@
 // invoice-print.test.ts — the printed tax invoice and credit note carry what
-// Kosovo's VAT law (Law No. 05/L-037, Art. 45) requires.
+// Kosovo's VAT law (Law No. 05/L-037, Art. 45) requires; the account statement
+// (kartela) prints and exports every line with its balance.
 import { describe, expect, test } from 'vitest'
-import { creditNoteHtml, invoiceHtml } from './invoice-print.ts'
+import { creditNoteHtml, invoiceHtml, statementCsv, statementHtml, statementText } from './invoice-print.ts'
+import type { Statement } from '../api.ts'
 
 const seller = { name: 'Dardania Pije sh.p.k.', vat_id: '811234567', vat_number: '330123456', address: 'Rr. Lidhja e Prizrenit 12, Prishtinë', iban: 'XK051212012345678906', invoice_note: 'Regjistruar në ARBK' }
 const customer = { name: 'Market Liria', address: 'Rr. Agim Ramadani 15', city: 'Prishtinë', nui: '810000100', vatNumber: '330999111' }
@@ -54,5 +56,33 @@ describe('credit note', () => {
     })
     for (const s of ['Credit note CN-2026-00003', 'Cancels invoice INV-2026-00042 of 8 Oct 2026', 'wrong prices', '−€130.00', 'NUI 810000100', 'VAT no. 330123456'])
       expect(html).toContain(s)
+  })
+})
+
+describe('account statement (kartela)', () => {
+  const st: Statement = {
+    business: { id: 'b1', name: 'Market Liria', address: 'Rr. Agim Ramadani 15', city: 'Prishtinë', nui: '810000100', paymentTermsDays: 30 },
+    from: '2026-01-01', to: '2026-10-10', opening: 50, closing: 162.4, asOf: '2026-10-10',
+    totals: { debit: 312.4, credit: 200 },
+    lines: [
+      { date: '2026-09-12', kind: 'invoice', code: 'INV-2026-00041', ref: null, method: null, debit: 312.4, credit: 0, balance: 362.4 },
+      { date: '2026-09-12', kind: 'credit_note', code: 'CN-2026-00003', ref: 'INV-2026-00041', method: null, debit: 0, credit: 18, balance: 344.4 },
+      { date: '2026-09-20', kind: 'payment', code: '', ref: 'INV-2026-00041', method: 'transfer', debit: 0, credit: 182, balance: 162.4 },
+    ],
+    aging: { notDue: 100, d1_30: 62.4, d31_60: 0, d61_90: 0, d90: 0 },
+  }
+  test('each line says what it is', () => {
+    expect(st.lines.map(statementText)).toEqual(['Invoice', 'Credit note for INV-2026-00041', 'Payment · Bank transfer · INV-2026-00041'])
+  })
+  test('the printout has the shop, the period, every line, the balances and the unpaid by age', () => {
+    const html = statementHtml(st, 'Dardania Pije sh.p.k.')
+    for (const x of ['Dardania Pije sh.p.k.', 'Market Liria', 'NUI 810000100', 'Account statement', 'INV-2026-00041', 'CN-2026-00003',
+      'Opening balance', 'Closing balance', 'Not yet due', '1–30 days']) expect(html).toContain(x)
+  })
+  test('the CSV starts with the opening balance and ends with the closing one', () => {
+    const rows = statementCsv(st)
+    expect(rows[1]).toEqual(['2026-01-01', '', 'Opening balance', '', '', '50.00'])
+    expect(rows[2]).toEqual(['2026-09-12', 'INV-2026-00041', 'Invoice', '312.40', '', '362.40'])
+    expect(rows.at(-1)).toEqual(['2026-10-10', '', 'Closing balance', '312.40', '200.00', '162.40'])
   })
 })

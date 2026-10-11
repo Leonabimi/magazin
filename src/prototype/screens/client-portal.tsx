@@ -19,6 +19,7 @@ import { linePriceFor } from '../shop-prices.ts'
 import type { Promotion, ShopPriceRow } from '../../api.ts'
 import { lazyScreen } from '../lazy.ts'
 import { EmptiesList } from './empties.tsx'
+import { StatementDialog } from './statement.tsx'
 import { useEmpties } from '../empties.ts'
 
 const NewOrderModal = lazyScreen(() => import('./new-order.tsx'), 'NewOrderModal')
@@ -471,9 +472,11 @@ function ClientInvoicesView({ biz, supplier }) {
 
 function ClientAccountView({ biz, orders, user, onChangePassword, onDeleteAccount }) {
   const { balances } = useEmpties(user?.live ? biz.id : undefined);
+  const [stmtOpen, setStmtOpen] = React.useState(false);
   return (
     <>
       <PortHeader title={t("Account")} sub={biz.name} actions={user?.live ? <>
+        <button className="btn" onClick={() => setStmtOpen(true)}><Icon name="book" size={13} />{t("Account statement")}</button>
         <button className="btn" onClick={onChangePassword}><Icon name="lock" size={13} />{t("Change password")}</button>
         <button className="btn btn-danger-soft" onClick={onDeleteAccount}><Icon name="trash" size={13} />{t("Delete account")}</button>
       </> : null} />
@@ -495,6 +498,7 @@ function ClientAccountView({ biz, orders, user, onChangePassword, onDeleteAccoun
         </div></div>
         {balances.length > 0 && <div className="od-section"><h3>{t("Empties to give back")}</h3><EmptiesList balances={balances} /></div>}
       </div>
+      {stmtOpen && <StatementDialog biz={biz} supplier={user?.company || ""} onClose={() => setStmtOpen(false)} />}
     </>
   );
 }

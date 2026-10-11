@@ -1,5 +1,5 @@
-// invoice-print.ts — prints a clean invoice; the print dialog's "Save as PDF"
-// turns it into a PDF. Browser and desktop app: from a hidden frame (no
+// invoice-print.ts — prints a clean invoice, credit note or account statement
+// (kartela); the print dialog's "Save as PDF" turns it into a PDF. Browser and desktop app: from a hidden frame (no
 // pop-up, no inline script, so it passes pop-up blockers and the server's
 // CSP). Phone app: the web view can't print, so the native MagazinPrint
 // plugin hands the same HTML to Android's print service / the iOS print sheet.
@@ -10,6 +10,7 @@ import { isNative } from '../platform.ts'
 import { eur, fmtDate, groupIban } from './format.ts'
 import { t } from '../i18n.ts'
 import { taxIdLabel } from './country.ts'
+import type { Statement } from '../api.ts'
 
 const NativePrint = registerPlugin<{ printHtml(o: { html: string; name: string }): Promise<void> }>('MagazinPrint')
 // Phone app: files go to the system share sheet (the web view ignores downloads).
@@ -110,6 +111,44 @@ export function creditNoteHtml({ creditNote: cn, lines, seller: co, buyer: to }:
       <tr class="grand"><td>${t('Total credited')}</td><td class="n">−${money(cn.total)}</td></tr></tbody></table>
   </body></html>`
   return html
+}
+
+// How a statement line is named, printed and in the CSV.
+const METHOD: Record<string, string> = { transfer: 'Bank transfer', cash: 'Cash', card: 'Card', cheque: 'Cheque', direct_debit: 'Direct debit', other: 'Other' }
+/** "Invoice", "Credit note for INV-…", "Payment · Cash · INV-…". */
+export function statementText(l: Statement['lines'][number]) {
+  if (l.kind === 'invoice') return t('Invoice')
+  if (l.kind === 'credit_note') return t('Credit note for {code}', { code: l.ref ?? '' })
+  return [t('Payment'), l.method ? t(METHOD[l.method] || l.method) : '', l.ref ?? ''].filter(Boolean).join(' · ')
+}
+
+/** The kartela as a printable page. */
+export function statementHtml(s: Statement, supplier: string): string {
+  const rows = s.lines.map((l) => `<tr><td>${day(l.date)}</td><td>${esc(l.code)}</td><td>${esc(statementText(l))}</td><td class="n">${l.debit ? money(l.debit) : ''}</td><td class="n">${l.credit ? money(l.credit) : ''}</td><td class="n">${money(l.balance)}</td></tr>`).join('')
+  const a = s.aging
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(t('Account statement'))} · ${esc(s.business.name)}</title><style>${STYLE}</style></head><body>
+    <header><div><div style="font-weight:700;font-size:16px">${esc(supplier)}</div>
+      <h1 style="margin-top:20px">${t('Account statement')}</h1><div class="muted">${day(s.from)} – ${day(s.to)}</div></div>
+    <div style="text-align:right"><div style="font-weight:600;font-size:16px">${esc(s.business.name)}</div>
+      <div class="muted">${esc([s.business.address, s.business.city].filter(Boolean).join(', '))}</div>
+      ${s.business.nui ? `<div class="muted">${taxIdLabel()} ${esc(s.business.nui)}</div>` : ''}</div></header>
+    <table><thead><tr><th>${t('Date')}</th><th>${t('Document')}</th><th>${t('Description')}</th><th class="n">${t('Debit')}</th><th class="n">${t('Credit')}</th><th class="n">${t('Balance')}</th></tr></thead>
+    <tbody><tr><td colspan="5"><b>${t('Opening balance')}</b></td><td class="n"><b>${money(s.opening)}</b></td></tr>${rows}
+    <tr><td colspan="3"><b>${t('Closing balance')}</b></td><td class="n">${money(s.totals.debit)}</td><td class="n">${money(s.totals.credit)}</td><td class="n"><b>${money(s.closing)}</b></td></tr></tbody></table>
+    <h3>${t('Unpaid on {date}', { date: day(s.asOf) })}</h3>
+    <table class="tot" style="width:100%"><tbody><tr><td>${t('Not yet due')}</td><td>${t('1–30 days')}</td><td>${t('31–60 days')}</td><td>${t('61–90 days')}</td><td>${t('90+ days')}</td></tr>
+    <tr><td>${money(a.notDue)}</td><td>${money(a.d1_30)}</td><td>${money(a.d31_60)}</td><td>${money(a.d61_90)}</td><td>${money(a.d90)}</td></tr></tbody></table>
+  </body></html>`
+}
+
+/** The kartela as spreadsheet rows (downloadCsv). */
+export function statementCsv(s: Statement): (string | number)[][] {
+  return [
+    [t('Date'), t('Document'), t('Description'), t('Debit'), t('Credit'), t('Balance')],
+    [s.from, '', t('Opening balance'), '', '', s.opening.toFixed(2)],
+    ...s.lines.map((l) => [l.date, l.code, statementText(l), l.debit ? l.debit.toFixed(2) : '', l.credit ? l.credit.toFixed(2) : '', l.balance.toFixed(2)]),
+    [s.to, '', t('Closing balance'), s.totals.debit.toFixed(2), s.totals.credit.toFixed(2), s.closing.toFixed(2)],
+  ]
 }
 
 export async function printHtml(html: string, name: string) {

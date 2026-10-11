@@ -110,6 +110,20 @@ export interface ShopPriceRow {
   kind: 'price' | 'pct'; value: number; endsOn: string | null
 }
 export interface ShopPriceReport { from: string; to: string; total: number; shops: { businessId: string; businessName: string; prices: number; orders: number; discount: number }[] }
+/** A driver's door cash on one day (backend/src/cash.ts). */
+export interface CashDay {
+  driverId: string; driverName: string; day: string; total: number; declared: number | null; declaredAt: string | null
+  expected: number | null; counted: number | null; difference: number | null; note: string | null
+  confirmedAt: string | null; confirmedBy: string | null; late: number
+}
+export interface CashPayment { id: string; order_code: string | null; business_name: string; amount: number; at: string }
+/** A shop's account statement, kartela (backend/src/statement.ts). */
+export interface StatementLine { date: string; kind: 'invoice' | 'credit_note' | 'payment'; code: string; ref: string | null; method: string | null; debit: number; credit: number; balance: number }
+export interface Statement {
+  business: { id: string; name: string; address: string | null; city: string | null; nui: string | null; paymentTermsDays: number }
+  from: string; to: string; opening: number; lines: StatementLine[]; closing: number; totals: { debit: number; credit: number }
+  aging: { notDue: number; d1_30: number; d31_60: number; d61_90: number; d90: number }; asOf: string
+}
 /** A fiscal receipt as issued (backend/src/fiscal-receipts.ts → Receipt). */
 export interface FiscalReceipt {
   id: string; code: string; number: number; daily_no: number; kind: 'regular' | 'cancellation'; order_id: string | null
@@ -302,6 +316,14 @@ const api = {
   // ── Promotions (volume discounts) ──
   /** Staff: all of them. A shop: only those that apply to it today. */
   async promotions(): Promise<Promotion[]> { return (await this.get('/promotions')).promotions },
+  // ── Driver cash and the shop statement ──
+  /** The signed-in driver's door cash that day (default today). */
+  async myCash(day?: string): Promise<{ day: string; payments: CashPayment[]; total: number; handover: CashDay | null }> { return this.get(`/cash/mine${day ? `?day=${day}` : ''}`) },
+  async handOverCash(day: string): Promise<CashDay> { return (await this.post('/cash/mine/handover', { day })).handover },
+  /** Every driver's cash on a day (YYYY-MM-DD) or in a month (YYYY-MM). */
+  async driverCash(q: { day?: string; month?: string }): Promise<CashDay[]> { return (await this.get(`/cash/drivers?${q.month ? `month=${q.month}` : `day=${q.day || ''}`}`)).days },
+  async confirmCash(driverId: string, day: string, counted: number, note?: string): Promise<CashDay> { return (await this.post('/cash/drivers/confirm', { driverId, day, counted, note: note || undefined })).day },
+  async statement(businessId: string, from: string, to: string): Promise<Statement> { return (await this.get(`/businesses/${encodeURIComponent(businessId)}/statement?from=${from}&to=${to}`)).statement },
   // ── Prices per shop ──
   /** Staff: one shop's (or every shop's) prices; a shop: its own. */
   async shopPrices(businessId?: string): Promise<ShopPriceRow[]> { return (await this.get(`/shop-prices${businessId ? `?businessId=${encodeURIComponent(businessId)}` : ''}`)).shopPrices },

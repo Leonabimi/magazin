@@ -104,7 +104,7 @@ in place.
 | `orders` | the pipeline row | `stage`, `channel`, totals, per-stage actor + time, `delivery_date`, `standing_order_id` |
 | `order_lines` | what was ordered | `unit_price` and `vat_rate` frozen at order time |
 | `order_events` | an order's timeline | append-only; `kind` placed/approved/invoiced/picked/delivered/cancelled/edited/… |
-| `invoices` / `payments` | receivables | one invoice per order, created at the Finance step (`fiscal-docs.ts`: `INV-<year>-NNNNN`, parties frozen in `seller_json`/`buyer_json`, `supply_date`, `hash`); payments update `amount_paid` and the shop's `balance` (`payments.ts`); returns credited at delivery add to `amount_credited`, and what is due is `total − amount_paid − amount_credited` |
+| `invoices` / `payments` | receivables | one invoice per order, created at the Finance step (`fiscal-docs.ts`: `INV-<year>-NNNNN`, parties frozen in `seller_json`/`buyer_json`, `supply_date`, `hash`); payments update `amount_paid` and the shop's `balance` (`payments.ts`); cash a driver takes at the door also records `payments.order_id` and the day it was taken; returns credited at delivery add to `amount_credited`, and what is due is `total − amount_paid − amount_credited` |
 | `credit_notes` | corrections to an issued invoice | `CN-<year>-NNNNN`, reason, frozen parties; `kind` `cancel` (the whole invoice, its lines copied) or `return` (only the goods given back at delivery) |
 | `order_returns` | goods given back at delivery (`returns.ts`) | per line: qty, reason damaged/refused/wrong/expired, the credit note; `received_qty`/`received_at` once the warehouse checked the truck |
 | `fiscal_receipts` | consumer receipts (`fiscal-receipts.ts`) | `FR-<running no>`, daily number, payload as issued, mode test/atk, status pending/fiscalized, NUIKF, QR; cancellation receipts reference the original |
@@ -116,6 +116,7 @@ in place.
 | `push_devices` | phone push tokens | per user, with language |
 | `standing_orders` / `standing_order_runs` | repeat orders | runs: one row per delivery day handled |
 | `promotions` | volume discounts | product / category / all; `min_qty`, `discount_pct`, `tiers`, dates; order lines record `list_price`, `discount_pct`, `promotion_id` |
+| `cash_handovers` | a driver's door cash for one day (`cash.ts`) | `declared` at Hand over; Finance's `counted`, the `expected` total then and the `difference` (a shortfall is only recorded) |
 | `shop_prices` | prices agreed with one shop (`shop-prices.ts`) | `product_id` (NULL = whole catalog), `kind` price/pct, `value`, `ends_on`; one per shop and product; order lines record `shop_price_id` when it set the price |
 
 ### 2.4 The order pipeline (the spine)
@@ -208,6 +209,21 @@ Every transition writes an `order_events` row and an `activity_log` row.
 - Returned returnable units are left out of the shop's empties.
 - `POST /invoices/:id/void` refuses an invoice that already has returns
   (`INVOICE_HAS_RETURNS`), so nothing is credited twice.
+
+### 2.8b Driver cash and the account statement (`cash.ts`, `statement.ts`, `routes/cash.ts`)
+
+- Cash taken at the door is a cash payment with `order_id` and `received_on` =
+  the day of the delivery (an offline delivery that syncs later still counts on
+  its own day). A driver's day is the sum of their door-cash payments.
+- **Hand over** (`POST /cash/mine/handover`) records what the driver's phone
+  showed. **Finance counts** (`POST /cash/drivers/confirm`, `fin.payment`): the
+  total then is stored as `expected`, and `counted − expected` as the
+  difference. A shortfall is recorded and reported, nothing else (no debt).
+  Cash for a day taken after its count shows as `late`.
+- **Statement** (`statementOf`): every invoice (+), credit note (−) and payment
+  (−) of one shop by date, the opening balance before the period, the running
+  and closing balance, and today's unpaid invoices by days past due. A shop's
+  login can read its own; staff need `fin.view`.
 
 ### 2.9 Keeping apps current
 

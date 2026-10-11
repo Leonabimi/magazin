@@ -151,6 +151,23 @@ value), and **Empties** opens the balance per product, its history, and a
 sees "Empties to give back" under Account. It is a count, not money: nothing
 is added to invoices (`backend/src/empties.ts`).
 
+### Driver cash and the account statement
+Cash a driver takes at the door adds up per driver and day. The driver's
+**My cash** shows each payment and the total; back at the depot they press
+**Hand over**. **Invoices → Driver cash** (Owner) and **Driver cash** (Finance)
+list every driver's day: what they took, what they handed over, and a box to
+enter what was **counted**, with a note, then **Confirm**. A count below the
+total is recorded as a shortfall (red) and kept in the month's view; nothing
+else changes. Deliveries confirmed offline count on the day they happened
+(`backend/src/cash.ts`).
+
+**Statement** on a shop's card (also by tapping a shop in Finance's
+Receivables, and **Account statement** in the shop's own Account) is the
+*kartela*: pick the dates (this year by default) and it lists the opening
+balance, every invoice, credit note and payment with the balance after each,
+the closing balance, and what is unpaid today by age. **Print / PDF**, **Export
+CSV** and (staff) **Email** (`backend/src/statement.ts`).
+
 ### Returns
 Goods a shop gives back at delivery. The driver records them on the stop's
 **Proof** tab: for each line, how many came back and why (**Damaged**,
@@ -284,7 +301,10 @@ Signed in as `pau@northwind.test`.
 ![Finance receivables](screenshots/31-finance-receivables.png)
 **Receivables** — AR aging buckets (0–30 / 31–60 / 61–90 / 90+ days), this
 role's reason for existing (`fin.invoice`, `fin.payment`, `fin.vat`,
-`fin.credit` grants).
+`fin.credit` grants). Tapping a shop opens its account statement.
+
+**Driver cash** — count each driver's cash against what they took at the door
+(see Owner → Driver cash and the account statement).
 
 ![Finance completed](screenshots/32-finance-completed.png) ![Finance activity](screenshots/33-finance-activity.png)
 
@@ -317,6 +337,9 @@ narrowest role in the system (`ord.view`, `log.view`, `log.assign` only —
 drivers can't see finance or inventory at all). On each stop's **Proof** tab
 the driver records the signature, cash received, goods the shop gives back
 (see Owner → Returns) and the empty crates it returns.
+
+**My cash** — the cash taken at the door today, payment by payment, and
+**Hand over** at the end of the day.
 
 ![Driver completed](screenshots/52-driver-completed.png) ![Driver activity](screenshots/53-driver-activity.png)
 
@@ -357,7 +380,8 @@ here — nothing was in transit at the moment of the tour).
 **Invoices** — invoices issued against this business's delivered orders.
 
 ![Client account](screenshots/65-client-account.png)
-**Account** — company profile, contact details, credit terms.
+**Account** — company profile, contact details, credit terms, and the
+**Account statement** (kartela) to view, print or export.
 
 ---
 
