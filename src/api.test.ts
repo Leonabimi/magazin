@@ -42,6 +42,20 @@ describe('requests', () => {
     expect([err.status, err.code, err.message, err.details]).toEqual([409, 'STOCK_SHORTAGE', 'too many', { shortages: [1] }])
   })
 
+  test('a gateway or tunnel answering with its own page is an ApiError, not a JSON crash', async () => {
+    const page = (status: number, text: string) => vi.stubGlobal('fetch', vi.fn(async () => ({ ok: status < 400, status, text: async () => text })))
+    page(502, 'An error occurred with this application.\n\nDNS_HOSTNAME_NOT_FOUND')
+    let err = await api.me().catch((e) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect([err.status, err.code, err.message]).toEqual([502, 'HTTP_502', 'the server is not reachable right now — try again in a moment'])
+    page(404, '<html>Not Found</html>')
+    err = await api.me().catch((e) => e)
+    expect([err.status, err.code, err.message]).toEqual([404, 'HTTP_404', 'the server refused the request'])
+    page(200, '<!doctype html><html>the web app, not the API</html>')
+    err = await api.me().catch((e) => e)
+    expect([err.status, err.code]).toEqual([502, 'BAD_RESPONSE'])
+  })
+
   test('no connection is status 0 / NETWORK, so screens can say "offline"', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
     const err = await api.me().catch((e) => e)

@@ -59,6 +59,35 @@ describe('flushOutbox', () => {
     await flushOutbox()
     expect(queued().map((q) => q.apiId)).toEqual(['o1', 'o2'])
   })
+  test('server or gateway down, too many requests, or signed out: keeps everything for later', async () => {
+    for (const ex of [new ApiError(502, 'HTTP_502'), new ApiError(500, 'INTERNAL'), new ApiError(503, 'HTTP_503'), new ApiError(429, 'TOO_MANY_ATTEMPTS'), new ApiError(401, 'UNAUTHORIZED'), new SyntaxError('Unexpected token')]) {
+      vi.spyOn(api, 'post').mockRejectedValue(ex)
+      queueDelivery(d('o1')); queueDelivery(d('o2'))
+      await flushOutbox()
+      expect(queued().map((q) => q.apiId), String(ex)).toEqual(['o1', 'o2'])
+      vi.restoreAllMocks(); clearOutbox()
+    }
+  })
+  test('a real refusal (the order is gone) is reported and dropped', async () => {
+    vi.spyOn(api, 'post').mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'order not found'))
+    queueDelivery(d('o1'))
+    await flushOutbox()
+    expect(queued()).toEqual([])
+  })
+  test("a delivery waits for the driver who recorded it, not whoever signs in next", async () => {
+    const post = vi.spyOn(api, 'post').mockResolvedValue({})
+    mzApp.current = { live: true, reload: vi.fn(), user: { email: 'valon@d.test' } } as never
+    queueDelivery(d('o1'))
+    expect(queued()[0].by).toBe('valon@d.test')
+    mzApp.current = { live: true, reload: vi.fn(), user: { email: 'fatos@d.test' } } as never
+    await flushOutbox()
+    expect(post).not.toHaveBeenCalled()
+    expect(queued().map((q) => q.apiId)).toEqual(['o1'])
+    mzApp.current = { live: true, reload: vi.fn(), user: { email: 'valon@d.test' } } as never
+    await flushOutbox()
+    expect(post).toHaveBeenCalledOnce()
+    expect(queued()).toEqual([])
+  })
   test('already delivered (an earlier sync got through) counts as done', async () => {
     vi.spyOn(api, 'post').mockRejectedValue(new ApiError(422, 'WRONG_STAGE'))
     queueDelivery(d('o1'))
