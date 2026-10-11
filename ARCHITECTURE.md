@@ -295,7 +295,10 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
   so the app opens straight into the workspace, even offline.
 - `outbox.ts`: drivers can confirm deliveries without signal, with cash, empties
   and returns. They sync later with their real time; `withOutbox` shows them as
-  delivered meanwhile.
+  delivered meanwhile. A delivery leaves the phone only when the server accepted
+  it, or answered with a definite refusal (shown to the driver). No connection, a
+  server or gateway error (5xx, a proxy's own error page), 429 or a signed-out
+  session keep it for the next try, and only the person who recorded it sends it.
 - **Demo mode** (`VITE_DEMO` not `0`, `session.ts → DEMO_MODE`): when the API
   can't be reached, sign-in falls back to the seed data in `data.tsx`. The app
   tests use this to render every screen without a server. The product tour

@@ -210,7 +210,16 @@ const api = {
       throw new ApiError(0, 'NETWORK', 'cannot reach API')
     }
     const text = await res.text()
-    const json = text ? JSON.parse(text) : {}
+    let json: Json = {}
+    if (text) {
+      try { json = JSON.parse(text) }
+      catch {
+        // Not the API talking: a proxy, gateway or tunnel answered with its own
+        // page (Vercel's "An error occurred with this application.", nginx's 502).
+        if (res.ok) throw new ApiError(502, 'BAD_RESPONSE', 'the server sent an unexpected answer')
+        throw new ApiError(res.status, `HTTP_${res.status}`, res.status >= 500 ? 'the server is not reachable right now — try again in a moment' : 'the server refused the request')
+      }
+    }
     if (!res.ok) {
       const err = json.error || {}
       // A signed-in request refused as unauthenticated means this session is over

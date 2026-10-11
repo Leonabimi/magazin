@@ -408,8 +408,9 @@ app (`android/`, `ios/`). The full guide is [`docs/MOBILE.md`](MOBILE.md). What 
   `FCM_SERVICE_ACCOUNT` / `APNS_*`; see `docs/MOBILE.md`.
 - **The shop's cart survives the app closing**, and the cart has a note for the supplier.
   Staff see it on order cards and driver stops.
-- **Drivers can confirm deliveries without signal** (`outbox.ts`). The delivery
-  waits on the phone and syncs with its real time when the connection is back.
+- **Drivers can confirm deliveries without signal** (`outbox.ts`), or while the
+  server can't be reached. The delivery waits on the phone and syncs with its real
+  time when the connection is back, under the driver who recorded it.
 - **Native-only** (`native.ts`): edge-to-edge system bars, Android back
   closes the top sheet or drawer, haptics, splash screen.
 - **Server address** is set on the sign-in screen in the phone app

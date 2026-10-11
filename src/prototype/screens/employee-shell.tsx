@@ -64,8 +64,9 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
     if (mzApp.current?.live) {
       try { await api.advanceOrder(order, proof); await mzApp.current.reload(); toast(`${order.id} · ${theme.done}`, { kind: "ok" }); }
       catch (ex) {
-        if (ex?.status === 0 && order.stage === "delivery") {
-          // No signal at the door: keep the delivery on the phone and sync it later.
+        if ((ex?.status === 0 || ex?.status >= 500) && order.stage === "delivery") {
+          // No signal at the door, or the server can't be reached: keep the delivery
+          // on the phone and sync it later.
           queueDelivery({ apiId: order.apiId, code: order.id, signedByName: proof?.signedByName || order.client?.contact, notes: proof?.notes, cash: Number(proof?.cash) || 0, empties: proof?.empties, returns: proof?.returns, at: new Date().toISOString() });
           toast(t("{code} saved on this phone — it will sync when you're back online", { code: order.id }), { kind: "ok", ttl: 7000 });
         } else if (ex?.status === 0) {
