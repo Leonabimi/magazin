@@ -45,6 +45,21 @@ A PR built on another names its base in the body ("Stacked on #52; merge that
 first"). Merge the oldest base first; after it merges, merge `main` into the
 next branch (no rebase/force-push on a branch others use).
 
+**Sibling PRs (two built on the same base) can break each other silently.**
+Git reports a text conflict, but not two PRs that each add the same function
+(`localDay` in `format.ts` did this: both merged "cleanly", typecheck then failed
+with a duplicate declaration). Before opening a PR while others are open:
+
+```sh
+git fetch origin
+git merge-tree --write-tree origin/main origin/<other-branch> >/dev/null && echo clean   # text conflicts
+git worktree add ../mz-combo origin/<your-branch> --detach && cd ../mz-combo \
+  && git merge --no-edit origin/<other-branch> && npm run typecheck              # duplicate/renamed code
+```
+
+If they collide, merge the earlier PR into the later one, resolve once, run the
+full gate, and say "This PR now contains #N" on the later PR.
+
 ## After opening
 
 - CI red: read only the failing job's log tail, reproduce that one command
