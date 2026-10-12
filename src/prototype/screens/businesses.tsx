@@ -1,4 +1,8 @@
-// screens/businesses.tsx — clients (businesses we supply)
+// screens/businesses.tsx — clients (businesses we supply). The Owner's
+// Businesses screen, and the staff portal's for the General Manager and Finance.
+// Each person sees only what the server lets them do (backend/src/routes/businesses.ts):
+// adding and removing shops and their portal logins needs adm.users or ord.approve,
+// the credit limit and payment terms fin.credit, the other details adm.users or ord.approve.
 
 import * as React from 'react'
 import api from '../../api.ts'
@@ -6,17 +10,24 @@ import { ResetPasswordButton } from './account.tsx'
 import type { Business } from '../../api.ts'
 import { pickColor } from '../data.tsx'
 import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
-import { eur0, matches } from '../format.ts'
+import { eur, eur0, matches } from '../format.ts'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { activity, mzApp, toast } from '../runtime.ts'
+import { can } from '../session.ts'
 import { taxIdLabel } from '../country.ts'
 import { EmptiesDialog } from './empties.tsx'
 import { ShopPricesDialog } from './shop-prices.tsx'
 import { StatementDialog } from './statement.tsx'
+import { ShopCreditDialog } from './shop-credit.tsx'
 import { emptiesTotal, useEmpties } from '../empties.ts'
 import { t, tn } from '../../i18n.ts'
 
-function BusinessesScreen({ businesses, setBusinesses, products = [] }) {
+// `embedded` drops the page header: the staff portal has its own.
+function BusinessesScreen({ businesses, setBusinesses, products = [], embedded = false }) {
+  const user = mzApp.current?.user;
+  const canManage = can(user, "adm.users", "ord.approve");   // add / remove shops and portal logins, edit details
+  const canCredit = can(user, "fin.credit");                 // credit limit and payment terms
+  const live = !!mzApp.current?.live;
   // open: false | true (new) | business object (edit)
   const [open, setOpen] = React.useState<boolean | Business>(false);
   const editing = open && typeof open === "object" ? open : null;
@@ -28,14 +39,16 @@ function BusinessesScreen({ businesses, setBusinesses, products = [] }) {
   const [emptiesFor, setEmptiesFor] = React.useState<Business | null>(null);
   const [pricesFor, setPricesFor] = React.useState<Business | null>(null);
   const [statementFor, setStatementFor] = React.useState<Business | null>(null);
+  const [creditFor, setCreditFor] = React.useState<Business | null>(null);
   const empties = useEmpties();
   const returnable = products.filter(p => p.returnable);
 
   const save = async (b) => {
+    const name = b.name || editing?.name;   // Finance's form sends only the credit fields
     if (mzApp.current?.live) {
       try {
-        if (editing) { await api.updateBusiness(editing.id, b); toast(t("{name} updated", { name: b.name }), { kind: "ok" }); }
-        else { await api.createBusiness(b); toast(t("{name} added", { name: b.name }), { kind: "ok" }); }
+        if (editing) { await api.updateBusiness(editing.id, b); toast(t("{name} updated", { name }), { kind: "ok" }); }
+        else { await api.createBusiness(b); toast(t("{name} added", { name }), { kind: "ok" }); }
         await mzApp.current.reload();
       } catch (ex) { toast(t(ex.message || "Save failed"), { kind: "danger" }); }
       setOpen(false);
@@ -43,8 +56,8 @@ function BusinessesScreen({ businesses, setBusinesses, products = [] }) {
     }
     if (editing) {
       setBusinesses(prev => prev.map(x => x.id === editing.id ? { ...x, ...b, id: editing.id, balance: x.balance, color: x.color } : x));
-      toast(`${b.name} updated`, { kind: "ok" });
-      activity(`Business updated: ${b.name}`, "info");
+      toast(`${name} updated`, { kind: "ok" });
+      activity(`Business updated: ${name}`, "info");
     } else {
       const newBiz = { id: `C-${String(1000 + businesses.length + 1)}`, ...b, balance: 0, color: pickColor(businesses.length) };
       setBusinesses(prev => [...prev, newBiz]);
@@ -68,14 +81,17 @@ function BusinessesScreen({ businesses, setBusinesses, products = [] }) {
     });
   };
 
+  const addButton = canManage ? <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />{t("Add business")}</button> : null;
+  const form = open && <BusinessForm initial={editing} canDetails={canManage} canCredit={canCredit} onSubmit={save} onClose={() => setOpen(false)} />;
+
   if (businesses.length === 0) {
     return (
       <>
-        <PageHead title={t("Businesses")} sub={t("No clients yet")} actions={<button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />{t("Add business")}</button>} />
-        <div className="page-body">
-          <EmptyState icon="company" title={t("Add your first client")} body={t("These are the bars, restaurants, hotels, supermarkets, or businesses you deliver to. You set their tier, price list, and credit limit.")} cta={t("Add first business")} onCta={() => setOpen(true)} />
+        {!embedded && <PageHead title={t("Businesses")} sub={t("No clients yet")} actions={addButton} />}
+        <div className={embedded ? "" : "page-body"}>
+          <EmptyState icon="company" title={canManage ? t("Add your first client") : t("No clients yet")} body={t("These are the bars, restaurants, hotels, supermarkets, or businesses you deliver to. You set their tier, price list, and credit limit.")} cta={canManage ? t("Add first business") : undefined} onCta={() => setOpen(true)} />
         </div>
-        {open && <BusinessForm initial={editing} onSubmit={save} onClose={() => setOpen(false)} />}
+        {form}
       </>
     );
   }
@@ -93,10 +109,8 @@ function BusinessesScreen({ businesses, setBusinesses, products = [] }) {
 
   return (
     <>
-      <PageHead title={t("Businesses")} sub={`${tn(businesses.length, "1 client you supply", "{n} clients you supply")} · ${t("click a card to edit")}`} actions={<>
-        <button className="btn-accent btn" onClick={() => setOpen(true)}><Icon name="plus" />{t("Add business")}</button>
-      </>} />
-      <div className="page-body">
+      {!embedded && <PageHead title={t("Businesses")} sub={`${tn(businesses.length, "1 client you supply", "{n} clients you supply")} · ${t("click a card to edit")}`} actions={addButton} />}
+      <div className={embedded ? "" : "page-body"}>
         <div className="fbar">
           <SearchBox value={q} onChange={setQ} placeholder={t("Search name, city or contact")} />
           <FilterChips label={t("Tier")} options={tierOpts} value={tier} onChange={setTier} />
@@ -123,30 +137,36 @@ function BusinessesScreen({ businesses, setBusinesses, products = [] }) {
                 <div className="credit-row"><span>{t("Credit used")}</span><b className="tnum">{eur0(used(b))} <small>{t("of {amount}", { amount: eur0(b.limit) })}</small></b></div>
                 <div className="credit-bar"><i className={pct(b) >= 90 ? "is-bad" : pct(b) >= 70 ? "is-warn" : ""} style={{ width: `${Math.max(pct(b), used(b) > 0 ? 2 : 0)}%` }} /></div>
                 {(() => { const e = emptiesTotal(empties.balances.filter(x => x.business_id === b.id)); return e.qty ? <div className="credit-row"><span>{t("Empties out")}</span><b className="tnum">{e.qty}{e.value ? <small> · {eur0(e.value)}</small> : null}</b></div> : null; })()}
+                {mzApp.current?.live && Number(b.credit) > 0.004 && (
+                  <button type="button" className="credit-row sc-row-btn" onClick={e => { e.stopPropagation(); setCreditFor(b); }} title={t("Money you owe this shop")}>
+                    <span>{t("Shop credit")}</span><b className="tnum">{eur(b.credit)}</b>
+                  </button>
+                )}
               </div>
               <div className="biz-actions" onClick={e => e.stopPropagation()}>
                 <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setOpen(b)}><Icon name="edit" size={12} />{t("Edit")}</button>
-                {mzApp.current?.live && <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setLoginsFor(b)}><Icon name="user" size={12} />{t("Portal logins")}</button>}
-                {mzApp.current?.live && <button className="btn btn-sm" onClick={() => setPricesFor(b)} title={t("Prices for this shop")}><Icon name="tag" size={12} />{t("Prices")}</button>}
-                {mzApp.current?.live && <button className="btn btn-sm" onClick={() => setStatementFor(b)} title={t("Account statement")}><Icon name="book" size={12} />{t("Statement")}</button>}
-                {mzApp.current?.live && (returnable.length > 0 || empties.balances.some(x => x.business_id === b.id)) && <button className="btn btn-sm" onClick={() => setEmptiesFor(b)} title={t("Empties")}><Icon name="boxes" size={12} />{t("Empties")}</button>}
-                {confirmId === b.id
+                {live && canManage && <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setLoginsFor(b)}><Icon name="user" size={12} />{t("Portal logins")}</button>}
+                {live && can(user, "ord.discount") && <button className="btn btn-sm" onClick={() => setPricesFor(b)} title={t("Prices for this shop")}><Icon name="tag" size={12} />{t("Prices")}</button>}
+                {live && can(user, "fin.view") && <button className="btn btn-sm" onClick={() => setStatementFor(b)} title={t("Account statement")}><Icon name="book" size={12} />{t("Statement")}</button>}
+                {live && can(user, "inv.receive") && (returnable.length > 0 || empties.balances.some(x => x.business_id === b.id)) && <button className="btn btn-sm" onClick={() => setEmptiesFor(b)} title={t("Empties")}><Icon name="boxes" size={12} />{t("Empties")}</button>}
+                {canManage && (confirmId === b.id
                   ? <><button className="btn btn-sm" onClick={() => setConfirmId(null)}>{t("Keep")}</button><button className="btn btn-sm btn-danger" onClick={(e) => { setConfirmId(null); remove(b, e); }}>{t("Remove")}</button></>
-                  : <button className="iconbtn" onClick={() => setConfirmId(b.id)} aria-label={t("Remove {name}", { name: b.name })} title={t("Remove")}><Icon name="x" size={12} /></button>}
+                  : <button className="iconbtn" onClick={() => setConfirmId(b.id)} aria-label={t("Remove {name}", { name: b.name })} title={t("Remove")}><Icon name="x" size={12} /></button>)}
               </div>
             </div>
           ))}
           {list.length === 0 && <div className="fempty">{t("No businesses match these filters.")} <button type="button" className="linkbtn" onClick={() => { setQ(""); setTier("all"); }}>{t("Clear filters")}</button></div>}
-          <div className="biz-card emp-add" onClick={() => setOpen(true)} role="button" tabIndex={0}>
+          {canManage && <div className="biz-card emp-add" onClick={() => setOpen(true)} onKeyDown={e => e.key === "Enter" && setOpen(true)} role="button" tabIndex={0}>
             <Icon name="plus" size={22} />
             <div style={{ marginTop: 6, fontSize: 13, fontWeight: 500 }}>{t("Add business")}</div>
             <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{t("Bar, restaurant, hotel, market…")}</div>
-          </div>
+          </div>}
         </div>
       </div>
-      {open && <BusinessForm initial={editing} onSubmit={save} onClose={() => setOpen(false)} />}
+      {form}
       {loginsFor && <PortalLogins biz={loginsFor} onClose={() => setLoginsFor(null)} />}
       {pricesFor && <ShopPricesDialog biz={pricesFor} products={products} onClose={() => setPricesFor(null)} />}
+      {creditFor && <ShopCreditDialog biz={creditFor} onClose={() => setCreditFor(null)} />}
       {statementFor && <StatementDialog biz={statementFor} email={statementFor.email} supplier={mzApp.current?.user?.company || ""} onClose={() => setStatementFor(null)} />}
       {emptiesFor && <EmptiesDialog biz={emptiesFor} returnable={returnable} onClose={() => setEmptiesFor(null)} onChanged={empties.reload} />}
     </>
@@ -187,7 +207,7 @@ function PortalLogins({ biz, onClose }) {
               <Avatar name={c.name} color={biz.color} size={30} />
               <span className="rank-txt"><b>{c.name}</b><small>{c.email}</small></span>
               <Pill kind={c.status === "active" ? "ok" : ""}>{t(c.status === "active" ? "Active" : c.status === "disabled" ? "Disabled" : c.status)}</Pill>
-              <ResetPasswordButton memberId={c.id} name={c.name} />
+              {can(mzApp.current?.user, "adm.users") && <ResetPasswordButton memberId={c.id} name={c.name} />}
             </div>
           ))}
         </div>
@@ -221,7 +241,9 @@ const SORTS = {
   limit:   { label: t("Credit limit"),    fn: (a, b) => (Number(b.limit) || 0) - (Number(a.limit) || 0) },
 };
 
-function BusinessForm({ initial, onSubmit, onClose }) {
+// canDetails: may change the shop's details (adm.users / ord.approve); canCredit: the
+// credit limit and payment terms (fin.credit). The rest shows read-only and isn't sent.
+function BusinessForm({ initial, onSubmit, onClose, canDetails = true, canCredit = true }) {
   const isEdit = !!initial;
   const [name, setName] = React.useState(initial?.name || "");
   const [city, setCity] = React.useState(initial?.city || "");
@@ -233,13 +255,21 @@ function BusinessForm({ initial, onSubmit, onClose }) {
   const [vatNumber, setVatNumber] = React.useState(initial?.vatNumber || "");
   const [kind, setKind] = React.useState(initial?.kind || "business");
   const [tier, setTier] = React.useState(initial?.tier || "Silver");
-  const [limit, setLimit] = React.useState(initial?.limit ?? 5000);
+  // A new shop starts with no credit unless Finance (or the owner) sets it.
+  const [limit, setLimit] = React.useState(initial?.limit ?? (canCredit ? 5000 : 0));
   const [notes, setNotes] = React.useState(initial?.notes || "");
-  const [paymentTerms, setPaymentTerms] = React.useState(initial?.paymentTerms || 30);
-  const ok = name.trim() && city.trim();
+  const [paymentTerms, setPaymentTerms] = React.useState(initial?.terms ?? initial?.paymentTerms ?? 30);
+  const ok = !canDetails || (name.trim() && city.trim());
+  const submit = () => onSubmit({
+    ...(canDetails ? { name, city, contact, email, phone, address, vatId, vatNumber, kind, tier, notes } : {}),
+    ...(canCredit ? { limit, paymentTerms } : {}),
+  });
+  const bare = { border: 0, padding: 0, margin: 0, minWidth: 0 };
 
   return (
     <Modal onClose={onClose} title={isEdit ? t("Edit {name}", { name: initial.name }) : t("Add business")} sub={isEdit ? `${initial.id} · ${t("changes apply immediately")}` : t("A bar, restaurant, hotel or any client you supply.")}>
+      {!canDetails && <div className="hint-box" style={{ marginBottom: 12 }}><Icon name="lock" size={14} /><div style={{ fontSize: 13 }}>{t("You set the credit limit and payment terms. The Owner or General Manager changes the shop's details.")}</div></div>}
+      <fieldset disabled={!canDetails} style={bare}>
       <FormField label={t("Business name *")}><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={t("e.g. Kafe Dardania")} /></FormField>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
         <FormField label={t("City *")}><input value={city} onChange={e => setCity(e.target.value)} placeholder={t("Prishtinë")} /></FormField>
@@ -265,11 +295,12 @@ function BusinessForm({ initial, onSubmit, onClose }) {
           ))}
         </div>
       </FormField>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-        <FormField label={`${t("Credit limit")} · ${eur0(limit)}`}>
+      </fieldset>
+      <fieldset disabled={!canCredit} style={{ ...bare, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+        <FormField label={<>{t("Credit limit")} · {eur0(limit)}{!canCredit && <small className="form-hint"> · {t("Set by Finance")}</small>}</>}>
           <input type="range" min="0" max="50000" step="500" value={limit} onChange={e => setLimit(+e.target.value)} className="range" />
         </FormField>
-        <FormField label={t("Payment terms (days)")}>
+        <FormField label={<>{t("Payment terms (days)")}{!canCredit && <small className="form-hint"> · {t("Set by Finance")}</small>}</>}>
           <select value={paymentTerms} onChange={e => setPaymentTerms(+e.target.value)}>
             <option value={0}>{t("Pay on delivery")}</option>
             <option value={7}>{t("Net 7")}</option>
@@ -279,12 +310,14 @@ function BusinessForm({ initial, onSubmit, onClose }) {
             <option value={90}>{t("Net 90")}</option>
           </select>
         </FormField>
-      </div>
+      </fieldset>
+      <fieldset disabled={!canDetails} style={bare}>
       <FormField label={t("Notes")}><textarea rows={2} value={notes} onChange={e => setNotes(e.target.value)} placeholder={t("Internal notes — delivery instructions, preferences, etc.")} /></FormField>
+      </fieldset>
       <div className="modal-foot">
         <span style={{ marginRight: "auto", fontSize: 12, color: "var(--ink-3)" }}>{ok ? (isEdit ? t("Ready to save") : t("Ready to add")) : t("Name and city are required")}</span>
         <button className="btn" onClick={onClose}>{t("Cancel")}</button>
-        <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({ name, city, contact, email, phone, address, vatId, vatNumber, kind, tier, limit, notes, paymentTerms })}><Icon name="check" size={13} />{isEdit ? t("Save changes") : t("Add business")}</button>
+        <button className="btn-accent btn" disabled={!ok} onClick={submit}><Icon name="check" size={13} />{isEdit ? t("Save changes") : t("Add business")}</button>
       </div>
     </Modal>
   );

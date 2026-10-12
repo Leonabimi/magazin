@@ -26,14 +26,15 @@ const isoWeekday = (date: string) => new Date(date + 'T12:00:00Z').getUTCDay() |
 /** What the app shows: the lines with product names, and the next day it will order for. */
 function shape(r: Row) {
   const lines: Line[] = JSON.parse(r.lines)
-  const names = db.prepare<[string], { id: string; sku: string; name: string; sale_price: number }>('SELECT id, sku, name, sale_price FROM products WHERE id = ?')
+  // Only this workspace's products: a line naming any other id shows as removed.
+  const names = db.prepare<[string, string], { id: string; sku: string; name: string; sale_price: number }>('SELECT id, sku, name, sale_price FROM products WHERE id = ? AND workspace_id = ?')
   const days = parseDays(r.days)
   const next = deliveryDates(deliveryRules(r.workspace_id), new Date(), countryOf(r.workspace_id).timeZone, 14).find((d) => days.includes(isoWeekday(d))) ?? null
   const last = db.prepare<[string], { delivery_date: string; status: string; order_id: string | null }>(
     'SELECT delivery_date, status, order_id FROM standing_order_runs WHERE standing_order_id = ? ORDER BY delivery_date DESC LIMIT 1').get(r.id)
   return {
     id: r.id, business_id: r.business_id, business_name: r.business_name, days, notes: r.notes || '', active: !!r.active,
-    lines: lines.map((l) => { const p = names.get(l.productId); return { productId: l.productId, qty: l.qty, sku: p?.sku ?? null, name: p?.name ?? '(removed product)', price: p?.sale_price ?? 0 } }),
+    lines: lines.map((l) => { const p = names.get(l.productId, r.workspace_id); return { productId: l.productId, qty: l.qty, sku: p?.sku ?? null, name: p?.name ?? '(removed product)', price: p?.sale_price ?? 0 } }),
     next_delivery: r.active ? next : null,
     last_run: last ?? null,
     created_at: r.created_at,
@@ -49,6 +50,13 @@ function cleanLines(raw: unknown): Line[] {
     if (typeof l?.productId === 'string' && qty > 0) merged.set(l.productId, (merged.get(l.productId) || 0) + qty)
   }
   return [...merged].map(([productId, qty]) => ({ productId, qty }))
+}
+
+/** Do all these lines name live products of this workspace? */
+function knownProducts(lines: Line[], workspaceId: string): boolean {
+  const known = db.prepare('SELECT COUNT(*) AS n FROM products WHERE workspace_id = ? AND deleted_at IS NULL AND id IN (' + lines.map(() => '?').join(',') + ')')
+    .get(workspaceId, ...lines.map((l) => l.productId)) as { n: number }
+  return known.n === lines.length
 }
 
 function cleanDays(raw: unknown, workspaceId: string): string {
@@ -82,9 +90,7 @@ export default async function standingRoutes(app: FastifyInstance) {
     if (!biz) throw badRequest('unknown business')
     const lines = cleanLines(b.lines)
     if (!lines.length) throw badRequest('a standing order needs at least one line')
-    const known = db.prepare('SELECT COUNT(*) AS n FROM products WHERE workspace_id = ? AND deleted_at IS NULL AND id IN (' + lines.map(() => '?').join(',') + ')')
-      .get(req.auth.workspaceId, ...lines.map((l) => l.productId)) as { n: number }
-    if (known.n !== lines.length) throw badRequest('unknown product in the lines')
+    if (!knownProducts(lines, req.auth.workspaceId)) throw badRequest('unknown product in the lines')
     const id = uid()
     db.prepare('INSERT INTO standing_orders (id, workspace_id, business_id, days, lines, notes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(id, req.auth.workspaceId, biz.id, cleanDays(b.days, req.auth.workspaceId), JSON.stringify(lines), String(b.notes ?? '').trim().slice(0, 500) || null, req.auth.userId)
@@ -100,6 +106,8 @@ export default async function standingRoutes(app: FastifyInstance) {
     if (b.lines !== undefined) {
       const lines = cleanLines(b.lines)
       if (!lines.length) throw badRequest('a standing order needs at least one line')
+      // Another workspace's product id answers like any id from elsewhere: not found.
+      if (!knownProducts(lines, req.auth.workspaceId)) throw notFound('product not found')
       set.lines = JSON.stringify(lines)
     }
     if (b.active !== undefined) set.active = b.active ? 1 : 0

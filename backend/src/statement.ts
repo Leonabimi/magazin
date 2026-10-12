@@ -3,18 +3,29 @@
 // (−) in date order with the running balance, the closing balance, and what
 // is still unpaid today by how late it is. A cancelled invoice shows with the
 // credit note that cancelled it, so the two net to zero, as in the books.
+//
+// Shop credit (shop-credit.ts): a balance below 0 is what the distributor owes
+// the shop. Credit paid back to it is a debit line (refund, +). Credit used on
+// an invoice is a 'credit' payment, but no money moved and that credit was
+// already counted when it arose (the credit note, the payment above what was
+// due), so it shows as a line for the record (credit_applied, its `amount`)
+// that leaves the balance as it was.
 import { db } from './db.ts'
 import { money } from './util.ts'
 
 export interface StatementLine {
   date: string
-  kind: 'invoice' | 'credit_note' | 'payment'
+  kind: 'invoice' | 'credit_note' | 'payment' | 'credit_applied' | 'refund'
   code: string
-  /** The invoice a credit note or payment belongs to; a payment's method. */
+  /** The invoice a credit note, payment or use of credit belongs to (cash taken
+   *  at the door above what was due: its order); a refund's reference. */
   ref: string | null
+  /** How a payment or refund was paid. */
   method: string | null
   debit: number
   credit: number
+  /** credit_applied: the shop credit used (it moves no balance). */
+  amount?: number
   balance: number
 }
 
@@ -43,15 +54,24 @@ function movements(workspaceId: string, businessId: string): Move[] {
     WHERE c.workspace_id = ? AND c.business_id = ?
   `).all(workspaceId, businessId) as { date: string; code: string; total: number; ref: string }[]
   const pay = db.prepare(`
-    SELECT p.received_on AS date, p.amount, p.method, i.code AS ref FROM payments p LEFT JOIN invoices i ON i.id = p.invoice_id
+    SELECT p.received_on AS date, p.amount, p.method, COALESCE(i.code, o.code) AS ref FROM payments p
+    LEFT JOIN invoices i ON i.id = p.invoice_id LEFT JOIN orders o ON o.id = p.order_id
     WHERE p.workspace_id = ? AND p.business_id = ? ORDER BY p.created_at
   `).all(workspaceId, businessId) as { date: string; amount: number; method: string; ref: string | null }[]
-  // On one day: invoices first, then credit notes, then payments.
-  return [
+  const refunds = db.prepare(`
+    SELECT on_date AS date, -amount AS amount, method, reference FROM shop_credits
+    WHERE workspace_id = ? AND business_id = ? AND kind = 'refund' ORDER BY created_at
+  `).all(workspaceId, businessId) as { date: string; amount: number; method: string | null; reference: string | null }[]
+  // On one day: invoices first, then credit notes, payments, credit used, refunds.
+  const moves: Move[] = [
     ...inv.map((r) => ({ date: r.date, kind: 'invoice' as const, code: r.code, ref: null, method: null, debit: money(r.total), credit: 0, seq: 0 })),
     ...cn.map((r) => ({ date: r.date, kind: 'credit_note' as const, code: r.code, ref: r.ref, method: null, debit: 0, credit: money(r.total), seq: 1 })),
-    ...pay.map((r) => ({ date: r.date, kind: 'payment' as const, code: '', ref: r.ref, method: r.method, debit: 0, credit: money(r.amount), seq: 2 })),
-  ].sort((a, b) => a.date.localeCompare(b.date) || a.seq - b.seq || a.code.localeCompare(b.code))
+    ...pay.map((r) => r.method === 'credit'
+      ? { date: r.date, kind: 'credit_applied' as const, code: '', ref: r.ref, method: r.method, debit: 0, credit: 0, amount: money(r.amount), seq: 3 }
+      : { date: r.date, kind: 'payment' as const, code: '', ref: r.ref, method: r.method, debit: 0, credit: money(r.amount), seq: 2 }),
+    ...refunds.map((r) => ({ date: r.date, kind: 'refund' as const, code: '', ref: r.reference, method: r.method, debit: money(r.amount), credit: 0, seq: 4 })),
+  ]
+  return moves.sort((a, b) => a.date.localeCompare(b.date) || a.seq - b.seq || a.code.localeCompare(b.code))
 }
 
 /** The statement of one shop of this workspace, or null when it isn't one. */

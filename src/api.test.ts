@@ -138,10 +138,49 @@ describe('adapters', () => {
     expect(b).toMatchObject({ contact: 'Besnik', limit: 6000, terms: 15 })
     expect(b.color).toBe(adaptBusiness({ id: 'b1' }).color)
   })
+  test('business: the shop credit we owe it, 0 when the server sends none', () => {
+    expect(adaptBusiness({ id: 'b1', balance: '12.5', credit: '20' })).toMatchObject({ balance: 12.5, credit: 20 })
+    expect(adaptBusiness({ id: 'b1' }).credit).toBe(0)
+  })
+  test('order: what is still due on its invoice, null before invoicing', () => {
+    expect(adaptOrder({ id: 'u', code: 'ORD-2', amount_due: '0', lines: [] }).amountDue).toBe(0)
+    expect(adaptOrder({ id: 'u', code: 'ORD-2', lines: [] }).amountDue).toBeNull()
+  })
+  test('statement: numbers, and the shop credit used on a line', () => {
+    const s = api.adapters.adaptStatement({ opening: '0', closing: '-20', totals: { debit: '10', credit: '30' }, lines: [
+      { kind: 'credit_applied', debit: 0, credit: 0, amount: '15.5', balance: '-20' }, { kind: 'refund', debit: '5', credit: 0, balance: '-15' }] })
+    expect(s).toMatchObject({ opening: 0, closing: -20, totals: { debit: 10, credit: 30 } })
+    expect(s.lines[0]).toMatchObject({ kind: 'credit_applied', amount: 15.5, balance: -20 })
+    expect(s.lines[1]).not.toHaveProperty('amount')
+  })
   test('order: display code vs api id, delivery day, standing order', () => {
     const o = adaptOrder({ id: 'uuid', code: 'ORD-1', business_id: 'b1', business_name: 'Liria', total: '33.3', delivery_date: '2026-10-12', standing_order_id: 's1', lines: [{ sku: 'A', name: 'a', qty: '2', price: '1.5' }] })
     expect(o).toMatchObject({ id: 'ORD-1', apiId: 'uuid', clientId: 'b1', total: 33.3, items: 2, deliveryDate: '2026-10-12', standingOrderId: 's1' })
     expect(o.lines).toEqual([{ sku: 'A', name: 'a', qty: 2, price: 1.5 }])
+  })
+  test('order line: the VAT rate it was sold at (for margins on net prices)', () => {
+    const o = adaptOrder({ id: 'u', code: 'ORD-2', lines: [{ sku: 'A', name: 'a', qty: 1, price: '14.4', vat_rate: 18 }, { sku: 'B', name: 'b', qty: 1, price: '2', vat_rate: 0 }] })
+    expect(o.lines.map((l) => l.vat)).toEqual([18, 0])
+  })
+})
+
+describe('shop credit', () => {
+  test('reads a shop\'s credit and pays it back with the method and reference', async () => {
+    serve({ body: { available: '12.5', movements: [{ id: 'm1', kind: 'return', amount: '12.5' }] } }, { body: { available: 2.5, movements: [] } })
+    const c = await api.shopCredit('b 1')
+    expect(sent(0)).toMatchObject({ method: 'GET' })
+    expect(sent(0).url).toMatch(/\/businesses\/b%201\/credit$/)
+    expect(c).toEqual({ available: 12.5, movements: [{ id: 'm1', kind: 'return', amount: 12.5 }] })
+    const after = await api.refundCredit('b1', { amount: 10, method: 'cash', reference: '', note: 'at the office' })
+    expect(sent(1)).toMatchObject({ method: 'POST', body: { amount: 10, method: 'cash', note: 'at the office' } })
+    expect(sent(1).url).toMatch(/\/businesses\/b1\/credit\/refund$/)
+    expect(sent(1).body).not.toHaveProperty('reference')
+    expect(after.available).toBe(2.5)
+  })
+  test('using credit is a payment with method credit', async () => {
+    serve({ body: { ok: true } })
+    await api.payInvoice('i1', '7.50', 'credit')
+    expect(sent()).toMatchObject({ method: 'POST', body: { amount: 7.5, method: 'credit' } })
   })
 })
 

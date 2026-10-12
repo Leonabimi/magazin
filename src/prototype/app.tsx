@@ -21,7 +21,8 @@ import { claude, current, mzApp, registerCommandPalette, toast } from './runtime
 import { DEMO_ACCOUNTS, DEMO_MODE, DEMO_PASSWORD, cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
 import type { SessionUser } from './session.ts'
 import { modKey } from '../platform.ts'
-import { setCountryFrom } from './country.ts'
+import { setCountryFrom, standardVat } from './country.ts'
+import { grossMargin, marginHealth } from './margin.ts'
 import { monthYear } from './format.ts'
 import { t as tr, tActor, tChannel, tMsg, tn } from '../i18n.ts'
 import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
@@ -518,7 +519,11 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
     const order = orders.find(o => o.id === id);
     if (!order) return;
     if (mzApp.current?.live) {
-      try { await api.cancel(order.apiId, "cancelled by owner"); await mzApp.current.reload(); toast(tr("{code} cancelled", { code: order.id }), { kind: "warn" }); }
+      try {
+        const r = await api.cancel(order.apiId, "cancelled by owner"); await mzApp.current.reload();
+        // What was already paid becomes the shop's credit (backend/src/shop-credit.ts).
+        toast(r?.credited > 0 ? tr("{code} cancelled — {amount} paid goes to the shop's credit", { code: order.id, amount: eur(r.credited) }) : tr("{code} cancelled", { code: order.id }), { kind: "warn" });
+      }
       catch (ex) { toast(tr(ex.message || "Could not cancel the order"), { kind: "danger" }); }
       setOpenOrder(null);
       return;
@@ -639,12 +644,9 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   const rev30 = last30.reduce((s, o) => s + o.total, 0);
   const revPrev = prev30.reduce((s, o) => s + o.total, 0);
   const revenue = live.reduce((s, o) => s + o.total, 0);
-  const missingCost = live.some(o => o.lines.some(l => !products.find(p => p.sku === l.sku)?.cost));
-  const cogs = live.reduce((s, o) => s + o.lines.reduce((a, l) => {
-    const p = products.find(p => p.sku === l.sku);
-    return a + (p?.cost || l.price * 0.6) * l.qty;
-  }, 0), 0);
-  const margin = revenue > 0 ? ((revenue - cogs) / revenue) * 100 : 0;
+  // Costs are entered without VAT, so the margin is on sales without VAT too (margin.ts).
+  const { pct: margin, estimated: missingCost } = grossMargin(live, products, standardVat());
+  const health = marginHealth(margin);
   const byStage = (id) => orders.filter(o => o.stage === id);
   const pendingOrders = byStage("pending");
   const unassigned = orders.filter(o => o.stage === "delivery" && !o.driver);
@@ -658,7 +660,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   const stats = [
     { lbl: tr("Revenue · 30 days"), v: eur0(rev30), sub: d ? tr("{change} vs previous 30 days", { change: d.label }) : tn(last30.length, "1 order", "{n} orders"), route: "analytics", icon: "chart", tone: d && !d.flat && !d.up ? "warn" : "" },
     revenue > 0
-      ? { lbl: missingCost ? tr("Gross margin (est.)") : tr("Gross margin"), v: pct1(margin), sub: missingCost ? tr("some products have no cost price") : margin > 30 ? tr("healthy") : tr("review pricing"), route: "analytics", icon: "chart", tone: margin < 20 ? "warn" : "" }
+      ? { lbl: missingCost ? tr("Gross margin (est.)") : tr("Gross margin"), v: pct1(margin), sub: missingCost ? tr("some products have no cost price") : health === "healthy" ? tr("healthy") : tr("review pricing"), route: "analytics", icon: "chart", tone: health === "low" ? "warn" : "" }
       : { lbl: tr("Gross margin"), v: "—", sub: tr("shows after the first order"), route: "analytics", icon: "chart", tone: "" },
     { lbl: tr("Awaiting approval"), v: int(pendingOrders.length), sub: pendingOrders.length ? tr("{amount} waiting", { amount: eur0(pendingOrders.reduce((s, o) => s + o.total, 0)) }) : tr("nothing waiting"), route: "orders", icon: "cart", tone: pendingOrders.length ? "warn" : "" },
     { lbl: tr("Receivables"), v: eur0(openAR), sub: overdueInv.length ? tr("{amount} overdue", { amount: eur0(overdueAmt) }) : tr("nothing overdue"), route: "invoices", icon: "invoice", tone: overdueInv.length ? "bad" : "" },

@@ -8,6 +8,7 @@ import { Icon } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
 import { eur, eur0, int, matches, num1, pct1 } from '../format.ts'
 import { standardVat, vatChoices } from '../country.ts'
+import { netOfVat, unitMargin } from '../margin.ts'
 import { ExportProductsButton, ImportProductsModal } from './product-import.tsx'
 import { ReceiveStockDialog } from './scanner.tsx'
 import { decimalComma, t, tn } from '../../i18n.ts'
@@ -318,8 +319,9 @@ function ProductForm({ initial, onSubmit, onClose }) {
     ...(initial || {}),
   }));
   const set = (k, v) => setF(s => ({ ...s, [k]: v }));
-  const margin = +f.price && +f.cost ? (((+f.price - +f.cost) / +f.price) * 100) : 0;
-  const priceIncVat = +f.price ? (+f.price * (1 + (+f.vat / 100))) : 0;
+  // The sale price includes VAT and the cost doesn't: the margin compares them without VAT (margin.ts).
+  const margin = unitMargin(+f.price, +f.cost, +f.vat);
+  const priceExVat = +f.price ? netOfVat(+f.price, +f.vat) : 0;
 
   const ok = f.name.trim() && +f.price > 0 && f.cat;
 
@@ -333,8 +335,8 @@ function ProductForm({ initial, onSubmit, onClose }) {
           </div>
           <FormField label={t("Image URL")}><input value={f.image} onChange={e => set("image", e.target.value)} placeholder={t("https://…")} /></FormField>
           <div className="pf-prev">
-            <div className="pf-prev-row"><span>{t("Margin")}</span><b className="mono">{margin ? pct1(margin) : "—"}</b></div>
-            <div className="pf-prev-row"><span>{t("Price inc. VAT")}</span><b className="mono">{priceIncVat ? eur(priceIncVat) : "—"}</b></div>
+            <div className="pf-prev-row"><span>{t("Margin")}</span><b className="mono">{margin != null ? pct1(margin) : "—"}</b></div>
+            <div className="pf-prev-row"><span>{t("Price excl. VAT")}</span><b className="mono">{priceExVat ? eur(priceExVat) : "—"}</b></div>
             <div className="pf-prev-row"><span>{t("Case price")}</span><b className="mono">{(+f.price && +f.unitsPerCase) ? eur(+f.price * +f.unitsPerCase) : "—"}</b></div>
             <div className="pf-prev-row"><span>{t("Stock value")}</span><b className="mono">{(+f.cost && +f.stock) ? eur0(+f.cost * +f.stock) : "—"}</b></div>
           </div>
@@ -381,8 +383,8 @@ function ProductForm({ initial, onSubmit, onClose }) {
           <div className="pf-sec">
             <div className="pf-sec-hd">{t("Pricing")}</div>
             <div className="pf-row-3">
-              <FormField label={t("Cost price (€)")}><DecimalInput value={f.cost} onChange={v => set("cost", v)} placeholder={dec("11.20")} /></FormField>
-              <FormField label={t("Sale price (€) *")}><DecimalInput value={f.price} onChange={v => set("price", v)} placeholder={dec("18.40")} /></FormField>
+              <FormField label={t("Cost price excl. VAT (€)")}><DecimalInput value={f.cost} onChange={v => set("cost", v)} placeholder={dec("11.20")} /></FormField>
+              <FormField label={t("Sale price incl. VAT (€) *")}><DecimalInput value={f.price} onChange={v => set("price", v)} placeholder={dec("18.40")} /></FormField>
               <FormField label={t("VAT rate")}>
                 <select value={f.vat} onChange={e => set("vat", +e.target.value)}>
                   {vatChoices(initial?.vat).map(v => <option key={v.v} value={v.v}>{v.label}</option>)}

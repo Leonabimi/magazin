@@ -20,6 +20,7 @@ import type { Promotion, ShopPriceRow } from '../../api.ts'
 import { lazyScreen } from '../lazy.ts'
 import { EmptiesList } from './empties.tsx'
 import { StatementDialog } from './statement.tsx'
+import { ShopCreditPanel } from './shop-credit.tsx'
 import { useEmpties } from '../empties.ts'
 
 const NewOrderModal = lazyScreen(() => import('./new-order.tsx'), 'NewOrderModal')
@@ -497,6 +498,7 @@ function ClientAccountView({ biz, orders, user, onChangePassword, onDeleteAccoun
           <div><div className="lbl">{t("Avg basket")}</div><div className="val mono">{eur0(orders.length ? orders.reduce((s,o)=>s+o.total,0)/orders.length : 0)}</div></div>
         </div></div>
         {balances.length > 0 && <div className="od-section"><h3>{t("Empties to give back")}</h3><EmptiesList balances={balances} /></div>}
+        {user?.live && <ShopCreditPanel businessId={biz.id} />}
       </div>
       {stmtOpen && <StatementDialog biz={biz} supplier={user?.company || ""} onClose={() => setStmtOpen(false)} />}
     </>

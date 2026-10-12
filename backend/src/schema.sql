@@ -499,3 +499,40 @@ CREATE TABLE IF NOT EXISTS cash_handovers (
   confirmed_at   TEXT,
   UNIQUE (workspace_id, driver_user_id, day)
 );
+
+-- Shop credit (shop-credit.ts): money the distributor owes a shop. One row per
+-- movement, never changed or removed (the triggers below refuse it; deleting
+-- the whole workspace removes them with it). A positive amount is credit the
+-- shop gains: goods it gave back after it had paid (return), a paid invoice
+-- cancelled (cancel), cash taken at the door above what was due (overpaid,
+-- with that cash payment). A negative amount is credit used on an invoice
+-- (applied, with its 'credit' payment) or paid back (refund, cash or transfer).
+-- A shop's available credit is the sum, and it never goes below 0.
+CREATE TABLE IF NOT EXISTS shop_credits (
+  id             TEXT PRIMARY KEY,
+  workspace_id   TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  business_id    TEXT NOT NULL REFERENCES businesses(id),
+  amount         REAL NOT NULL,
+  kind           TEXT NOT NULL CHECK (kind IN ('return','cancel','overpaid','applied','refund')),
+  invoice_id     TEXT REFERENCES invoices(id),
+  credit_note_id TEXT REFERENCES credit_notes(id),
+  payment_id     TEXT REFERENCES payments(id),
+  method         TEXT CHECK (method IN ('cash','transfer')),   -- how a refund was paid
+  reference      TEXT,
+  note           TEXT,
+  on_date        TEXT NOT NULL,             -- the workspace's own day, like payments.received_on
+  created_by     TEXT REFERENCES users(id),
+  created_at     TEXT NOT NULL DEFAULT (datetime('now')),
+  CHECK ((kind IN ('return','cancel','overpaid') AND amount > 0) OR (kind IN ('applied','refund') AND amount < 0))
+);
+CREATE INDEX IF NOT EXISTS idx_shop_credits_biz ON shop_credits (workspace_id, business_id);
+CREATE TRIGGER IF NOT EXISTS shop_credits_no_update BEFORE UPDATE ON shop_credits
+  BEGIN SELECT RAISE(ABORT, 'shop credit is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS shop_credits_no_delete BEFORE DELETE ON shop_credits
+  WHEN (SELECT COUNT(*) FROM workspaces WHERE id = OLD.workspace_id) > 0
+  BEGIN SELECT RAISE(ABORT, 'shop credit is append-only'); END;
+
+-- An order has one invoice: the delivery, a cancel and the order list find it
+-- by order; an invoice's payments are read for its page and the shop credit used.
+CREATE INDEX IF NOT EXISTS idx_inv_order ON invoices (order_id);
+CREATE INDEX IF NOT EXISTS idx_pay_invoice ON payments (invoice_id);

@@ -21,12 +21,16 @@ import { issueCreditNote, issueInvoice } from '../fiscal-docs.ts'
 import { flushReceipts, issueReceipt } from '../fiscal-receipts.ts'
 import { emptiesAtDelivery } from '../empties.ts'
 import { recordReturns } from '../returns.ts'
+import { creditOverpaid } from '../shop-credit.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
 
 // ── Build the wire shape the frontend's adaptOrder() expects ────────────
+// amount_due: what is still to pay on the order's invoice (null before invoicing),
+// so the driver sees what to collect at the door.
 const ORDER_SELECT = `
-  SELECT o.*, b.name AS business_name, b.city, b.color, b.tier, u.name AS driver_name
+  SELECT o.*, b.name AS business_name, b.city, b.color, b.tier, u.name AS driver_name,
+    (SELECT MAX(0, i.total - i.amount_paid - i.amount_credited) FROM invoices i WHERE i.order_id = o.id AND i.status != 'void' LIMIT 1) AS amount_due
   FROM orders o
   JOIN businesses b ON b.id = o.business_id
   LEFT JOIN users u ON u.id = o.driver_user_id`
@@ -51,6 +55,7 @@ function shapeOrder(o: Row, rawLines: Row[]) {
     subtotal: o.subtotal,
     vat_total: o.vat_total,
     total: o.total,
+    amount_due: o.amount_due == null ? null : money(o.amount_due),
     item_count: lines.reduce((s, l) => s + l.qty, 0),
     placed_at: iso(o.placed_at),
     delivery_date: o.delivery_date || null,
@@ -483,6 +488,8 @@ export default async function orderRoutes(app: FastifyInstance) {
     const deliveredAt = Number.isFinite(at) && at <= Date.now() + 60_000 && Date.now() - at < 3 * 86400_000
       ? new Date(at).toISOString().replace('T', ' ').slice(0, 19)
       : null
+    const cash = money(Number(body.cashCollected) || 0)
+    if (!Number.isFinite(cash)) throw badRequest('cashCollected must be an amount')
     tx(() => {
       const driver = o.driver_user_id || req.auth.userId
       db.prepare("UPDATE orders SET stage = 'delivered', driver_user_id = ?, delivered_at = COALESCE(?, datetime('now')) WHERE id = ?")
@@ -498,14 +505,17 @@ export default async function orderRoutes(app: FastifyInstance) {
       // Goods the shop gave back are credited first (returns.ts), so the cash
       // below is paid against what the shop actually kept.
       recordReturns(req.auth, o, body.returns)
-      // Cash the driver collected at the door is paid against this order's invoice.
-      const cash = money(Number(body.cashCollected) || 0)
+      // Cash the driver collected at the door pays this order's invoice, up to
+      // what is still due; anything above that is the shop's credit (shop-credit.ts),
+      // kept as a cash payment of this delivery so the driver's count includes it.
       if (cash > 0) {
         const inv = db.prepare("SELECT * FROM invoices WHERE order_id = ? AND status NOT IN ('void', 'paid')").get(o.id)
         const due = inv ? money(inv.total - inv.amount_paid - inv.amount_credited) : 0
         // On the day it was taken (an offline delivery syncs later), for the driver's cash count (cash.ts).
         const on = localToday(deliveredAt ? new Date(`${deliveredAt.replace(' ', 'T')}Z`) : new Date(), countryOf(req.auth.workspaceId).timeZone)
-        if (inv && due > 0) applyPayment(req.auth, inv, Math.min(cash, due), 'cash', `${o.code} · delivery`, { orderId: o.id, on })
+        const paid = inv && due > 0 ? Math.min(cash, due) : 0
+        if (inv && paid > 0) applyPayment(req.auth, inv, paid, 'cash', `${o.code} · delivery`, { orderId: o.id, on })
+        if (cash - paid > 0.004) creditOverpaid(req.auth, o, money(cash - paid), on)
       }
       orderEvent(o.id, req.auth, {
         kind: 'delivered', fromStage: 'delivery', toStage: 'delivered',
@@ -536,14 +546,14 @@ export default async function orderRoutes(app: FastifyInstance) {
     }
     const reason = String(req.body?.reason ?? '').trim().slice(0, 200) || 'cancelled'
     // An issued invoice is cancelled by a credit note, never deleted (fiscal-docs.ts).
-    // Money already received (in part or in full) has to be refunded first.
+    // What was already paid on it becomes the shop's credit (`credited`, shop-credit.ts).
     const inv = db.prepare("SELECT * FROM invoices WHERE order_id = ? AND status != 'void'").get(o.id)
-    if (inv && inv.amount_paid > 0) throw unprocessable('INVOICE_HAS_PAYMENTS', 'this order has payments — refund them before cancelling it')
-    tx(() => {
-      if (inv) issueCreditNote(req.auth, inv, `order ${o.code} cancelled: ${reason}`)
+    const credited = tx(() => {
+      const cn = inv ? issueCreditNote(req.auth, inv, `order ${o.code} cancelled: ${reason}`) : null
       cancelInWarehouse(req.auth, o, reason)
+      return cn?.toCredit ?? 0
     })
-    return { order: buildOrder(o.id) }
+    return { order: buildOrder(o.id), credited }
   })
 }
 

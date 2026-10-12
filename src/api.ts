@@ -122,13 +122,26 @@ export interface CashDay {
   confirmedAt: string | null; confirmedBy: string | null; late: number
 }
 export interface CashPayment { id: string; order_code: string | null; business_name: string; amount: number; at: string }
-/** A shop's account statement, kartela (backend/src/statement.ts). */
-export interface StatementLine { date: string; kind: 'invoice' | 'credit_note' | 'payment'; code: string; ref: string | null; method: string | null; debit: number; credit: number; balance: number }
+/** A shop's account statement, kartela (backend/src/statement.ts). A balance below 0 is what the
+ *  distributor owes the shop. `credit_applied`: shop credit used on an invoice (`amount`; it moves no
+ *  balance, no money changed hands); `refund`: shop credit paid back (a debit). */
+export interface StatementLine {
+  date: string; kind: 'invoice' | 'credit_note' | 'payment' | 'credit_applied' | 'refund'; code: string; ref: string | null; method: string | null
+  debit: number; credit: number; amount?: number; balance: number
+}
 export interface Statement {
   business: { id: string; name: string; address: string | null; city: string | null; nui: string | null; paymentTermsDays: number }
   from: string; to: string; opening: number; lines: StatementLine[]; closing: number; totals: { debit: number; credit: number }
   aging: { notDue: number; d1_30: number; d31_60: number; d61_90: number; d90: number }; asOf: string
 }
+/** Money the distributor owes a shop (backend/src/shop-credit.ts): + gained, − used or paid back. */
+export interface ShopCreditMovement {
+  id: string; kind: 'return' | 'cancel' | 'overpaid' | 'applied' | 'refund'; amount: number; on: string; at: string
+  invoice_code: string | null; credit_note_code: string | null; order_code: string | null; method: string | null; reference: string | null
+  /** Staff only. */
+  note?: string | null; by_name?: string | null
+}
+export interface ShopCredit { available: number; movements: ShopCreditMovement[] }
 /** A fiscal receipt as issued (backend/src/fiscal-receipts.ts → Receipt). */
 export interface FiscalReceipt {
   id: string; code: string; number: number; daily_no: number; kind: 'regular' | 'cancellation'; order_id: string | null
@@ -338,7 +351,14 @@ const api = {
   /** Every driver's cash on a day (YYYY-MM-DD) or in a month (YYYY-MM). */
   async driverCash(q: { day?: string; month?: string }): Promise<CashDay[]> { return (await this.get(`/cash/drivers?${q.month ? `month=${q.month}` : `day=${q.day || ''}`}`)).days },
   async confirmCash(driverId: string, day: string, counted: number, note?: string): Promise<CashDay> { return (await this.post('/cash/drivers/confirm', { driverId, day, counted, note: note || undefined })).day },
-  async statement(businessId: string, from: string, to: string): Promise<Statement> { return (await this.get(`/businesses/${encodeURIComponent(businessId)}/statement?from=${from}&to=${to}`)).statement },
+  async statement(businessId: string, from: string, to: string): Promise<Statement> { return adaptStatement((await this.get(`/businesses/${encodeURIComponent(businessId)}/statement?from=${from}&to=${to}`)).statement) },
+  // ── Shop credit (money we owe a shop) ──
+  /** What the shop can use or be paid back, and its history (Finance, or the shop's own login). */
+  async shopCredit(businessId: string): Promise<ShopCredit> { return adaptCredit(await this.get(`/businesses/${encodeURIComponent(businessId)}/credit`)) },
+  /** Pay the shop's credit back to it (fin.payment). Using it on an invoice is payInvoice(…, 'credit'). */
+  async refundCredit(businessId: string, r: { amount: number; method: 'cash' | 'transfer'; reference?: string; note?: string }): Promise<ShopCredit> {
+    return adaptCredit(await this.post(`/businesses/${encodeURIComponent(businessId)}/credit/refund`, { amount: r.amount, method: r.method, reference: r.reference || undefined, note: r.note || undefined }))
+  },
   // ── Prices per shop ──
   /** Staff: one shop's (or every shop's) prices; a shop: its own. */
   async shopPrices(businessId?: string): Promise<ShopPriceRow[]> { return (await this.get(`/shop-prices${businessId ? `?businessId=${encodeURIComponent(businessId)}` : ''}`)).shopPrices },
@@ -379,7 +399,8 @@ const api = {
   async countEmpties(businessId: string, productId: string, count: number, note?: string): Promise<EmptiesBalance[]> {
     return (await this.post('/empties/adjust', { businessId, productId, count, note: note || undefined })).balances
   },
-  cancel(id: string, reason?: string) { return this.post(`/orders/${id}/cancel`, { reason: reason || 'cancelled' }) },
+  /** `credited`: what had been paid, now the shop's credit. */
+  cancel(id: string, reason?: string): Promise<{ order: Json; credited?: number }> { return this.post(`/orders/${id}/cancel`, { reason: reason || 'cancelled' }) },
   assignDriver(id: string, driverUserId: string) { return this.post(`/orders/${id}/assign-driver`, { driverUserId }) },
 
   // Advance one stage based on current stage. Returns the API response.
@@ -521,6 +542,7 @@ const api = {
   removeMember(id: string) { return this.del(`/team/${id}`) },
 
   // ── Finance writes ──
+  /** method 'credit' pays from the shop's credit (it must have that much: NOT_ENOUGH_CREDIT). */
   payInvoice(id: string, amount: number | string, method?: string, reference?: string) {
     return this.post(`/invoices/${id}/payments`, {
       amount: Number(amount), method: method || 'transfer',
@@ -528,7 +550,7 @@ const api = {
     })
   },
 
-  adapters: { adaptProduct, adaptBusiness, adaptOrder },
+  adapters: { adaptProduct, adaptBusiness, adaptOrder, adaptStatement, adaptCredit },
 }
 
 /** Whole positive counts only; undefined when there are none (keeps the request as it was). */
@@ -575,8 +597,12 @@ function adaptBusiness(r: Json) {
     tier: r.tier, contact: r.contactName || r.contact_name || '',
     address: r.address || '', vatId: r.vat_id || '', vatNumber: r.vat_number || '', kind: (r.kind || 'business') as 'business' | 'consumer', terms: Number(r.paymentTermsDays ?? r.payment_terms_days ?? 30),
     email: r.email || '', phone: r.phone || '',
+    /** The supplier's internal notes (staff only; a shop's own login never gets them). */
+    notes: r.notes || '',
     limit: Number(r.creditLimit ?? r.credit_limit ?? 0),
     balance: Number(r.balance ?? 0),
+    /** Shop credit: what we owe it (backend/src/shop-credit.ts); balance is what it owes. */
+    credit: Number(r.credit ?? 0) || 0,
     color: r.color || colorFor(r.id),
   }
 }
@@ -584,6 +610,7 @@ function adaptBusiness(r: Json) {
 function adaptOrder(r: Json) {
   const lines: OrderLine[] = (r.lines || []).map((l: Json) => ({
     sku: l.sku, name: l.name, qty: Number(l.qty), price: Number(l.price),
+    ...(l.vat_rate != null && l.vat_rate !== '' ? { vat: Number(l.vat_rate) } : {}),
     ...(Number(l.discount_pct) > 0 ? { listPrice: Number(l.list_price), discountPct: Number(l.discount_pct) } : {}),
   }))
   return {
@@ -592,6 +619,8 @@ function adaptOrder(r: Json) {
     clientId: r.business_id,
     client: { id: r.business_id, name: r.business_name, city: r.city, tier: r.tier || '', color: r.color || colorFor(r.business_id) },
     total: Number(r.total),
+    /** Still to pay on its invoice (null before invoicing): what the driver collects. */
+    amountDue: r.amount_due == null ? null : Number(r.amount_due),
     items: Number(r.item_count) || lines.reduce((s, l) => s + l.qty, 0),
     placed: fmtTime(r.placed_at),
     placedAt: r.placed_at || null,
@@ -610,11 +639,23 @@ function adaptOrder(r: Json) {
   }
 }
 
+const num = (v: unknown) => Number(v) || 0
+function adaptStatement(s: Json): Statement {
+  return {
+    ...s, opening: num(s.opening), closing: num(s.closing),
+    totals: { debit: num(s.totals?.debit), credit: num(s.totals?.credit) },
+    lines: (s.lines || []).map((l: Json) => ({ ...l, debit: num(l.debit), credit: num(l.credit), balance: num(l.balance), ...(l.amount != null ? { amount: num(l.amount) } : {}) })),
+  }
+}
+function adaptCredit(c: Json): ShopCredit {
+  return { available: Math.max(0, num(c?.available)), movements: (c?.movements || []).map((m: Json) => ({ ...m, amount: num(m.amount) })) }
+}
+
 /** Frontend domain shapes — exactly what the adapters produce. */
 export type Product = ReturnType<typeof adaptProduct>
 export type Business = ReturnType<typeof adaptBusiness>
-/** price is what the shop pays per unit; listPrice + discountPct only when a promotion applied. */
-export interface OrderLine { sku: string; name: string; qty: number; price: number; listPrice?: number; discountPct?: number }
+/** price is what the shop pays per unit, VAT included; vat is the rate it was sold at (%); listPrice + discountPct only when a promotion applied. */
+export interface OrderLine { sku: string; name: string; qty: number; price: number; vat?: number; listPrice?: number; discountPct?: number }
 export type Order = ReturnType<typeof adaptOrder>
 export type Stage = 'pending' | 'approved' | 'picking' | 'delivery' | 'delivered' | 'cancelled'
 

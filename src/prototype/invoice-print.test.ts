@@ -2,7 +2,7 @@
 // Kosovo's VAT law (Law No. 05/L-037, Art. 45) requires; the account statement
 // (kartela) prints and exports every line with its balance.
 import { describe, expect, test } from 'vitest'
-import { creditNoteHtml, invoiceHtml, statementCsv, statementHtml, statementText } from './invoice-print.ts'
+import { balanceText, closingText, creditNoteHtml, invoiceHtml, statementCsv, statementHtml, statementText } from './invoice-print.ts'
 import type { Statement } from '../api.ts'
 
 const seller = { name: 'Dardania Pije sh.p.k.', vat_id: '811234567', vat_number: '330123456', address: 'Rr. Lidhja e Prizrenit 12, Prishtinë', iban: 'XK051212012345678906', invoice_note: 'Regjistruar në ARBK' }
@@ -48,6 +48,12 @@ describe('tax invoice', () => {
   })
 })
 
+test('the payments on a printed invoice name their method; shop credit is not called money', () => {
+  const html = invoiceHtml({ invoice: { ...invoice, amount_paid: 30, balance: 100 }, lines, payments: [{ received_on: '2026-10-09', method: 'credit', amount: 20 }, { received_on: '2026-10-09', method: 'transfer', reference: 'B-1', amount: 10 }], supplier: seller, customer })
+  expect(html).toContain('Shop credit')
+  expect(html).toContain('Bank transfer · B-1')
+})
+
 describe('credit note', () => {
   test('its own number, the invoice it cancels, the reason, negative amounts', () => {
     const html = creditNoteHtml({
@@ -78,6 +84,18 @@ describe('account statement (kartela)', () => {
     const html = statementHtml(st, 'Dardania Pije sh.p.k.')
     for (const x of ['Dardania Pije sh.p.k.', 'Market Liria', 'NUI 810000100', 'Account statement', 'INV-2026-00041', 'CN-2026-00003',
       'Opening balance', 'Closing balance', 'Not yet due', '1–30 days']) expect(html).toContain(x)
+  })
+  test('shop credit: used on an invoice, paid back, and a balance below zero said in words', () => {
+    const inCredit: Statement = { ...st, closing: -20, lines: [
+      { date: '2026-10-01', kind: 'credit_applied', code: '', ref: 'INV-2026-00050', method: 'credit', debit: 0, credit: 0, amount: 30, balance: -25 },
+      { date: '2026-10-02', kind: 'refund', code: '', ref: 'R-1', method: 'cash', debit: 5, credit: 0, balance: -20 },
+      { date: '2026-10-03', kind: 'payment', code: '', ref: 'ORD-30160', method: 'cash', debit: 0, credit: 0.5, balance: -20.5 }] }
+    expect(inCredit.lines.map(statementText)).toEqual(['Paid from shop credit · INV-2026-00050 · €30.00', 'Shop credit paid back · Cash · R-1', 'Payment · Cash · ORD-30160'])
+    expect([balanceText(12), balanceText(-20), closingText(-20), closingText(0)]).toEqual(['€12.00', '€20.00 in credit', 'In credit: €20.00', '€0.00'])
+    const html = statementHtml(inCredit, 'Dardania Pije sh.p.k.')
+    expect(html).toContain('In credit: €20.00')
+    expect(html).toContain('Dardania Pije sh.p.k. owes Market Liria €20.00')
+    expect(statementCsv(inCredit).at(-1)?.[2]).toBe('Closing balance · In credit: €20.00')
   })
   test('the CSV starts with the opening balance and ends with the closing one', () => {
     const rows = statementCsv(st)

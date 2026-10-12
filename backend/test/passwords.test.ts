@@ -6,7 +6,7 @@ import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import bcrypt from 'bcryptjs'
 import type { FastifyInstance } from 'fastify'
 import { buildApp } from '../src/app.ts'
-import { hashPassword, verifyPassword, needsRehash } from '../src/auth.ts'
+import { hashPassword, verifyPassword, verifyLoginPassword, needsRehash } from '../src/auth.ts'
 import { db } from '../src/db.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
@@ -38,6 +38,38 @@ describe('password hashing', () => {
     expect(verifyPassword('x', '')).toBe(false)
     expect(verifyPassword('x', null)).toBe(false)
     expect(verifyPassword('x', '$argon2id$v=19$bogus')).toBe(false)
+  })
+})
+
+describe('signing in with an email nobody has', () => {
+  let app: FastifyInstance
+  beforeAll(async () => { reseed(); app = await buildApp({ logger: false }) })
+  afterAll(async () => { await app?.close(); reseed() })
+
+  test('the login check still runs one hash, and is false', () => {
+    const real = hashPassword('pw-123456')
+    expect(verifyLoginPassword('pw-123456', real)).toBe(true)
+    expect(verifyLoginPassword('pw-123457', real)).toBe(false)
+    for (const missing of [undefined, null, '', '!']) expect(verifyLoginPassword('pw-123456', missing)).toBe(false)
+  })
+
+  test('answers exactly like a wrong password, after as long', async () => {
+    const attempt = async (email: string) => {
+      const t0 = performance.now()
+      const res = await app.inject({ method: 'POST', url: '/auth/login', payload: { email, password: 'not-the-password' } })
+      return { ms: performance.now() - t0, status: res.statusCode, body: res.json() }
+    }
+    const known: number[] = [], unknown: number[] = []
+    for (let i = 0; i < 5; i++) {   // interleaved, so a busy moment hits both
+      const k = await attempt('marta@leon.es')
+      const u = await attempt(`nobody-${i}@leon.es`)
+      expect(u.status).toBe(401)
+      expect(u.body).toEqual(k.body)
+      known.push(k.ms); unknown.push(u.ms)
+    }
+    const median = (xs: number[]) => [...xs].sort((x, y) => x - y)[2]
+    // Without the dummy hash an unknown email answered about a hundred times faster.
+    expect(median(unknown)).toBeGreaterThan(median(known) * 0.3)
   })
 })
 
