@@ -26,7 +26,7 @@ with offset/limit). The same goes for `docs/APP-GUIDE.md`.
 ## Lookups (`scripts/mz.mjs`, no install needed)
 
 ```sh
-node scripts/mz.mjs routes [text]      # METHOD path guard file:line, e.g. routes /cash
+node scripts/mz.mjs routes [text]      # METHOD path guard shop file:line; "shop" = a shop login passes the guard
 node scripts/mz.mjs api [text]         # client methods in src/api.ts with their path
 node scripts/mz.mjs tables             # every table + line
 node scripts/mz.mjs table orders       # its CREATE TABLE + addColumn lines in db.ts

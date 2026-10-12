@@ -2,7 +2,7 @@
 // whole files (i18n-sq.ts is ~100 KB, app.tsx ~57 KB, api.ts ~40 KB).
 // No dependencies; prints file:line so you can Read just that range.
 //
-//   node scripts/mz.mjs routes [text]        every endpoint: METHOD path  guard  file:line
+//   node scripts/mz.mjs routes [text]        every endpoint: METHOD path  guard  shop  file:line ("shop" = a shop login passes the guard)
 //   node scripts/mz.mjs api [text]           client methods in src/api.ts
 //   node scripts/mz.mjs table <name>         CREATE TABLE block + later addColumn(...) lines
 //   node scripts/mz.mjs tables               every table with its line in schema.sql
@@ -31,6 +31,8 @@ const has = (s, q) => !q || s.toLowerCase().includes(q.toLowerCase())
 const [cmd, ...args] = process.argv.slice(2)
 const arg = args.join(' ')
 
+const SHOP_PERMS = new Set((read('backend/src/permissions.ts').match(/^ {2}client:\s*\[([^\]]*)\]/m)?.[1] ?? '').match(/[\w.]+/g) ?? [])
+
 function routes(q) {
   const out = []
   for (const f of walk('backend/src/routes', (p) => p.endsWith('.ts'))) {
@@ -41,7 +43,12 @@ function routes(q) {
       if (!m) return
       const g = m[3].match(/preHandler:\s*(\w+(?:\('[^)]*'\))?)/) || m[3].match(/^(\w+)\s*,/)
       const guard = !g || g[1] === 'async' ? '(none)' : named[g[1]] ? `${g[1]}=${named[g[1]]}` : g[1]
-      const row = `${m[1].toUpperCase().padEnd(6)} ${m[2].padEnd(40)} ${guard.padEnd(32)} ${f}:${i + 1}`
+      // shop: a shop login gets through the guard, so the handler must pin it to its business
+      const perms = (named[g?.[1]] || guard).match(/'[\w.]+'/g)?.map((x) => x.slice(1, -1)) || []
+      const resolved = named[g?.[1]] || guard
+      const shop = resolved === 'requireAuth' || perms.some((x) => SHOP_PERMS.has(x)) ? 'shop'
+        : /^(requirePerm|requireStaff)/.test(resolved) || guard === '(none)' ? '' : 'shop?'   // a custom guard: read it
+      const row = `${m[1].toUpperCase().padEnd(6)} ${m[2].padEnd(40)} ${guard.padEnd(32)} ${shop.padEnd(5)} ${f}:${i + 1}`
       if (has(row, q)) out.push(row)
     })
   }

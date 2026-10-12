@@ -40,8 +40,17 @@ app.post<{ Params: IdParams; Body: JsonBody }>('/things/:id/do', { preHandler: r
 - Add the endpoint to the comment block at the top of the route file.
 - New route file → register it in `backend/src/app.ts` (`await app.register(...)`, ~line 170).
 - Guard: `requirePerm('<id>')` (`node scripts/mz.mjs perm` lists ids and roles), or `requireStaff` / `requireAuth`.
-- Shop logins: `req.auth.memberType === 'client_user'` → also filter `business_id = req.auth.businessId`.
-  Shops never get `cost_price`, `supplier` or the supplier's notes.
+  `requirePerm('a', 'b')` passes with **any one** of them, not all; the Owner passes every check.
+- **A permission guard does not keep shops out.** Shop logins hold `inv.view`, `ord.view`,
+  `ord.create`, so most staff GETs let them through (`mz.mjs routes` marks these `shop`).
+  In the handler either refuse them (`if (req.auth.memberType === 'client_user') throw notFound()`)
+  or pin them: `business_id = req.auth.businessId`. By id, do it in a `load(req)` helper that
+  404s another workspace's **and** another shop's row, like `loadOrder` (`routes/orders.ts`)
+  or `load` (`routes/standing.ts`).
+- Shops never get `cost_price`, `supplier` or the supplier's notes: shape rows with the
+  existing `outProduct(row, forShop)` (`routes/products.ts`), `outInvoice`, `outMember`.
+- Soft-deleted tables: `products`, `businesses`, `purchase_invoices` → add `deleted_at IS NULL`.
+- A fixed path next to `/:id` (`/products/low-stock`) is fine: Fastify matches static segments first.
 - Dates: "today" is the workspace's day: `localToday(new Date(), countryOf(wsId).timeZone)` (`delivery.ts`, `countries.ts`), never `new Date()` UTC.
 - Money: `money(n)` to round; prices are VAT-inclusive.
 
@@ -81,7 +90,11 @@ shop `orders@barcremat.com` (portal `client`; staff use portal `staff`).
 
 Each new endpoint gets: the happy path; the stock/money effect read back
 (from `db` or a GET); a refused role (403); another shop/workspace (404 —
-see `tenancy.test.ts` for a second workspace).
+see `tenancy.test.ts` for a second workspace). When `mz.mjs routes` marks it
+`shop`, also test a shop login (404 or only its own rows).
+
+Set up state directly when the API has no way to (`db.prepare('UPDATE products SET par_level = ? …')`),
+then assert through the API. A new file of ~40 lines with two tests runs in about 3 s.
 
 Run just that file: `cd backend && npx vitest run test/<area>.test.ts` (Node ≥ 24).
 

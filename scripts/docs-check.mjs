@@ -6,10 +6,13 @@
 //   4. an agent skill (.claude/skills/<name>/SKILL.md) lacks its name/description,
 //      isn't listed in CLAUDE.md, or names a repo path, `scripts/mz.mjs`
 //      command or npm script that doesn't exist — so skills can't go stale
+//   5. scripts/mz.mjs stops finding what the skills rely on (routes, client
+//      methods, tables, grants, definitions) — e.g. after a change in how routes are written
 //
 //   node scripts/docs-check.mjs        (CI runs it)
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -77,9 +80,24 @@ for (const name of skills) {
   for (const [, sc] of text.matchAll(/npm run ([\w:-]+)/g)) if (!npmScripts.has(sc)) problems.push(`${rel(file)}: no npm script "${sc}" in package.json, backend/ or e2e/`)
 }
 
+// 5: the lookups agents use instead of reading whole files
+const mz = (...a) => { try { return execFileSync(process.execPath, [join(ROOT, 'scripts/mz.mjs'), ...a], { encoding: 'utf8' }) } catch (e) { return String(e.stdout || '') } }
+const lineCount = (out) => out.split('\n').filter(Boolean).length
+const expectations = [
+  ['routes', mz('routes'), (o) => lineCount(o) >= 50 && /POST\s+\/orders\s+requirePerm\('ord\.create'\)\s+shop\s/.test(o)],
+  ['api', mz('api'), (o) => lineCount(o) >= 50 && /placeOrder\(/.test(o)],
+  ['tables', mz('tables'), (o) => lineCount(o) >= 20],
+  ['table orders', mz('table', 'orders'), (o) => /CREATE TABLE IF NOT EXISTS orders/.test(o)],
+  ['perm ord.view', mz('perm', 'ord.view'), (o) => /granted to: .*client/.test(o)],
+  ['find linePriceFor', mz('find', 'linePriceFor'), (o) => lineCount(o) >= 2],
+  ['tests cash', mz('tests', 'cash'), (o) => /vitest run/.test(o)],
+  ['i18n Cancel', mz('i18n', '"Cancel"'), (o) => /Anulo/.test(o)],
+]
+for (const [name, out, ok] of expectations) if (!ok(out)) problems.push(`scripts/mz.mjs ${name}: no longer finds what it should (got ${lineCount(out)} lines)`)
+
 if (problems.length) {
   console.log(problems.join('\n'))
   console.log(`\n${problems.length} problem(s). Fix the header, add the file to its README map, fix the link, or fix the skill.`)
   process.exit(1)
 }
-console.log(`docs OK: ${sources.length} source files with headers and map entries, ${docs.length} Markdown files with working links, ${skills.length} agent skills`)
+console.log(`docs OK: ${sources.length} source files with headers and map entries, ${docs.length} Markdown files with working links, ${skills.length} agent skills, mz.mjs lookups working`)

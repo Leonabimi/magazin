@@ -18,7 +18,7 @@ Every check here comes from a bug that shipped and was fixed later
 | Check | The bug it caught |
 |---|---|
 | Every new SELECT/UPDATE/DELETE has `workspace_id = ?` from `req.auth.workspaceId`; another tenant's id → 404 | cross-tenant reads |
-| Shop logins (`memberType === 'client_user'`) are pinned to `req.auth.businessId` **and** don't receive `cost_price`, `supplier`, `notes` | shops read buying prices and "pays late" notes (`exposure.test.ts`) |
+| Shop logins (`memberType === 'client_user'`) are pinned to `req.auth.businessId` **and** don't receive `cost_price`, `supplier`, `notes`. Run `node scripts/mz.mjs routes <area>`: every new route marked `shop`/`shop?` needs a shop branch in its handler or `load` helper | shops read buying prices and "pays late" notes (`exposure.test.ts`); shops hold `inv.view`/`ord.view`/`ord.create`, so a permission guard alone lets them in |
 | Every route has a guard; a role can't widen itself (team edits only staff) | a manager gave a shop login the manager role |
 | Input validated: empty names, negative/NaN quantities and money, unknown enums (`oneOf`) | empty product/business names accepted |
 | "Today", months, years and payment days use `localToday(…, countryOf(ws).timeZone)`, not `today()`/`new Date()` UTC | payments 00:00–02:00 landed on yesterday |

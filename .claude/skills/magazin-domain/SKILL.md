@@ -18,7 +18,7 @@ Deeper detail: `ARCHITECTURE.md` (§2.4 pipeline, §2.7 prices, §2.8 returns,
 | Finance | `finance` | invoices, payments, VAT books, credit limits, count driver cash |
 | Warehouse | `warehouse` | stock, receive, pick, check returns |
 | Driver | `driver` | `ord.view`, `log.view` (deliver), `log.assign`; their own door cash |
-| Shop | `member_type=client_user` + `business_id` | own orders, invoices, statement, standing orders; never cost price/supplier/notes |
+| Shop | `member_type=client_user` + `business_id` | holds `inv.view`, `ord.view`, `ord.create`: own orders, invoices, statement, standing orders; never cost price/supplier/notes. Every route those perms open needs a shop branch |
 
 ## The pipeline (`backend/src/routes/orders.ts`)
 
