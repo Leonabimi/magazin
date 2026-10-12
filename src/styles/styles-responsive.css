@@ -736,3 +736,6 @@ a.btn, a.btn:hover { text-decoration: none; }
 .stmt-card-main small, .stmt-card-amt small { color: var(--ink-3); font-size: 12px; }
 .stmt-card-amt { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; font-weight: 600; }
 .stmt-card-amt .is-credit { color: var(--ok, #15803d); }
+
+/* "Set by Finance" after a read-only field's label (screens/businesses.tsx) */
+.form-hint { font-weight: 400; color: var(--ink-3); }

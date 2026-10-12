@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import type { IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import { uid, nowIso, badRequest, notFound, forbidden, oneOf } from '../util.ts'
-import { requirePerm, hashPassword, setPassword, tempPassword, MIN_PASSWORD } from '../auth.ts'
+import { requirePerm, hashPassword, setPassword, tempPassword, existingLogin, MIN_PASSWORD } from '../auth.ts'
 import { logActivity } from '../events.ts'
 
 const EMP_ROLES = ['manager', 'finance', 'warehouse', 'driver']
@@ -60,22 +60,22 @@ export default async function teamRoutes(app: FastifyInstance) {
     if (b.password && String(b.password).length < MIN_PASSWORD) throw badRequest(`the password must be at least ${MIN_PASSWORD} characters`)
 
     const out = tx(() => {
-      let user = db.prepare('SELECT * FROM users WHERE email = ?').get(email)
+      // An email that already has a login: only this workspace's own member can be
+      // (re-)added; a login from anywhere else is refused (EMAIL_IN_USE, auth.ts).
+      const existing = existingLogin(req.auth.workspaceId, email)?.member
+      if (existing && existing.status !== 'disabled') throw badRequest('this person is already on the team')
       let temp = null
-      if (!user) {
+      let userId = existing?.user_id
+      if (!userId) {
         // The admin may set an initial password; otherwise generate a temp one.
         const initial = b.password ? String(b.password) : tempPassword()
         temp = b.password ? null : initial
-        const userId = uid()
+        userId = uid()
         db.prepare(`
           INSERT INTO users (id, email, password_hash, name, phone, avatar_color)
           VALUES (?, ?, ?, ?, ?, ?)
         `).run(userId, email, hashPassword(initial), name, b.phone || null, '#3F5A8C')
-        user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId)!
       }
-      const existing = db.prepare('SELECT * FROM workspace_members WHERE workspace_id = ? AND user_id = ?')
-        .get(req.auth.workspaceId, user.id)
-      if (existing && existing.status !== 'disabled') throw badRequest('this person is already on the team')
 
       const memberId = existing ? existing.id : uid()
       if (existing) {
@@ -85,7 +85,7 @@ export default async function teamRoutes(app: FastifyInstance) {
         db.prepare(`
           INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, status, phone, joined_at)
           VALUES (?, ?, ?, 'employee', ?, 'active', ?, ?)
-        `).run(memberId, req.auth.workspaceId, user.id, roleKey, b.phone || null, nowIso())
+        `).run(memberId, req.auth.workspaceId, userId, roleKey, b.phone || null, nowIso())
       }
       logActivity(req.auth, {
         kind: 'team.invited', message: `${name} invited as ${roleKey}`,
