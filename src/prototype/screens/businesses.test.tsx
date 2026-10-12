@@ -108,3 +108,31 @@ describe('the Owner', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith('b1', expect.objectContaining({ name: 'Market Liria', limit: 6000, paymentTerms: 60, notes: 'back door' })))
   })
 })
+
+describe('saving a shop', () => {
+  test('a refusal keeps the form open with what was typed', async () => {
+    const { update } = openAs('owner', [])
+    update.mockRejectedValue(new Error('only the Owner or General Manager can change shop details'))
+    fireEvent.click(button('Edit')!)
+    fireEvent.change(screen.getByDisplayValue('Market Liria'), { target: { value: 'Market Liria 2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 0))
+    expect((screen.getByDisplayValue('Market Liria 2') as HTMLInputElement).value).toBe('Market Liria 2')
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy()
+  })
+  test('a saved shop closes the form', async () => {
+    const { update } = openAs('owner', [])
+    fireEvent.click(button('Edit')!)
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull())
+  })
+  test('clearing the email is sent as an empty email, so it is cleared', async () => {
+    const { update } = openAs('owner', [])
+    fireEvent.click(button('Edit')!)
+    fireEvent.change(screen.getByDisplayValue('liria@shop.test'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith('b1', expect.objectContaining({ email: '' })))
+  })
+})

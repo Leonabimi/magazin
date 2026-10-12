@@ -1,8 +1,7 @@
 // screens/client-dashboard.tsx — business statistics dashboard for clients
 
 import * as React from 'react'
-import { STAGES } from '../data.tsx'
-import { Icon, Pill } from '../ui.tsx'
+import { Icon, StagePill } from '../ui.tsx'
 import { toast } from '../runtime.ts'
 import { CatIcon } from './products.tsx'
 import { delta, displayName, eur, eur0, fmtDate, monthYear, productArt } from '../format.ts'
@@ -11,16 +10,18 @@ import { t, tn } from '../../i18n.ts'
 function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, onOpenProduct }) {
   const [now] = React.useState(() => Date.now());
   const myOrders = orders.filter(o => o.clientId === biz.id);
-  const active = myOrders.filter(o => o.stage !== "delivered");
-  const delivered = myOrders.filter(o => o.stage === "delivered");
-  const totalSpend = myOrders.reduce((s, o) => s + o.total, 0);
-  const avgBasket = myOrders.length ? totalSpend / myOrders.length : 0;
+  // Cancelled orders are left out of every count, total and average (they stay in Recent orders, marked).
+  const counted = myOrders.filter(o => o.stage !== "cancelled");
+  const active = counted.filter(o => o.stage !== "delivered");
+  const delivered = counted.filter(o => o.stage === "delivered");
+  const totalSpend = counted.reduce((s, o) => s + o.total, 0);
+  const avgBasket = counted.length ? totalSpend / counted.length : 0;
 
   // 12-week spend trend from real order dates (oldest → newest week).
   const WEEK = 7 * 86400000;
   const placedTs = (o) => o.placedAt ? Date.parse(String(o.placedAt).replace(" ", "T") + (String(o.placedAt).endsWith("Z") ? "" : "Z")) : null;
   const weeks = Array.from({ length: 12 }, (_, i) => ({ w: i, val: 0, n: 0, items: 0, start: now - (12 - i) * WEEK }));
-  myOrders.forEach(o => {
+  counted.forEach(o => {
     const ts = placedTs(o); if (ts == null) return;
     const i = 11 - Math.floor((now - ts) / WEEK);
     if (i >= 0 && i < 12) { weeks[i].val += o.total; weeks[i].n += 1; weeks[i].items += o.items || 0; }
@@ -33,7 +34,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
 
   // top categories ordered (from this biz's orders)
   const catTotals: Record<string, number> = {};
-  myOrders.forEach(o => o.lines.forEach(l => {
+  counted.forEach(o => o.lines.forEach(l => {
     const p = products.find(p => p.sku === l.sku);
     const c = p?.cat || "Other";
     catTotals[c] = (catTotals[c] || 0) + l.price * l.qty;
@@ -43,20 +44,26 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
   const catColors = ["var(--accent)", "#10B981", "#A855F7", "#F59E0B", "#EC4899"];
 
   // reorder predictions — find SKUs ordered 3+ times and compute cadence
-  const skuOrders: Record<string, { date: Date; qty: number }[]> = {};
-  myOrders.forEach(o => o.lines.forEach(l => {
-    if (!skuOrders[l.sku]) skuOrders[l.sku] = [];
-    skuOrders[l.sku].push({ date: new Date(o.placed), qty: l.qty });
-  }));
+  // The day each order was placed comes from its timestamp (placedAt); `placed` is only the label shown in lists.
+  const skuOrders: Record<string, { at: number; qty: number }[]> = {};
+  counted.forEach(o => {
+    const at = placedTs(o);
+    if (at == null) return;
+    o.lines.forEach(l => {
+      if (!skuOrders[l.sku]) skuOrders[l.sku] = [];
+      skuOrders[l.sku].push({ at, qty: l.qty });
+    });
+  });
   const predictions = Object.entries(skuOrders)
     .map(([sku, hits]) => {
       if (hits.length < 2) return null;
-      const sorted = hits.sort((a, b) => a.date.getTime() - b.date.getTime());
+      const sorted = hits.sort((a, b) => a.at - b.at);
       const gaps: number[] = [];
-      for (let i = 1; i < sorted.length; i++) gaps.push((sorted[i].date.getTime() - sorted[i - 1].date.getTime()) / (1000 * 60 * 60 * 24));
+      for (let i = 1; i < sorted.length; i++) gaps.push((sorted[i].at - sorted[i - 1].at) / (1000 * 60 * 60 * 24));
       const avgGap = gaps.reduce((s, g) => s + g, 0) / gaps.length;
-      const last = sorted[sorted.length - 1].date;
-      const daysSince = Math.floor((now - last.getTime()) / (1000 * 60 * 60 * 24));
+      if (avgGap < 1) return null;   // orders on the same day are not a rhythm
+      const last = sorted[sorted.length - 1].at;
+      const daysSince = Math.floor((now - last) / (1000 * 60 * 60 * 24));
       const avgQty = Math.round(sorted.reduce((s, h) => s + h.qty, 0) / sorted.length);
       const product = products.find(p => p.sku === sku);
       if (!product) return null;
@@ -68,7 +75,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
 
   // most-ordered SKUs (from this biz's orders) — for reorder
   const skuTotals: Record<string, { count: number; last: string }> = {};
-  myOrders.forEach(o => o.lines.forEach(l => {
+  counted.forEach(o => o.lines.forEach(l => {
     skuTotals[l.sku] = { count: (skuTotals[l.sku]?.count || 0) + l.qty, last: o.placed };
   }));
   const topSkus = Object.entries(skuTotals).sort((a,b)=>b[1].count-a[1].count).slice(0, 6)
@@ -95,7 +102,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
         <div className="cdash-hero-body">
           <div className="cdash-hero-eyebrow"><span className="dot" />{monthLabel} · {t("{tier} tier", { tier: t(biz.tier) })}</div>
           <h1>{t("Hello, {name}", { name: displayName(biz.name) })}</h1>
-          <p>{tn(myOrders.length, "1 order", "{n} orders")} · {t("{amount} spent", { amount: eur0(totalSpend) })}</p>
+          <p>{tn(counted.length, "1 order", "{n} orders")} · {t("{amount} spent", { amount: eur0(totalSpend) })}</p>
           <div className="cdash-hero-cta">
             <button className="btn-accent btn btn-lg" onClick={() => onNavigate("catalog")}><Icon name="cart" size={13} />{t("Browse catalog")}</button>
             {recent[0] && <button className="btn btn-lg btn-glass" onClick={() => addToCart && recent[0].lines.forEach(l => addToCart(l.sku, l.qty))}><Icon name="reorder" size={13} />{t("Reorder last")}</button>}
@@ -148,7 +155,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
         </div>
         <div className="cdash-kpi">
           <div className="hd"><div className="ic"><Icon name="boxes" size={14} /></div><span>{t("Orders placed")}</span></div>
-          <div className="val">{myOrders.length}</div>
+          <div className="val">{counted.length}</div>
           <div className="foot">{t("{n} active", { n: active.length })} · {t("{n} delivered", { n: delivered.length })}</div>
           <Sparkline data={weeks.map(w => w.n)} color="var(--accent)" />
         </div>
@@ -243,7 +250,7 @@ function ClientDashboard({ biz, products, orders, addToCart, cart, onNavigate, o
               <div key={o.id} className="cdash-recent">
                 <div className="cdash-recent-hd">
                   <span className="mono" style={{ fontWeight: 700 }}>{o.id}</span>
-                  <Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : "accent"} dot>{STAGES.find(s => s.id === o.stage)?.label}</Pill>
+                  <StagePill stage={o.stage} />
                 </div>
                 <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{o.placed} · {tn(o.items, "1 item", "{n} items")}</div>
                 <div className="cdash-recent-total mono">{eur(o.total)}</div>

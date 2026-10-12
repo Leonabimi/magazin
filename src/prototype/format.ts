@@ -43,6 +43,23 @@ export function fmtDate(v: DateLike, { year = true } = {}): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${year ? ' ' + d.getFullYear() : ''}`
 }
 
+/**
+ * Midnight that starts the local calendar day `offset` days from `from` (negative: earlier).
+ * Counts calendar days, not 24-hour steps, so the 23- and 25-hour days when the clocks change
+ * are still one day each.
+ */
+export function dayStart(from: Date | number = new Date(), offset = 0): Date {
+  const d = new Date(from)
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() + offset)
+  return d
+}
+
+/** The last `n` local calendar days, oldest first and today last: each from its midnight (`start`) to the next (`end`). */
+export function lastDays(n: number, now: Date | number = new Date()): { start: Date; end: number }[] {
+  return Array.from({ length: n }, (_, i) => ({ start: dayStart(now, i + 1 - n), end: dayStart(now, i + 2 - n).getTime() }))
+}
+
 /** Lower case without accents ("Ujë" → "uje"), so people can type without ë/ç. */
 export const fold = (v: unknown): string => String(v ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
@@ -94,9 +111,11 @@ const pad2 = (n: number) => String(n).padStart(2, '0')
 /**
  * The calendar day ("2026-10-12") a moment falls on in a time zone, such as the
  * workspace's (country.ts → timeZone()); the device's own day without one.
+ * Without a moment, today. Use it wherever the app asks "today": toISOString()
+ * gives the UTC day, which is yesterday in Kosovo between 00:00 and 02:00.
  * '' for nothing or an unreadable date.
  */
-export function localDay(v: DateLike, timeZone?: string): string {
+export function localDay(v: DateLike = new Date(), timeZone?: string): string {
   if (!v) return ''
   const d = toDate(v)
   if (isNaN(d.getTime())) return ''

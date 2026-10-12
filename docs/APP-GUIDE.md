@@ -38,7 +38,7 @@ sidebar: 10 day-to-day screens, plus 3 admin-only screens under "Owner".
 
 ### Dashboard
 ![Owner dashboard](screenshots/01-owner-dashboard.png)
-Landing screen after sign-in. KPI tiles (revenue over 30 days against the 30
+Landing screen after sign-in. KPI tiles (revenue without VAT over 30 days against the 30
 before, gross margin, orders awaiting approval, receivables with what is
 overdue) plus a 5-step "getting started"
 checklist for a brand-new workspace (create account → invite team → add
@@ -46,6 +46,13 @@ businesses → add products → receive first order). **Shops to call** lists
 regular customers who stopped ordering (silent for twice their usual gap
 between orders, `src/prototype/insights.ts`) with the value they would have
 ordered; the Manager sees the same under Alerts.
+
+**Revenue is shown without VAT** everywhere the Owner sees it: the dashboard tile, chart and
+top customers and products, the weekly recap and Analytics. Each order line comes out of the VAT
+rate it was sold at (`orderNet` in `src/prototype/margin.ts`; `GET /analytics/dashboard` gives the
+same as `revenue_net`), and the labels say "excl. VAT". What is owed or paid keeps its VAT:
+invoices, balances, open-order values and cart and order totals. The 30-day chart has one bar per
+local calendar day, also on the days the clocks change.
 
 **Gross margin** leaves VAT out of both sides. Cost prices are entered
 without VAT (what you pay the brewery or supplier), while sale prices and
@@ -102,6 +109,11 @@ units reserved against open orders. "Add product" / clicking a card opens
 the product form (SKU, category, price, VAT, par level, image). The **cost
 price is without VAT** and the **sale price includes it**; the form's preview
 shows the price without VAT, the margin on it, and the stock value at cost.
+Editing a product: **Stock on hand** is read-only (use **Receive stock**), **Reorder qty** saves,
+and clearing the cost price clears it (the margin then estimates it). The preview's **Case price**
+is the price itself for a product sold by the case, carton, box or pallet, and price × units per case
+for one sold by the bottle or can. A save the server refuses (a duplicate SKU, say) keeps the form
+open with what was typed. Clearing a shop's email in Businesses clears it.
 **Import** loads a whole catalog from a CSV (Excel/Sheets, English, Albanian
 or Spanish headers; checked first, all-or-nothing, `POST /products/import`),
 and **Export** writes the same columns. The template and the export call them
@@ -297,7 +309,8 @@ the declaration in ATK's EDI. See [FISCAL.md](FISCAL.md) §2a.
 Revenue, orders, average basket and active customers; the revenue trend,
 category mix, top products, top customers, and operations (share delivered,
 share cancelled, items per order, share of customers who ordered) over a
-selectable window (14d/30d/90d/YTD). Cancelled orders are left out.
+selectable window (14d/30d/90d/YTD), all without VAT. Cancelled orders are left out. Year to date
+starts at midnight on 1 January on the device's clock.
 
 ### Roles & permissions *(Owner-only)*
 ![Owner permissions](screenshots/09-owner-permissions.png)
@@ -453,11 +466,15 @@ server-side; see the tenant-isolation checks in
 
 ![Client dashboard](screenshots/60-client-dashboard.png)
 **Dashboard** — spend this month, orders placed, average basket, tier
-savings, a 12-week spend trend, and top categories.
+savings, a 12-week spend trend, and top categories. Cancelled orders are not counted in
+any of them (they stay in Recent orders, marked **Cancelled**). **Time to reorder** counts the
+days from the dates the orders were placed.
 
 ![Client catalog](screenshots/61-client-catalog.png)
 **Catalog** — the supplier's products at this shop's prices (its own price, if
-agreed, shown as **Your price**), add to cart. The
+agreed, shown as **Your price**), add to cart. Stock shown is what the shop can order
+(on hand less reserved), and a deal starting or ending today follows the shop's own calendar day,
+as in the cart. A cart may hold everything that is available. The
 cart offers the next delivery days and shows how far the order is from the
 supplier's minimum. **Repeat every…** turns the cart into a **standing order**
 (`backend/src/routes/standing.ts`): the server checks every 5 minutes and
@@ -468,7 +485,8 @@ top of **My orders** (pause / resume / stop) and on the Owner's Orders screen;
 staff can set one up from **New order**.
 
 ![Client orders](screenshots/62-client-orders.png)
-**My orders** — every order this business has placed, with live stage.
+**My orders** — every order this business has placed, with live stage; a cancelled one says
+**Cancelled** in red.
 
 ![Client tracking](screenshots/63-client-tracking.png)
 **Live tracking** — orders currently out for delivery (empty state shown

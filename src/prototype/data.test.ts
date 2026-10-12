@@ -1,7 +1,7 @@
 // data.test.ts — the offline demo's order pipeline: VAT split per line and the
 // stage transitions (stock leaves the shelf at picking → delivery).
 import { afterEach, describe, expect, test } from 'vitest'
-import { applyOrderTransition, computeOrderTotals, SEED_ORDERS, SEED_PRODUCTS, STAGES } from './data.tsx'
+import { applyOrderTransition, computeOrderTotals, SEED_ORDERS, SEED_PRODUCTS, STAGES, stageLabel } from './data.tsx'
 import { setCountryFrom, vatChoices } from './country.ts'
 
 afterEach(() => setCountryFrom(null))
@@ -16,6 +16,18 @@ describe('computeOrderTotals', () => {
   test("unknown products fall back to the country's standard rate", () => {
     setCountryFrom({ standardVat: 21 })
     expect(computeOrderTotals({ lines: [{ sku: '?', price: 12.1, qty: 1 }] }).subtotal).toBeCloseTo(10, 6)
+  })
+})
+
+describe('stageLabel', () => {
+  test('names every pipeline step, and Cancelled, which is not a step', () => {
+    expect(STAGES.map((s) => stageLabel(s.id))).toEqual(STAGES.map((s) => s.label))
+    expect(stageLabel('pending')).toBe('Pending approval')
+    expect(stageLabel('cancelled')).toBe('Cancelled')
+    expect(STAGES.some((s) => s.id === 'cancelled')).toBe(false)   // it would put a step after Delivered
+  })
+  test('a stage it does not know is shown as it came', () => {
+    expect(stageLabel('on hold')).toBe('on hold')
   })
 })
 

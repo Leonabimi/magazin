@@ -85,3 +85,46 @@ describe('gross margin on prices without VAT', () => {
     expect(other).toMatchObject({ revenue: otherBefore.revenue, revenue_net: otherBefore.revenue_net, gross_margin: otherBefore.gross_margin })
   })
 })
+
+describe('clearing a product\'s cost price', () => {
+  let owner: string, shop: Json, beer: Json
+  const dashboard = () => ok(api('GET', '/analytics/dashboard', owner))
+  const edit = (body: Json, tok = owner) => api('PATCH', `/products/${beer.id}`, tok, body)
+
+  beforeAll(async () => {
+    owner = (await ok(api('POST', '/auth/signup', undefined, { email: `cost-${Date.now()}@t.test`, password: 'owner-pass-1', name: 'Agron', company: `Cost ${Date.now()}` }))).token
+    shop = (await ok(api('POST', '/businesses', owner, { name: 'Market Liria' }))).business
+    beer = (await ok(api('POST', '/products', owner, { name: 'Birra Peja 0.5L × 20', sku: 'BIR-001', salePrice: 14.4, vatRate: 18, costPrice: 10.2, openingStock: 100 }))).product
+    await ok(api('POST', '/orders', owner, { businessId: shop.id, lines: [{ productId: beer.id, qty: 1 }] }))
+  })
+
+  test('an edit that leaves the cost out keeps it', async () => {
+    expect(await dashboard()).toMatchObject({ gross_margin: 16.4 })
+    const r = await ok(edit({ name: 'Birra Peja 0.5L × 20 (new label)', salePrice: 14.4 }))
+    expect(r.product.cost_price).toBe(10.2)
+  })
+
+  test('a negative or empty cost changes nothing', async () => {
+    expect((await ok(edit({ costPrice: -3 }))).product.cost_price).toBe(10.2)
+    expect((await ok(edit({ costPrice: '' }))).product.cost_price).toBe(10.2)
+  })
+
+  test('a cost of 0 clears it: unknown, so the margin is an estimate (60% of the net price → 40%)', async () => {
+    const r = await ok(edit({ costPrice: 0 }))
+    expect(r.product.cost_price).toBeNull()
+    expect(await dashboard()).toMatchObject({ revenue_net: 12.2, gross_margin: 40 })
+  })
+
+  test('a new cost sets it again', async () => {
+    expect((await ok(edit({ costPrice: 10.2 }))).product.cost_price).toBe(10.2)
+    expect(await dashboard()).toMatchObject({ gross_margin: 16.4 })
+  })
+
+  test('a shop cannot change it (403) and nor can another workspace (404)', async () => {
+    const client = await login('orders@barcremat.com', 'client')
+    expect((await edit({ costPrice: 0 }, client)).status).toBe(403)
+    const other = await login('owner@leon.es', 'owner')
+    expect((await edit({ costPrice: 0 }, other)).status).toBe(404)
+    expect((await ok(api('GET', `/products/${beer.id}`, owner))).product.cost_price).toBe(10.2)
+  })
+})

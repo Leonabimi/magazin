@@ -1,10 +1,10 @@
-// margin.ts — gross margin, worked out without VAT on both sides. Sale prices
+// margin.ts — gross margin and revenue, worked out without VAT. Sale prices
 // include VAT; cost prices don't (they are what the distributor pays its
 // supplier before VAT). So sales count without their VAT: €14.40 at 18% is
 // €12.20, and a cost of €10.20 leaves (12.20 − 10.20) / 12.20 ≈ 16.4%.
 // A product without a cost price counts at 60% of its net price, and the
 // result says it is an estimate. GET /analytics/dashboard
-// (backend/src/routes/misc.ts) works it out the same way.
+// (backend/src/routes/misc.ts) works it out the same way (`revenue_net`).
 
 /** Share of the net price that a product without a cost price is assumed to cost. */
 export const EST_COST_SHARE = 0.6
@@ -32,6 +32,22 @@ const known = (n: number | undefined): n is number => typeof n === 'number' && N
 /** The part of a VAT-inclusive amount before VAT: 14.40 at 18% → 12.20. */
 export function netOfVat(gross: number, vatRate: number): number {
   return gross / (1 + (known(vatRate) ? vatRate : 0) / 100)
+}
+
+export interface NetLine { qty: number; price: number; vat?: number }
+
+/**
+ * What an order line sold for without VAT: its total (price with VAT × quantity) less the VAT at
+ * the rate it was sold at, else `defaultVat`. Revenue is shown this way; what is owed or paid
+ * (invoices, order totals) keeps its VAT.
+ */
+export function lineNet(line: NetLine, defaultVat: number): number {
+  return netOfVat(line.price * line.qty, known(line.vat) ? line.vat : defaultVat)
+}
+
+/** What an order sold for without VAT: its lines added up (see `lineNet`). */
+export function orderNet(order: { lines: NetLine[] }, defaultVat: number): number {
+  return order.lines.reduce((sum, l) => sum + lineNet(l, defaultVat), 0)
 }
 
 /** Margin (%) of one product: its sale price with VAT against its cost without. null when either is missing. */

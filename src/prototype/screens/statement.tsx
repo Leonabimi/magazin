@@ -11,13 +11,10 @@ import api from '../../api.ts'
 import type { Statement } from '../../api.ts'
 import { FormField, Modal } from './shared.tsx'
 import { Icon } from '../ui.tsx'
-import { eur, fmtDate } from '../format.ts'
+import { eur, fmtDate, localDay } from '../format.ts'
 import { toast } from '../runtime.ts'
 import { balanceText, closingText, downloadCsv, printHtml, statementCsv, statementHtml, statementText } from '../invoice-print.ts'
 import { t } from '../../i18n.ts'
-
-// A local date (not UTC), as the server's statement reads it.
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 export function StatementDialog({ biz, supplier, email, onClose }: {
   biz: { id: string; name: string }
@@ -29,7 +26,7 @@ export function StatementDialog({ biz, supplier, email, onClose }: {
 }) {
   const now = new Date()
   const [from, setFrom] = React.useState(`${now.getFullYear()}-01-01`)
-  const [to, setTo] = React.useState(iso(now))
+  const [to, setTo] = React.useState(localDay(now))
   const [s, setS] = React.useState<Statement | null>(null)
   const [err, setErr] = React.useState('')
   React.useEffect(() => {

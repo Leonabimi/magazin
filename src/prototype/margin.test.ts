@@ -1,6 +1,6 @@
 // margin.test.ts — gross margin on sales without VAT against costs without VAT.
 import { describe, expect, test } from 'vitest'
-import { EST_COST_SHARE, grossMargin, marginHealth, netOfVat, unitMargin } from './margin.ts'
+import { EST_COST_SHARE, grossMargin, lineNet, marginHealth, netOfVat, orderNet, unitMargin } from './margin.ts'
 
 describe('netOfVat', () => {
   test('takes the VAT out of a price that includes it', () => {
@@ -10,6 +10,32 @@ describe('netOfVat', () => {
   })
   test('an unknown rate counts as no VAT', () => {
     expect(netOfVat(5, Number.NaN)).toBe(5)
+  })
+})
+
+describe('lineNet and orderNet: revenue without VAT', () => {
+  test('a line takes out the VAT of the rate it was sold at', () => {
+    expect(lineNet({ qty: 2, price: 14.4, vat: 18 }, 18)).toBeCloseTo(24.4068, 4)   // 28.80 / 1.18
+    expect(lineNet({ qty: 1, price: 10.8, vat: 8 }, 18)).toBeCloseTo(10, 10)
+    expect(lineNet({ qty: 3, price: 5, vat: 0 }, 18)).toBe(15)
+  })
+  test('a line with no rate uses the default rate', () => {
+    expect(lineNet({ qty: 1, price: 11.8 }, 18)).toBeCloseTo(10, 10)
+    expect(lineNet({ qty: 1, price: 10.8 }, 8)).toBeCloseTo(10, 10)
+  })
+  test('an order is its lines added up: €38.64 of €43.60 with VAT in it', () => {
+    const lines = [{ qty: 2, price: 14.4, vat: 18 }, { qty: 1, price: 10.8, vat: 8 }, { qty: 1, price: 4, vat: undefined }]
+    const withVat = lines.reduce((s, l) => s + l.qty * l.price, 0)
+    expect(withVat).toBeCloseTo(43.6, 10)
+    expect(orderNet({ lines }, 18)).toBeCloseTo(24.4068 + 10 + 4 / 1.18, 4)
+    expect(orderNet({ lines }, 18)).toBeLessThan(withVat)
+  })
+  test('no lines, no revenue', () => {
+    expect(orderNet({ lines: [] }, 18)).toBe(0)
+  })
+  test('agrees with the net sales in grossMargin', () => {
+    const lines = [{ sku: 'A', qty: 2, price: 14.4, vat: 18 }, { sku: 'B', qty: 5, price: 10.8, vat: 8 }]
+    expect(orderNet({ lines }, 18)).toBeCloseTo(grossMargin([{ stage: 'delivered', lines }], [], 18).net, 10)
   })
 })
 

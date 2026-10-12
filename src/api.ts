@@ -464,9 +464,11 @@ const api = {
     if (p.barcode != null) body.barcode = p.barcode
     if (Number(p.abv) > 0) body.abv = Number(p.abv)
     if (p.image != null) body.imageUrl = p.image
-    if (Number(p.cost) > 0) body.costPrice = Number(p.cost)
+    // 0 clears the cost (unknown; the margin then estimates it). Leave it out to keep the cost as it is.
+    if (p.cost != null) body.costPrice = Math.max(0, Number(p.cost) || 0)
     if (Number(p.unitsPerCase) > 0) body.unitsPerCase = Math.round(Number(p.unitsPerCase))
     if (Number(p.minOrder) > 0) body.minOrderQty = Math.round(Number(p.minOrder))
+    if (p.reorderQty != null && p.reorderQty !== '') body.reorderQty = Math.max(0, Math.round(Number(p.reorderQty) || 0))
     if (typeof p.active === 'boolean') body.active = p.active
     if (typeof p.featured === 'boolean') body.featured = p.featured
     if (typeof p.perishable === 'boolean') body.perishable = p.perishable
@@ -507,15 +509,15 @@ const api = {
     return this.post('/businesses', body)
   },
   updateBusiness(id: string, b: BusinessInput) {
-    // Empty strings mean "left blank" — omit them so optional validators
-    // (email in particular) don't reject the request.
+    // A box left blank clears the optional field (sent as ''); a missing field is left alone.
+    // The city is required, so a blank one is not sent.
     const s = (v: unknown) => { const str = (v == null ? '' : String(v)).trim(); return str || undefined }
     const body: Body = {}
     if (b.name != null) body.name = b.name
     if (s(b.city)) body.city = s(b.city)
     if (b.tier != null) body.tier = b.tier
     if (b.contact != null) body.contactName = s(b.contact) ?? ''
-    if (s(b.email)) body.email = s(b.email)
+    if (b.email != null) body.email = s(b.email) ?? ''
     if (b.phone != null) body.phone = s(b.phone) ?? ''
     if (b.address != null) body.address = s(b.address) ?? ''
     if (b.vatId != null) body.vatId = s(b.vatId) ?? ''

@@ -47,21 +47,22 @@ function BusinessesScreen({ businesses, setBusinesses, products = [], embedded =
     const name = b.name || editing?.name;   // Finance's form sends only the credit fields
     if (mzApp.current?.live) {
       try {
-        if (editing) { await api.updateBusiness(editing.id, b); toast(t("{name} updated", { name }), { kind: "ok" }); }
-        else { await api.createBusiness(b); toast(t("{name} added", { name }), { kind: "ok" }); }
-        await mzApp.current.reload();
-      } catch (ex) { toast(t(ex.message || "Save failed"), { kind: "danger" }); }
+        if (editing) await api.updateBusiness(editing.id, b);
+        else await api.createBusiness(b);
+      } catch (ex) { toast(t(ex.message || "Save failed"), { kind: "danger" }); return; }   // refused: the form stays open with what was typed
+      toast(editing ? t("{name} updated", { name }) : t("{name} added", { name }), { kind: "ok" });
+      await mzApp.current.reload();
       setOpen(false);
       return;
     }
     if (editing) {
       setBusinesses(prev => prev.map(x => x.id === editing.id ? { ...x, ...b, id: editing.id, balance: x.balance, color: x.color } : x));
-      toast(`${name} updated`, { kind: "ok" });
+      toast(t("{name} updated", { name }), { kind: "ok" });
       activity(`Business updated: ${name}`, "info");
     } else {
       const newBiz = { id: `C-${String(1000 + businesses.length + 1)}`, ...b, balance: 0, color: pickColor(businesses.length) };
       setBusinesses(prev => [...prev, newBiz]);
-      toast(`${b.name} added`, { kind: "ok" });
+      toast(t("{name} added", { name: b.name }), { kind: "ok" });
       activity(`New business added: ${b.name}`, "info");
     }
     setOpen(false);
@@ -70,12 +71,12 @@ function BusinessesScreen({ businesses, setBusinesses, products = [], embedded =
   const remove = async (biz, e) => {
     e?.stopPropagation();
     if (mzApp.current?.live) {
-      try { await api.deleteBusiness(biz.id); await mzApp.current.reload(); toast(`${biz.name} removed`, { kind: "warn" }); }
+      try { await api.deleteBusiness(biz.id); await mzApp.current.reload(); toast(t("{name} removed", { name: biz.name }), { kind: "warn" }); }
       catch (ex) { toast(t(ex.message || "Delete failed"), { kind: "danger" }); }
       return;
     }
     setBusinesses(prev => prev.filter(x => x.id !== biz.id));
-    toast(`${biz.name} removed`, {
+    toast(t("{name} removed", { name: biz.name }), {
       kind: "warn",
       undo: () => setBusinesses(prev => [...prev, biz]),
     });
