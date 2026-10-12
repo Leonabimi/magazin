@@ -97,6 +97,57 @@ describe('requests', () => {
   })
 })
 
+describe('catalog and business edits', () => {
+  test('editing a product sends its reorder quantity', async () => {
+    serve({ body: {} })
+    await api.updateProduct('p1', { name: 'Ice tea', price: 9.6, par: 30, reorderQty: 99 })
+    expect(sent()).toMatchObject({ method: 'PATCH', body: { parLevel: 30, reorderQty: 99 } })
+    serve({ body: {} })
+    await api.updateProduct('p1', { reorderQty: 0 })
+    expect(sent().body.reorderQty).toBe(0)           // 0 is a quantity too
+    serve({ body: {} })
+    await api.updateProduct('p1', { reorderQty: '' })
+    expect(sent().body).not.toHaveProperty('reorderQty')
+  })
+
+  test('clearing the cost price sends 0; leaving it out keeps it (a category rename sends no cost)', async () => {
+    serve({ body: {} })
+    await api.updateProduct('p1', { name: 'Ice tea', cost: 0 })
+    expect(sent().body.costPrice).toBe(0)
+    serve({ body: {} })
+    await api.updateProduct('p1', { cost: '' })
+    expect(sent().body.costPrice).toBe(0)
+    serve({ body: {} })
+    await api.updateProduct('p1', { cost: '6.4' })
+    expect(sent().body.costPrice).toBe(6.4)
+    serve({ body: {} })
+    await api.updateProduct('p1', { cat: 'Water' })
+    expect(sent().body).toEqual({ category: 'Water' })
+  })
+
+  test('the stock on hand is never sent when editing (it moves by receiving stock)', async () => {
+    serve({ body: {} })
+    await api.updateProduct('p1', { name: 'Ice tea', stock: 200 })
+    expect(sent().body).not.toHaveProperty('stock')
+    expect(sent().body).not.toHaveProperty('openingStock')
+  })
+
+  test('clearing a shop\'s email, phone, contact, address or notes clears them; the city stays', async () => {
+    serve({ body: {} })
+    await api.updateBusiness('b1', { name: 'Market Ylli', city: 'Gjilan', email: '', phone: '  ', contact: '', address: '', notes: '' })
+    expect(sent()).toMatchObject({ method: 'PATCH', body: { name: 'Market Ylli', city: 'Gjilan', email: '', phone: '', contactName: '', address: '', notes: '' } })
+    serve({ body: {} })
+    await api.updateBusiness('b1', { city: '' })
+    expect(sent().body).toEqual({})                  // a required field left blank is not sent
+  })
+
+  test('a field the form did not send is left alone', async () => {
+    serve({ body: {} })
+    await api.updateBusiness('b1', { limit: 8000, paymentTerms: 30 })   // Finance's form
+    expect(sent().body).toEqual({ creditLimit: 8000, paymentTermsDays: 30 })
+  })
+})
+
 describe('server address', () => {
   test('normalizeServer adds the scheme people leave out', () => {
     expect(normalizeServer(' app.magazin.com/ ')).toBe('https://app.magazin.com')

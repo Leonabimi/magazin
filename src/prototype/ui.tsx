@@ -2,7 +2,7 @@
 
 import type React from 'react'
 import type { ReactNode } from 'react'
-import { STAGES } from './data.tsx'
+import { STAGES, stageLabel } from './data.tsx'
 import { initials } from './format.ts'
 
 interface IconProps { name: string; size?: number; stroke?: number; className?: string }
@@ -86,6 +86,11 @@ const Pill = ({ kind, children, dot }: { kind?: string; children?: ReactNode; do
   <span className={`pill ${kind || ""}`}>{dot && <span className="dot" />}{children}</span>
 );
 
+/** An order's stage as a pill, Cancelled in red: one place so no list shows an empty or untranslated stage. */
+const StagePill = ({ stage }: { stage: string }) => (
+  <Pill kind={stage === "delivered" ? "ok" : stage === "pending" ? "warn" : stage === "cancelled" ? "danger" : "accent"} dot>{stageLabel(stage)}</Pill>
+);
+
 const Pipeline = ({ stage }: { stage: string }) => {
   const idx = STAGES.findIndex(s => s.id === stage);
   return (
@@ -100,4 +105,4 @@ const Pipeline = ({ stage }: { stage: string }) => {
 };
 
 
-export { Icon, Avatar, StockBar, Pill, Pipeline };
+export { Icon, Avatar, StockBar, Pill, StagePill, Pipeline };

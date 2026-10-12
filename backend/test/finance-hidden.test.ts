@@ -134,8 +134,14 @@ describe('finance data is for fin.view', () => {
     expect(same.body.product).not.toHaveProperty('cost_price')
     expect(same.body.product).toEqual(expect.objectContaining({ par_level: 210, supplier: 'Damm SA (Barcelona)' }))
     expect(storedProduct(beer.id).cost_price).toBe(cost)
-    // No price in the body at all, like the app's form for this login.
-    expect((await api('PATCH', `/products/${beer.id}`, warehouse, { name: beer.name, salePrice: beer.sale_price })).status).toBe(200)
+    // No price in the body at all, like the app's form for this login: the name changes, the cost stays.
+    expect((await api('PATCH', `/products/${beer.id}`, warehouse, { name: 'Estrella Damm 33cl × 24 (nou)', salePrice: beer.sale_price })).status).toBe(200)
+    expect(storedProduct(beer.id)).toEqual(expect.objectContaining({ name: 'Estrella Damm 33cl × 24 (nou)', cost_price: cost }))
+    // A cost of 0 clears it, so it is a change too.
+    const clear = await api('PATCH', `/products/${beer.id}`, warehouse, { costPrice: 0, name: 'Wiped' })
+    expect(clear.status).toBe(403)
+    expect(clear.body.error.message).toBe(PRICE_ONLY)
+    expect(storedProduct(beer.id)).toEqual(expect.objectContaining({ name: 'Estrella Damm 33cl × 24 (nou)', cost_price: cost }))
   })
 
   test('warehouse adds a product only without a purchase price', async () => {
@@ -174,6 +180,10 @@ describe('finance data is for fin.view', () => {
     expect((await api('POST', '/products', manager, { name: 'Birra Manager', sku: 'NEW-3', salePrice: 9, costPrice: 6 })).body.product.cost_price).toBe(6)
     expect((await api('POST', '/products/import', owner, { rows: [{ sku: 'BEV-1001', costPrice: cost + 3 }] })).status).toBe(200)
     expect(storedProduct(beer.id).cost_price).toBe(cost + 3)
+    // Clearing the cost (0) is allowed for them too, and a product with no cost may be sent 0 again by anyone.
+    expect((await api('PATCH', `/products/${beer.id}`, manager, { costPrice: 0 })).body.product.cost_price).toBeNull()
+    expect((await api('PATCH', `/products/${beer.id}`, warehouse, { costPrice: 0, parLevel: 211 })).status).toBe(200)
+    expect((await api('PATCH', `/products/${beer.id}`, owner, { costPrice: cost + 3 })).body.product.cost_price).toBe(cost + 3)
     // Finance reads costs but does not edit products at all.
     expect((await api('PATCH', `/products/${beer.id}`, finance, { costPrice: 1 })).status).toBe(403)
   })

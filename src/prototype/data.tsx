@@ -12,6 +12,11 @@ const STAGES = [
   { id: "delivered", label: t("Delivered"),         short: t("Delivered"), dot: "var(--ok)" },
 ];
 
+// The name of an order's stage as people read it. "cancelled" is not a step of the
+// pipeline (STAGES is the order of steps), so it is named here rather than found there.
+const stageLabel = (stage: string): string =>
+  stage === "cancelled" ? t("Cancelled") : STAGES.find(s => s.id === stage)?.label || stage;
+
 const ROLE_OPTIONS = [
   { id: "manager",   name: t("General Manager"),  color: "linear-gradient(135deg,#3B82F6,#1E3A8A)" },
   { id: "finance",   name: t("Finance"),          color: "linear-gradient(135deg,#10B981,#065F46)" },
@@ -171,4 +176,4 @@ function applyOrderTransition({ order, toStage, products, setProducts, actorName
   return updates;
 }
 
-export { SEED_CLIENTS, SEED_PRODUCTS, SEED_ORDERS, SEED_DRIVERS, SEED_EMPLOYEES, SEED_ACTIVITY, STAGES, ROLE_OPTIONS, pickColor, applyOrderTransition, computeOrderTotals };
+export { SEED_CLIENTS, SEED_PRODUCTS, SEED_ORDERS, SEED_DRIVERS, SEED_EMPLOYEES, SEED_ACTIVITY, STAGES, stageLabel, ROLE_OPTIONS, pickColor, applyOrderTransition, computeOrderTotals };
