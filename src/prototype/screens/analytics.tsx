@@ -4,6 +4,8 @@ import * as React from 'react'
 import { PageHead } from './shared.tsx'
 import { Avatar, Icon } from '../ui.tsx'
 import { delta, eur0, fmtDate, num1 } from '../format.ts'
+import { standardVat } from '../country.ts'
+import { lineNet, orderNet } from '../margin.ts'
 import { t, tn } from '../../i18n.ts'
 
 const PERIODS = [{ id: "14", label: "14d", days: 14 }, { id: "30", label: "30d", days: 30 }, { id: "90", label: "90d", days: 90 }, { id: "ytd", label: t("YTD") }];
@@ -23,15 +25,18 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
     return () => ro.disconnect();
   }, []);
   const P = PERIODS.find(x => x.id === period);
-  const start = P.id === "ytd" ? Date.UTC(new Date(now).getUTCFullYear(), 0, 1) : now - P.days * DAY;
+  // Year to date starts at midnight on 1 January on this device's clock, not in UTC.
+  const start = P.id === "ytd" ? new Date(new Date(now).getFullYear(), 0, 1).getTime() : now - P.days * DAY;
   const span = now - start;
   const dated = allOrders.some(o => ts(o) != null);
   const live = allOrders.filter(o => o.stage !== "cancelled");
   const orders = dated ? live.filter(o => { const at = ts(o); return at != null && at >= start && at <= now; }) : live;
   const prevOrders = dated ? live.filter(o => { const at = ts(o); return at != null && at >= start - span && at < start; }) : [];
 
-  const totalRev = orders.reduce((s,o)=>s+o.total,0);
-  const prevRev = prevOrders.reduce((s,o)=>s+o.total,0);
+  // Revenue is shown without VAT (margin.ts → orderNet), and so is everything worked out from it below.
+  const vat = standardVat();
+  const totalRev = orders.reduce((s,o)=>s+orderNet(o, vat),0);
+  const prevRev = prevOrders.reduce((s,o)=>s+orderNet(o, vat),0);
   const growth = delta(totalRev, prevRev);
   const delivered = orders.filter(o => o.stage === "delivered");
   const avgBasket = orders.length ? totalRev / orders.length : 0;
@@ -40,7 +45,7 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
   const bucketDays = P.id === "ytd" || P.id === "90" ? 7 : 1;
   const nB = Math.max(1, Math.ceil(span / (bucketDays * DAY)));
   const buckets = Array.from({ length: nB }, (_, i) => ({ t: start + i * bucketDays * DAY, rev: 0 }));
-  orders.forEach(o => { const at = ts(o); if (at == null) return; const i = Math.min(nB - 1, Math.floor((at - start) / (bucketDays * DAY))); buckets[i].rev += o.total; });
+  orders.forEach(o => { const at = ts(o); if (at == null) return; const i = Math.min(nB - 1, Math.floor((at - start) / (bucketDays * DAY))); buckets[i].rev += orderNet(o, vat); });
   const maxRev = Math.max(1, ...buckets.map(d => d.rev));
   const niceMax = Math.ceil(maxRev / 50) * 50 || 50;
   // The chart is drawn at its real width (not a 700-wide drawing squeezed onto a phone),
@@ -53,18 +58,18 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
   const tickIdx = [0, Math.floor((nB - 1) / 2), nB - 1].filter((v, i, arr) => arr.indexOf(v) === i);
   // top products
   const skuTotals: Record<string, number> = {};
-  orders.forEach(o => o.lines.forEach(l => { skuTotals[l.sku] = (skuTotals[l.sku] || 0) + l.price * l.qty; }));
+  orders.forEach(o => o.lines.forEach(l => { skuTotals[l.sku] = (skuTotals[l.sku] || 0) + lineNet(l, vat); }));
   const topSkus = Object.entries(skuTotals).sort((a,b)=>b[1]-a[1]).slice(0, 6).map(([sku, val]) => ({ sku, val, p: products.find(p=>p.sku===sku) }));
   const topVal = topSkus[0]?.val || 1;
 
   // top customers
   const custTotals: Record<string, { client: { id: string; name: string; city?: string; color?: string }; total: number; count: number }> = {};
-  orders.forEach(o => { custTotals[o.client.id] = { client: o.client, total: (custTotals[o.client.id]?.total || 0) + o.total, count: (custTotals[o.client.id]?.count || 0) + 1 }; });
+  orders.forEach(o => { custTotals[o.client.id] = { client: o.client, total: (custTotals[o.client.id]?.total || 0) + orderNet(o, vat), count: (custTotals[o.client.id]?.count || 0) + 1 }; });
   const topCust = Object.values(custTotals).sort((a,b)=>b.total-a.total).slice(0, 6);
 
   // category mix
   const catTotals: Record<string, number> = {};
-  orders.forEach(o => o.lines.forEach(l => { const p = products.find(p=>p.sku===l.sku); const cat = p?.cat || "Other"; catTotals[cat] = (catTotals[cat] || 0) + l.price * l.qty; }));
+  orders.forEach(o => o.lines.forEach(l => { const p = products.find(p=>p.sku===l.sku); const cat = p?.cat || "Other"; catTotals[cat] = (catTotals[cat] || 0) + lineNet(l, vat); }));
   const catEntries = Object.entries(catTotals).sort((a,b)=>b[1]-a[1]);
   const catTotal = catEntries.reduce((s,[,v])=>s+v,0);
   const catColors = ["var(--accent)", "#10B981", "#A855F7", "#F59E0B", "#EF4444", "#06B6D4", "#EC4899"];
@@ -83,15 +88,15 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
     } />
     <div className="page-body" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <div className="kpi-grid">
-        <div className="kpi"><div className="kpi-lbl">{t("Revenue")}</div><div className="kpi-val tnum">{eur0(totalRev)}</div><div className={`kpi-foot${growth.flat ? " delta-flat" : ""}`} style={growth.flat ? null : { color: growth.up ? "var(--ok)" : "var(--danger)" }}>{growth.label}{dated && !growth.flat ? ` ${t("vs previous period")}` : growth.label === "—" ? ` ${t("no earlier data")}` : ""}</div><div className="kpi-ic"><Icon name="chart" size={20} /></div></div>
+        <div className="kpi"><div className="kpi-lbl">{t("Revenue excl. VAT")}</div><div className="kpi-val tnum">{eur0(totalRev)}</div><div className={`kpi-foot${growth.flat ? " delta-flat" : ""}`} style={growth.flat ? null : { color: growth.up ? "var(--ok)" : "var(--danger)" }}>{growth.label}{dated && !growth.flat ? ` ${t("vs previous period")}` : growth.label === "—" ? ` ${t("no earlier data")}` : ""}</div><div className="kpi-ic"><Icon name="chart" size={20} /></div></div>
         <div className="kpi"><div className="kpi-lbl">{t("Orders")}</div><div className="kpi-val tnum">{orders.length}</div><div className="kpi-foot">{t("{n} delivered", { n: delivered.length })}</div><div className="kpi-ic"><Icon name="cart" size={20} /></div></div>
-        <div className="kpi"><div className="kpi-lbl">{t("Avg basket")}</div><div className="kpi-val tnum">{eur0(avgBasket)}</div><div className="kpi-foot">{t("across all customers")}</div><div className="kpi-ic"><Icon name="boxes" size={20} /></div></div>
+        <div className="kpi"><div className="kpi-lbl">{t("Avg basket excl. VAT")}</div><div className="kpi-val tnum">{eur0(avgBasket)}</div><div className="kpi-foot">{t("across all customers")}</div><div className="kpi-ic"><Icon name="boxes" size={20} /></div></div>
         <div className="kpi"><div className="kpi-lbl">{t("Active customers")}</div><div className="kpi-val tnum">{Object.keys(custTotals).length}</div><div className="kpi-foot">{t("of {n} total", { n: businesses.length })}</div><div className="kpi-ic"><Icon name="company" size={20} /></div></div>
       </div>
 
       <div className="analytics-grid">
         <div className="card-x analytics-wide">
-          <div className="card-x-hd"><h3>{bucketDays === 7 ? t("Revenue per week") : t("Revenue per day")}</h3><span style={{ fontSize: 13, color: "var(--ink-3)" }}>{dated ? tn(orders.length, "1 order", "{n} orders") : t("order dates unavailable")}</span></div>
+          <div className="card-x-hd"><h3>{bucketDays === 7 ? t("Revenue excl. VAT per week") : t("Revenue excl. VAT per day")}</h3><span style={{ fontSize: 13, color: "var(--ink-3)" }}>{dated ? tn(orders.length, "1 order", "{n} orders") : t("order dates unavailable")}</span></div>
           <div className="rev-chart" ref={chartBox}>
             <svg width="100%" height="230" viewBox={`0 0 ${chartW} 230`} role="img" aria-label={t("Revenue chart")}>
               <defs>
@@ -110,7 +115,7 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
         </div>
 
         <div className="card-x">
-          <div className="card-x-hd"><h3>{t("Category mix")}</h3></div>
+          <div className="card-x-hd"><h3>{t("Category mix")}</h3><span style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("excl. VAT")}</span></div>
           <div className="cat-mix">
             <svg viewBox="0 0 36 36" width="140" height="140" role="img" aria-label={t("Category mix")}>
               {catEntries.map(([cat, val], i) => {
@@ -129,7 +134,7 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
         </div>
 
         <div className="card-x">
-          <div className="card-x-hd"><h3>{t("Top products")}</h3><span style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("by revenue")}</span></div>
+          <div className="card-x-hd"><h3>{t("Top products")}</h3><span style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("by revenue excl. VAT")}</span></div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {topSkus.map(({sku, val, p}) => (
               <div key={sku} className="rank-row">
@@ -144,7 +149,7 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
         </div>
 
         <div className="card-x">
-          <div className="card-x-hd"><h3>{t("Top customers")}</h3><span style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("by revenue")}</span></div>
+          <div className="card-x-hd"><h3>{t("Top customers")}</h3><span style={{ fontSize: 13, color: "var(--ink-3)" }}>{t("by revenue excl. VAT")}</span></div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {topCust.map(({client, total, count}) => (
               <div key={client.id} className="rank-row">

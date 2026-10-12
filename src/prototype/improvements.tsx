@@ -16,6 +16,8 @@ import { modKey } from '../platform.ts'
 import { t, tActor, tMsg } from '../i18n.ts'
 import { ROLE_OPTIONS, STAGES } from './data.tsx'
 import { eur, eur0, fmtDate, matches } from './format.ts'
+import { standardVat } from './country.ts'
+import { orderNet } from './margin.ts'
 
 // ============================================================
 // Toast + Undo
@@ -249,9 +251,11 @@ function WeeklyRecapBody({ onClose, businesses, products, orders }) {
   const DAY = 86400000;
   const at = (o) => o.placedAt ? new Date(o.placedAt).getTime() : 0;
   const week = orders.filter(o => o.stage !== "cancelled" && now - at(o) < 7 * DAY);
-  const total = week.reduce((s, o) => s + (o.total || 0), 0);
+  // Revenue is shown without VAT (margin.ts → orderNet), the top client's too.
+  const vat = standardVat();
+  const total = week.reduce((s, o) => s + orderNet(o, vat), 0);
   const byClient = new Map();
-  week.forEach(o => byClient.set(o.client.name, (byClient.get(o.client.name) || 0) + o.total));
+  week.forEach(o => byClient.set(o.client.name, (byClient.get(o.client.name) || 0) + orderNet(o, vat)));
   const top = [...byClient.entries()].sort((a, b) => b[1] - a[1])[0];
   const lastOrder = new Map();
   orders.forEach(o => { const id = o.clientId || o.client.id; lastOrder.set(id, Math.max(lastOrder.get(id) || 0, at(o))); });
@@ -265,14 +269,14 @@ function WeeklyRecapBody({ onClose, businesses, products, orders }) {
     <Modal onClose={onClose} title={t("Weekly recap")} sub={`${from} – ${to} · ${t("last 7 days")}`}>
       <div className="recap">
         <div className="recap-kpis">
-          <div className="recap-kpi"><span className="lbl">{t("Revenue (7d)")}</span><span className="val">{eur0(total)}</span></div>
+          <div className="recap-kpi"><span className="lbl">{t("Revenue excl. VAT (7d)")}</span><span className="val">{eur0(total)}</span></div>
           <div className="recap-kpi"><span className="lbl">{t("Orders (7d)")}</span><span className="val">{week.length}</span></div>
           <div className="recap-kpi"><span className="lbl">{t("Ordering clients")}</span><span className="val">{byClient.size}<small style={{ fontSize: 13, color: "var(--ink-3)" }}> / {businesses.length}</small></span></div>
           <div className="recap-kpi"><span className="lbl">{t("Low-stock SKUs")}</span><span className="val" style={{ color: lowStock.length ? "var(--danger)" : "inherit" }}>{lowStock.length}</span></div>
         </div>
         <div className="recap-sec">
           <h4>{t("Top client this week")}</h4>
-          {top ? <p>{t("{name} — {amount} ordered", { name: top[0], amount: eur0(top[1]) })}</p> : <p className="muted">{t("No orders in the last 7 days.")}</p>}
+          {top ? <p>{t("{name} — {amount} excl. VAT", { name: top[0], amount: eur0(top[1]) })}</p> : <p className="muted">{t("No orders in the last 7 days.")}</p>}
         </div>
         <div className="recap-sec">
           <h4>{t("Needs attention")}</h4>

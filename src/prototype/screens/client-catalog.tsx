@@ -3,8 +3,9 @@
 import * as React from 'react'
 import { Icon } from '../ui.tsx'
 import { CatIcon } from './products.tsx'
-import { eur, matches, productArt, promoLabel } from '../format.ts'
+import { eur, localDay, matches, productArt, promoLabel } from '../format.ts'
 import { discounted, promosFor } from '../promotions.ts'
+import { availableOf } from '../stock.ts'
 import { findByCode } from '../barcode.ts'
 import { ScanDialog } from './scanner.tsx'
 import { t, tn } from '../../i18n.ts'
@@ -22,7 +23,8 @@ const CAT_ICONS = {
 };
 
 function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos = [] }) {
-  const today = new Date().toISOString().slice(0, 10);
+  // The shop's own calendar day, as in the cart: a deal that starts or ends today follows it.
+  const today = localDay();
   // The best deal on each product for this shop, shown as a badge.
   // Walk the shelves and scan what is running low: each scan adds one to the cart.
   const [scanOpen, setScanOpen] = React.useState(false);
@@ -47,7 +49,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos =
   const counts = Object.fromEntries(cats.map(c => [c, c === "All" ? products.length : products.filter(p => p.cat === c).length]));
 
   let filtered = products.filter(p => (cat === "All" || p.cat === cat) && matches(q, p.name, p.sku, p.brand, p.cat, t(p.cat)));
-  if (showFilters.inStock) filtered = filtered.filter(p => (p.stock ?? 50) > 0);
+  if (showFilters.inStock) filtered = filtered.filter(p => availableOf(p) > 0);
   if (showFilters.fav) filtered = filtered.filter(p => favs.has(p.sku));
 
   // "popular" keeps the default order.
@@ -117,7 +119,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos =
           {filtered.map((p, i) => {
             const inCart = cart.find(l => l.sku === p.sku);
             const fav = favs.has(p.sku);
-            const stock = p.stock ?? 50;
+            const stock = availableOf(p);
             const outOfStock = stock <= 0;
             const lowStock = !outOfStock && stock < 20;
             return (
@@ -141,9 +143,9 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos =
                   <div className="cat-card-name">{p.name}</div>
                   <div className="cat-card-meta">
                     <span className="mono">{p.sku}</span>
-                    <span className={`cat-card-stock ${lowStock ? "low" : ""}`}>
+                    <span className={`cat-card-stock ${lowStock || outOfStock ? "low" : ""}`}>
                       <span className="dot" />
-                      {lowStock ? t("Low stock") : t("In stock")}
+                      {outOfStock ? t("Out of stock") : lowStock ? t("Low stock") : t("In stock")}
                     </span>
                   </div>
                   <div className="cat-card-foot">
@@ -183,8 +185,9 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
   const timesOrdered = orderHistory.reduce((s, o) => s + (o.lines.find(l => l.sku === product.sku)?.qty || 0), 0);
   const lastOrdered = orderHistory[orderHistory.length - 1]?.placed;
   const inCart = cart.find(l => l.sku === product.sku);
-  const stock = product.stock ?? 50;
-  const lowStock = stock < 20;
+  const stock = availableOf(product);
+  const outOfStock = stock <= 0;
+  const lowStock = !outOfStock && stock < 20;
 
   // suggested pairings — other products in same category
   const pairings = products.filter(p => p.cat === product.cat && p.sku !== product.sku).slice(0, 4);
@@ -220,10 +223,10 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
               <div className="pdrawer-price">{eur(product.ownPrice ?? product.price)}{product.ownPrice != null && <s className="cat-card-was">{eur(product.price)}</s>}</div>
               <div className="pdrawer-unit">{product.ownPrice != null ? t("Your price") : t("per unit")}{product.vat != null ? ` · ${t("incl. {n}% VAT", { n: product.vat })}` : ""}</div>
             </div>
-            <div className={`pdrawer-stock ${lowStock ? "low" : ""}`}>
+            <div className={`pdrawer-stock ${lowStock || outOfStock ? "low" : ""}`}>
               <span className="dot" />
               <div>
-                <div className="lbl">{lowStock ? t("Low stock") : t("In stock")}</div>
+                <div className="lbl">{outOfStock ? t("Out of stock") : lowStock ? t("Low stock") : t("In stock")}</div>
                 <div className="val mono">{t("{n} available", { n: stock })}</div>
               </div>
             </div>

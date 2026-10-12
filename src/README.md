@@ -31,13 +31,14 @@ one-line header saying what it is; this list mirrors those headers.
 | `live.ts` | `/pulse` polling, "new work for you" toasts, notifications, app badge (`needsMe`) |
 | `outbox.ts` | driver deliveries recorded offline and synced later |
 | `lazy.ts` | `lazyScreen()`: load screens on first use; reload once after a release |
-| `data.tsx` | the offline demo dataset and its pipeline (`applyOrderTransition`, `computeOrderTotals`) |
+| `data.tsx` | the offline demo dataset and its pipeline (`applyOrderTransition`, `computeOrderTotals`), the pipeline steps (`STAGES`) and `stageLabel` (names Cancelled too) |
 | `country.ts` | the workspace's VAT rates and tax-id label |
-| `format.ts` | money, numbers, dates, delivery days, initials, accent-free search (`matches`) |
+| `format.ts` | money, numbers, dates, delivery days, initials, accent-free search (`matches`); the local calendar day (`localDay`, `dayStart`, `lastDays`) |
 | `csv.ts` | spreadsheet (CSV) parsing for catalog import |
 | `order-parse.ts` | WhatsApp/Viber/email text → order lines; shop named in the message |
 | `insights.ts` | shops that stopped ordering (`atRiskShops`) |
-| `margin.ts` | gross margin with VAT left out of both sides (`grossMargin`, `unitMargin`, `netOfVat`) and the dashboard's healthy / amber cut-offs (`marginHealth`) |
+| `margin.ts` | gross margin with VAT left out of both sides (`grossMargin`, `unitMargin`, `netOfVat`), revenue without VAT (`orderNet`, `lineNet`) and the dashboard's healthy / amber cut-offs (`marginHealth`) |
+| `stock.ts` | what a shop can order of a product: on hand less reserved (`availableOf`) |
 | `barcode.ts` | barcodes: hardware scanners (`useScannerWedge`), camera (`startCameraScan`), `findByCode`, `validEan` |
 | `promotions.ts` | volume discount rules (`bestPromo`, `nextPromo`); identical copy of `backend/src/promotions.ts` |
 | `shop-prices.ts` | prices agreed with one shop (`linePriceFor`: the best promotion, the shop's rule, the cheaper of the two); identical copy of `backend/src/shop-prices.ts` |
@@ -48,7 +49,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `receipt-print.ts` | fiscal receipt on 58–80 mm paper, laid out like ATK's examples, with the QR drawn by zxing's writer |
 | `improvements.tsx` | toast host, command palette (Ctrl/⌘+K), activity drawer |
 | `tweaks-panel.tsx`, `use-tweaks.ts` | the design tweaks panel: dark mode, density, accent colour, sidebar width, assistant button |
-| `ui.tsx` | icons and small atoms: `Icon`, `Avatar`, `Pill`, `Pipeline`, `StockBar` |
+| `ui.tsx` | icons and small atoms: `Icon`, `Avatar`, `Pill`, `StagePill` (an order's stage, Cancelled in red), `Pipeline`, `StockBar` |
 | `use-escape.ts`, `use-scroll-top.ts` | Escape closes a dialog; a new screen starts at its top |
 
 ## `prototype/screens/` — one file per screen or dialog

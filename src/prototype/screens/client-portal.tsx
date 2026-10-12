@@ -3,12 +3,11 @@
 import * as React from 'react'
 import { useScrollTopOn } from '../use-scroll-top.ts'
 import api from '../../api.ts'
-import { STAGES } from '../data.tsx'
 import { ClientCatalog, ProductDrawer } from './client-catalog.tsx'
 import { ClientDashboard } from './client-dashboard.tsx'
 import { OrderDetail } from './order-detail.tsx'
 import { ChangePasswordModal, DeleteAccountModal } from './account.tsx'
-import { Avatar, Icon, Pill, Pipeline } from '../ui.tsx'
+import { Avatar, Icon, Pill, Pipeline, StagePill } from '../ui.tsx'
 import { mzApp, toast as notify } from '../runtime.ts'
 import { printInvoice } from '../invoice-print.ts'
 import { BrandMark, MobileBar, NavScrim, TabBar } from './shared.tsx'
@@ -16,6 +15,7 @@ import { DeliveryDay } from './order-cards.tsx'
 import { RepeatPicker, StandingOrdersList } from './standing.tsx'
 import { discounted, nextPromo } from '../promotions.ts'
 import { linePriceFor } from '../shop-prices.ts'
+import { availableOf } from '../stock.ts'
 import type { Promotion, ShopPriceRow } from '../../api.ts'
 import { lazyScreen } from '../lazy.ts'
 import { EmptiesList } from './empties.tsx'
@@ -24,7 +24,7 @@ import { ShopCreditPanel } from './shop-credit.tsx'
 import { useEmpties } from '../empties.ts'
 
 const NewOrderModal = lazyScreen(() => import('./new-order.tsx'), 'NewOrderModal')
-import { dayLabel, eur, eur0, fmtDate, hm, promoLabel, weekdayNames as weekdays } from '../format.ts'
+import { dayLabel, eur, eur0, fmtDate, hm, localDay, promoLabel, weekdayNames as weekdays } from '../format.ts'
 import { t, tChannel, tn } from '../../i18n.ts'
 import { useOrderFromPush } from '../../native-push.ts'
 
@@ -65,8 +65,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   // Volume discounts that apply to this shop (the server prices the order the same way).
   const [promos, setPromos] = React.useState<Promotion[]>([]);
   React.useEffect(() => { if (live) api.promotions().then(setPromos).catch(() => {}); }, [live]);
-  const now = new Date();
-  const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const todayLocal = `${localDay()}`;   // a plain string, so the memo below can depend on it
   const promoCtx = { tier: biz?.tier, date: todayLocal };
   // Prices agreed with this shop (Businesses → Prices); the cheaper of those and a promotion wins.
   const [shopRules, setShopRules] = React.useState<ShopPriceRow[]>([]);
@@ -92,17 +91,14 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   const onTheWay = active.filter(o => o.stage === "delivery").length;
   const delivered = myOrders.filter(o => o.stage === "delivered");
 
-  // Available = stock - reserved. Block cart additions past available.
-  const availableOf = (sku) => {
-    const p = products.find(p => p.sku === sku);
-    if (!p) return 0;
-    const inCart = cart.find(l => l.sku === sku)?.qty || 0;
-    return Math.max(0, (p.stock || 0) - (p.reserved || 0) - inCart);
-  };
+  // What can be ordered: on hand minus reserved. The cart may hold up to that much, and
+  // `roomFor` is what is left to add once the cart's own quantity is counted.
+  const stockOf = (sku) => { const p = products.find(p => p.sku === sku); return p ? availableOf(p) : 0; };
+  const roomFor = (sku) => Math.max(0, stockOf(sku) - (cart.find(l => l.sku === sku)?.qty || 0));
 
   const addToCart = (sku, qty = 1) => {
     if (qty > 0) {
-      const avail = availableOf(sku);
+      const avail = roomFor(sku);
       if (avail <= 0) {
         const p = products.find(p => p.sku === sku);
         setToast(t("{name} is out of stock", { name: p?.name || t("Item") })); setTimeout(() => setToast(null), 1800);
@@ -134,10 +130,10 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   const placeOrder = async () => {
     if (placingRef.current) return;            // synchronous guard vs. double-tap
     // Final stock check
-    const shortage = cart.find(l => l.qty > availableOf(l.sku));
+    const shortage = cart.find(l => l.qty > stockOf(l.sku));
     if (shortage) {
       const p = products.find(p => p.sku === shortage.sku);
-      setToast(t("Only {n} left of {name}", { n: availableOf(shortage.sku), name: p?.name }));
+      setToast(t("Only {n} left of {name}", { n: stockOf(shortage.sku), name: p?.name }));
       setTimeout(() => setToast(null), 2600);
       return;
     }
@@ -353,7 +349,7 @@ function MyOrdersView({ orders, onOpen, standing = null }) {
             <div className="ocard-meta">
               <span>{o.stage === "delivered" ? t("Delivered") : trackLine(o)}</span>
               <DeliveryDay order={o} />
-              <Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : "accent"} dot>{STAGES.find(s => s.id === o.stage)?.label}</Pill>
+              <StagePill stage={o.stage} />
             </div>
           </div>
         ))}
@@ -368,7 +364,7 @@ function MyOrdersView({ orders, onOpen, standing = null }) {
               <td>{o.stage === "delivered" ? (o.deliveredAt ? fmtDate(o.deliveredAt, { year: false }) : "✓") : o.deliveryDate ? <DeliveryDay order={o} /> : "—"}</td>
               <td>{o.items}</td>
               <td className="mono"><b>{eur(o.total)}</b></td>
-              <td><Pill kind={o.stage === "delivered" ? "ok" : o.stage === "pending" ? "warn" : "accent"} dot>{STAGES.find(s => s.id === o.stage)?.label}</Pill></td>
+              <td><StagePill stage={o.stage} /></td>
               <td style={{ textAlign: "right" }}><button className="btn btn-sm" onClick={e => { e.stopPropagation(); onOpen(o); }}><Icon name="eye" size={11} />{t("Details")}</button></td>
             </tr>
           ))}
@@ -382,6 +378,7 @@ function trackLine(o) {
   if (o.stage === "delivery") return `${o.driver ? t("On the way with {driver}", { driver: o.driver }) : t("On the way")}${o.pickedAt ? ` · ${t("left the warehouse {when}", { when: `${fmtDate(o.pickedAt, { year: false })} ${hm(o.pickedAt)}` })}` : ""}`;
   if (o.stage === "picking") return `${t("Invoiced")}${o.invoicedAt ? ` ${fmtDate(o.invoicedAt, { year: false })}` : ""} · ${t("being picked in the warehouse")}`;
   if (o.stage === "approved") return `${t("Approved")}${o.approvedAt ? ` ${fmtDate(o.approvedAt, { year: false })} ${hm(o.approvedAt)}` : ""} · ${t("invoicing next")}`;
+  if (o.stage === "cancelled") return t("Cancelled");
   return t("Waiting for your supplier to approve");
 }
 
@@ -471,9 +468,10 @@ function ClientInvoicesView({ biz, supplier }) {
   );
 }
 
-function ClientAccountView({ biz, orders, user, onChangePassword, onDeleteAccount }) {
+function ClientAccountView({ biz, orders: allOrders, user, onChangePassword, onDeleteAccount }) {
   const { balances } = useEmpties(user?.live ? biz.id : undefined);
   const [stmtOpen, setStmtOpen] = React.useState(false);
+  const orders = allOrders.filter(o => o.stage !== "cancelled");   // a cancelled order is not spend
   return (
     <>
       <PortHeader title={t("Account")} sub={biz.name} actions={user?.live ? <>

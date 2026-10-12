@@ -16,7 +16,7 @@ import { findBusiness, parseOrderMessage } from '../order-parse.ts'
 import { Modal, FormField, SearchBox } from './shared.tsx'
 import { RepeatPicker } from './standing.tsx'
 import { Icon } from '../ui.tsx'
-import { dayLabel, eur, matches, promoLabel, weekdayNames as weekdays } from '../format.ts'
+import { dayLabel, eur, localDay, matches, promoLabel, weekdayNames as weekdays } from '../format.ts'
 import { mzApp, toast } from '../runtime.ts'
 import { t, tn } from '../../i18n.ts'
 
@@ -28,7 +28,6 @@ const CHANNELS = [
   { id: "Manual", label: t("In person") },
 ];
 
-const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 let seq = 0;
 const key = () => `l${++seq}`;
 
@@ -70,8 +69,8 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
     return () => { alive = false; };
   }, []);
   // Staff can also promise today (a rush order) on top of the shop's choices.
-  const dayOptions = [...new Set([...(asShop ? [] : [localToday()]), ...(editing?.deliveryDate && editing.deliveryDate >= localToday() ? [editing.deliveryDate] : []), ...dates.slice(0, 5)])].sort();
-  const chosenDate = date && dayOptions.includes(date) ? date : editing?.deliveryDate && dayOptions.includes(editing.deliveryDate) ? editing.deliveryDate : dates[0] || localToday();
+  const dayOptions = [...new Set([...(asShop ? [] : [localDay()]), ...(editing?.deliveryDate && editing.deliveryDate >= localDay() ? [editing.deliveryDate] : []), ...dates.slice(0, 5)])].sort();
+  const chosenDate = date && dayOptions.includes(date) ? date : editing?.deliveryDate && dayOptions.includes(editing.deliveryDate) ? editing.deliveryDate : dates[0] || localDay();
   const availableOf = (p: Product) => p.available + (held.get(p.id) || 0);
 
   const byId = React.useMemo(() => new Map(sellable.map(p => [p.id, p])), [sellable]);
@@ -111,7 +110,7 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
   const toCheck = lines.filter(l => l.productId && l.confidence === "low").length;
   // Same prices the server will charge: the best promotion, or this shop's own
   // price when that is cheaper (prototype/promotions.ts, prototype/shop-prices.ts).
-  const today = localToday();
+  const today = localDay();
   const priced = (p: Product, qty: number) => {
     const lp = linePriceFor(promos, shopRules.filter(r => r.businessId === biz?.id), { productId: p.id, category: p.cat, list: p.price, qty }, { tier: biz?.tier, date: today });
     return { unit: lp.unit, promo: lp.promo, own: lp.by === "shop" };

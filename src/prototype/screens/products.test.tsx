@@ -2,10 +2,13 @@
 // products.test.tsx — the product form: the cost is entered without VAT and
 // the sale price with it, so the margin preview takes the VAT out of the price.
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { ProductForm } from './products.tsx'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import api from '../../api.ts'
+import { mzApp } from '../runtime.ts'
+import { ProductForm, ProductsScreen } from './products.tsx'
 
-afterEach(() => cleanup())
+afterEach(() => { cleanup(); vi.restoreAllMocks(); mzApp.current = null })
+const signedIn = () => { mzApp.current = { live: true, reload: vi.fn(async () => {}), user: { type: 'owner' } } as never }
 
 const preview = (label: string) => screen.getByText(label).nextElementSibling!.textContent
 
@@ -33,5 +36,81 @@ describe('product form', () => {
   test('a cost above the net price shows a negative margin', () => {
     render(<ProductForm initial={{ name: 'Ujë', sku: 'UJE-1', price: 3.6, cost: 3.2, vat: 18, cat: 'Water' }} onSubmit={() => {}} onClose={() => {}} />)
     expect(preview('Margin')).toBe('-4.9%')                 // 3.60 / 1.18 = 3.05 < 3.20
+  })
+})
+
+const water = { id: 'p1', sku: 'UJE-001', name: 'Ujë 1L × 6', cat: 'Water', unit: 'case', unitsPerCase: 6, price: 14.4, cost: 10.2, vat: 18, stock: 40, reserved: 0, par: 20, reorderQty: 30, minOrder: 1 }
+
+describe('editing a product', () => {
+  test('the stock on hand is read-only on the server, with a hint to receive stock', () => {
+    signedIn()
+    render(<ProductForm initial={water} onSubmit={() => {}} onClose={() => {}} />)
+    const stock = screen.getByLabelText(/Stock on hand/) as HTMLInputElement
+    expect(stock.disabled).toBe(true)
+    expect(stock.value).toBe('40')
+    expect(screen.getByText(/Receive stock to change it/)).toBeTruthy()
+    expect((screen.getByLabelText('Reorder qty') as HTMLInputElement).disabled).toBe(false)
+  })
+  test('a new product, or the offline demo, can still type the opening stock', () => {
+    signedIn()
+    render(<ProductForm initial={null} onSubmit={() => {}} onClose={() => {}} />)
+    expect((screen.getByLabelText(/Stock on hand/) as HTMLInputElement).disabled).toBe(false)
+    expect(screen.queryByText(/Receive stock to change it/)).toBeNull()
+    cleanup(); mzApp.current = null
+    render(<ProductForm initial={water} onSubmit={() => {}} onClose={() => {}} />)
+    expect((screen.getByLabelText(/Stock on hand/) as HTMLInputElement).disabled).toBe(false)
+  })
+  test('the reorder quantity and a cleared cost go to the server', async () => {
+    signedIn()
+    const update = vi.spyOn(api, 'updateProduct').mockResolvedValue({} as never)
+    render(<ProductsScreen products={[water]} setProducts={() => {}} open={water} setOpen={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Reorder qty'), { target: { value: '99' } })
+    fireEvent.change(screen.getByLabelText('Cost price excl. VAT (€)'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    expect(update.mock.calls[0][1]).toMatchObject({ reorderQty: 99, cost: 0 })
+  })
+})
+
+describe('case price', () => {
+  const casePrice = () => preview('Case price')
+  test('a price per case is the case price: €14.40, not €288 for 20 cases', () => {
+    render(<ProductForm initial={{ ...water, unitsPerCase: 20 }} onSubmit={() => {}} onClose={() => {}} />)
+    expect(casePrice()).toBe('€14.40')
+  })
+  test('a price per bottle times the bottles in a case', () => {
+    render(<ProductForm initial={{ ...water, unit: 'bottle', price: 0.6, unitsPerCase: 24 }} onSubmit={() => {}} onClose={() => {}} />)
+    expect(casePrice()).toBe('€14.40')
+    fireEvent.change(screen.getByLabelText('Units per case'), { target: { value: '' } })
+    expect(casePrice()).toBe('—')
+  })
+})
+
+describe('a refused save', () => {
+  const fill = () => {
+    fireEvent.change(screen.getByLabelText('Product name *'), { target: { value: 'Dup test' } })
+    fireEvent.change(screen.getByLabelText('SKU'), { target: { value: 'BIR-001' } })
+    fireEvent.change(screen.getByLabelText('Sale price incl. VAT (€) *'), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save product' }))
+  }
+  test('keeps the form open with what was typed, and says why', async () => {
+    signedIn()
+    vi.spyOn(api, 'createProduct').mockRejectedValue(new Error('SKU "BIR-001" already exists'))
+    const setOpen = vi.fn()
+    render(<ProductsScreen products={[water]} setProducts={() => {}} open={true} setOpen={setOpen} />)
+    fill()
+    await waitFor(() => expect(api.createProduct).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 0))
+    expect(setOpen).not.toHaveBeenCalled()
+    expect((screen.getByLabelText('Product name *') as HTMLInputElement).value).toBe('Dup test')
+    expect((screen.getByLabelText('SKU') as HTMLInputElement).value).toBe('BIR-001')
+  })
+  test('a saved product closes the form', async () => {
+    signedIn()
+    vi.spyOn(api, 'createProduct').mockResolvedValue({} as never)
+    const setOpen = vi.fn()
+    render(<ProductsScreen products={[water]} setProducts={() => {}} open={true} setOpen={setOpen} />)
+    fill()
+    await waitFor(() => expect(setOpen).toHaveBeenCalledWith(false))
   })
 })
