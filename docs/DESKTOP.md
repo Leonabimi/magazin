@@ -29,10 +29,7 @@ It isn't run on every push: macOS minutes count 10× against GitHub's free minut
    - **Linux:** `sudo apt install ./magazin-…-linux-amd64.deb` (Ubuntu, Debian, Mint),
      or make the `.AppImage` executable and run it. On Ubuntu 24.04 and newer,
      use the `.deb`. The AppImage needs `--no-sandbox` there, because the
-     system restricts the sandbox it uses. Like Chrome, the app keeps its
-     cookie key in the desktop keyring. If the keyring is locked (for example
-     after an automatic login), Ubuntu asks for the keyring password when
-     Magazin starts, and the window stays empty until it is answered.
+     system restricts the sandbox it uses.
 
 A `v*` tag (e.g. `v1.2.0`) also attaches the installers to that GitHub
 release, next to the Android APK.
@@ -95,8 +92,9 @@ from a Mac, and Linux packages from Linux. CI does all three.
 - **Fuses:** the installers' Electron binary ignores `ELECTRON_RUN_AS_NODE`,
   `NODE_OPTIONS` and `--inspect`, so it can't be started as a plain Node.js.
   It loads the app only from its own `app.asar`, which Windows and macOS check
-  against the hash taken at build time. It encrypts its cookie store with
-  the system keyring. Set in `desktop/package.json → build.electronFuses`; check a
+  against the hash taken at build time. Cookie encryption stays off: the app
+  keeps no cookies (it signs in with a token), and on Linux the keyring would
+  ask for its password at every start. Set in `desktop/package.json → build.electronFuses`; check a
   build with `npx @electron/fuses read --app release/linux-unpacked/magazin`.
   An unsigned macOS build is signed ad hoc after the fuses change, so it still
   opens on Apple silicon.

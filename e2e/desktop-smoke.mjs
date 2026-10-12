@@ -43,9 +43,8 @@ const launch = () => BIN ? launchPackaged() : electron.launch({ executablePath: 
 // The packaged app over the DevTools protocol, with the few calls this test
 // makes on Playwright's ElectronApplication.
 async function launchPackaged() {
-  // Cookie encryption (a fuse) asks the desktop keyring for its key over D-Bus;
-  // a locked keyring would hold the window at a password prompt on your screen.
-  // Without a session bus it uses Chromium's built-in key, as on CI.
+  // No session bus, as on CI: the app under test can't reach the notifications
+  // or the keyring of the desktop you are working on.
   const noBus = { ...appEnv }
   delete noBus.DBUS_SESSION_BUS_ADDRESS
   const proc = spawn(BIN, ['--remote-debugging-port=0', ...sandboxArgs], { env: noBus, stdio: ['ignore', 'pipe', 'pipe'] })
