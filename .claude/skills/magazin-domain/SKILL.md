@@ -14,8 +14,8 @@ Deeper detail: `ARCHITECTURE.md` (§2.4 pipeline, §2.7 prices, §2.8 returns,
 | Who | Login | Can (`backend/src/permissions.ts`, `node scripts/mz.mjs perm`) |
 |---|---|---|
 | Owner | `member_type=owner` | everything |
-| General Manager | `role_key=manager` | catalog, create/approve/cancel orders, discounts, assign drivers, team |
-| Finance | `finance` | invoices, payments, VAT books, credit limits, count driver cash |
+| General Manager | `role_key=manager` | catalog, create/approve/cancel orders, discounts, assign drivers, team; sees credit limits but can't set them (`fin.credit`) |
+| Finance | `finance` | invoices, payments, VAT books, credit limits, shop credit, count driver cash |
 | Warehouse | `warehouse` | stock, receive, pick, check returns |
 | Driver | `driver` | `ord.view`, `log.view` (deliver), `log.assign`; their own door cash |
 | Shop | `member_type=client_user` + `business_id` | holds `inv.view`, `ord.view`, `ord.create`: own orders, invoices, statement, standing orders; never cost price/supplier/notes. Every route those perms open needs a shop branch |
@@ -30,8 +30,8 @@ Deeper detail: `ARCHITECTURE.md` (§2.4 pipeline, §2.7 prices, §2.8 returns,
 | invoice → `picking` | `fin.invoice` | invoice `INV-<year>-NNNNN` (sealed in `fiscal_journal`); `balance += total` |
 | pick → `delivery` | `inv.adjust` | `on_hand −= qty`, `reserved −= qty` (movements) |
 | assign driver | `log.assign` | `driver_user_id` |
-| deliver → `delivered` | `log.view` | `deliveries` row; returns → `order_returns` + one return credit note; then door cash → payment (≤ what is due); `deliveredAt` up to 3 days back (offline) |
-| cancel | `ord.approve`, from pending/approved/picking | releases reservation; voids an unpaid invoice; `INVOICE_HAS_PAYMENTS` once paid; never once out for delivery |
+| deliver → `delivered` | `log.view` | `deliveries` row; returns → `order_returns` + one return credit note; then door cash → payment (≤ what is due); `deliveredAt` up to 3 days back (offline); cash above what is due → shop credit (`overpaid`) |
+| cancel | `ord.approve`, from pending/approved/picking | releases reservation; the invoice is cancelled by a credit note, and whatever was already paid on it becomes the shop's credit (`credited` in the reply); never once out for delivery (`WRONG_STAGE`) |
 
 Every transition: `assertStage` (`422 WRONG_STAGE`), `orderEvent(...)` (timeline + push), `logActivity(...)`.
 
@@ -40,7 +40,13 @@ Every transition: `assertStage` (`422 WRONG_STAGE`), `orderEvent(...)` (timeline
 - Prices are **VAT-inclusive** (`sale_price`); VAT 18 / 8 / 0 (Kosovo). Lines freeze `unit_price`, `vat_rate`, `list_price`.
 - Server rounds with `money()`; app shows with `eur()`.
 - Due on an invoice = `total − amount_paid − amount_credited`.
-- Shop `balance` = open invoices − payments − credited returns; every invoice/payment/return/void/cancel keeps it in step.
+- Shop `balance` = open invoices − payments − credited returns, never below 0; every invoice/payment/return/void/cancel keeps it in step.
+- **Shop credit** (`shop-credit.ts`, table `shop_credits`): money the distributor owes a shop, kept apart from `balance`.
+  Gained by a return on an already-paid invoice, a paid invoice cancelled or voided, or door cash above what was due
+  (a cash payment with no invoice, so the driver's count includes it). Used on a later invoice
+  (`POST /invoices/:id/payments` with `method: 'credit'`, `NOT_ENOUGH_CREDIT`) or paid back
+  (`POST /businesses/:id/credit/refund`, `fin.payment`). Append-only (triggers); available = sum of rows, never below 0.
+  A mistyped door amount has no correction row yet: only "used" and "paid back" take credit out.
 - **Issued invoices are never edited.** Corrections: credit notes (`CN-<year>-NNNNN`, kind `cancel` or `return`) through `fiscal-docs.ts`. Numbers have no gaps (`counters` inside the tx).
 - Consumer fiscal receipts (ATK): `fiscal-receipts.ts`, only what the consumer kept.
 

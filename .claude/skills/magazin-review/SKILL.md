@@ -19,11 +19,11 @@ Every check here comes from a bug that shipped and was fixed later
 |---|---|
 | Every new SELECT/UPDATE/DELETE has `workspace_id = ?` from `req.auth.workspaceId`; another tenant's id → 404 | cross-tenant reads |
 | Shop logins (`memberType === 'client_user'`) are pinned to `req.auth.businessId` **and** don't receive `cost_price`, `supplier`, `notes`. Run `node scripts/mz.mjs routes <area>`: every new route marked `shop`/`shop?` needs a shop branch in its handler or `load` helper | shops read buying prices and "pays late" notes (`exposure.test.ts`); shops hold `inv.view`/`ord.view`/`ord.create`, so a permission guard alone lets them in |
-| Every route has a guard; a role can't widen itself (team edits only staff) | a manager gave a shop login the manager role |
+| Every route has a guard; a role can't widen itself: team logins are created, re-roled or reset only by the Owner or someone holding all of that role's rights; per-field rights on PATCH (credit limit and terms need `fin.credit`) | a manager gave a shop login the manager role; Finance could delete shops |
 | Input validated: empty names, negative/NaN quantities and money, unknown enums (`oneOf`) | empty product/business names accepted |
 | "Today", months, years and payment days use `localToday(…, countryOf(ws).timeZone)`, not `today()`/`new Date()` UTC | payments 00:00–02:00 landed on yesterday |
 | Multi-row writes in `tx()`; stock changes write `inventory_movements`; order changes write `orderEvent` | drift between `reserved` and open orders |
-| Money paths: cancel/void/refund consider **every** invoice status (`draft`, `open`, `paid`, `void`), partial payments (`amount_paid > 0` while `open`) and `amount_credited` | a fully paid order could be cancelled |
+| Money paths: cancel/void/refund consider **every** invoice status (`draft`, `open`, `paid`, `void`), partial payments (`amount_paid > 0` while `open`), `amount_credited` and the shop's credit: what was paid on something cancelled becomes credit, never vanishes and never counts twice | a fully paid order could be cancelled with the money still booked; returns above what was due vanished |
 | Invoices/credit notes/receipts never UPDATEd in sealed fields; invoiced order lines never change (`magazin-fiscal`) | register reports "changed after issue" |
 | A state change also handles what hangs off it (void → its order; delivery → receipt lists only what was kept) | void left the order running; receipt included returns |
 | New table references `workspaces(id) ON DELETE CASCADE` | delete-account 500 on newer tables |

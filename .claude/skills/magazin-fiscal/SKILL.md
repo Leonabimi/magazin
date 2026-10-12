@@ -41,7 +41,7 @@ Allowed on an invoice after issue: `status`, `amount_paid`, `amount_credited`
 ## Rules
 
 - Never edit or delete an issued invoice. Corrections:
-  - whole invoice → `issueCreditNote(actor, inv, reason)` (sets `void`, lowers the shop balance);
+  - whole invoice → `issueCreditNote(actor, inv, reason)` (sets `void`, lowers the shop balance; what was already paid becomes shop credit);
   - goods given back → `issueReturnCreditNote(...)` (invoice stays valid, `amount_credited` grows).
 - Numbers: `INV-<year>-NNNNN` / `CN-<year>-NNNNN` from `nextSeq(ws, 'invoice:<year>')`
   inside the same `tx()` as the insert, so a failure leaves no gap. The year is the
