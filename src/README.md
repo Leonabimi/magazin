@@ -15,6 +15,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `i18n.ts` | `t()`, `tn()`, `tMsg()`, the current `lang` (device or saved choice) |
 | `i18n-sq.ts` | Albanian, keyed by the English text; `SQ_ACTIVITY` patterns for the activity feed |
 | `platform.ts` | where the app runs: browser, installed PWA, Capacitor (`isNative`), Electron (`isDesktop`) |
+| `server-policy.ts` | which servers the app may use (https anywhere, plain http only on this computer or the local network) and the Content-Security-Policy the build adds to `index.html` |
 | `native.ts` | phone-app-only setup: system bars, Android back button, haptics, splash |
 | `native-push.ts` | push registration and "tap opens the order" (`useOrderFromPush`) |
 | `pwa.ts` | service worker, "new version" prompt, install prompt |

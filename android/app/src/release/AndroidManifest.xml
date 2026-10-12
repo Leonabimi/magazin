@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Release builds only: never plain-http traffic, even when the last
+     `cap sync` was a dev one (MZ_DEV_HTTP=1, capacitor.config.ts), which lets
+     the Capacitor plugins' manifest allow it. Servers need https. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:usesCleartextTraffic="false"
+        tools:replace="android:usesCleartextTraffic" />
+</manifest>

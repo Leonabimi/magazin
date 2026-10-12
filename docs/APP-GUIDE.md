@@ -420,9 +420,15 @@ app (`android/`, `ios/`). The full guide is [`docs/MOBILE.md`](MOBILE.md). What 
 - **Server address** is set on the sign-in screen in the phone app
   (`api.setServer`). Web builds call same-origin `/api`. In the Android
   emulator, `localhost` is retried as `10.0.2.2`, the host computer.
+  Addresses need `https://`. Plain `http://` is accepted only for a server on
+  the same computer or the local network (10.x, 172.16–31.x, 192.168.x).
+  Anything else gets "Use an https:// address…" before anything is sent
+  (`src/server-policy.ts`). Store builds refuse plain http altogether; a dev
+  build allows it for testing (docs/MOBILE.md).
 
 For each release tag (`v*`), or when started by hand, CI builds an installable
-APK and runs the app on an **Android emulator** (`e2e/android-smoke.mjs`),
+APK (signed for the store when the release key is set up, otherwise a debug
+build named `TEST-BUILD`) and runs the app on an **Android emulator** (`e2e/android-smoke.mjs`),
 driving the real WebView. Device screenshots are uploaded as an artifact.
 The same emulator test runs locally (docs/TESTING.md).
 

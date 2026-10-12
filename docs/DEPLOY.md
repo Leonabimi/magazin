@@ -96,7 +96,9 @@ In GitHub, go to **Settings → Secrets and variables → Actions → Variables*
 - `MZ_DEMO` = `0`
 
 From then on, the Android app built by GitHub opens straight on your server, with no address to type.
-The desktop apps ask for the address once. Store releases: `docs/MOBILE.md`.
+The desktop apps ask for the address once. The apps only talk to `https://` servers, which Caddy
+provides. Store releases, and the Android release key you create once and must never lose:
+`docs/MOBILE.md`.
 
 ## 6. Updates
 
@@ -143,6 +145,7 @@ themselves on start. To pin a version, tag a release (`v1.2.0`) and set
 | Data | Every query is scoped to the signed-in workspace (tested in `backend/test/tenancy.test.ts`); shops see only their own business |
 | Server | The app container runs as a non-root user; only ports 22/80/443 open; Ubuntu security updates install automatically |
 | Code | CI runs the tests and fails on known high-severity vulnerabilities (`npm audit`); Dependabot opens weekly update PRs |
+| Apps | Every build carries a Content-Security-Policy (no inline or foreign scripts). Phone and desktop apps accept plain http only for a server on the local network. Android release builds are signed, not debuggable, refuse plain http and keep the sign-in out of backups. The desktop app runs with Electron's fuses set (`docs/DESKTOP.md`) |
 
 ## 10. Performance
 

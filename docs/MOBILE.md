@@ -46,8 +46,10 @@ docker run -d --name magazin -p 3001:3001 \
   the container is exposed directly.
 
 **Testing on your own Wi-Fi.** Run `cd backend && npm run dev` on your
-computer. In the app's sign-in screen, enter `http://<your-computer-ip>:3001`
-under **Server**.
+computer. That server speaks plain http, which only a **dev build** of the
+phone app accepts (`npm run app:android:dev`, below). In its sign-in screen,
+enter `http://<your-computer-ip>:3001` under **Server**. Store and test builds
+only talk to https servers.
 
 ## 2. Android app
 
@@ -58,8 +60,19 @@ It isn't run on every push, to save GitHub minutes.
 
 1. Open **GitHub → Actions → Android app → the latest run**.
 2. Download `magazin-android-…` from the **Artifacts** section and unzip it.
-3. Copy `magazin-…-debug.apk` to the phone and open it. Android asks once to
-   allow installs from that source.
+3. Copy the `.apk` to the phone and open it. Android asks once to allow
+   installs from that source.
+
+What the run makes depends on whether the release key is set up (below):
+
+| | With the release key | Without it |
+|---|---|---|
+| Files | `magazin-<version>.apk` (signed) and `magazin-<version>.aab` (Play Console) | `magazin-<version>-TEST-BUILD-debug.apk` |
+| For | customers, Google Play | trying the app yourself |
+| Debuggable | no | yes: any computer it is plugged into can read its data |
+| Plain-http servers | refused | refused |
+
+Never give a `TEST-BUILD` to customers or upload it to a store.
 
 On first launch the app asks for the **server address**, unless the build
 was made with one (see below).
@@ -70,27 +83,61 @@ was made with one (see below).
 |---|---|---|
 | `MZ_API_URL` | variable | Server the app uses out of the box, e.g. `https://magazin.example.com/api` |
 | `MZ_DEMO` | variable | `0` for client builds (hides demo accounts) |
-| `ANDROID_KEYSTORE_BASE64` | secret | `base64 -w0 release.jks`. Turns on signed release builds |
+| `ANDROID_KEYSTORE_BASE64` | secret | `base64 -w0 magazin-release.jks`. Turns on signed release builds (instead of the test build) |
 | `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | secrets | The keystore's passwords and alias |
 
-Create the keystore once and keep it safe. Google Play needs the same key for
-every update:
+With the secrets set, the workflow produces a **signed release APK** and an
+**`.aab` bundle** for the Play Console instead of the test build. Pushing a tag
+such as `v1.0.0` attaches the files to a GitHub Release.
 
-```sh
-keytool -genkey -v -keystore release.jks -alias magazin -keyalg RSA -keysize 2048 -validity 10000
-```
+### The release key: create it once, never lose it
 
-With the secrets set, the workflow also produces a **signed release APK** and
-an **`.aab` bundle** for the Play Console. Pushing a tag such as `v1.0.0`
-attaches the files to a GitHub Release.
+Every update of the app must be signed with the same key. Android refuses to
+install an update signed with another key over the installed app. People would
+have to uninstall (losing what is stored on the phone) and install it as a new app.
+On Google Play, with Play App Signing (the default for new apps), this is your
+*upload key*: Google can register a new one if it is lost, but only after you
+prove you own the developer account, and APKs installed from GitHub still can't
+be updated. So:
+
+1. Create it once, on your own computer:
+   ```sh
+   keytool -genkeypair -v -keystore magazin-release.jks -alias magazin \
+     -keyalg RSA -keysize 4096 -validity 10000
+   ```
+   It asks for a password (use a long one) and your name or company.
+2. Keep `magazin-release.jks` and its password **outside the repository**: in a
+   password manager, plus an offline copy (for example an encrypted USB stick in
+   a drawer). `*.jks`, `*.keystore` and `keystore.properties` are gitignored, so
+   git won't pick them up by accident.
+3. For GitHub builds, add the four secrets above
+   (`base64 -w0 magazin-release.jks` gives `ANDROID_KEYSTORE_BASE64`).
 
 ### Build locally (Android Studio)
 ```sh
 npm install
 npm run app:android      # builds the web app, syncs it into android/, opens Android Studio
+npm run app:android:dev  # the same as a dev build: plain-http servers allowed (emulator, Wi-Fi)
 # or, with the Android SDK + JDK 21 installed:
 npm run app:apk          # → android/app/build/outputs/apk/debug/app-debug.apk
+npm run app:release      # → apk/release/app-release.apk + bundle/release/app-release.aab, signed
 ```
+
+`app:release` signs with the release key. Point to it in
+`android/keystore.properties`, which is gitignored:
+
+```properties
+storeFile=/home/you/keys/magazin-release.jks
+storePassword=the keystore password
+keyAlias=magazin
+keyPassword=the key password
+```
+
+Or set `MZ_KEYSTORE_FILE`, `MZ_KEYSTORE_PASSWORD`, `MZ_KEY_ALIAS` and
+`MZ_KEY_PASSWORD`, which take precedence (CI uses these). Without a key,
+`assembleRelease` makes an unsigned APK that phones refuse. A half-filled
+setting stops the build and names what is missing. Release builds are never
+debuggable and refuse plain http, even after a dev sync.
 
 On Linux, `cap open android` looks for Android Studio in `/usr/local/android-studio`.
 If it is somewhere else, point to it first:
@@ -105,14 +152,17 @@ Running it in Android Studio:
    image). To use a real phone, turn on *Developer options → USB debugging*
    and connect it.
 3. Press **Run ▶**. Start the backend on the computer first (`cd backend && npm run dev`).
+   That backend is plain http, so open the project with `npm run app:android:dev`.
+   Other builds refuse it.
 4. On the sign-in screen, enter the server:
    - **Emulator:** `10.0.2.2:3001`, the emulator's name for your computer.
      `localhost:3001` works too, because the app tries `10.0.2.2` when localhost doesn't answer.
    - **Real phone on the same Wi-Fi:** your computer's address, such as `192.168.1.20`
      (`hostname -I` shows it). `:3001` is added when no port is given.
 
-After changing web code, run `npm run app:build` and press Run again. Android
-Studio only rebuilds the native shell, and the web files come from `dist/`.
+After changing web code, run `npm run app:build:dev` (or `app:build`) and press
+Run again. Android Studio only rebuilds the native shell, and the web files come
+from `dist/`.
 
 ## 3. iOS app
 
@@ -136,6 +186,16 @@ open the site in Safari → Share → **Add to Home Screen**.
 
 ## 4. What's different inside the native app
 
+- **https only:** the app talks to https servers. The sign-in screen accepts
+  `http://` only for a server on this computer, the emulator's `10.0.2.2` or
+  the local network (10.x, 172.16–31.x, 192.168.x), and Android itself refuses
+  plain http except in a dev build (`npm run app:build:dev`, which sets
+  `MZ_DEV_HTTP=1` for `capacitor.config.ts`). Android can't allow plain http
+  only for some addresses, so a server on the Wi-Fi needs https or a dev build.
+  iOS allows plain http on the local network (`NSAllowsLocalNetworking`).
+- **No backups:** Google backups and phone-to-phone transfers leave the app's
+  data out, the sign-in included (`allowBackup="false"`,
+  `res/xml/data_extraction_rules.xml`). On a new phone, people sign in again.
 - **Edge-to-edge:** content runs under the status bar, and the bars follow the light/dark theme.
 - **Android back button:** closes the open sheet, drawer or menu first. With nothing open, it sends the app to the background.
 - **Haptics:** a short vibration on confirmations such as *Delivered* or *Approved*, and on warnings.

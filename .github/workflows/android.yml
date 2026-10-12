@@ -1,5 +1,9 @@
-# Android app — builds an installable APK on every push to main and on
-# demand. Download it from the run's "Artifacts" section.
+# Android app — builds the app for v* tags and on demand. Download it from
+# the run's "Artifacts" section.
+#
+# With the signing secrets: a signed release APK + AAB (Play Store), not
+# debuggable, https servers only. Without them: a debug APK named
+# "test-build", for trying the app, never for the store or for customers.
 #
 # Optional repository settings:
 #   vars.MZ_API_URL            server the app connects to out of the box
@@ -7,7 +11,8 @@
 #   vars.MZ_DEMO               "0" hides the demo accounts in client builds
 #   secrets.ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD /
 #   ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD
-#                              signs a release APK + AAB for the Play Store
+#                              the release key (docs/MOBILE.md): signed
+#                              release APK + AAB instead of the test build
 #   secrets.GOOGLE_SERVICES_JSON
 #                              Firebase config (the google-services.json text)
 #                              for notifications with the app closed
@@ -57,9 +62,12 @@ jobs:
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json; echo "push: on"; else echo "push: off (no GOOGLE_SERVICES_JSON secret)"; fi
 
-      - name: Debug APK
+      - name: Test build (debug APK, no signing secrets)
+        if: ${{ env.HAS_KEYSTORE != 'true' }}
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: this run makes a debuggable TEST build, not one for the store or customers (docs/MOBILE.md)."
+          ./gradlew assembleDebug --no-daemon
 
       - name: Release keystore
         id: keystore
@@ -74,23 +82,29 @@ jobs:
         if: ${{ steps.keystore.outputs.path }}
         working-directory: android
         env:
-          MZ_KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
+          MZ_KEYSTORE_FILE: ${{ steps.keystore.outputs.path }}
           MZ_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           MZ_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           MZ_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew assembleRelease bundleRelease --no-daemon
 
       - name: Name the files
+        id: files
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/debug/app-debug.apk "out/magazin-$MZ_VERSION_NAME-debug.apk"
-          if [ -d android/app/build/outputs/apk/release ]; then cp android/app/build/outputs/apk/release/*.apk "out/magazin-$MZ_VERSION_NAME-release.apk"; fi
-          if [ -d android/app/build/outputs/bundle/release ]; then cp android/app/build/outputs/bundle/release/*.aab "out/magazin-$MZ_VERSION_NAME.aab"; fi
+          if [ "$HAS_KEYSTORE" = true ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "out/magazin-$MZ_VERSION_NAME.apk"
+            cp android/app/build/outputs/bundle/release/app-release.aab "out/magazin-$MZ_VERSION_NAME.aab"
+            echo "name=magazin-android-$MZ_VERSION_NAME" >> "$GITHUB_OUTPUT"
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk "out/magazin-$MZ_VERSION_NAME-TEST-BUILD-debug.apk"
+            echo "name=magazin-android-$MZ_VERSION_NAME-TEST-BUILD" >> "$GITHUB_OUTPUT"
+          fi
           ls -la out
 
       - uses: actions/upload-artifact@v7
         with:
-          name: magazin-android-${{ env.MZ_VERSION_NAME }}
+          name: ${{ steps.files.outputs.name }}
           path: out/*
 
       - name: Attach to the GitHub release (tags only)
@@ -107,6 +121,8 @@ jobs:
     env:
       VITE_API_URL: http://10.0.2.2:3001
       VITE_DEMO: '1'
+      # A dev build: the runner's API is plain http (capacitor.config.ts).
+      MZ_DEV_HTTP: '1'
       JWT_SECRET: ci-only-secret-for-the-emulator-smoke-test-0123456789
     steps:
       - uses: actions/checkout@v7

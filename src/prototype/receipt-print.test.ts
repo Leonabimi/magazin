@@ -47,3 +47,16 @@ describe('fiscal receipt printout', () => {
     expect(c).toContain('Cancels receipt FR-00000041 of 08-10-2026 17:00: wrong customer')
   })
 })
+
+test('text on the receipt is printed as text, never as markup', () => {
+  const X = '<img src=x onerror=alert(1)>'
+  const r = base.receipt
+  const html = receiptHtml({ ...base, code: X, nuikf: X, receipt: { ...r,
+    seller: { nui: X, vatNumber: X, name: X, address: X, unit: X, pos: X }, operator: { name: X, id: 'u9' }, efs: X, issuedAt: `2026-10-09T${X}`,
+    items: [{ ...r.items[0], name: X, qty: X, vatLetter: X, discountPct: X }] as unknown as typeof r.items,
+    vat: [{ letter: X, rate: X, base: 1, amount: 1 }] as unknown as typeof r.vat, dailyNo: X as unknown as number,
+    references: { number: 41, issuedAt: '2026-10-08T17:00:00', reason: X } } })
+  expect(html).not.toMatch(/<img|<script/i)
+  expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
+})
+

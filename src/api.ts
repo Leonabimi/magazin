@@ -10,6 +10,7 @@ import { locale, t } from './i18n.ts'
 import { fmtDate } from './prototype/format.ts'
 import { returnsOf } from './prototype/returns.ts'
 import type { ReturnDraft, ReturnRecord } from './prototype/returns.ts'
+import { isLocalHost, serverAddressProblem } from './server-policy.ts'
 
 type Json = any
 type Body = Record<string, unknown>
@@ -23,14 +24,18 @@ const SERVER_KEY = 'mz_server'
 // default — localhost in dev, same-origin /api in a production build (the
 // backend serves the web app and the API together).
 const DEFAULT_BASE: string = import.meta.env?.VITE_API_URL || (import.meta.env?.DEV ? 'http://localhost:3001' : '/api')
-function storedServer(): string | null { try { return localStorage.getItem(SERVER_KEY) } catch { return null } }
+// A plain-http address saved before http was limited to local servers
+// (server-policy.ts) is dropped, so the app asks for the server again.
+function storedServer(): string | null {
+  try { const s = localStorage.getItem(SERVER_KEY); return s && !serverAddressProblem(s) ? s : null } catch { return null }
+}
 let BASE: string = storedServer() || DEFAULT_BASE
 
-/** "shop.example.com" → "https://shop.example.com"; trims trailing slashes. */
+/** "shop.example.com" → "https://shop.example.com", "192.168.1.20:3001" → "http://192.168.1.20:3001" (a local address); trims trailing slashes. */
 export function normalizeServer(input: string): string {
   let s = input.trim().replace(/\/+$/, '')
   if (!s) return ''
-  if (!/^https?:\/\//i.test(s) && !s.startsWith('/')) s = (/^(localhost|\d+\.\d+\.\d+\.\d+)(:|$)/.test(s) ? 'http://' : 'https://') + s
+  if (!/^[a-z][a-z\d+.-]*:\/\//i.test(s) && !s.startsWith('/')) s = (isLocalHost(s.split('/')[0].replace(/:\d*$/, '')) ? 'http://' : 'https://') + s
   return s
 }
 
@@ -167,9 +172,10 @@ export interface EmployeeInput { name: string; email: string; phone?: string; ro
 const api = {
   get base(): string { return BASE },
   defaultBase: DEFAULT_BASE,
-  /** Point the client at another server (empty → back to the default). */
+  /** Point the client at another server (empty → back to the default). Plain http only for a local address (server-policy.ts). */
   setServer(url: string) {
     const v = normalizeServer(url)
+    if (v && serverAddressProblem(v)) throw new Error(`not a usable server address: ${v}`)
     BASE = v || DEFAULT_BASE
     try { if (v && v !== DEFAULT_BASE) localStorage.setItem(SERVER_KEY, v); else localStorage.removeItem(SERVER_KEY) } catch { /* localStorage unavailable */ }
   },

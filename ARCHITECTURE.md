@@ -288,6 +288,7 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
   - `apiId` is the UUID used in API calls.
 - Server address: `/api` in production web builds, `localhost:3001` in dev.
   Phones and desktop ask for it at sign-in (`api.setServer`, `normalizeServer`).
+  Only `https://`, or plain `http://` to a local address (`server-policy.ts`, §3.7).
 
 ### 3.3 Working offline
 
@@ -343,6 +344,38 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
 | `prototype/barcode.ts` | barcode reading: hardware scanners, camera (native `BarcodeDetector` or lazy zxing WebAssembly, needs CSP `'wasm-unsafe-eval'`), product lookup |
 | `prototype/csv.ts` | spreadsheet import (BOM, `;`/`,`/tab, quotes, accents in headers) |
 
+### 3.7 App security
+
+What protects the app itself, on each platform. The server's side is §2.2 and
+`docs/DEPLOY.md` §9.
+
+- **No HTML from data.** Printouts (`invoice-print.ts`, `receipt-print.ts`)
+  escape every value with `esc()`, dates and numbers included. Leaflet gets
+  shop names as text nodes (`leaflet-map.tsx`). Screens are React, and nothing
+  uses `dangerouslySetInnerHTML`.
+- **Content-Security-Policy** in every build: `vite.config.js` writes a `<meta>`
+  tag from `server-policy.ts → contentSecurityPolicy()`. It allows scripts only
+  from the app (plus `'wasm-unsafe-eval'` for the zxing barcode and QR code),
+  `object-src 'none'`, and inline styles. `connect-src` allows any https host,
+  because phones and desktop pick their server at sign-in, and http only to
+  this computer. The dev server has no policy, because React Fast Refresh runs an
+  inline script. The backend also sends its own, stricter header (`app.ts`).
+- **Server addresses** (`server-policy.ts → serverAddressProblem`): https
+  anywhere; plain http only for localhost, 127.x, 10.x (the emulator's
+  10.0.2.2), 172.16–31.x and 192.168.x. `api.setServer` refuses the rest, and a
+  saved address that breaks the rule is dropped.
+- **Android:** `allowBackup="false"` plus `data_extraction_rules.xml`, so the
+  sign-in never leaves the phone in a backup or transfer. Plain http (cleartext,
+  mixed content) only in a dev sync (`MZ_DEV_HTTP=1`, `capacitor.config.ts`).
+  Release builds refuse it whatever was synced (`src/release/AndroidManifest.xml`),
+  are not debuggable, and are signed with the release key (`app/build.gradle`,
+  `docs/MOBILE.md`).
+- **Desktop:** `contextIsolation`, `sandbox`, no Node in the page. Every page
+  stays on `app://magazin/` (links open outside, no new windows or
+  `<webview>`), and only notifications, clipboard, full screen and the camera
+  are allowed. The packaged binary has Electron's fuses set
+  (`desktop/package.json → build.electronFuses`, `docs/DESKTOP.md`).
+
 ---
 
 ## 4. Invariants (break one and something real goes wrong)
@@ -366,6 +399,8 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
    the stored result; the delivery outbox treats `WRONG_STAGE` as already done.
 8. **Every visible text** goes through `t()` and has Albanian
    (`node scripts/i18n-check.mjs` fails CI otherwise).
+9. **Data never becomes markup or script.** HTML built as strings escapes every
+   value, and there is no inline script, which the Content-Security-Policy would block (§3.7).
 
 ---
 

@@ -29,3 +29,8 @@ deploy/.env
 coverage
 .vercel-deploy/
 .vercel
+
+# Android release signing key and its passwords (docs/MOBILE.md)
+*.jks
+*.keystore
+keystore.properties

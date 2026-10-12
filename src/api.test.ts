@@ -104,6 +104,19 @@ describe('server address', () => {
     expect(normalizeServer('192.168.1.5:3001')).toBe('http://192.168.1.5:3001')
     expect(normalizeServer('/api')).toBe('/api')
     expect(normalizeServer('')).toBe('')
+    // A bare public address gets https: plain http is only for local servers.
+    expect(normalizeServer('203.0.113.5:3001')).toBe('https://203.0.113.5:3001')
+    expect(normalizeServer('10.0.2.2:3001/api')).toBe('http://10.0.2.2:3001/api')
+    expect(normalizeServer('ftp://files.example.com')).toBe('ftp://files.example.com')   // left for the check to refuse
+  })
+  test('setServer refuses plain http to a public server', () => {
+    api.setServer('')
+    expect(() => api.setServer('http://app.magazin.com')).toThrow(/not a usable server address/)
+    expect(api.base).toBe(api.defaultBase)
+    expect(localStorage.getItem('mz_server')).toBeNull()
+    api.setServer('http://192.168.1.20:3001')
+    expect(api.base).toBe('http://192.168.1.20:3001')
+    api.setServer('')
   })
   test('setServer is remembered and empty goes back to the default', () => {
     api.setServer('app.magazin.com')

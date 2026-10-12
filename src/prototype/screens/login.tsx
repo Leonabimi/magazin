@@ -1,7 +1,8 @@
 // screens/login.tsx
 
 import * as React from 'react'
-import api from '../../api.ts'
+import api, { normalizeServer } from '../../api.ts'
+import { serverAddressProblem } from '../../server-policy.ts'
 import { Icon } from '../ui.tsx'
 import { BrandMark } from './shared.tsx'
 import { DEMO_ACCOUNTS, DEMO_MODE, DEMO_PASSWORD, sessionUser } from '../session.ts'
@@ -267,12 +268,15 @@ function serverCandidates(input: string, android = nativePlatform() === "android
 }
 
 // Which Magazin server this app talks to — set once on a phone, then remembered.
-function ServerSetting({ open, setOpen, onConnected }) {
+export function ServerSetting({ open, setOpen, onConnected }: { open: boolean; setOpen: (v: boolean) => void; onConnected?: () => void }) {
   const [value, setValue] = React.useState(api.base.startsWith("/") ? "" : api.base);
-  const [state, setState] = React.useState<"idle" | "checking" | "ok" | "bad">("idle");
+  const [state, setState] = React.useState<"idle" | "checking" | "ok" | "bad" | "insecure" | "invalid">("idle");
   const host = api.base.startsWith("/") ? t("this site") : api.base.replace(/^https?:\/\//, "");
   const save = async (e) => {
     e.preventDefault();
+    // https anywhere; plain http only to this computer or the local network (server-policy.ts).
+    const problem = serverAddressProblem(normalizeServer(value));
+    if (problem) { setState(problem); return; }
     setState("checking");
     let good = "";
     for (const c of serverCandidates(value)) if (await api.ping(c)) { good = c; break; }
@@ -293,6 +297,8 @@ function ServerSetting({ open, setOpen, onConnected }) {
         <button type="submit" className="btn" disabled={state === "checking"}>{state === "checking" ? t("Checking…") : t("Connect")}</button>
       </div>
       {state === "bad" && <div className="login-server-msg bad">{t("No Magazin server answered at that address.")}</div>}
+      {state === "insecure" && <div className="login-server-msg bad">{t("Use an https:// address. Plain http:// only works for a server on this computer or your local network.")}</div>}
+      {state === "invalid" && <div className="login-server-msg bad">{t("That is not a server address.")}</div>}
       {state === "ok" && <div className="login-server-msg ok"><Icon name="check" size={11} /> {t("Connected")}</div>}
     </form>
   );

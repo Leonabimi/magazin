@@ -86,3 +86,26 @@ describe('account statement (kartela)', () => {
     expect(rows.at(-1)).toEqual(['2026-10-10', '', 'Closing balance', '312.40', '200.00', '162.40'])
   })
 })
+
+describe('text people typed is printed as text', () => {
+  const X = '<img src=x onerror=alert(1)>'
+  const safe = (html: string) => { expect(html).not.toMatch(/<img|<script/i); expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;') }
+  test('invoice: parties, lines, payments, notes, codes, numbers and dates', () => {
+    const co = { ...seller, name: X, address: X, vat_id: X, vat_number: X, phone: X, email: X, iban: X, invoice_note: X, exempt_note: X }
+    const inv = { ...invoice, code: X, order_code: X, status: X, issue_date: X, supply_date: X, due_date: X, credit_note: { code: X, issue_date: X, reason: X } }
+    const bad = [{ description: X, sku: X, qty: X, unit_price: 1, vat_rate: X, line_total: 1, discount_pct: 0 }, { ...lines[1], vat_rate: 0 }]
+    const html = invoiceHtml({ invoice: inv, lines: bad, payments: [{ received_on: X, method: X, reference: X, amount: 1 }], supplier: co,
+      customer: { name: X, address: X, city: X, nui: X, vatNumber: X } }, X)
+    safe(html)
+    safe(invoiceHtml({ invoice: { ...invoice, business_name: X, business_address: X, business_city: X, business_vat_id: X }, lines: [{ ...lines[0], vat_rate: X }], payments: [], supplier: {} }, X))
+  })
+  test('credit note and statement', () => {
+    safe(creditNoteHtml({ creditNote: { code: X, invoice_code: X, invoice_date: X, issue_date: X, reason: X, subtotal: 1, vat_total: 0, total: 1 },
+      lines: [{ description: X, sku: X, qty: X, line_total: 1, vat_rate: X }], seller: { name: X, nui: X, vatNumber: X, address: X }, buyer: { name: X, nui: X, vatNumber: X, address: X, city: X } }))
+    const st = { business: { id: 'b1', name: X, address: X, city: X, nui: X, paymentTermsDays: 30 }, from: X, to: X, opening: 0, closing: 0, asOf: X,
+      totals: { debit: 0, credit: 0 }, lines: [{ date: X, kind: 'payment', code: X, ref: X, method: X, debit: 0, credit: 1, balance: 0 }],
+      aging: { notDue: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90: 0 } } as unknown as Statement
+    safe(statementHtml(st, X))
+  })
+})
+

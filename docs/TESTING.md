@@ -77,8 +77,11 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/screens/route-plan.test.ts`, `warehouse-layout.test.ts` | delivery routes, pick walk |
 | `prototype/screens.smoke.test.tsx` | **every screen for every role** opens without a crash or React error, plus every order-detail tab and the Owner's main dialogs (uses the offline demo data) |
 | `prototype/screens/new-order.test.tsx` | New order from a pasted message; Change order (staff and shop); volume discount pricing |
-| `prototype/invoice-print.test.ts` | the printed invoice and credit note carry what VAT law Art. 45 requires |
-| `prototype/receipt-print.test.ts` | the printed receipt has ATK's fields, TEST / OFFLINE / CANCELLATION |
+| `prototype/invoice-print.test.ts` | the printed invoice and credit note carry what VAT law Art. 45 requires; text people typed prints as text, never as markup |
+| `prototype/receipt-print.test.ts` | the printed receipt has ATK's fields, TEST / OFFLINE / CANCELLATION; text prints as text |
+| `server-policy.test.ts` | server addresses (plain http only for local ones), the Content-Security-Policy, and where the build puts it |
+| `prototype/screens/login.test.tsx` | the sign-in screen's server address: public http refused before anything is sent; local http and https tried |
+| `prototype/screens/leaflet-map.test.tsx` | shop names on the delivery map show as text, never as HTML |
 | `prototype/barcode.test.ts` | check digits, code → product (barcode, SKU, UPC vs EAN), scanner keystrokes vs typing |
 | `prototype/screens/scanner.test.tsx` | scan to pick (hardware scanner and dialog), receive stock |
 | `prototype/screens/empties.test.tsx` | the empties list and the count dialog |
@@ -107,6 +110,7 @@ WEB_URL=http://localhost:5173 node responsive-audit.mjs                 # 6 role
 ONLY=phone,tablet ROLES=owner,client node responsive-audit.mjs          # a subset
 BROWSER=webkit node responsive-audit.mjs                                # Safari's engine (iPhone/iPad)
 MZ_API=http://localhost:3001 node desktop-smoke.mjs                      # the Electron app (needs desktop/web, fixture data)
+MZ_DESKTOP_BIN=../desktop/release/linux-unpacked/magazin node desktop-smoke.mjs   # the packaged app (CI), see docs/DESKTOP.md
 node android-smoke.mjs                                                  # the Android app on an emulator (CI)
 KEEP_DB=1 npx playwright test tour-screenshots.spec.js                  # refresh docs/screenshots
 ```

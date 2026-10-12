@@ -137,6 +137,8 @@ export const SQ: Record<string, string> = {
   'Checking…': 'Duke kontrolluar…',
   'Connect': 'Lidhu',
   'No Magazin server answered at that address.': 'Asnjë server Magazin nuk u përgjigj në këtë adresë.',
+  'Use an https:// address. Plain http:// only works for a server on this computer or your local network.': 'Përdorni një adresë https://. http:// i thjeshtë funksionon vetëm për një server në këtë kompjuter ose në rrjetin tuaj lokal.',
+  'That is not a server address.': 'Kjo nuk është adresë serveri.',
   'Connected': 'U lidh',
 
   // ── Messages from the server ──────────────────────────────────────────
