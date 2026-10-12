@@ -46,7 +46,8 @@ Every transition: `assertStage` (`422 WRONG_STAGE`), `orderEvent(...)` (timeline
   (a cash payment with no invoice, so the driver's count includes it). Used on a later invoice
   (`POST /invoices/:id/payments` with `method: 'credit'`, `NOT_ENOUGH_CREDIT`) or paid back
   (`POST /businesses/:id/credit/refund`, `fin.payment`). Append-only (triggers); available = sum of rows, never below 0.
-  A mistyped door amount has no correction row yet: only "used" and "paid back" take credit out.
+  Door cash typed by mistake is taken back by a `correction` row (`POST /businesses/:id/credit/correct`,
+  only from an `overpaid` row, with a reason); `cash.ts` nets corrections out of the driver's day.
 - **Issued invoices are never edited.** Corrections: credit notes (`CN-<year>-NNNNN`, kind `cancel` or `return`) through `fiscal-docs.ts`. Numbers have no gaps (`counters` inside the tx).
 - Consumer fiscal receipts (ATK): `fiscal-receipts.ts`, only what the consumer kept.
 
