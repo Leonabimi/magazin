@@ -47,6 +47,16 @@ regular customers who stopped ordering (silent for twice their usual gap
 between orders, `src/prototype/insights.ts`) with the value they would have
 ordered; the Manager sees the same under Alerts.
 
+**Gross margin** leaves VAT out of both sides. Cost prices are entered
+without VAT (what you pay the brewery or supplier), while sale prices and
+order lines include it, so each line's sales count without the VAT it was
+sold at: margin = (sales without VAT − cost) / sales without VAT. Birra Peja
+at €14.40 with 18% VAT is €12.20 without; at a cost of €10.20 that is 16.4%.
+A product without a cost price counts at 60% of its price without VAT, and
+the tile then says "(est.)". It reads "healthy" from 15% and turns amber
+below 8% (`src/prototype/margin.ts`; `GET /analytics/dashboard` gives the
+same figure).
+
 ### Businesses
 ![Owner businesses](screenshots/02-owner-businesses.png)
 The client roster — every shop/bar/restaurant this magazine supplies. Each
@@ -67,10 +77,14 @@ which screens that person gets in the Staff portal (see §2).
 ![Owner products](screenshots/04-owner-products.png)
 The catalog every client sees. Each card shows price, stock on hand, and
 units reserved against open orders. "Add product" / clicking a card opens
-the product form (SKU, category, price, VAT, par level, image). **Import**
-loads a whole catalog from a CSV (Excel/Sheets, English or Spanish headers;
-checked first, all-or-nothing, `POST /products/import`), and **Export** writes
-the same columns. In the phone app, exports open the share sheet
+the product form (SKU, category, price, VAT, par level, image). The **cost
+price is without VAT** and the **sale price includes it**; the form's preview
+shows the price without VAT, the margin on it, and the stock value at cost.
+**Import** loads a whole catalog from a CSV (Excel/Sheets, English, Albanian
+or Spanish headers; checked first, all-or-nothing, `POST /products/import`),
+and **Export** writes the same columns. The template and the export call them
+`price incl. vat` and `cost excl. vat` (`çmimi me tvsh`, `kosto pa tvsh`);
+files with the older `price` / `cost` headings still import. In the phone app, exports open the share sheet
 (`MagazinFiles` plugin).
 
 ### Orders

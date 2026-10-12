@@ -602,6 +602,7 @@ function adaptBusiness(r: Json) {
 function adaptOrder(r: Json) {
   const lines: OrderLine[] = (r.lines || []).map((l: Json) => ({
     sku: l.sku, name: l.name, qty: Number(l.qty), price: Number(l.price),
+    ...(l.vat_rate != null && l.vat_rate !== '' ? { vat: Number(l.vat_rate) } : {}),
     ...(Number(l.discount_pct) > 0 ? { listPrice: Number(l.list_price), discountPct: Number(l.discount_pct) } : {}),
   }))
   return {
@@ -645,8 +646,8 @@ function adaptCredit(c: Json): ShopCredit {
 /** Frontend domain shapes — exactly what the adapters produce. */
 export type Product = ReturnType<typeof adaptProduct>
 export type Business = ReturnType<typeof adaptBusiness>
-/** price is what the shop pays per unit; listPrice + discountPct only when a promotion applied. */
-export interface OrderLine { sku: string; name: string; qty: number; price: number; listPrice?: number; discountPct?: number }
+/** price is what the shop pays per unit, VAT included; vat is the rate it was sold at (%); listPrice + discountPct only when a promotion applied. */
+export interface OrderLine { sku: string; name: string; qty: number; price: number; vat?: number; listPrice?: number; discountPct?: number }
 export type Order = ReturnType<typeof adaptOrder>
 export type Stage = 'pending' | 'approved' | 'picking' | 'delivery' | 'delivered' | 'cancelled'
 

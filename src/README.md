@@ -36,6 +36,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `csv.ts` | spreadsheet (CSV) parsing for catalog import |
 | `order-parse.ts` | WhatsApp/Viber/email text → order lines; shop named in the message |
 | `insights.ts` | shops that stopped ordering (`atRiskShops`) |
+| `margin.ts` | gross margin with VAT left out of both sides (`grossMargin`, `unitMargin`, `netOfVat`) and the dashboard's healthy / amber cut-offs (`marginHealth`) |
 | `barcode.ts` | barcodes: hardware scanners (`useScannerWedge`), camera (`startCameraScan`), `findByCode`, `validEan` |
 | `promotions.ts` | volume discount rules (`bestPromo`, `nextPromo`); identical copy of `backend/src/promotions.ts` |
 | `shop-prices.ts` | prices agreed with one shop (`linePriceFor`: the best promotion, the shop's rule, the cheaper of the two); identical copy of `backend/src/shop-prices.ts` |

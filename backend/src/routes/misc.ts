@@ -124,17 +124,23 @@ export default async function miscRoutes(app: FastifyInstance) {
     const businesses = g("SELECT COUNT(*) v FROM businesses WHERE workspace_id = ? AND deleted_at IS NULL").v
     const lowStock = g("SELECT COUNT(*) v FROM products WHERE workspace_id = ? AND deleted_at IS NULL AND par_level > 0 AND on_hand <= par_level").v
     const outstanding = g("SELECT COALESCE(SUM(total - amount_paid - amount_credited),0) v FROM invoices WHERE workspace_id = ? AND status IN ('open','draft')").v
-    const cogs = db.prepare(`
-      SELECT COALESCE(SUM(ol.qty * COALESCE(p.cost_price, ol.unit_price * 0.6)),0) v
-      FROM order_lines ol JOIN orders o ON o.id = ol.order_id JOIN products p ON p.id = ol.product_id
+    // Gross margin with VAT left out of both sides: sale prices (and line totals)
+    // include VAT, cost prices don't. Each line comes out of the rate it was sold
+    // at; a product without a cost counts at 60% of its net unit price. The app's
+    // dashboard works it out the same way (src/prototype/margin.ts).
+    const sales = db.prepare<[string], { net: number; cogs: number }>(`
+      SELECT COALESCE(SUM(ol.line_total / (1 + ol.vat_rate / 100.0)), 0) AS net,
+             COALESCE(SUM(ol.qty * COALESCE(NULLIF(p.cost_price, 0), ol.unit_price / (1 + ol.vat_rate / 100.0) * 0.6)), 0) AS cogs
+      FROM order_lines ol JOIN orders o ON o.id = ol.order_id LEFT JOIN products p ON p.id = ol.product_id
       WHERE o.workspace_id = ? AND o.stage != 'cancelled'
-    `).get(ws)!.v
-    const margin = revenue > 0 ? ((revenue - cogs) / revenue) * 100 : 0
+    `).get(ws)!
+    const margin = sales.net > 0 ? ((sales.net - sales.cogs) / sales.net) * 100 : 0
     // Delivered on or before the day it was promised, of the delivered orders that had one.
     const onTime = g(`SELECT COUNT(*) AS n, COALESCE(SUM(date(delivered_at) <= delivery_date), 0) AS v FROM orders
       WHERE workspace_id = ? AND stage = 'delivered' AND delivery_date IS NOT NULL AND delivered_at IS NOT NULL`)
     return {
       revenue: money(revenue),
+      revenue_net: money(sales.net),
       orders: orderCount,
       pending,
       delivered,

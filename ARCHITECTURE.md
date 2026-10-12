@@ -102,7 +102,7 @@ in place.
 | `users` | a login (email + password) | `token_version` for sign-out-everywhere |
 | `workspace_members` | user ↔ workspace | `member_type` owner/employee/client_user, `role_key`, `business_id` for shops, `status` |
 | `businesses` | shops the distributor supplies | tier, `credit_limit`, `balance` (open AR), `payment_terms_days`, `status` active/on_hold/archived |
-| `products` | catalog + stock | `on_hand`, `reserved` (held by open orders), `sale_price` **VAT-inclusive**, `vat_rate`, `par_level` |
+| `products` | catalog + stock | `on_hand`, `reserved` (held by open orders), `sale_price` **VAT-inclusive**, `cost_price` **without VAT**, `vat_rate`, `par_level` |
 | `inventory_movements` | every stock change | kinds: receive, reserve, release, pick, adjust, writeoff, return |
 | `orders` | the pipeline row | `stage`, `channel`, totals, per-stage actor + time, `delivery_date`, `standing_order_id` |
 | `order_lines` | what was ordered | `unit_price` and `vat_rate` frozen at order time |
@@ -367,6 +367,7 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
 |---|---|
 | `prototype/order-parse.ts` | WhatsApp/Viber/email text → order lines (quantities, Albanian number words, typos, sizes) |
 | `prototype/insights.ts` | shops that stopped ordering (silent for twice their usual gap between orders) |
+| `prototype/margin.ts` | gross margin with VAT left out of both sides: the dashboard tile and the product form's preview |
 | `screens/route-plan.ts` | delivery route: city table + nearest-neighbour + OSRM road time + Google Maps links |
 | `screens/warehouse-layout.ts` | aisles from categories, bays from SKUs, serpentine pick walk |
 | `prototype/barcode.ts` | barcode reading: hardware scanners, camera (native `BarcodeDetector` or lazy zxing WebAssembly, needs CSP `'wasm-unsafe-eval'`), product lookup |
@@ -382,8 +383,10 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
    approved, picking). Every change to `on_hand` or `reserved` writes an
    `inventory_movements` row in the same `tx()`.
 3. **Prices** are VAT-inclusive (`sale_price`); order lines freeze `unit_price`
-   and `vat_rate`. Money goes through `money()` (`util.ts`) on the server and
-   `eur()` in the app.
+   and `vat_rate`. Cost prices (`cost_price`) are without VAT, so the gross
+   margin compares sales without VAT (each line out of its own rate) with cost
+   (`prototype/margin.ts`, `GET /analytics/dashboard`). Money goes through
+   `money()` (`util.ts`) on the server and `eur()` in the app.
 4. **Issued invoices are never changed.** Corrections are credit notes, every
    issued document is sealed in `fiscal_journal`, and numbers come from
    `counters` inside the issuing transaction, so there are no gaps.

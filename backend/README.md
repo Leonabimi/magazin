@@ -177,6 +177,11 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 The order pipeline, stock and money rules for these endpoints:
 [`../ARCHITECTURE.md` §2.4](../ARCHITECTURE.md#24-the-order-pipeline-the-spine).
 
+`GET /analytics/dashboard` gives `revenue` with VAT and `revenue_net` without
+it. `gross_margin` is (net sales − cost) / net sales in %: cost prices are
+entered without VAT, and each order line comes out of the VAT rate it was
+sold at. A product without a cost counts at 60% of its net price.
+
 ## Inspect the database
 
 It is one SQLite file (`data/magazin.db`, WAL mode, so it is safe to read

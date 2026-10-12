@@ -145,6 +145,10 @@ describe('adapters', () => {
     expect(o).toMatchObject({ id: 'ORD-1', apiId: 'uuid', clientId: 'b1', total: 33.3, items: 2, deliveryDate: '2026-10-12', standingOrderId: 's1' })
     expect(o.lines).toEqual([{ sku: 'A', name: 'a', qty: 2, price: 1.5 }])
   })
+  test('order line: the VAT rate it was sold at (for margins on net prices)', () => {
+    const o = adaptOrder({ id: 'u', code: 'ORD-2', lines: [{ sku: 'A', name: 'a', qty: 1, price: '14.4', vat_rate: 18 }, { sku: 'B', name: 'b', qty: 1, price: '2', vat_rate: 0 }] })
+    expect(o.lines.map((l) => l.vat)).toEqual([18, 0])
+  })
 })
 
 describe('shop credit', () => {
