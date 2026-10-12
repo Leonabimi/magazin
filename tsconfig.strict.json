@@ -3,5 +3,5 @@
   "extends": "./tsconfig.json",
   "compilerOptions": { "strict": true },
   "include": [],
-  "files": ["src/api.ts", "src/prototype/format.ts", "src/prototype/use-tweaks.ts", "src/prototype/order-parse.ts", "src/prototype/insights.ts", "src/prototype/returns.ts", "src/prototype/promotions.ts", "src/prototype/shop-prices.ts"]
+  "files": ["src/api.ts", "src/prototype/format.ts", "src/prototype/use-tweaks.ts", "src/prototype/order-parse.ts", "src/prototype/insights.ts", "src/prototype/returns.ts", "src/prototype/promotions.ts", "src/prototype/shop-prices.ts", "src/prototype/margin.ts"]
 }

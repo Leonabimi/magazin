@@ -45,6 +45,7 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `cash.test.ts` | cash collected at the door becomes a payment |
 | `purchases.test.ts` | the purchase book: checks, duplicates, removal; VAT to pay = sales VAT − purchase VAT; only `fin.vat` |
 | `sales-book.test.ts` | the sales book: VAT split per rate, credit notes negative, totals, month/range validation, only `fin.vat` |
+| `margin.test.ts` | the dashboard's gross margin on prices without VAT: 18%, 8% and 0% lines at the rate they were sold at, products without a cost, cancelled orders; shops refused, other workspaces apart |
 | `empties.test.ts` | crates and kegs: deliveries add, the driver's count of returned empties takes away, counted corrections, history, permissions, shops see only their own |
 | `account.test.ts` | deleting an account: the owner's removes the workspace; staff/shop logins are anonymised |
 | `passwords.test.ts` | Argon2id hashing, legacy bcrypt logins upgraded on sign-in |
@@ -73,6 +74,7 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/format.test.ts` | money, dates, `dayLabel`, names, accent-free search |
 | `prototype/order-parse.test.ts` | WhatsApp/Viber messages → order lines |
 | `prototype/insights.test.ts` | shops that stopped ordering |
+| `prototype/margin.test.ts` | gross margin without VAT: VAT taken out, one product's margin, the dashboard figure and its cut-offs |
 | `prototype/csv.test.ts`, `data.test.ts`, `live.test.ts`, `outbox.test.ts` | catalog import, demo pipeline/VAT, who an order waits on, offline deliveries |
 | `prototype/screens/route-plan.test.ts`, `warehouse-layout.test.ts` | delivery routes, pick walk |
 | `prototype/screens.smoke.test.tsx` | **every screen for every role** opens without a crash or React error, plus every order-detail tab and the Owner's main dialogs (uses the offline demo data) |
@@ -85,6 +87,7 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/screens/demo-tour.test.tsx` | the product tour: plays and pauses, steps by button, step bar and keys, the way out in demo and production builds |
 | `prototype/sales-book.test.ts` | the sales and purchase book CSV columns and rows |
 | `prototype/screens/promotions.test.tsx` | the Owner's Promotions screen: list, pause, create (exact payload, price example) |
+| `prototype/screens/products.test.tsx` | the product form: cost without VAT, sale price with VAT, the margin preview |
 | `prototype/screens/delivery-ui.test.tsx` | Workspace settings → Deliveries, the Late badge, standing orders list |
 
 **Writing one.**
