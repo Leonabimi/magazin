@@ -21,7 +21,14 @@ Read only that range. Project skills in `.claude/skills/`:
 | `magazin-endpoint` | a new or changed API endpoint, end to end |
 | `magazin-screen` | a screen, dialog or visible text (Albanian without opening `i18n-sq.ts`) |
 | `magazin-schema` | a new column or table |
+| `magazin-fiscal` | invoices, credit notes, the sealed register, ATK receipts, VAT books |
+| `magazin-run` | start the app with demo data; screenshot any screen as any role (`e2e/shot.mjs`) |
 | `magazin-verify` | narrow tests first, then the CI gate; reading failures |
+| `magazin-review` | reviewing a diff against the bugs this repo has actually had |
+| `magazin-ship` | commit message, PR body (Why / What / Verification), stacked PRs, CI and reviews |
+
+Cloud sessions run `.claude/hooks/session-start.sh` first: it installs Node 24
+(if needed) and both `node_modules`, so tests run without setup.
 
 ## Read first
 

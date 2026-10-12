@@ -8,15 +8,24 @@ description: Check a Magazin change cheaply and completely — run the narrowest
 Work from narrow to wide. Each step costs more time and output; don't run the
 next one until the previous is green.
 
-## 0. Setup (once per container)
+## 0. Setup
+
+Cloud sessions: `.claude/hooks/session-start.sh` already installed both
+`node_modules` and put Node 24 on PATH. Elsewhere:
 
 ```sh
+node -v    # backend needs Node ≥ 24 (runs .ts directly); cloud fallback: export PATH="$HOME/.cache/node24/bin:$PATH"
 [ -d node_modules ] || npm ci --no-audit --no-fund >/dev/null
 [ -d backend/node_modules ] || (cd backend && npm ci --no-audit --no-fund >/dev/null)
-node -v    # backend needs Node ≥ 24 (runs .ts directly)
 ```
 
+**Never run two API test runs at once** (two terminals, a background run plus
+a single file): every file re-seeds the same `backend/data/magazin-test.db`,
+so both fail at random. The dev server (`magazin.db`) is safe alongside.
+
 ## 1. While working: only what you touched
+
+`node scripts/mz.mjs tests <module>` prints the exact commands for the tests that cover it.
 
 ```sh
 npx vitest run src/prototype/format.test.ts                 # one app file
@@ -70,6 +79,8 @@ Expect 0 problems. Narrow with `ONLY` / `ROLES` to the screens you changed.
 | backend test: `no such column` | added to `schema.sql` but not `addColumn(...)` in `db.ts` (or the reverse) |
 | backend: `ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING` / syntax error on `enum` | non-erasable TS, or a missing `.ts` in an import |
 | test passes alone, fails in suite | shared DB: call `reseed()` in `beforeAll` and `afterAll` |
+| many API tests fail at once (`auth`, `catalog`… in `api.test.ts`) | another API test run was going at the same time; run again alone |
+| docs-check: a skill "names … which doesn't exist" / "unknown command" | a skill points at a renamed file, `mz.mjs` command or npm script: fix the skill |
 | typecheck fails only on `tsconfig.strict.json` | a file listed there must stay strict-clean |
 
 ## CI is red on a PR

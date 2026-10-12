@@ -33,6 +33,9 @@ node scripts/mz.mjs table orders       # its CREATE TABLE + addColumn lines in d
 node scripts/mz.mjs perm [ord.approve] # roles that have it + routes that need it
 node scripts/mz.mjs code WRONG_STAGE   # where the server throws it and the app reads it
 node scripts/mz.mjs outline <file>     # top-level declarations, routes, describe/test with line numbers
+node scripts/mz.mjs find linePriceFor  # where a function/const/type/component is defined
+node scripts/mz.mjs tests cash         # the test files for a module, as ready-to-run commands
+node scripts/mz.mjs big                # the largest files right now (the table above, kept current)
 node scripts/mz.mjs i18n "Hand over"   # Albanian entries matching text
 ```
 

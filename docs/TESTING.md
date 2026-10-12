@@ -105,6 +105,7 @@ All of these need the app running. Most use the Kosovo demo data
 cd e2e
 WEB_URL=http://localhost:5173 node responsive-audit.mjs                 # 6 roles × 5 sizes (360 → 1920 px)
 ONLY=phone,tablet ROLES=owner,client node responsive-audit.mjs          # a subset
+node shot.mjs driver "My cash" phone                                    # one screen, one role, one size → report/shots/
 BROWSER=webkit node responsive-audit.mjs                                # Safari's engine (iPhone/iPad)
 MZ_API=http://localhost:3001 node desktop-smoke.mjs                      # the Electron app (needs desktop/web, fixture data)
 node android-smoke.mjs                                                  # the Android app on an emulator (CI)

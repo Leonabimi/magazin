@@ -9,6 +9,9 @@
 //   node scripts/mz.mjs perm [id]            which roles have a permission, and the routes that need it
 //   node scripts/mz.mjs code <ERROR_CODE>    where the server throws it and where the app reads it
 //   node scripts/mz.mjs outline <file>       top-level declarations (and describe/test) with line numbers
+//   node scripts/mz.mjs find <name>          where a function, const, type or component is defined
+//   node scripts/mz.mjs tests <file|name>    the test files that import or name a module
+//   node scripts/mz.mjs big [n]              the largest source files (read these by range, never whole)
 //   node scripts/mz.mjs i18n <text>          Albanian entries whose English or Albanian contains text
 //   node scripts/mz.mjs i18n-add <json>      add {"English": "Albanian", …} to src/i18n-sq.ts (skips existing)
 //   node scripts/mz.mjs i18n-add -           same, JSON read from stdin
@@ -47,10 +50,12 @@ function routes(q) {
 
 function apiMethods(q) {
   const out = []
-  lines('src/api.ts').forEach((l, i) => {
+  const all = lines('src/api.ts')
+  all.forEach((l, i) => {
     const m = l.match(/^ {2}(?:async )?(\w+)\(([^)]*)\)/)
     if (m && !['constructor', 'if', 'for'].includes(m[1])) {
-      const path = (l.match(/this\.(?:get|post|patch|put|del|request)\(\s*['`]([^'`]+)/) || [])[1] || ''
+      const body = l.endsWith('{') ? all.slice(i, i + 4).join(' ') : l   // a body on the next lines
+      const path = (body.match(/this\.(?:get|post|patch|put|del|request)\(\s*['`]([^'`]+)/) || [])[1] || ''
       const params = m[2].length > 70 ? m[2].slice(0, 70) + '…' : m[2]
       const row = `src/api.ts:${i + 1}  ${m[1]}(${params})${path ? '  → ' + path : ''}`
       if (has(row, q)) out.push(row)
@@ -111,6 +116,31 @@ function outline(file) {
   })
 }
 
+const SOURCES = () => [...walk('src', (p) => /\.tsx?$/.test(p)), ...walk('backend/src', (p) => p.endsWith('.ts')), ...walk('backend/test', (p) => p.endsWith('.ts'))]
+
+function find(name) {
+  if (!name) { console.log('usage: find <name>'); process.exit(1) }
+  const def = new RegExp(`^\\s*(export\\s+)?(default\\s+)?(async\\s+)?(function\\*?|const|let|class|interface|type)\\s+${name}\\b|^\\s{2}(async\\s+)?${name}\\s*\\([^)]*\\)\\s*(:[^=]*)?\\{`)
+  let hits = 0
+  for (const f of SOURCES()) lines(f).forEach((l, i) => { if (def.test(l)) { hits++; console.log(`${f}:${i + 1}  ${l.trim().slice(0, 140)}`) } })
+  if (!hits) console.log(`no definition of ${name}; try: Grep "${name}"`)
+}
+
+function tests(target) {
+  if (!target) { console.log('usage: tests <file|name>'); process.exit(1) }
+  const base = target.replace(/^.*\//, '').replace(/\.(test\.)?tsx?$/, '')
+  const re = new RegExp(`from '[^']*\\b${base}(\\.tsx?)?'|\\b${base}\\.test\\.`)
+  const files = [...walk('src', (p) => /\.test\.tsx?$/.test(p)), ...walk('backend/test', (p) => p.endsWith('.test.ts'))]
+  const hits = files.filter((f) => f.replace(/^.*\//, '').startsWith(base + '.') || re.test(read(f)))
+  console.log(hits.length ? hits.map((f) => f.startsWith('backend/') ? `cd backend && npx vitest run ${f.slice(8)}` : `npx vitest run ${f}`).join('\n') : `no test mentions ${base}`)
+}
+
+function big(n) {
+  const all = [...walk('src', (p) => /\.(tsx?|css)$/.test(p)), ...walk('backend', (p) => /\.(ts|sql)$/.test(p)), ...walk('e2e', (p) => /\.m?js$/.test(p) && !p.includes('report')), 'ARCHITECTURE.md', 'docs/APP-GUIDE.md']
+  all.map((f) => [statSync(join(ROOT, f)).size, f]).sort((a, b) => b[0] - a[0]).slice(0, Number(n) || 20)
+    .forEach(([size, f]) => console.log(`${String(Math.round(size / 1024)).padStart(4)} KB  ${f}`))
+}
+
 const DICT = 'src/i18n-sq.ts'
 // Same key parsing as scripts/i18n-check.mjs: a string literal at the start of a line, then ':'.
 const STR = String.raw`("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\`[^\`$]*\`)`
@@ -139,9 +169,9 @@ function i18nAdd(json) {
   console.log(`added ${added.length}, already there ${skipped.length}${skipped.length ? ': ' + skipped.join(' | ') : ''}`)
 }
 
-const COMMANDS = { routes, api: apiMethods, table, tables, perm, code, outline, i18n, 'i18n-add': i18nAdd }
+const COMMANDS = { routes, api: apiMethods, table, tables, perm, code, outline, find, tests, big, i18n, 'i18n-add': i18nAdd }
 if (!COMMANDS[cmd]) {
   console.log(read('scripts/mz.mjs').split('\n').filter((l) => l.startsWith('//   node')).map((l) => l.slice(5)).join('\n'))
   process.exit(cmd ? 1 : 0)
 }
-COMMANDS[cmd](cmd === 'i18n-add' || cmd === 'outline' ? args[0] : arg)
+COMMANDS[cmd](['i18n-add', 'outline', 'find', 'tests', 'big'].includes(cmd) ? args[0] : arg)

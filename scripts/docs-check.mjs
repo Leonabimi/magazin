@@ -3,6 +3,9 @@
 //   1. a source file doesn't start with a "// <its name> — …" header comment
 //   2. a source file isn't listed in src/README.md or backend/README.md
 //   3. a relative link in a Markdown file points at a file that doesn't exist
+//   4. an agent skill (.claude/skills/<name>/SKILL.md) lacks its name/description,
+//      isn't listed in CLAUDE.md, or names a repo path, `scripts/mz.mjs`
+//      command or npm script that doesn't exist — so skills can't go stale
 //
 //   node scripts/docs-check.mjs        (CI runs it)
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -45,9 +48,38 @@ for (const doc of docs) {
   }
 }
 
+// 4: agent skills
+const SKILLS = join(ROOT, '.claude/skills')
+const skills = existsSync(SKILLS) ? readdirSync(SKILLS).filter((d) => existsSync(join(SKILLS, d, 'SKILL.md'))) : []
+const claudeMd = readFileSync(join(ROOT, 'CLAUDE.md'), 'utf8')
+const mzCommands = new Set([...readFileSync(join(ROOT, 'scripts/mz.mjs'), 'utf8').matchAll(/^\/\/ {3}node scripts\/mz\.mjs ([\w-]+)/gm)].map((m) => m[1]))
+const scriptsOf = (dir) => Object.keys(JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8')).scripts || {})
+const npmScripts = new Set(['', 'backend', 'e2e'].flatMap(scriptsOf))
+for (const name of skills) {
+  const file = join(SKILLS, name, 'SKILL.md')
+  const text = readFileSync(file, 'utf8')
+  const front = text.match(/^---\n([\s\S]*?)\n---\n/)
+  const field = (k) => front?.[1].match(new RegExp(`^${k}: (.+)$`, 'm'))?.[1].trim()
+  if (field('name') !== name) problems.push(`${rel(file)}: frontmatter "name: ${name}" missing or different`)
+  const desc = field('description') || ''
+  if (desc.length < 40 || desc.length > 1024) problems.push(`${rel(file)}: description must be 40–1024 characters (has ${desc.length})`)
+  if (!claudeMd.includes(`\`${name}\``)) problems.push(`${rel(file)}: not listed in CLAUDE.md's skills table`)
+  // Repo paths in `code`: a relative path with a slash and no placeholders. Generated
+  // folders (report/, data/, coverage) and home/absolute paths are skipped.
+  for (const [, tok] of text.matchAll(/`([^`\s]+)`/g)) {
+    const path = tok.replace(/[:#].*$/, '').replace(/[),.]+$/, '')
+    if (!path.includes('/') || /[<>{}$*~…|]|^\/|^https?|^\.\.?\//.test(path) || /(^|\/)(report|data|coverage|node_modules)\//.test(path)) continue
+    if (!/\.[a-z]{1,5}$|\/$/.test(path)) continue
+    // Skills shorten paths the way people say them: routes/x.ts, screens/x.tsx, test/x.test.ts.
+    if (!['', 'backend', 'backend/src', 'src', 'src/prototype', 'e2e'].some((base) => existsSync(join(ROOT, base, path)))) problems.push(`${rel(file)}: names \`${tok}\`, which doesn't exist`)
+  }
+  for (const [, c] of text.matchAll(/scripts\/mz\.mjs ([\w-]+)/g)) if (!mzCommands.has(c)) problems.push(`${rel(file)}: unknown command "mz.mjs ${c}"`)
+  for (const [, sc] of text.matchAll(/npm run ([\w:-]+)/g)) if (!npmScripts.has(sc)) problems.push(`${rel(file)}: no npm script "${sc}" in package.json, backend/ or e2e/`)
+}
+
 if (problems.length) {
   console.log(problems.join('\n'))
-  console.log(`\n${problems.length} problem(s). Fix the header, add the file to its README map, or fix the link.`)
+  console.log(`\n${problems.length} problem(s). Fix the header, add the file to its README map, fix the link, or fix the skill.`)
   process.exit(1)
 }
-console.log(`docs OK: ${sources.length} source files with headers and map entries, ${docs.length} Markdown files with working links`)
+console.log(`docs OK: ${sources.length} source files with headers and map entries, ${docs.length} Markdown files with working links, ${skills.length} agent skills`)

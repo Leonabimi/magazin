@@ -142,7 +142,12 @@ const inspect = (page, touch, width) => page.evaluate(({ touch, width }) => {
 const findings = []
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
-const browser = await ENGINE.launch(ENGINE === chromium ? { args: ['--no-sandbox'] } : {})
+const launchOpts = ENGINE === chromium ? { args: ['--no-sandbox'] } : {}
+// Playwright's own browser, else a pre-installed Chromium (cloud containers: /opt/pw-browsers/chromium).
+const browser = await ENGINE.launch(launchOpts).catch((e) => {
+  if (ENGINE !== chromium) throw e
+  return ENGINE.launch({ ...launchOpts, executablePath: process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium' })
+})
 for (const vp of VIEWPORTS) {
   for (const role of ROLES) {
     const ctx = await browser.newContext({
