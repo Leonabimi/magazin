@@ -5,7 +5,7 @@ import {
   uid, nowIso, badRequest, unauthorized, ApiError,
 } from '../util.ts'
 import {
-  hashPassword, verifyPassword, needsRehash, signToken, requireAuth, setPassword, MIN_PASSWORD, SIGNUP_OPEN,
+  hashPassword, verifyPassword, verifyLoginPassword, needsRehash, signToken, requireAuth, setPassword, MIN_PASSWORD, SIGNUP_OPEN,
 } from '../auth.ts'
 import { permsFor, ROLE_NAMES, isRoleKey } from '../permissions.ts'
 import type { MemberRow, UserRow } from '../types.ts'
@@ -143,7 +143,9 @@ export default async function authRoutes(app: FastifyInstance) {
     if (!email || !password) throw badRequest('email and password are required')
     assertNotLocked(req.ip, `login:${email}`)
     const user = userByEmail.get(String(email).toLowerCase())
-    if (!user || !verifyPassword(password, user.password_hash)) {
+    // Checked before `user` is: an unknown email costs the same hashing as a wrong password.
+    const ok = verifyLoginPassword(password, user?.password_hash)
+    if (!user || !ok) {
       recordFailure(req.ip, `login:${email}`)
       throw unauthorized('invalid email or password')
     }

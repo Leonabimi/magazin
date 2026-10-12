@@ -591,6 +591,8 @@ function adaptBusiness(r: Json) {
     tier: r.tier, contact: r.contactName || r.contact_name || '',
     address: r.address || '', vatId: r.vat_id || '', vatNumber: r.vat_number || '', kind: (r.kind || 'business') as 'business' | 'consumer', terms: Number(r.paymentTermsDays ?? r.payment_terms_days ?? 30),
     email: r.email || '', phone: r.phone || '',
+    /** The supplier's internal notes (staff only; a shop's own login never gets them). */
+    notes: r.notes || '',
     limit: Number(r.creditLimit ?? r.credit_limit ?? 0),
     balance: Number(r.balance ?? 0),
     /** Shop credit: what we owe it (backend/src/shop-credit.ts); balance is what it owes. */

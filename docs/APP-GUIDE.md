@@ -67,11 +67,26 @@ logins** button (`POST /businesses/:id/contacts`). A shop you owe money to
 shows **Shop credit** on its card: tap it to see why, use it on an invoice or
 pay it back (see Shop credit below).
 
+Who does what with shops (the server checks it, the screen shows only what is allowed):
+
+| | Add or remove a shop | Portal logins | Shop details | Credit limit and payment terms |
+|---|---|---|---|---|
+| Owner | yes | yes | yes | yes |
+| General Manager | yes | yes | yes | read-only, "Set by Finance" |
+| Finance | — | — | read-only | yes |
+
+A shop the General Manager adds starts with no credit (€0, 30 days) until Finance
+sets it. A portal login needs an email that has no Magazin login yet: an email
+already used by another supplier's workspace is refused ("this email already has
+a Magazin login — use a different email").
+
 ### Team
 ![Owner team](screenshots/03-owner-team.png)
 The employee roster. "Invite employee" creates a login with one of 4 roles
 (General Manager, Finance, Warehouse, Driver) — the role determines exactly
-which screens that person gets in the Staff portal (see §2).
+which screens that person gets in the Staff portal (see §2). The email must not
+have a Magazin login already (one login belongs to one workspace); inviting
+someone you removed earlier brings their login back.
 
 ### Products
 ![Owner products](screenshots/04-owner-products.png)
@@ -334,6 +349,10 @@ can see where the backlog is building.
 **Alerts** — operational signals: approval backlogs, stock nearing par,
 client tier upgrades ready for review, route status.
 
+**Businesses** — the Owner's Businesses screen: add and remove shops, edit their
+details, give their people portal logins. The credit limit and payment terms
+are read-only here ("Set by Finance").
+
 ![Manager completed](screenshots/24-manager-completed.png)
 **Completed** — orders this manager has already approved.
 
@@ -355,6 +374,10 @@ and its history, with **Use on an invoice** and **Refund**.
 
 **Driver cash** — count each driver's cash against what they took at the door
 (see Owner → Driver cash and the account statement).
+
+**Businesses** — the shops, where Finance sets each one's credit limit and
+payment terms and opens its statement. The other details, adding and removing
+shops and their portal logins stay with the Owner and General Manager.
 
 ![Finance completed](screenshots/32-finance-completed.png) ![Finance activity](screenshots/33-finance-activity.png)
 

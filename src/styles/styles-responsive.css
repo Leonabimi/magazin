@@ -762,3 +762,5 @@ a.btn, a.btn:hover { text-decoration: none; }
 @media (max-width: 640px) {
   .sc-shops .sp-row { flex-wrap: wrap; }
 }
+/* "Set by Finance" after a read-only field's label (screens/businesses.tsx) */
+.form-hint { font-weight: 400; color: var(--ink-3); }

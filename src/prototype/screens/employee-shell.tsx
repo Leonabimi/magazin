@@ -14,6 +14,7 @@ import { atRiskShops } from '../insights.ts'
 import { ChangePasswordModal } from './account.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
+import { can } from '../session.ts'
 import { onOutboxChange, queueDelivery, withOutbox } from '../outbox.ts'
 import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox, TabBar } from './shared.tsx'
 import { CatIcon } from './products.tsx'
@@ -110,6 +111,8 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
     ...(me.role === "finance"   ? [{ id: "ar",        label: t("Receivables"),   short: t("Receivables"), icon: "invoice" }] : []),
     ...(me.role === "driver"    ? [{ id: "route",     label: t("Today's route"), short: t("Route"), icon: "truck" }, { id: "cash", label: t("My cash"), short: t("Cash"), icon: "invoice" }] : []),
     ...(me.role === "finance"   ? [{ id: "drivercash", label: t("Driver cash"), short: t("Cash"), icon: "truck" }] : []),
+    // Shops: the General Manager adds them and their logins, Finance sets credit (backend/src/routes/businesses.ts).
+    ...(can(user, "adm.users", "ord.approve", "fin.credit") ? [{ id: "shops", label: t("Businesses"), icon: "company" }] : []),
     { id: "history", label: t("Activity"), icon: "history" },
   ];
 
@@ -254,6 +257,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "prices" && me.role === "manager" && <React.Suspense fallback={null}><ShopPricesPanel businesses={businesses} products={products} /></React.Suspense>}
         {route === "cash" && me.role === "driver" && <React.Suspense fallback={null}><MyCash /></React.Suspense>}
         {route === "drivercash" && me.role === "finance" && <React.Suspense fallback={null}><DriverCash canConfirm /></React.Suspense>}
+        {route === "shops" && <React.Suspense fallback={null}><BusinessesScreen embedded businesses={businesses} setBusinesses={() => {}} products={products} /></React.Suspense>}
         {route === "history" && <AuditLogScreen embedded />}
       </main>
 
@@ -269,6 +273,7 @@ const DriverCash = lazyScreen(() => import('./cash.tsx'), 'DriverCash');
 const StatementDialog = lazyScreen(() => import('./statement.tsx'), 'StatementDialog');
 const ShopsInCredit = lazyScreen(() => import('./shop-credit.tsx'), 'ShopsInCredit');
 const ShopCreditDialog = lazyScreen(() => import('./shop-credit.tsx'), 'ShopCreditDialog');
+const BusinessesScreen = lazyScreen(() => import('./businesses.tsx'), 'BusinessesScreen');
 
 function routeSub(r, role, q, d) {
   if (r === "tasks") return `${tn(q.length, "1 waiting", "{n} waiting")} · ${t("{n} completed", { n: d.length })}`;
@@ -281,6 +286,7 @@ function routeSub(r, role, q, d) {
   if (r === "ar") return t("Unpaid invoices by days past due");
   if (r === "cash") return t("Cash you took at the door, to hand over at the end of the day");
   if (r === "drivercash") return t("Count each driver's cash against what they took at the door");
+  if (r === "shops") return role === "finance" ? t("Credit limits and payment terms of the shops you supply") : t("The shops you supply, and their portal logins");
   if (r === "returns") return t("Goods shops gave back: count them, and refused goods go back into stock");
   if (r === "route") return t("Shortest loop from the warehouse, with live road directions");
   // Without the audit log (adm.audit) the server sends only the role's own areas.

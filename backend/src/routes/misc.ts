@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { PageQuery } from '../types.ts'
 import { db } from '../db.ts'
-import { requireAuth, requireStaff } from '../auth.ts'
+import { requireAuth, requirePerm, requireStaff } from '../auth.ts'
 import { rolesCatalog, PERMISSIONS, type Perm } from '../permissions.ts'
 import { money } from '../util.ts'
 import { dsoDays } from './invoices.ts'
@@ -111,9 +111,9 @@ export default async function miscRoutes(app: FastifyInstance) {
     permissions: PERMISSIONS,
   }))
 
-  // ── GET /analytics/dashboard ── workspace KPI bundle (staff/owner only —
-  // exposes the whole workspace's revenue, margin and AR)
-  app.get('/analytics/dashboard', { preHandler: requireStaff }, async (req) => {
+  // ── GET /analytics/dashboard ── workspace KPI bundle: the whole workspace's
+  // revenue, margin and AR, so it needs fin.view (owner, manager, finance)
+  app.get('/analytics/dashboard', { preHandler: requirePerm('fin.view') }, async (req) => {
     const ws = req.auth.workspaceId
     const g = (sql: string, ...p: unknown[]) => db.prepare(sql).get(ws, ...p)!
     const revenue = g("SELECT COALESCE(SUM(total),0) v FROM orders WHERE workspace_id = ? AND stage != 'cancelled'").v
