@@ -244,6 +244,13 @@ under **Shops in credit**, on the statement, and in the shop's own **Account**
   the clerk chose or typed is never changed afterwards. The invoice is paid,
   but it is not counted as money received (cash count, **Collected**).
 - **Refund**: pay it back in cash or by bank transfer, with a reference.
+- **Correct**: when the driver typed more cash than they took (1000 for
+  100,00), the extra became credit that was never real. **Correct** on that
+  "Cash above what was due" line takes it back, up to what is left of it, with a
+  reason. The driver's cash for that day drops by the same amount; if Finance
+  had already counted it, the count stays and the shortfall shrinks. The
+  statement shows **Cash entered by mistake, taken back**, and the shop sees the
+  correction (without the reason).
 
 A shop can never use or be paid back more than it has (`NOT_ENOUGH_CREDIT`).
 

@@ -123,6 +123,7 @@ export function statementText(l: Statement['lines'][number]) {
   if (l.kind === 'credit_note') return t('Credit note for {code}', { code: l.ref ?? '' })
   if (l.kind === 'credit_applied') return [t('Paid from shop credit'), l.ref ?? '', eur(l.amount ?? 0)].filter(Boolean).join(' · ')
   if (l.kind === 'refund') return [t('Shop credit paid back'), methodName(l.method), l.ref ?? ''].filter(Boolean).join(' · ')
+  if (l.kind === 'correction') return [t('Cash entered by mistake, taken back'), l.ref ?? ''].filter(Boolean).join(' · ')
   return [t('Payment'), methodName(l.method), l.ref ?? ''].filter(Boolean).join(' · ')
 }
 /** A running balance: below zero it is what we owe the shop, said in words. */

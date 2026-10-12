@@ -11,21 +11,23 @@
 //               without an invoice, so the driver's cash count includes it.
 // The credit is used on a later invoice (POST /invoices/:id/payments with
 // method 'credit': a payment that is not money received) or paid back
-// (POST /businesses/:id/credit/refund).
+// (POST /businesses/:id/credit/refund). Cash typed by mistake at the door is
+// taken back by a correction (POST /businesses/:id/credit/correct): only from an
+// 'overpaid' row, with a reason, and the driver's cash for that day drops with it.
 //
 // Rows are never changed (schema.sql triggers). Available credit is the sum of
 // a shop's rows and never goes below 0: every use is checked inside the same
 // transaction. businesses.balance stays what the shop owes and is never
 // negative; credit is kept apart from it.
 import { db } from './db.ts'
-import { money, uid, unprocessable } from './util.ts'
+import { badRequest, money, notFound, uid, unprocessable } from './util.ts'
 import { logActivity } from './events.ts'
 import { applyPayment } from './payments.ts'
 import { countryOf } from './countries.ts'
 import { localToday } from './delivery.ts'
 import type { Actor, Row } from './types.ts'
 
-export type CreditKind = 'return' | 'cancel' | 'overpaid' | 'applied' | 'refund'
+export type CreditKind = 'return' | 'cancel' | 'overpaid' | 'applied' | 'refund' | 'correction'
 
 export interface CreditMovement {
   id: string
@@ -44,6 +46,8 @@ export interface CreditMovement {
   /** Staff only: Finance's note and who recorded it. */
   note?: string | null
   by_name?: string | null
+  /** Staff only, on an 'overpaid' row: how much of it a correction may still take back. */
+  correctable?: number
 }
 
 const todayIn = (workspaceId: string) => localToday(new Date(), countryOf(workspaceId).timeZone)
@@ -132,6 +136,52 @@ export function refundCredit(actor: Actor, businessId: string, amount: number, m
   })
 }
 
+/** What of each 'overpaid' row (by its payment) corrections have not taken back yet. */
+function correctableOf(workspaceId: string, businessId: string): Map<string, number> {
+  const rows = db.prepare<[string, string], { id: string; left: number }>(`
+    SELECT o.id, o.amount + TOTAL(c.amount) AS left FROM shop_credits o
+    LEFT JOIN shop_credits c ON c.payment_id = o.payment_id AND c.kind = 'correction' AND c.workspace_id = o.workspace_id
+    WHERE o.workspace_id = ? AND o.business_id = ? AND o.kind = 'overpaid'
+    GROUP BY o.id
+  `).all(workspaceId, businessId)
+  return new Map(rows.map((r) => [r.id, Math.max(0, money(r.left))]))
+}
+
+/**
+ * Take back credit from cash typed by mistake at the door: the driver entered
+ * more than they took, so the 'overpaid' credit and that much of the door-cash
+ * payment never existed. Only from an 'overpaid' row of this shop, at most what
+ * is left of it and what the shop still has, with a reason. The driver's cash
+ * for the payment's day drops by the same amount (cash.ts nets corrections out);
+ * a day already counted keeps its count, with the expected total and the
+ * difference moved by the correction. Call inside tx().
+ */
+export function correctOverpaid(actor: Actor, businessId: string, creditId: string, amount: number, note: string) {
+  const row = db.prepare<[string, string, string], Row>(`
+    SELECT sc.*, p.received_on, p.recorded_by, o.code AS order_code FROM shop_credits sc
+    LEFT JOIN payments p ON p.id = sc.payment_id LEFT JOIN orders o ON o.id = p.order_id
+    WHERE sc.id = ? AND sc.workspace_id = ? AND sc.business_id = ?
+  `).get(creditId, actor.workspaceId, businessId)
+  if (!row) throw notFound('credit not found')
+  if (row.kind !== 'overpaid') throw unprocessable('NOT_DOOR_CASH', 'only cash above what was due at a delivery can be corrected')
+  if (note.length < 3) throw badRequest('say why the amount was wrong')
+  const left = correctableOf(actor.workspaceId, businessId).get(row.id) ?? 0
+  if (amount > left + 0.001) throw unprocessable('CORRECTION_TOO_LARGE', 'that is more than is left of this cash', { left })
+  const available = availableCredit(actor.workspaceId, businessId)
+  if (amount > available + 0.001) throw notEnough(available)
+  insert(actor, { businessId, amount: -amount, kind: 'correction', paymentId: row.payment_id, note })
+  // A day already counted: the count stays, the total it was compared with moves.
+  db.prepare(`
+    UPDATE cash_handovers SET expected = ROUND(expected - ?, 2), difference = ROUND(difference + ?, 2)
+    WHERE workspace_id = ? AND driver_user_id = ? AND day = ? AND confirmed_at IS NOT NULL
+  `).run(amount, amount, actor.workspaceId, row.recorded_by, row.received_on)
+  logActivity(actor, {
+    kind: 'credit.corrected', severity: 'warning',
+    message: `Shop credit €${money(amount).toFixed(2)} for ${nameOf(businessId)} taken back: cash on ${row.order_code ?? '—'} was entered by mistake — ${note}`,
+    ref: { type: 'business', id: businessId },
+  })
+}
+
 /** The shop's credit now and its movements, newest first. A shop's own login doesn't get Finance's notes or names. */
 export function creditOf(workspaceId: string, businessId: string, forShop: boolean): { available: number; movements: CreditMovement[] } {
   const rows = db.prepare<[string, string], Row>(`
@@ -146,6 +196,7 @@ export function creditOf(workspaceId: string, businessId: string, forShop: boole
     WHERE sc.workspace_id = ? AND sc.business_id = ?
     ORDER BY sc.created_at DESC, sc.rowid DESC LIMIT 500
   `).all(workspaceId, businessId)
+  const correctable = forShop ? null : correctableOf(workspaceId, businessId)
   return {
     available: availableCredit(workspaceId, businessId),
     movements: rows.map((r) => ({
@@ -153,6 +204,7 @@ export function creditOf(workspaceId: string, businessId: string, forShop: boole
       invoice_code: r.invoice_code, credit_note_code: r.credit_note_code, order_code: r.order_code,
       method: r.method, reference: r.reference,
       ...(forShop ? {} : { note: r.note, by_name: r.by_name }),
+      ...(correctable && r.kind === 'overpaid' ? { correctable: correctable.get(r.id) ?? 0 } : {}),
     })),
   }
 }

@@ -52,6 +52,7 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `signup.test.ts` | closed sign-up on production servers |
 | `push.test.ts` | who gets notified for each pipeline step, in which language; promotions announced once, by tier, on their start date |
 | `shop-credit.test.ts` | shop credit: prepaid returns, a paid order cancelled, a paid invoice voided, cash above what was due (and the driver's day), credit used and paid back, the statement's running balance through it all, refusals (amount, role, other shop or workspace), the ledger can't be changed |
+| `credit-correction.test.ts` | door cash entered by mistake: the credit, the driver's day and its count, the statement, what may be corrected and by whom, the shop's view, an old ledger rebuilt |
 
 **Writing one.** Copy the `api()` / `login()` helpers from an existing file.
 Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
@@ -93,7 +94,7 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/screens/promotions.test.tsx` | the Owner's Promotions screen: list, pause, create (exact payload, price example) |
 | `prototype/screens/products.test.tsx` | the product form: cost without VAT, sale price with VAT, the margin preview |
 | `prototype/screens/delivery-ui.test.tsx` | Workspace settings → Deliveries, the Late badge, standing orders list |
-| `prototype/screens/shop-credit.test.tsx` | Record payment offering the shop's credit, the credit dialog (use on an invoice, refund), the shop's Account panel, a statement in credit |
+| `prototype/screens/shop-credit.test.tsx` | Record payment offering the shop's credit, the credit dialog (use on an invoice, refund), the shop's Account panel, a statement in credit; correcting door cash entered by mistake |
 
 **Writing one.**
 - For pure logic, import the function and assert.

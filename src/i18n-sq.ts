@@ -77,6 +77,7 @@ export const SQ_ACTIVITY: [RegExp, string][] = [
   [/^Shop credit (€[\d.,]+) used on (\S+) \((.*)\)$/, 'Kredia e dyqanit $1 u përdor për $2 ($3)'],
   [/^Shop credit (€[\d.,]+) paid back to (.+) in cash$/, 'Kredia e dyqanit $1 iu kthye $2 me para në dorë'],
   [/^Shop credit (€[\d.,]+) paid back to (.+) by bank transfer$/, 'Kredia e dyqanit $1 iu kthye $2 me transfertë bankare'],
+  [/^Shop credit (€[\d.,]+) for (.+) taken back: cash on (\S+) was entered by mistake — (.*)$/, 'Kredia e dyqanit $1 për $2 u hoq: paratë për $3 u shënuan gabimisht — $4'],
 ]
 
 export const SQ: Record<string, string> = {
@@ -1781,4 +1782,16 @@ export const SQ: Record<string, string> = {
   "{n} orders couldn't be assigned: {reason}": "{n} porosi nuk u caktuan: {reason}",
   "Overdue · part-paid": "Me vonesë · paguar pjesërisht",
   "No invoice yet": "Ende pa faturë",
+  "Cash entered by mistake, taken back": "Para në dorë të shënuara gabimisht, të kthyera mbrapsht",
+  "Correct": "Korrigjo",
+  "{amount} taken back from {name}'s credit": "{amount} u hoqën nga kredia e {name}",
+  "Correct cash entered by mistake": "Korrigjo paratë e shënuara gabimisht",
+  "Cash on {order} was entered as more than the driver took. What you take back leaves the shop's credit and the driver's cash for that day.": "Paratë për {order} u shënuan më shumë se sa mori shoferi. Ajo që hiqni del nga kredia e dyqanit dhe nga paratë e shoferit për atë ditë.",
+  "Amount to take back": "Shuma për t’u hequr",
+  "e.g. typed 100,00 as 1000": "p.sh. shkroi 1000 në vend të 100,00",
+  "Take back": "Hiq",
+  "only cash above what was due at a delivery can be corrected": "korrigjohen vetëm paratë mbi shumën për t’u paguar në një dorëzim",
+  "say why the amount was wrong": "shkruani pse shuma ishte gabim",
+  "that is more than is left of this cash": "kjo është më shumë se sa ka mbetur nga këto para",
+  "credit not found": "kredia nuk u gjet",
 }

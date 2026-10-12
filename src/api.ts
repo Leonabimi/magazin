@@ -124,9 +124,10 @@ export interface CashDay {
 export interface CashPayment { id: string; order_code: string | null; business_name: string; amount: number; at: string }
 /** A shop's account statement, kartela (backend/src/statement.ts). A balance below 0 is what the
  *  distributor owes the shop. `credit_applied`: shop credit used on an invoice (`amount`; it moves no
- *  balance, no money changed hands); `refund`: shop credit paid back (a debit). */
+ *  balance, no money changed hands); `refund`: shop credit paid back (a debit); `correction`: door cash
+ *  entered by mistake, taken back (a debit). */
 export interface StatementLine {
-  date: string; kind: 'invoice' | 'credit_note' | 'payment' | 'credit_applied' | 'refund'; code: string; ref: string | null; method: string | null
+  date: string; kind: 'invoice' | 'credit_note' | 'payment' | 'credit_applied' | 'refund' | 'correction'; code: string; ref: string | null; method: string | null
   debit: number; credit: number; amount?: number; balance: number
 }
 export interface Statement {
@@ -136,10 +137,12 @@ export interface Statement {
 }
 /** Money the distributor owes a shop (backend/src/shop-credit.ts): + gained, − used or paid back. */
 export interface ShopCreditMovement {
-  id: string; kind: 'return' | 'cancel' | 'overpaid' | 'applied' | 'refund'; amount: number; on: string; at: string
+  id: string; kind: 'return' | 'cancel' | 'overpaid' | 'applied' | 'refund' | 'correction'; amount: number; on: string; at: string
   invoice_code: string | null; credit_note_code: string | null; order_code: string | null; method: string | null; reference: string | null
   /** Staff only. */
   note?: string | null; by_name?: string | null
+  /** Staff only, on door cash above what was due: how much a correction may still take back. */
+  correctable?: number
 }
 export interface ShopCredit { available: number; movements: ShopCreditMovement[] }
 /** A fiscal receipt as issued (backend/src/fiscal-receipts.ts → Receipt). */
@@ -359,6 +362,10 @@ const api = {
   /** Pay the shop's credit back to it (fin.payment). Using it on an invoice is payInvoice(…, 'credit'). */
   async refundCredit(businessId: string, r: { amount: number; method: 'cash' | 'transfer'; reference?: string; note?: string }): Promise<ShopCredit> {
     return adaptCredit(await this.post(`/businesses/${encodeURIComponent(businessId)}/credit/refund`, { amount: r.amount, method: r.method, reference: r.reference || undefined, note: r.note || undefined }))
+  },
+  /** Door cash entered by mistake: take that much of an 'overpaid' credit back, with the reason. */
+  async correctCredit(businessId: string, r: { creditId: string; amount: number; note: string }): Promise<ShopCredit> {
+    return adaptCredit(await this.post(`/businesses/${encodeURIComponent(businessId)}/credit/correct`, r))
   },
   // ── Prices per shop ──
   /** Staff: one shop's (or every shop's) prices; a shop: its own. */
@@ -651,7 +658,10 @@ function adaptStatement(s: Json): Statement {
   }
 }
 function adaptCredit(c: Json): ShopCredit {
-  return { available: Math.max(0, num(c?.available)), movements: (c?.movements || []).map((m: Json) => ({ ...m, amount: num(m.amount) })) }
+  return {
+    available: Math.max(0, num(c?.available)),
+    movements: (c?.movements || []).map((m: Json) => ({ ...m, amount: num(m.amount), ...(m.correctable != null ? { correctable: num(m.correctable) } : {}) })),
+  }
 }
 
 /** Frontend domain shapes — exactly what the adapters produce. */

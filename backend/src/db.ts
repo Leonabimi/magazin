@@ -69,7 +69,28 @@ export function migrate() {
   // Driver cash (cash.ts): the order a cash payment was taken for at the door
   addColumn('payments', 'order_id', 'TEXT')
   // Shop credit (shop-credit.ts) is a new table, shop_credits: schema.sql creates it on old databases too.
+  // Corrections of door cash typed by mistake added the kind 'correction'. A CHECK can't
+  // be altered in SQLite, so a ledger made before then is rebuilt with every row kept.
+  const ledger = db.prepare<[], { sql: string }>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'shop_credits'").get()
+  if (ledger && !ledger.sql.includes("'correction'")) rebuildShopCredits(sql)
   return db
+}
+
+/** shop_credits with the current CHECKs: same columns, same rows; triggers and index come back from schema.sql. */
+function rebuildShopCredits(schema: string) {
+  const create = schema.match(/CREATE TABLE IF NOT EXISTS shop_credits \([\s\S]*?\n\);/)
+  if (!create) throw new Error('schema.sql: shop_credits table not found')
+  db.transaction(() => {
+    db.exec(`
+      DROP TRIGGER IF EXISTS shop_credits_no_update;
+      DROP TRIGGER IF EXISTS shop_credits_no_delete;
+      ALTER TABLE shop_credits RENAME TO shop_credits_old;
+      ${create[0]}
+      INSERT INTO shop_credits SELECT * FROM shop_credits_old;
+      DROP TABLE shop_credits_old;
+    `)
+    db.exec(schema)
+  })()
 }
 
 function addColumn(table: string, column: string, decl: string) {
