@@ -53,7 +53,9 @@ The client roster — every shop/bar/restaurant this magazine supplies. Each
 card shows tier (Bronze/Silver/Gold/Platinum), credit limit, and current
 balance. "Add business" is also where a supplier onboards a new client; the
 shop's people then get a **client-portal login** from the card's **Portal
-logins** button (`POST /businesses/:id/contacts`).
+logins** button (`POST /businesses/:id/contacts`). A shop you owe money to
+shows **Shop credit** on its card: tap it to see why, use it on an invoice or
+pay it back (see Shop credit below).
 
 ### Team
 ![Owner team](screenshots/03-owner-team.png)
@@ -167,7 +169,33 @@ Receivables, and **Account statement** in the shop's own Account) is the
 *kartela*: pick the dates (this year by default) and it lists the opening
 balance, every invoice, credit note and payment with the balance after each,
 the closing balance, and what is unpaid today by age. **Print / PDF**, **Export
-CSV** and (staff) **Email** (`backend/src/statement.ts`).
+CSV** and (staff) **Email** (`backend/src/statement.ts`). A balance below zero
+is money you owe the shop, and the statement says so in words (**In credit:
+€20.00**). Shop credit used on an invoice is listed for the record without
+moving the balance (no money changed hands); credit paid back is a debit.
+
+### Shop credit (money you owe a shop)
+When a shop has paid more than it ends up owing, the difference is its **shop
+credit** (`backend/src/shop-credit.ts`). It appears when:
+- goods it gave back at delivery were already paid for: the part of the
+  return's credit note above what was still due;
+- a paid invoice is cancelled (**Cancel with credit note**), or a paid order is
+  cancelled while still in the warehouse: the invoice is cancelled by a credit
+  note as usual, and what was paid becomes credit (the message says how much);
+- the driver takes more cash at the door than was due: the Proof tab warns
+  "… more than due — goes to the shop's credit", and that cash still counts in
+  the driver's day.
+
+It shows on the shop's card in **Businesses**, in Finance's **Receivables**
+under **Shops in credit**, on the statement, and in the shop's own **Account**
+("Your supplier owes you", with its history). The Owner and Finance can:
+- **Use on an invoice**: from the credit dialog, or with **Record payment**:
+  when the shop has credit, the method starts as **Shop credit** for the
+  smaller of the credit and the balance. The invoice is paid, but it is not
+  counted as money received (cash count, **Collected**).
+- **Refund**: pay it back in cash or by bank transfer, with a reference.
+
+A shop can never use or be paid back more than it has (`NOT_ENOUGH_CREDIT`).
 
 ### Returns
 Goods a shop gives back at delivery. The driver records them on the stop's
@@ -176,8 +204,9 @@ Goods a shop gives back at delivery. The driver records them on the stop's
 invoice, the returns and what is left to pay, and won't confirm more than was
 delivered. Confirming the delivery issues a **credit note** for just those lines
 straight away, so the shop's balance and the cash the driver collects match what
-the shop kept (an order refused in full cancels its invoice this way). This works
-offline too.
+the shop kept (an order refused in full cancels its invoice this way). If the
+shop had already paid for those goods, what they were worth becomes its shop
+credit. This works offline too.
 
 Stock doesn't move yet. **Returns → To check** (Owner, General Manager,
 Warehouse) lists what is on its way back: the warehouse counts the truck and
@@ -199,14 +228,17 @@ One invoice is generated automatically per order at the finance step,
 numbered `INV-<year>-00001…` in issue order and **sealed**: the seller's and
 shop's details are frozen into it, and it is recorded in the fiscal register.
 Cancelling one issues a numbered **credit note** (`CN-<year>-…`) with the reason;
-invoices are never edited or deleted. What this covers under Kosovo's VAT law,
+invoices are never edited or deleted. A paid invoice can be cancelled too: what
+was paid becomes the shop's credit. What this covers under Kosovo's VAT law,
 and what consumer receipts still need from ATK: [`FISCAL.md`](FISCAL.md).
 A customer marked **Individual (final consumer)** also gets a fiscal receipt
 when its order is delivered. These are off by default; **Test** mode signs
 them locally and marks them TEST until the software is certified by ATK. The
 order detail shows the receipt, with Print and (Owner/Finance) Cancel.
-Tracks outstanding / overdue / collected totals and lets the Owner (or
-Finance staff) record a payment against each invoice. Each invoice has
+Tracks outstanding / overdue / collected totals (**Collected** is money
+received, not shop credit used) and lets the Owner (or Finance staff) record a
+payment against each invoice; an invoice lists its payments, and credit used
+shows as **Shop credit**. Each invoice has
 **Print / PDF**: a hidden iframe in browsers and the desktop app, and the native
 `MagazinPrint` plugin (Android print service / iOS print sheet) in the phone
 app. It also has **Email customer** (`mailto:`). The list exports to CSV.
@@ -303,7 +335,9 @@ Signed in as `pau@northwind.test`.
 ![Finance receivables](screenshots/31-finance-receivables.png)
 **Receivables** — AR aging buckets (0–30 / 31–60 / 61–90 / 90+ days), this
 role's reason for existing (`fin.invoice`, `fin.payment`, `fin.vat`,
-`fin.credit` grants). Tapping a shop opens its account statement.
+`fin.credit` grants). Tapping a shop opens its account statement. Below,
+**Shops in credit** lists the shops you owe money to; **Open** shows the credit
+and its history, with **Use on an invoice** and **Refund**.
 
 **Driver cash** — count each driver's cash against what they took at the door
 (see Owner → Driver cash and the account statement).
@@ -340,7 +374,9 @@ on a map with the total distance and time, and a Call and a Directions button pe
 stop. Drivers are the narrowest role in the system (`ord.view`, `log.view`,
 `log.assign` only: no finance or inventory at all). On each stop's **Proof** tab
 the driver records the signature, cash received, goods the shop gives back
-(see Owner → Returns) and the empty crates it returns.
+(see Owner → Returns) and the empty crates it returns. It shows what is still
+to collect (after any payment in advance and the returns); cash typed above
+that is flagged before confirming, because it becomes the shop's credit.
 
 **My cash** — the cash taken at the door today, payment by payment, and
 **Hand over** at the end of the day.
@@ -385,7 +421,9 @@ here — nothing was in transit at the moment of the tour).
 
 ![Client account](screenshots/65-client-account.png)
 **Account** — company profile, contact details, credit terms, and the
-**Account statement** (kartela) to view, print or export.
+**Account statement** (kartela) to view, print or export. When the supplier owes
+the shop money, **Your credit** shows how much and why; it is used on the next
+invoice or paid back.
 
 ---
 

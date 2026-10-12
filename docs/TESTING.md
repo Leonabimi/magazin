@@ -50,6 +50,7 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `passwords.test.ts` | Argon2id hashing, legacy bcrypt logins upgraded on sign-in |
 | `signup.test.ts` | closed sign-up on production servers |
 | `push.test.ts` | who gets notified for each pipeline step, in which language; promotions announced once, by tier, on their start date |
+| `shop-credit.test.ts` | shop credit: prepaid returns, a paid order cancelled, a paid invoice voided, cash above what was due (and the driver's day), credit used and paid back, the statement's running balance through it all, refusals (amount, role, other shop or workspace), the ledger can't be changed |
 
 **Writing one.** Copy the `api()` / `login()` helpers from an existing file.
 Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
@@ -86,6 +87,7 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/sales-book.test.ts` | the sales and purchase book CSV columns and rows |
 | `prototype/screens/promotions.test.tsx` | the Owner's Promotions screen: list, pause, create (exact payload, price example) |
 | `prototype/screens/delivery-ui.test.tsx` | Workspace settings → Deliveries, the Late badge, standing orders list |
+| `prototype/screens/shop-credit.test.tsx` | Record payment offering the shop's credit, the credit dialog (use on an invoice, refund), the shop's Account panel, a statement in credit |
 
 **Writing one.**
 - For pure logic, import the function and assert.

@@ -248,7 +248,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "catalog" && me.role === "manager" && <ProductsScreen products={products} setProducts={setProducts} open={addProdOpen} setOpen={setAddProdOpen} />}
         {route === "alerts" && me.role === "manager" && <ManagerAlerts orders={orders} products={products} businesses={businesses} />}
         {route === "inventory" && me.role === "warehouse" && <WarehouseInventory products={products} />}
-        {route === "ar" && me.role === "finance" && <FinanceAR q={q} />}
+        {route === "ar" && me.role === "finance" && <FinanceAR q={q} businesses={businesses} />}
         {route === "route" && me.role === "driver" && <DriverRoute orders={myQueue} me={me} businesses={businesses} onOpen={setOpen} onDeliver={advance} />}
         {route === "returns" && (me.role === "warehouse" || me.role === "manager") && <React.Suspense fallback={null}><ReturnsScreen canCheck embedded /></React.Suspense>}
         {route === "prices" && me.role === "manager" && <React.Suspense fallback={null}><ShopPricesPanel businesses={businesses} products={products} /></React.Suspense>}
@@ -267,6 +267,8 @@ const ShopPricesPanel = lazyScreen(() => import('./shop-prices.tsx'), 'ShopPrice
 const MyCash = lazyScreen(() => import('./cash.tsx'), 'MyCash');
 const DriverCash = lazyScreen(() => import('./cash.tsx'), 'DriverCash');
 const StatementDialog = lazyScreen(() => import('./statement.tsx'), 'StatementDialog');
+const ShopsInCredit = lazyScreen(() => import('./shop-credit.tsx'), 'ShopsInCredit');
+const ShopCreditDialog = lazyScreen(() => import('./shop-credit.tsx'), 'ShopCreditDialog');
 
 function routeSub(r, role, q, d) {
   if (r === "tasks") return `${tn(q.length, "1 waiting", "{n} waiting")} · ${t("{n} completed", { n: d.length })}`;
@@ -446,13 +448,15 @@ function WarehouseInventory({ products }) {
   </>);
 }
 // Receivables from real invoices (finance has fin.view). Buckets by days past due.
-function FinanceAR({ q = "" }) {
+// Below them, the shops we owe money to (shop credit).
+function FinanceAR({ q = "", businesses = [] }) {
   const [rows, setRows] = React.useState(null);
   const [err, setErr] = React.useState(null);
   const [now] = React.useState(() => Date.now());
   const [version, setVersion] = React.useState(0);
   const [payFor, setPayFor] = React.useState(null);
   const [stmtFor, setStmtFor] = React.useState(null);
+  const [creditFor, setCreditFor] = React.useState(null);
   React.useEffect(() => {
     if (!mzApp.current?.live) return;
     let alive = true;
@@ -462,7 +466,7 @@ function FinanceAR({ q = "" }) {
   const pay = async (amount, method, reference) => {
     try {
       await api.payInvoice(payFor.id, amount, method, reference);
-      toast(t("Payment of {amount} recorded", { amount: eur(Number(amount)) }), { kind: "ok" });
+      toast(method === "credit" ? t("{amount} of shop credit used on {code}", { amount: eur(Number(amount)), code: payFor.code }) : t("Payment of {amount} recorded", { amount: eur(Number(amount)) }), { kind: "ok" });
       setPayFor(null); setVersion(v => v + 1); mzApp.current?.reload?.();
     } catch (ex) { toast(ex?.status === 0 ? t("Can't reach the server — try again when you're online.") : t(ex.message || "Payment failed"), { kind: "danger" }); }
   };
@@ -518,8 +522,10 @@ function FinanceAR({ q = "" }) {
         </tr>
       ))}</tbody>
     </table></div>
-    {payFor && <PaymentModal inv={{ code: payFor.code, customer: payFor.business_name, balance: payFor.bal }} onClose={() => setPayFor(null)} onDone={pay} />}
+    <React.Suspense fallback={null}><ShopsInCredit businesses={businesses} onOpen={setCreditFor} /></React.Suspense>
+    {payFor && <PaymentModal inv={{ code: payFor.code, customer: payFor.business_name, balance: payFor.bal, businessId: payFor.business_id }} onClose={() => setPayFor(null)} onDone={pay} />}
     {stmtFor && <React.Suspense fallback={null}><StatementDialog biz={stmtFor} email={stmtFor.email} supplier={mzApp.current?.user?.company || ""} onClose={() => setStmtFor(null)} /></React.Suspense>}
+    {creditFor && <React.Suspense fallback={null}><ShopCreditDialog biz={creditFor} onClose={() => setCreditFor(null)} onChanged={() => setVersion(v => v + 1)} /></React.Suspense>}
   </>);
 }
 function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {

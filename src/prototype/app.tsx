@@ -518,7 +518,11 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
     const order = orders.find(o => o.id === id);
     if (!order) return;
     if (mzApp.current?.live) {
-      try { await api.cancel(order.apiId, "cancelled by owner"); await mzApp.current.reload(); toast(tr("{code} cancelled", { code: order.id }), { kind: "warn" }); }
+      try {
+        const r = await api.cancel(order.apiId, "cancelled by owner"); await mzApp.current.reload();
+        // What was already paid becomes the shop's credit (backend/src/shop-credit.ts).
+        toast(r?.credited > 0 ? tr("{code} cancelled — {amount} paid goes to the shop's credit", { code: order.id, amount: eur(r.credited) }) : tr("{code} cancelled", { code: order.id }), { kind: "warn" });
+      }
       catch (ex) { toast(tr(ex.message || "Could not cancel the order"), { kind: "danger" }); }
       setOpenOrder(null);
       return;

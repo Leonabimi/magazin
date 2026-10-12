@@ -21,7 +21,7 @@ The app's dev server proxies `/api` here.
 | Script | Does |
 | --- | --- |
 | `npm run dev` / `npm start` | start with / without restart-on-change |
-| `npm run demo:kosovo` | add the Kosovo demo (5 staff, 10 shops, ~60 orders, a standing order, one shop that stopped ordering); safe to re-run; on a closed-sign-up server prefix `SIGNUP=open` |
+| `npm run demo:kosovo` | add the Kosovo demo (5 staff, 10 shops, ~60 orders, a standing order, one shop that stopped ordering, one with shop credit); safe to re-run; on a closed-sign-up server prefix `SIGNUP=open` |
 | `npm run create-owner -- email "Name" "Company"` | new distributor on a production server (sign-up closed); prints a temporary password |
 | `npm run reset-password -- email` | new temporary password for a locked-out login |
 | `npm run migrate` / `npm run seed` | create the schema (also happens on start); `seed:reset` / `db:reset` drop everything |
@@ -68,6 +68,7 @@ src/
   cash.ts          drivers' door cash per day: Hand over, Finance's count, the difference
   statement.ts     a shop's account statement (kartela): opening, lines with running balance, closing, unpaid by age
   payments.ts      applyPayment(): invoice amount_paid + shop balance
+  shop-credit.ts   money owed to a shop (shop_credits): from returns, cancelled paid invoices, cash above what was due; used on an invoice or paid back
   empties.ts       returnable crates and kegs: the movements ledger and each shop's balance
   returns.ts       goods given back at delivery: the credit note, the warehouse check, restocking
   fiscal-docs.ts   tax invoices and credit notes: sequential numbers, frozen parties, the sealed register
@@ -86,6 +87,7 @@ src/
     promotions.ts  volume discounts; activePromos() used to price orders
     shop-prices.ts prices per shop; shopPricesOf() used to price orders; the month's report
     cash.ts        drivers' cash (mine, hand over, count) and GET /businesses/:id/statement
+    shop-credit.ts a shop's credit (GET /businesses/:id/credit) and paying it back
     fiscal.ts      fiscal receipts: list, read, cancel
     empties.ts     empties balances, history, counted corrections
     returns.ts     returns at delivery: the list and the warehouse check
@@ -113,7 +115,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | 403 | missing permission |
 | 404 | not found, or another tenant's id |
 | 409 | `STOCK_SHORTAGE` |
-| 422 | `WRONG_STAGE`, `DELIVERY_DATE`, `BELOW_MINIMUM` |
+| 422 | `WRONG_STAGE`, `DELIVERY_DATE`, `BELOW_MINIMUM`, `NOT_ENOUGH_CREDIT` |
 
 | Endpoint | Guard | Notes |
 |---|---|---|
@@ -128,17 +130,17 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /products` · `GET /products/:id` | `inv.view` | |
 | `POST /products` · `PATCH/DELETE /products/:id` · `POST /products/import` | `inv.edit` | import is checked first, all-or-nothing (`dryRun`) |
 | `POST /products/:id/receive` | `inv.receive` | adds stock |
-| `GET /businesses` · `GET /businesses/:id` | `ord.view` | |
+| `GET /businesses` · `GET /businesses/:id` | `ord.view` | `credit`: the shop credit it has now (money we owe it) |
 | `POST /businesses` · `PATCH/DELETE /businesses/:id` · `GET/POST /businesses/:id/contacts` | `adm.users`, `ord.approve` or `fin.credit` | contacts = the shop's portal logins |
 | `GET /orders` | `ord.view` | `?since=<cursor>` delta; shops see their own |
 | `GET /orders/:id` | `ord.view` | with its events |
 | `POST /orders` | `ord.create` | `Idempotency-Key`; `deliveryDate`, `channel`; shops get the minimum |
 | `PATCH /orders/:id` | `ord.create` | change lines / day / note before invoicing (shops: while pending) |
-| `POST /orders/:id/approve` · `/cancel` | `ord.approve` | cancel only before delivery, and not once anything is paid (`INVOICE_HAS_PAYMENTS`) |
+| `POST /orders/:id/approve` · `/cancel` | `ord.approve` | cancel only before delivery; a paid invoice is cancelled too and what was paid becomes shop credit (`credited`) |
 | `POST /orders/:id/invoice` | `fin.invoice` | creates the invoice |
 | `POST /orders/:id/pick` | `inv.adjust` | stock leaves |
 | `POST /orders/:id/assign-driver` | `log.assign` | |
-| `POST /orders/:id/deliver` | `log.view` | proof, `cashCollected`, `deliveredAt` (offline), `returns: [{ sku, qty, reason }]` (credited before the cash) |
+| `POST /orders/:id/deliver` | `log.view` | proof, `cashCollected` (above what is due: a cash payment without an invoice and shop credit), `deliveredAt` (offline), `returns: [{ sku, qty, reason }]` (credited before the cash; above what was due when prepaid: shop credit) |
 | `GET /standing-orders` | `ord.view` | shops see their own; staff `?businessId=` |
 | `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days |
 | `GET /promotions` | signed in | staff: all; a shop: only those that apply to it today |
@@ -149,7 +151,9 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /cash/mine?day=` · `POST /cash/mine/handover` | `log.view` | the signed-in driver's door cash that day; Hand over records it (`NOTHING_TO_HAND_OVER`, `ALREADY_CONFIRMED`) |
 | `GET /cash/drivers?day=` \| `?month=` | `fin.view` | every driver-day: total, declared, expected, counted, difference, late |
 | `POST /cash/drivers/confirm` | `fin.payment` | `{ driverId, day, counted, note? }`; a shortfall is only recorded (`ALREADY_CONFIRMED`, `NOTHING_TO_COUNT`) |
-| `GET /businesses/:id/statement?from=&to=` | `fin.view` or the shop's own | the kartela; default this year to today |
+| `GET /businesses/:id/statement?from=&to=` | `fin.view` or the shop's own | the kartela; default this year to today; shop credit used is a `credit_applied` line that moves no balance, credit paid back a `refund` debit |
+| `GET /businesses/:id/credit` | `fin.view` or the shop's own | `{ available, movements }` (a shop's login gets no notes or names) |
+| `POST /businesses/:id/credit/refund` | `fin.payment` | `{ amount, method: 'cash' \| 'transfer', reference?, note? }`; more than it has → `NOT_ENOUGH_CREDIT` |
 | `GET /fiscal/sales-book?month=YYYY-MM` (or `from`/`to`) | `fin.vat` | the sales book: one row per invoice and credit note (negative), VAT per rate, totals |
 | `GET /purchases?month=` · `POST /purchases` · `DELETE /purchases/:id` | `fin.vat` | supplier invoices: `supplier`, `number`, `date`, `rates: { "18": { net, vat? } }` (VAT worked out when left out; must match within rounding) |
 | `GET /fiscal/vat?month=` | `fin.vat` | VAT on sales, on purchases, and to pay |
@@ -158,8 +162,8 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /returns` | `ord.view` | `?open=1` (not yet checked) or `?month=` / `from`/`to`; a shop sees only its own |
 | `POST /returns/:id/receive` | `inv.receive` | `{ qty }` counted on the truck; refused/wrong goods go back into stock; `ALREADY_CHECKED` |
 | `GET /invoices` · `GET /invoices/:id` | `fin.view` or the shop's own | |
-| `POST /invoices/:id/payments` | `fin.payment` | |
-| `POST /invoices/:id/void` | `fin.invoice` | cancels by credit note; `reason` goes on it; `INVOICE_HAS_RETURNS` once returns were credited; an order still in the warehouse is cancelled with it (`orderCancelled`), one out for delivery refuses (`ORDER_OUT_FOR_DELIVERY`) |
+| `POST /invoices/:id/payments` | `fin.payment` | `method: 'credit'` pays from the shop's credit (`NOT_ENOUGH_CREDIT`); invoices carry `credit_used` |
+| `POST /invoices/:id/void` | `fin.invoice` | cancels by credit note; `reason` goes on it; what was paid becomes shop credit (`credited`); `INVOICE_HAS_RETURNS` once returns were credited; an order still in the warehouse is cancelled with it (`orderCancelled`), one out for delivery refuses (`ORDER_OUT_FOR_DELIVERY`) |
 | `GET /credit-notes` · `GET /credit-notes/:id` | `fin.view` or the shop's own | with frozen parties and lines |
 | `GET /fiscal/receipts` · `GET /fiscal/receipts/:id` | `fin.view` or the shop's own | `?orderId=` narrows to one order |
 | `POST /fiscal/receipts/:id/cancel` | `fin.invoice` | cancellation receipt; `reason` required |

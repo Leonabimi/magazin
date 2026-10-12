@@ -40,7 +40,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `promotions.ts` | volume discount rules (`bestPromo`, `nextPromo`); identical copy of `backend/src/promotions.ts` |
 | `shop-prices.ts` | prices agreed with one shop (`linePriceFor`: the best promotion, the shop's rule, the cheaper of the two); identical copy of `backend/src/shop-prices.ts` |
 | `empties.ts` | `useEmpties`: crates and kegs each shop holds, `emptiesTotal` |
-| `returns.ts` | returns at delivery: the driver's entry (`returnsOf`, `returnsValue`, `overReturned`), reasons, the month's `summarize` |
+| `returns.ts` | returns at delivery: the driver's entry (`returnsOf`, `returnsValue`, `overReturned`), what is left to collect at the door (`cashAtDoor`), reasons, the month's `summarize` |
 | `sales-book.ts` | the sales and purchase books as CSV rows (`salesBookCsv`, `purchaseBookCsv`) |
 | `invoice-print.ts` | printable tax invoice, credit note and account statement (`invoiceHtml`, `creditNoteHtml`, `statementHtml`, `statementCsv`); `printHtml` (iframe on web/desktop, native plugin on phones) |
 | `receipt-print.ts` | fiscal receipt on 58–80 mm paper, laid out like ATK's examples, with the QR drawn by zxing's writer |
@@ -65,6 +65,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `shop-prices.tsx` | Owner, Manager | prices per shop: `ShopPricesDialog` (Businesses → Prices), `ShopPricesPanel` (staff portal → Shop prices), `ShopPriceReport` (on Promotions) |
 | `cash.tsx` | Driver, Finance, Owner | drivers' door cash: `MyCash` (Hand over), `DriverCash` (count per driver and day, month view) |
 | `statement.tsx` | Owner, Finance, Shop | the account statement (kartela): `StatementDialog` with print / PDF, CSV, email |
+| `shop-credit.tsx` | Owner, Finance, Shop | money we owe a shop: `ShopCreditDialog` (history, Use on an invoice, Refund), `ShopsInCredit` (Finance → Receivables), `ShopCreditPanel` (the shop's Account) |
 | `empties.tsx` | Owner, Manager, Shop | empties per shop: `EmptiesList`, `EmptiesDialog` (count, history) |
 | `returns.tsx` | Owner, Manager, Warehouse | returns at delivery: To check (count the truck), Report (the month by reason, product, shop, driver) |
 | `sales-book.tsx` | Owner, Finance | VAT books: VAT to pay, the sales book, the purchase book (add supplier invoices), CSVs |

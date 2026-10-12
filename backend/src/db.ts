@@ -68,6 +68,7 @@ export function migrate() {
   addColumn('order_lines', 'shop_price_id', 'TEXT')
   // Driver cash (cash.ts): the order a cash payment was taken for at the door
   addColumn('payments', 'order_id', 'TEXT')
+  // Shop credit (shop-credit.ts) is a new table, shop_credits: schema.sql creates it on old databases too.
   return db
 }
 

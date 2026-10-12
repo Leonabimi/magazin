@@ -19,7 +19,7 @@ import api from '../../api.ts'
 import type { FiscalReceipt } from '../../api.ts'
 import { mzApp, toast } from '../runtime.ts'
 import { printReceipt } from '../receipt-print.ts'
-import { REASONS, overReturned, returnsValue } from '../returns.ts'
+import { REASONS, cashAtDoor, overReturned, returnsValue } from '../returns.ts'
 
 function OrderDetail(props) {
   return props.order ? <OrderDrawer {...props} /> : null;
@@ -489,8 +489,9 @@ function ReturnsEntry({ order, value, onChange }) {
       {credit > 0 && (
         <div className="od-kv">
           <div><div className="lbl">{t("Invoice")}</div><div className="val tnum">{eur(order.total)}</div></div>
+          {order.amountDue != null && order.amountDue < order.total - 0.004 && <div><div className="lbl">{t("Paid")}</div><div className="val tnum">−{eur(order.total - order.amountDue)}</div></div>}
           <div><div className="lbl">{t("Returns")}</div><div className="val tnum">−{eur(credit)}</div></div>
-          <div><div className="lbl">{t("To pay")}</div><div className="val tnum"><b>{eur(Math.max(0, order.total - credit))}</b></div></div>
+          <div><div className="lbl">{t("To pay")}</div><div className="val tnum"><b>{eur(Math.max(0, (order.amountDue ?? order.total) - credit))}</b></div></div>
         </div>
       )}
     </div>
@@ -498,6 +499,8 @@ function ReturnsEntry({ order, value, onChange }) {
 }
 
 function ProofTab({ proof, setProof, order, products }) {
+  // What is still due after the returns; cash typed above that goes to the shop's credit.
+  const { due, extra } = cashAtDoor(order.lines, order.amountDue ?? order.total, proof.cash, proof.returns);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div className="fmeta">{t("Saved with the delivery when you press")} <b>{t("Confirm delivery")}</b>.</div>
@@ -506,7 +509,8 @@ function ProofTab({ proof, setProof, order, products }) {
         <FormField label={t("Delivery notes")}><input placeholder={t("Optional — missing items, left at back door…")} value={proof.notes} onChange={e => setProof(p => ({ ...p, notes: e.target.value }))} /></FormField>
         <FormField label={t("Cash received (€)")}><DecimalInput value={proof.cash} onChange={v => setProof(p => ({ ...p, cash: v }))} placeholder={t("Only if paid in cash")} /></FormField>
       </div>
-      <div className="fmeta">{t("Cash is recorded as a payment on this order's invoice.")}</div>
+      <div className="fmeta">{order.amountDue != null && <>{t("To collect: {amount}", { amount: eur(due) })} · </>}{t("Cash is recorded as a payment on this order's invoice.")}</div>
+      {extra > 0 && <div className="hint-box cash-extra" role="status"><Icon name="alert" size={14} /><div>{t("{amount} more than due — goes to the shop's credit", { amount: eur(extra) })}</div></div>}
       <ReturnsEntry order={order} value={proof.returns} onChange={v => setProof(p => ({ ...p, returns: v }))} />
       <EmptiesReturned order={order} products={products} value={proof.empties} onChange={v => setProof(p => ({ ...p, empties: v }))} />
     </div>

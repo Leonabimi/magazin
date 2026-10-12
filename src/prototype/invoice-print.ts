@@ -63,7 +63,7 @@ export function invoiceHtml({ invoice: inv, lines, payments, supplier: co = {}, 
     return `<tr><td>${t('Taxable at {rate}%', { rate })}</td><td class="n">${money(base)}</td></tr><tr><td>${t('VAT {rate}%', { rate })}</td><td class="n">${money(gross - base)}</td></tr>`
   }).join('')
   const pays = payments.length ? `<h3>${t('Payments')}</h3><table><tbody>${payments.map((p: { received_on: string; method: string; reference?: string; amount: number }) =>
-    `<tr><td>${day(p.received_on)} · ${esc(p.method)}${p.reference ? ` · ${esc(p.reference)}` : ''}</td><td class="n">${money(p.amount)}</td></tr>`).join('')}</tbody></table>` : ''
+    `<tr><td>${day(p.received_on)} · ${esc(methodName(p.method))}${p.reference ? ` · ${esc(p.reference)}` : ''}</td><td class="n">${money(p.amount)}</td></tr>`).join('')}</tbody></table>` : ''
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(inv.code)}</title><style>${STYLE}</style></head><body>
     <header><div><div style="font-weight:700;font-size:16px">${esc(from)}</div>
       ${party(co.vat_id && `${taxIdLabel()} ${co.vat_id}`, co.vat_number && `${t('VAT no.')} ${co.vat_number}`, co.address, [co.phone, co.email].filter(Boolean).join(' · '))}
@@ -113,18 +113,25 @@ export function creditNoteHtml({ creditNote: cn, lines, seller: co, buyer: to }:
   return html
 }
 
-// How a statement line is named, printed and in the CSV.
-const METHOD: Record<string, string> = { transfer: 'Bank transfer', cash: 'Cash', card: 'Card', cheque: 'Cheque', direct_debit: 'Direct debit', other: 'Other' }
-/** "Invoice", "Credit note for INV-…", "Payment · Cash · INV-…". */
+// How a payment's method is named; 'credit' is the shop's credit, not money received.
+const METHOD: Record<string, string> = { transfer: 'Bank transfer', cash: 'Cash', card: 'Card', cheque: 'Cheque', direct_debit: 'Direct debit', other: 'Other', credit: 'Shop credit' }
+export const methodName = (m: string | null | undefined) => (m ? t(METHOD[m] || m) : '')
+/** "Invoice", "Credit note for INV-…", "Payment · Cash · INV-…", "Paid from shop credit · INV-… · €20.00", "Shop credit paid back · Cash". */
 export function statementText(l: Statement['lines'][number]) {
   if (l.kind === 'invoice') return t('Invoice')
   if (l.kind === 'credit_note') return t('Credit note for {code}', { code: l.ref ?? '' })
-  return [t('Payment'), l.method ? t(METHOD[l.method] || l.method) : '', l.ref ?? ''].filter(Boolean).join(' · ')
+  if (l.kind === 'credit_applied') return [t('Paid from shop credit'), l.ref ?? '', eur(l.amount ?? 0)].filter(Boolean).join(' · ')
+  if (l.kind === 'refund') return [t('Shop credit paid back'), methodName(l.method), l.ref ?? ''].filter(Boolean).join(' · ')
+  return [t('Payment'), methodName(l.method), l.ref ?? ''].filter(Boolean).join(' · ')
 }
+/** A running balance: below zero it is what we owe the shop, said in words. */
+export const balanceText = (n: number) => (n < -0.004 ? t('{amount} in credit', { amount: eur(-n) }) : eur(n))
+/** The closing balance as a sentence when the shop is in credit: "In credit: €20.00". */
+export const closingText = (n: number) => (n < -0.004 ? t('In credit: {amount}', { amount: eur(-n) }) : eur(n))
 
 /** The kartela as a printable page. */
 export function statementHtml(s: Statement, supplier: string): string {
-  const rows = s.lines.map((l) => `<tr><td>${day(l.date)}</td><td>${esc(l.code)}</td><td>${esc(statementText(l))}</td><td class="n">${l.debit ? money(l.debit) : ''}</td><td class="n">${l.credit ? money(l.credit) : ''}</td><td class="n">${money(l.balance)}</td></tr>`).join('')
+  const rows = s.lines.map((l) => `<tr><td>${day(l.date)}</td><td>${esc(l.code)}</td><td>${esc(statementText(l))}</td><td class="n">${l.debit ? money(l.debit) : ''}</td><td class="n">${l.credit ? money(l.credit) : ''}</td><td class="n">${esc(balanceText(l.balance))}</td></tr>`).join('')
   const a = s.aging
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(t('Account statement'))} · ${esc(s.business.name)}</title><style>${STYLE}</style></head><body>
     <header><div><div style="font-weight:700;font-size:16px">${esc(supplier)}</div>
@@ -133,8 +140,9 @@ export function statementHtml(s: Statement, supplier: string): string {
       <div class="muted">${esc([s.business.address, s.business.city].filter(Boolean).join(', '))}</div>
       ${s.business.nui ? `<div class="muted">${taxIdLabel()} ${esc(s.business.nui)}</div>` : ''}</div></header>
     <table><thead><tr><th>${t('Date')}</th><th>${t('Document')}</th><th>${t('Description')}</th><th class="n">${t('Debit')}</th><th class="n">${t('Credit')}</th><th class="n">${t('Balance')}</th></tr></thead>
-    <tbody><tr><td colspan="5"><b>${t('Opening balance')}</b></td><td class="n"><b>${money(s.opening)}</b></td></tr>${rows}
-    <tr><td colspan="3"><b>${t('Closing balance')}</b></td><td class="n">${money(s.totals.debit)}</td><td class="n">${money(s.totals.credit)}</td><td class="n"><b>${money(s.closing)}</b></td></tr></tbody></table>
+    <tbody><tr><td colspan="5"><b>${t('Opening balance')}</b></td><td class="n"><b>${esc(balanceText(s.opening))}</b></td></tr>${rows}
+    <tr><td colspan="3"><b>${t('Closing balance')}</b></td><td class="n">${money(s.totals.debit)}</td><td class="n">${money(s.totals.credit)}</td><td class="n"><b>${esc(closingText(s.closing))}</b></td></tr></tbody></table>
+    ${s.closing < -0.004 ? `<p><b>${esc(t('{supplier} owes {shop} {amount}: it is used on the next invoice or paid back.', { supplier, shop: s.business.name, amount: eur(-s.closing) }))}</b></p>` : ''}
     <h3>${t('Unpaid on {date}', { date: day(s.asOf) })}</h3>
     <table class="tot" style="width:100%"><tbody><tr><td>${t('Not yet due')}</td><td>${t('1–30 days')}</td><td>${t('31–60 days')}</td><td>${t('61–90 days')}</td><td>${t('90+ days')}</td></tr>
     <tr><td>${money(a.notDue)}</td><td>${money(a.d1_30)}</td><td>${money(a.d31_60)}</td><td>${money(a.d61_90)}</td><td>${money(a.d90)}</td></tr></tbody></table>
@@ -147,7 +155,7 @@ export function statementCsv(s: Statement): (string | number)[][] {
     [t('Date'), t('Document'), t('Description'), t('Debit'), t('Credit'), t('Balance')],
     [s.from, '', t('Opening balance'), '', '', s.opening.toFixed(2)],
     ...s.lines.map((l) => [l.date, l.code, statementText(l), l.debit ? l.debit.toFixed(2) : '', l.credit ? l.credit.toFixed(2) : '', l.balance.toFixed(2)]),
-    [s.to, '', t('Closing balance'), s.totals.debit.toFixed(2), s.totals.credit.toFixed(2), s.closing.toFixed(2)],
+    [s.to, '', s.closing < -0.004 ? `${t('Closing balance')} · ${closingText(s.closing)}` : t('Closing balance'), s.totals.debit.toFixed(2), s.totals.credit.toFixed(2), s.closing.toFixed(2)],
   ]
 }
 

@@ -12,7 +12,7 @@ import { BrandMark, DecimalInput, EmptyState, FormField, Modal, PageHead } from 
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { current, mzApp, toast } from '../runtime.ts'
 import { daysBetween, eur, eur0, fmtDate, groupIban } from '../format.ts'
-import { downloadCsv, printCreditNote, printInvoice } from '../invoice-print.ts'
+import { downloadCsv, methodName, printCreditNote, printInvoice } from '../invoice-print.ts'
 import { standardVat, taxIdLabel } from '../country.ts'
 import { useEscape } from '../use-escape.ts'
 import { SalesBookDialog } from './sales-book.tsx'
@@ -38,16 +38,17 @@ function LiveInvoices({ invoices, onRefresh }) {
     const paid = Number(i.amount_paid) || 0;
     const total = Number(i.total) || 0;
     const credited = Number(i.amount_credited) || 0; // goods returned at delivery
+    const creditUsed = Number(i.credit_used) || 0;   // paid from the shop's credit: not money received
     let status = i.status;
     if (status !== "void" && status !== "paid") status = paid > 0 ? "partial" : (i.overdue ? "overdue" : "open");
     return {
-      id: i.id, code: i.code, orderId: i.order_id, orderCode: i.order_code,
+      id: i.id, code: i.code, orderId: i.order_id, orderCode: i.order_code, businessId: i.business_id, creditUsed,
       customer: i.business_name || "—", email: i.business_email || "",
       customerVat: i.business_vat_id || "", customerAddress: [i.business_address, i.business_city].filter(Boolean).join(", "),
       issued: i.issue_date, due: i.due_date, supplied: i.supply_date || null,
       creditNote: i.credit_note || null, sealed: !!i.sealed, returns: i.returns || [], credited,
       subtotal: Number(i.subtotal) || 0, vat: Number(i.vat_total) || 0,
-      total, paid, balance: status === "void" ? 0 : total - paid - credited, status, raw: i,
+      total, paid, balance: status === "void" ? 0 : Math.max(0, total - paid - credited), status, raw: i,
     };
   };
   // Overdue first (oldest due date first), then open, then paid/void.
@@ -63,7 +64,7 @@ function LiveInvoices({ invoices, onRefresh }) {
 
   const outstanding = rows.filter(r => r.status !== "paid" && r.status !== "void").reduce((s, r) => s + r.balance, 0);
   const overdue = rows.filter(r => r.status === "overdue").reduce((s, r) => s + r.balance, 0);
-  const collected = rows.reduce((s, r) => s + r.paid, 0);
+  const collected = rows.reduce((s, r) => s + r.paid - r.creditUsed, 0);
 
   const tabs = [
     ["all", t("All"), rows.length],
@@ -158,16 +159,23 @@ function LiveInvoices({ invoices, onRefresh }) {
 
     {openInv && <LiveInvoiceDoc inv={openInv} company={company} onClose={() => setOpenInv(null)} onPay={() => { setPayFor(openInv); setOpenInv(null); }} onVoid={async () => {
       // An issued invoice is never deleted: a credit note cancels it, with the reason on it.
-      const reason = window.prompt(t("Why is {code} being cancelled? This goes on the credit note.", { code: openInv.code }));
+      // What was already paid on it becomes the shop's credit.
+      const paidNote = openInv.paid > 0 ? `\n${t("The {amount} already paid becomes the shop's credit.", { amount: eur(openInv.paid) })}` : "";
+      const reason = window.prompt(t("Why is {code} being cancelled? This goes on the credit note.", { code: openInv.code }) + paidNote);
       if (reason == null) return;
-      try { const r = await api.voidInvoice(openInv.id, reason.trim() || t("cancelled")); toast(r.orderCancelled ? t("{code} cancelled by credit note {credit}; order {order} is cancelled too", { code: openInv.code, credit: r.creditNote?.code || "", order: openInv.orderCode || "" }) : t("{code} cancelled by credit note {credit}", { code: openInv.code, credit: r.creditNote?.code || "" }), { kind: "warn" }); setOpenInv(null); onRefresh?.(); }
+      try {
+        const r = await api.voidInvoice(openInv.id, reason.trim() || t("cancelled"));
+        const done = r.orderCancelled ? t("{code} cancelled by credit note {credit}; order {order} is cancelled too", { code: openInv.code, credit: r.creditNote?.code || "", order: openInv.orderCode || "" }) : t("{code} cancelled by credit note {credit}", { code: openInv.code, credit: r.creditNote?.code || "" });
+        toast(r.credited > 0 ? `${done} · ${t("{amount} paid goes to the shop's credit", { amount: eur(r.credited) })}` : done, { kind: "warn", ttl: r.credited > 0 ? 7000 : undefined });
+        setOpenInv(null); onRefresh?.();
+      }
       catch (ex) { toast(t(ex.message || "Void failed"), { kind: "danger" }); }
     }} />}
 
     {payFor && <PaymentModal inv={payFor} onClose={() => setPayFor(null)} onDone={async (amount, method, reference) => {
       try {
         await api.payInvoice(payFor.id, amount, method, reference);
-        toast(t("Payment of {amount} recorded", { amount: eur(Number(amount)) }), { kind: "ok" });
+        toast(method === "credit" ? t("{amount} of shop credit used on {code}", { amount: eur(Number(amount)), code: payFor.code }) : t("Payment of {amount} recorded", { amount: eur(Number(amount)) }), { kind: "ok" });
         setPayFor(null); onRefresh?.();
       } catch (ex) { toast(t(ex.message || "Payment failed"), { kind: "danger" }); }
     }} />}
@@ -179,26 +187,44 @@ function LiveInvoices({ invoices, onRefresh }) {
 // Stored value → label (the server keeps the value).
 const PAY_METHODS = [["transfer", "Bank transfer"], ["cash", "Cash"], ["card", "Card"], ["cheque", "Cheque"], ["other", "Other"]];
 
-/** Record a payment against one invoice. `inv` needs code, customer and balance. */
+/**
+ * Record a payment against one invoice. `inv` needs code, customer and balance.
+ * With `businessId`, a shop that has credit (money we owe it) gets "Shop credit"
+ * as the method, chosen to start with, for up to its credit or the balance.
+ */
 function PaymentModal({ inv, onClose, onDone }) {
   const [amount, setAmount] = React.useState(inv.balance.toFixed(2));
   const [method, setMethod] = React.useState("transfer");
   const [reference, setReference] = React.useState("");
+  const [credit, setCredit] = React.useState(0);
+  React.useEffect(() => {
+    if (!inv.businessId || !mzApp.current?.live) return;
+    let alive = true;
+    api.shopCredit(inv.businessId).then(c => {
+      if (!alive || !(c.available > 0.004)) return;
+      setCredit(c.available); setMethod("credit"); setAmount(Math.min(c.available, inv.balance).toFixed(2));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [inv.businessId, inv.balance]);
+  const pick = (m) => { setMethod(m); setAmount((m === "credit" ? Math.min(credit, inv.balance) : inv.balance).toFixed(2)); };
+  const max = method === "credit" ? Math.min(credit, inv.balance) : inv.balance;
   const amt = Number(amount);
-  const ok = amt > 0 && amt <= inv.balance + 0.001;
+  const ok = amt > 0 && amt <= max + 0.001;
   return (
     <Modal onClose={onClose} title={<>{t("Record payment")} · <span className="nowrap">{inv.code}</span></>} sub={`${inv.customer} · ${t("balance {amount}", { amount: eur(inv.balance) })}`}>
+      {credit > 0 && <div className="hint-box" style={{ marginBottom: 10 }}><Icon name="invoice" size={14} /><div>{t("{name} has {amount} in shop credit.", { name: inv.customer, amount: eur(credit) })}</div></div>}
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 10 }}>
         <FormField label={t("Amount (€)")}><DecimalInput value={amount} onChange={setAmount} autoFocus /></FormField>
         <FormField label={t("Method")}>
-          <select value={method} onChange={e => setMethod(e.target.value)}>
+          <select value={method} onChange={e => pick(e.target.value)}>
+            {credit > 0 && <option value="credit">{t("Shop credit")} · {eur(credit)}</option>}
             {PAY_METHODS.map(([m, label]) => <option key={m} value={m}>{t(label)}</option>)}
           </select>
         </FormField>
       </div>
       <FormField label={t("Reference (optional)")}><input value={reference} onChange={e => setReference(e.target.value)} placeholder={t("Bank ref, cheque no…")} /></FormField>
       <div className="modal-foot">
-        <span style={{ marginRight: "auto", fontSize: 12, color: "var(--ink-3)" }}>{ok ? t("Ready") : t("Amount must be between 0 and the balance")}</span>
+        <span style={{ marginRight: "auto", fontSize: 12, color: "var(--ink-3)" }}>{ok ? t("Ready") : method === "credit" ? t("Up to {amount}", { amount: eur(max) }) : t("Amount must be between 0 and the balance")}</span>
         <button className="btn" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn-accent btn" disabled={!ok} onClick={() => onDone(amount, method, reference)}><Icon name="check" size={13} />{t("Record payment")}</button>
       </div>
@@ -231,10 +257,10 @@ function LiveInvoiceDoc({ inv, company, onClose, onPay, onVoid }: { inv: any; co
   const bg = React.useRef<HTMLDivElement>(null);
   useEscape(bg, onClose);
   // Show the parties as frozen on the invoice when it was issued, like the printout.
-  const [frozen, setFrozen] = React.useState<{ supplier?: WorkspaceInfo; customer?: { name: string; address?: string; city?: string; nui?: string; vatNumber?: string } } | null>(null);
+  const [frozen, setFrozen] = React.useState<{ supplier?: WorkspaceInfo; customer?: { name: string; address?: string; city?: string; nui?: string; vatNumber?: string }; payments?: { id: string; method: string; amount: number; received_on: string; reference?: string | null }[] } | null>(null);
   React.useEffect(() => {
     let alive = true;
-    api.invoice(inv.id).then(r => { if (alive) setFrozen({ supplier: r.supplier, customer: r.customer }); }).catch(() => {});
+    api.invoice(inv.id).then(r => { if (alive) setFrozen({ supplier: r.supplier, customer: r.customer, payments: r.payments || [] }); }).catch(() => {});
     return () => { alive = false; };
   }, [inv.id]);
   if (frozen?.supplier) company = { ...company, ...frozen.supplier } as WorkspaceInfo;
@@ -298,13 +324,21 @@ function LiveInvoiceDoc({ inv, company, onClose, onPay, onVoid }: { inv: any; co
           <div><span>{t("Paid")}</span><span className="tnum">{inv.paid > 0 ? `−${eur(inv.paid)}` : eur(0)}</span></div>
           <div className="grand"><span>{t("Balance due")}</span><span className="tnum">{eur(inv.balance)}</span></div>
         </div>
+        {frozen?.payments?.length > 0 && (
+          <div className="inv-pays">
+            <div className="inv-pays-hd">{t("Payments")}</div>
+            {frozen.payments.map(p => (
+              <div key={p.id} className="inv-pay"><span>{fmtDate(p.received_on)} · {methodName(p.method)}{p.reference ? ` · ${p.reference}` : ""}</span><span className="tnum">{eur(p.amount)}</span></div>
+            ))}
+          </div>
+        )}
         <div className="inv-doc-foot">
           <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{company?.iban ? <>{t("Bank transfer")} · <span className="mono">IBAN {groupIban(company.iban)}</span></> : t("Payment by bank transfer")}</div>
           <div className="inv-doc-actions">
             <button className="btn" onClick={onClose}>{t("Close")}</button>
             <button className="btn" onClick={() => printInvoice(inv.id, supplier).catch(ex => toast(t(ex.message || "Could not print the invoice"), { kind: "danger" }))}><Icon name="download" size={12} />{t("Print / PDF")}</button>
             {inv.email && inv.status !== "void" && <a className="btn" href={invoiceMailto(inv, supplier)}><Icon name="msg" size={12} />{t("Email customer")}</a>}
-            {inv.status !== "paid" && inv.status !== "void" && inv.paid === 0 && (
+            {inv.status !== "void" && !(inv.credited > 0) && (
               <button className="btn" onClick={onVoid}><Icon name="x" size={12} />{t("Cancel with credit note")}</button>
             )}
             {inv.status !== "paid" && inv.status !== "void" && (
