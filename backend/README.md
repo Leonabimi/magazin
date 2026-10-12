@@ -127,10 +127,10 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /push/devices` · `/push/devices/forget` | signed in | phone push tokens |
 | `GET /workspace` | signed in | company details, delivery schedule, next delivery dates |
 | `PATCH /workspace` | `adm.billing` | IBAN checked; `deliveryDays`, `orderCutoff`, `minOrder`; `vatNumber`, `exemptNote`; `fiscalMode` (off/test; atk refused), `fiscalUnit`, `fiscalPos` |
-| `GET /products` · `GET /products/:id` | `inv.view` | |
-| `POST /products` · `PATCH/DELETE /products/:id` · `POST /products/import` | `inv.edit` | import is checked first, all-or-nothing (`dryRun`) |
-| `POST /products/:id/receive` | `inv.receive` | adds stock |
-| `GET /businesses` · `GET /businesses/:id` | `ord.view` | `credit`: the shop credit it has now (money we owe it) |
+| `GET /products` · `GET /products/:id` | `inv.view` | `cost_price` only with `fin.view` (left out for warehouse; a shop also gets no `supplier`) |
+| `POST /products` · `PATCH/DELETE /products/:id` · `POST /products/import` | `inv.edit` | import is checked first, all-or-nothing (`dryRun`); a changed `costPrice` needs `fin.view`, else 403 (an unchanged one passes) |
+| `POST /products/:id/receive` | `inv.receive` | adds stock (a quantity, no cost); the answer has no `cost_price` for warehouse |
+| `GET /businesses` · `GET /businesses/:id` | `ord.view` | `credit`: the shop credit it has now (money we owe it). Without `fin.view` (warehouse, drivers) `balance`, `credit_limit`, `payment_terms_days`, `credit` and `notes` are left out; a shop's login keeps its own limit, terms and credit but not `notes` |
 | `POST /businesses` · `DELETE /businesses/:id` · `GET/POST /businesses/:id/contacts` | `adm.users` or `ord.approve` | contacts = the shop's portal logins; a new shop keeps credit 0 and 30 days unless the caller has `fin.credit` (else 403); a contact email that has a login outside this workspace → 409 `EMAIL_IN_USE` |
 | `PATCH /businesses/:id` | `adm.users`, `ord.approve` or `fin.credit` | checked per field: `creditLimit` / `paymentTermsDays` need `fin.credit`, the rest `adm.users` or `ord.approve`; unchanged values pass; a refused change → 403 and nothing is saved |
 | `GET /orders` | `ord.view` | `?since=<cursor>` delta; shops see their own |

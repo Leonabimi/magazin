@@ -1,11 +1,13 @@
 // screens/products.tsx — product catalog for Owner (and Manager): filters by
-// category, stock status and time; grid or table; category rename.
+// category, stock status and time; grid or table; category rename. What goods cost
+// us (cost price, margin, stock value) shows only to people with fin.view.
 
 import * as React from 'react'
 import api from '../../api.ts'
 import { DecimalInput, EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
+import { seesFinance } from '../session.ts'
 import { eur, eur0, int, matches, num1, pct1 } from '../format.ts'
 import { standardVat, vatChoices } from '../country.ts'
 import { netOfVat, unitMargin } from '../margin.ts'
@@ -319,6 +321,8 @@ function ProductForm({ initial, onSubmit, onClose }) {
     ...(initial || {}),
   }));
   const set = (k, v) => setF(s => ({ ...s, [k]: v }));
+  // Warehouse staff manage products without the cost: no cost field, margin or stock value, and none is sent.
+  const money = seesFinance(mzApp.current?.user);
   // The sale price includes VAT and the cost doesn't: the margin compares them without VAT (margin.ts).
   const margin = unitMargin(+f.price, +f.cost, +f.vat);
   const priceExVat = +f.price ? netOfVat(+f.price, +f.vat) : 0;
@@ -335,10 +339,10 @@ function ProductForm({ initial, onSubmit, onClose }) {
           </div>
           <FormField label={t("Image URL")}><input value={f.image} onChange={e => set("image", e.target.value)} placeholder={t("https://…")} /></FormField>
           <div className="pf-prev">
-            <div className="pf-prev-row"><span>{t("Margin")}</span><b className="mono">{margin != null ? pct1(margin) : "—"}</b></div>
+            {money && <div className="pf-prev-row"><span>{t("Margin")}</span><b className="mono">{margin != null ? pct1(margin) : "—"}</b></div>}
             <div className="pf-prev-row"><span>{t("Price excl. VAT")}</span><b className="mono">{priceExVat ? eur(priceExVat) : "—"}</b></div>
             <div className="pf-prev-row"><span>{t("Case price")}</span><b className="mono">{(+f.price && +f.unitsPerCase) ? eur(+f.price * +f.unitsPerCase) : "—"}</b></div>
-            <div className="pf-prev-row"><span>{t("Stock value")}</span><b className="mono">{(+f.cost && +f.stock) ? eur0(+f.cost * +f.stock) : "—"}</b></div>
+            {money && <div className="pf-prev-row"><span>{t("Stock value")}</span><b className="mono">{(+f.cost && +f.stock) ? eur0(+f.cost * +f.stock) : "—"}</b></div>}
           </div>
         </aside>
 
@@ -382,8 +386,8 @@ function ProductForm({ initial, onSubmit, onClose }) {
 
           <div className="pf-sec">
             <div className="pf-sec-hd">{t("Pricing")}</div>
-            <div className="pf-row-3">
-              <FormField label={t("Cost price excl. VAT (€)")}><DecimalInput value={f.cost} onChange={v => set("cost", v)} placeholder={dec("11.20")} /></FormField>
+            <div className={money ? "pf-row-3" : "pf-row-2"}>
+              {money && <FormField label={t("Cost price excl. VAT (€)")}><DecimalInput value={f.cost} onChange={v => set("cost", v)} placeholder={dec("11.20")} /></FormField>}
               <FormField label={t("Sale price incl. VAT (€) *")}><DecimalInput value={f.price} onChange={v => set("price", v)} placeholder={dec("18.40")} /></FormField>
               <FormField label={t("VAT rate")}>
                 <select value={f.vat} onChange={e => set("vat", +e.target.value)}>
@@ -430,7 +434,7 @@ function ProductForm({ initial, onSubmit, onClose }) {
         <button className="btn" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({
           ...f,
-          price: +f.price, cost: +f.cost || 0, stock: +f.stock || 0, par: +f.par || 0,
+          price: +f.price, cost: money ? +f.cost || 0 : undefined, stock: +f.stock || 0, par: +f.par || 0,
           minOrder: +f.minOrder || 1, reorderQty: +f.reorderQty || 0,
           unitsPerCase: +f.unitsPerCase || 1, abv: +f.abv || 0, vat: +f.vat || 0,
           weight: +f.weight || 0, width: +f.width || 0, height: +f.height || 0, depth: +f.depth || 0,

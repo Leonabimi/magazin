@@ -6,12 +6,16 @@
 // field: the credit limit and payment terms need fin.credit (Owner, Finance),
 // every other field adm.users or ord.approve. Only fields whose value changes
 // are checked, because the edit form sends the unchanged ones back.
+//
+// What a shop owes, its credit limit, payment terms, shop credit and the internal
+// notes are finance data: they leave the server only for fin.view (Owner, General
+// Manager, Finance). Warehouse and drivers get the rest, enough to find and serve the shop.
 import type { FastifyInstance } from 'fastify'
 import type { Auth, IdParams, JsonBody } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
   uid, money, businessCode, nowIso, badRequest, forbidden, notFound, oneOf } from '../util.ts'
-import { requirePerm, hashPassword, tempPassword, existingLogin, MIN_PASSWORD } from '../auth.ts'
+import { requirePerm, holds, hashPassword, tempPassword, existingLogin, MIN_PASSWORD } from '../auth.ts'
 import { logActivity } from '../events.ts'
 
 const PALETTE = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
@@ -43,6 +47,12 @@ const forShop = <T extends Record<string, unknown> | undefined>(row: T): T => {
   if (row) delete row.notes
   return row
 }
+/** Staff without fin.view (warehouse, drivers) read a shop without its money and notes. */
+const FINANCE_ONLY = ['balance', 'credit_limit', 'payment_terms_days', 'credit', 'notes']
+const forStaff = <T extends Record<string, unknown> | undefined>(auth: Auth, row: T): T => {
+  if (row && !holds(auth, 'fin.view')) for (const k of FINANCE_ONLY) delete row[k]
+  return row
+}
 
 export default async function businessRoutes(app: FastifyInstance) {
   // ── GET /businesses ──
@@ -53,7 +63,7 @@ export default async function businessRoutes(app: FastifyInstance) {
         .all(req.auth.workspaceId, req.auth.businessId).map(forShop)
     } else {
       rows = db.prepare(`SELECT ${COLS} FROM businesses WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY name`)
-        .all(req.auth.workspaceId)
+        .all(req.auth.workspaceId).map((r) => forStaff(req.auth, r))
     }
     return { businesses: rows }
   })
@@ -67,7 +77,7 @@ export default async function businessRoutes(app: FastifyInstance) {
       if (row.id !== req.auth.businessId) throw notFound('business not found')
       return { business: forShop(row) }
     }
-    return { business: row }
+    return { business: forStaff(req.auth, row) }
   })
 
   // ── POST /businesses ──

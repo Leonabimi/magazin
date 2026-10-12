@@ -75,10 +75,33 @@ Who does what with shops (the server checks it, the screen shows only what is al
 | General Manager | yes | yes | yes | read-only, "Set by Finance" |
 | Finance | — | — | read-only | yes |
 
+Warehouse staff and drivers see a shop only as far as they need to find it and
+deliver: name, address, city, phone, contact and tier. Its credit limit, balance,
+payment terms, shop credit and internal notes are left out by the server, not
+just hidden on screen (see Who sees what money below).
+
 A shop the General Manager adds starts with no credit (€0, 30 days) until Finance
 sets it. A portal login needs an email that has no Magazin login yet: an email
 already used by another supplier's workspace is refused ("this email already has
 a Magazin login — use a different email").
+
+### Who sees what money
+What a shop owes, its credit limit and what goods cost us are for the Owner, the
+General Manager and Finance (`fin.view`). Warehouse staff and drivers never get
+them, from the server or on screen:
+
+| | Owner, General Manager, Finance | Warehouse | Driver |
+|---|---|---|---|
+| Shop credit limit, balance, payment terms, shop credit, internal notes | yes | no | no |
+| Shop name, address, phone, contact, tier | yes | yes | yes |
+| Purchase (cost) price, margin, stock value on a product | yes | no | no |
+| Set a purchase price | Owner and General Manager | refused (403) | no catalog |
+| Receive stock | Owner and General Manager | yes, a quantity only, no cost | no |
+| The order's total and the amount to collect on it | yes | yes | yes (Proof tab) |
+
+The order drawer of a warehouse or driver login has no credit limit, credit check
+or Account section. The product form of a login without `fin.view` has no cost
+field, margin or stock value, and does not send a cost.
 
 ### Team
 ![Owner team](screenshots/03-owner-team.png)
@@ -94,7 +117,8 @@ The catalog every client sees. Each card shows price, stock on hand, and
 units reserved against open orders. "Add product" / clicking a card opens
 the product form (SKU, category, price, VAT, par level, image). The **cost
 price is without VAT** and the **sale price includes it**; the form's preview
-shows the price without VAT, the margin on it, and the stock value at cost.
+shows the price without VAT, the margin on it, and the stock value at cost
+(a login without `fin.view` sees none of the three).
 **Import** loads a whole catalog from a CSV (Excel/Sheets, English, Albanian
 or Spanish headers; checked first, all-or-nothing, `POST /products/import`),
 and **Export** writes the same columns. The template and the export call them
@@ -391,7 +415,8 @@ picker walks the warehouse once.
 ![Warehouse inventory](screenshots/41-warehouse-inventory.png)
 **Inventory** — stock against par levels, lowest first, and **Receive stock**
 for deliveries from suppliers (`inv.receive`). Stock only goes down through
-picking: there is one warehouse, and no count or write-off screen yet.
+picking: there is one warehouse, and no count or write-off screen yet. Receiving
+records a quantity only; warehouse staff never see or set purchase prices.
 
 **Returns** — goods drivers brought back: count them, and refused goods go
 back into stock (see Owner → Returns). The General Manager has it too.
@@ -409,7 +434,8 @@ done.
 **Today's route** — the shortest loop from the warehouse through today's stops,
 on a map with the total distance and time, and a Call and a Directions button per
 stop. Drivers are the narrowest role in the system (`ord.view`, `log.view`,
-`log.assign` only: no finance or inventory at all). On each stop's **Proof** tab
+`log.assign` only: no finance or inventory at all, and no shop credit limit, balance or
+notes). On each stop's **Proof** tab
 the driver records the signature, cash received, goods the shop gives back
 (see Owner → Returns) and the empty crates it returns. It shows what is still
 to collect (after any payment in advance and the returns); cash typed above

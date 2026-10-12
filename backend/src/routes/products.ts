@@ -1,10 +1,15 @@
 // routes/products.ts — catalog + single-warehouse stock.
+//
+// What the distributor pays for goods (cost_price) is finance data: it leaves the
+// server only for fin.view (Owner, General Manager, Finance), and only they may
+// set it. Warehouse staff manage products and receive stock without it (receiving
+// records a quantity, never a cost). A shop also never sees the supplier.
 import type { FastifyInstance } from 'fastify'
-import type { IdParams, JsonBody, Row } from '../types.ts'
+import type { Auth, IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
-  uid, money, bool, jsonBools, badRequest, notFound } from '../util.ts'
-import { requirePerm } from '../auth.ts'
+  uid, money, bool, jsonBools, badRequest, forbidden, notFound } from '../util.ts'
+import { requirePerm, holds } from '../auth.ts'
 import { logActivity } from '../events.ts'
 import { countryOf } from '../countries.ts'
 
@@ -21,10 +26,15 @@ const BOOL_KEYS = ['active', 'featured', 'perishable', 'age_restricted', 'return
 // What the distributor pays and who it buys from are its business, not the shop's.
 const SHOP_HIDDEN = ['cost_price', 'supplier']
 
-function outProduct(row: Row | undefined, forShop = false) {
-  if (row && forShop) for (const k of SHOP_HIDDEN) delete row[k]
+function outProduct(row: Row | undefined, auth: Auth) {
+  if (row && auth.memberType === 'client_user') for (const k of SHOP_HIDDEN) delete row[k]
+  else if (row && !holds(auth, 'fin.view')) delete row.cost_price
   return jsonBools(row, BOOL_KEYS)
 }
+
+/** Setting a purchase price needs fin.view. Only a real change counts: forms send the old value back. */
+const mayPrice = (auth: Auth) => holds(auth, 'fin.view')
+const priceRefused = () => forbidden('only the Owner, General Manager or Finance can set purchase prices', { required_perm: ['fin.view'] })
 
 /**
  * Inserts one product (plus its opening-stock movement). Shared by POST
@@ -80,7 +90,7 @@ export default async function productRoutes(app: FastifyInstance) {
       ${clientView ? 'AND active = 1' : ''}
       ORDER BY category, name
     `).all(req.auth.workspaceId)
-    return { products: rows.map((r) => outProduct(r, clientView)) }
+    return { products: rows.map((r) => outProduct(r, req.auth)) }
   })
 
   // ── GET /products/:id ──
@@ -88,7 +98,7 @@ export default async function productRoutes(app: FastifyInstance) {
     const row = db.prepare(`SELECT ${SELECT_COLS} FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`)
       .get(req.params.id, req.auth.workspaceId)
     if (!row) throw notFound('product not found')
-    return { product: outProduct(row, req.auth.memberType === 'client_user') }
+    return { product: outProduct(row, req.auth) }
   })
 
   // ── POST /products ──
@@ -106,6 +116,7 @@ export default async function productRoutes(app: FastifyInstance) {
     if (b.vatRate != null && b.vatRate !== '' && !vatRates.includes(Number(b.vatRate))) throw badRequest(`VAT must be one of ${vatRates.join(', ')}%`)
     const vat = b.vatRate != null && b.vatRate !== '' ? Number(b.vatRate) : standardVat
     const opening = Math.max(0, Math.round(Number(b.openingStock) || 0))
+    if (Number(b.costPrice) > 0 && !mayPrice(req.auth)) throw priceRefused()
     const id = uid()
 
     tx(() => {
@@ -117,7 +128,7 @@ export default async function productRoutes(app: FastifyInstance) {
     })
 
     const row = db.prepare(`SELECT ${SELECT_COLS} FROM products WHERE id = ?`).get(id)
-    return { product: outProduct(row) }
+    return { product: outProduct(row, req.auth) }
   })
 
   // ── POST /products/import ── a whole catalog at once (from a spreadsheet).
@@ -131,8 +142,8 @@ export default async function productRoutes(app: FastifyInstance) {
     if (rows.length > 5000) throw badRequest('import at most 5,000 products at a time')
     const ws = req.auth.workspaceId
     const { vatRates, standardVat } = countryOf(ws)
-    const bySku = new Map(db.prepare<[string], { id: string; sku: string; name: string }>(
-      'SELECT id, sku, name FROM products WHERE workspace_id = ? AND deleted_at IS NULL').all(ws).map((p) => [p.sku.toUpperCase(), p]))
+    const bySku = new Map(db.prepare<[string], { id: string; sku: string; name: string; cost_price: number | null }>(
+      'SELECT id, sku, name, cost_price FROM products WHERE workspace_id = ? AND deleted_at IS NULL').all(ws).map((p) => [p.sku.toUpperCase(), p]))
     const str = (v: unknown) => String(v ?? '').trim()
     // Spreadsheets in Spain write 12,50; accept both decimal marks (and drop a € sign).
     const num = (v: unknown) => { const t = str(v).replace(/[€\s]/g, '').replace(',', '.'); return t === '' ? null : Number(t) }
@@ -156,6 +167,8 @@ export default async function productRoutes(app: FastifyInstance) {
       if (vat !== null && !vatRates.includes(vat)) return fail(`VAT must be one of ${vatRates.join(', ')}`)
       const cost = num(r.costPrice)
       if (cost !== null && !(cost >= 0)) return fail('cost must be a number')
+      // Without fin.view the cost column must be empty or leave a known product's cost as it is.
+      if (cost !== null && cost > 0 && !mayPrice(req.auth) && money(cost) !== (existing?.cost_price ?? 0)) throw priceRefused()
       const stock = num(r.openingStock)
       if (stock !== null && !(Number.isInteger(stock) && stock >= 0)) return fail('stock must be a whole number')
       for (const k of ['parLevel', 'unitsPerCase']) {
@@ -225,7 +238,10 @@ export default async function productRoutes(app: FastifyInstance) {
       if (!(Number(b.salePrice) > 0)) throw badRequest('salePrice must be greater than 0')
       sets.push('sale_price = @sale_price'); vals.sale_price = money(b.salePrice)
     }
-    if (b.costPrice != null && Number(b.costPrice) > 0) { sets.push('cost_price = @cost_price'); vals.cost_price = money(b.costPrice) }
+    if (b.costPrice != null && Number(b.costPrice) > 0 && money(b.costPrice) !== (cur.cost_price ?? 0)) {
+      if (!mayPrice(req.auth)) throw priceRefused()
+      sets.push('cost_price = @cost_price'); vals.cost_price = money(b.costPrice)
+    }
     // The product's current rate is fine as is (it may predate a country change).
     if (b.vatRate != null && b.vatRate !== '' && Number(b.vatRate) !== cur.vat_rate) {
       const { vatRates } = countryOf(req.auth.workspaceId)
@@ -252,7 +268,7 @@ export default async function productRoutes(app: FastifyInstance) {
       })
     }
     const row = db.prepare(`SELECT ${SELECT_COLS} FROM products WHERE id = ?`).get(cur.id)
-    return { product: outProduct(row) }
+    return { product: outProduct(row, req.auth) }
   })
 
   // ── DELETE /products/:id ── soft delete
@@ -290,6 +306,6 @@ export default async function productRoutes(app: FastifyInstance) {
       })
     })
     const row = db.prepare(`SELECT ${SELECT_COLS} FROM products WHERE id = ?`).get(cur.id)
-    return { ok: true, product: outProduct(row) }
+    return { ok: true, product: outProduct(row, req.auth) }
   })
 }

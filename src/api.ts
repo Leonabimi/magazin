@@ -570,7 +570,8 @@ function adaptProduct(r: Json) {
     description: r.description || '',
     barcode: r.barcode || '',
     price: Number(r.sale_price),
-    cost: Number(r.cost_price) || 0,
+    // Only with fin.view: the server leaves the purchase price out for warehouse staff.
+    cost: 'cost_price' in r ? Number(r.cost_price) || 0 : undefined,
     stock: Number(r.on_hand) || 0,
     reserved: Number(r.reserved) || 0,
     available: r.available != null ? Number(r.available) : (Number(r.on_hand) || 0) - (Number(r.reserved) || 0),
@@ -591,18 +592,21 @@ function adaptProduct(r: Json) {
   }
 }
 
+/** A figure the server may leave out (warehouse and drivers don't get shop finance): undefined, not 0. */
+const optNum = (v: unknown) => (v == null ? undefined : Number(v))
+
 function adaptBusiness(r: Json) {
   return {
     id: r.id, code: r.code, name: r.name, city: r.city,
     tier: r.tier, contact: r.contactName || r.contact_name || '',
-    address: r.address || '', vatId: r.vat_id || '', vatNumber: r.vat_number || '', kind: (r.kind || 'business') as 'business' | 'consumer', terms: Number(r.paymentTermsDays ?? r.payment_terms_days ?? 30),
+    address: r.address || '', vatId: r.vat_id || '', vatNumber: r.vat_number || '', kind: (r.kind || 'business') as 'business' | 'consumer', terms: optNum(r.paymentTermsDays ?? r.payment_terms_days),
     email: r.email || '', phone: r.phone || '',
     /** The supplier's internal notes (staff only; a shop's own login never gets them). */
     notes: r.notes || '',
-    limit: Number(r.creditLimit ?? r.credit_limit ?? 0),
-    balance: Number(r.balance ?? 0),
+    limit: optNum(r.creditLimit ?? r.credit_limit),
+    balance: optNum(r.balance),
     /** Shop credit: what we owe it (backend/src/shop-credit.ts); balance is what it owes. */
-    credit: Number(r.credit ?? 0) || 0,
+    credit: optNum(r.credit),
     color: r.color || colorFor(r.id),
   }
 }

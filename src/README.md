@@ -27,7 +27,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `app.tsx` | `<App>`: sign-in routing, the shared data state, `reload()`, the **Owner** shell and its dashboard/orders screens |
 | `app-chrome.tsx` | around every portal: offline banner, pull-to-refresh, error boundary (crash card) |
 | `runtime.ts` | shared mutable refs every screen can reach: `mzApp.current` (user, `reload`), `toast()` |
-| `session.ts` | `GET /me` → the user object; `can()` (does this person hold a permission); saved session and per-user offline cache; `DEMO_MODE` |
+| `session.ts` | `GET /me` → the user object; `can()` (does this person hold a permission); `seesFinance()` (`fin.view`: shop balances, credit limits, cost prices); saved session and per-user offline cache; `DEMO_MODE` |
 | `live.ts` | `/pulse` polling, "new work for you" toasts, notifications, app badge (`needsMe`) |
 | `outbox.ts` | driver deliveries recorded offline and synced later |
 | `lazy.ts` | `lazyScreen()`: load screens on first use; reload once after a release |

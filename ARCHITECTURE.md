@@ -89,6 +89,17 @@ in the same change.
   margin, receivables) needs `fin.view`. The few routes guarded only by
   `requireStaff` / `requireAuth` return nothing beyond what every staff role's
   grants already cover (the list is in `backend/README.md`).
+- Finance data stays with `fin.view` (Owner, General Manager, Finance). The
+  server leaves a shop's `balance`, `credit_limit`, `payment_terms_days`, shop
+  `credit` and internal `notes` out of `GET /businesses` and `GET /businesses/:id`,
+  and a product's `cost_price` out of every products answer, for warehouse staff
+  and drivers (`holds()` in `auth.ts`; the shop's own login keeps its limit,
+  terms and credit). Setting a `cost_price` (`POST`/`PATCH /products`, the
+  catalog import) without `fin.view` is a 403, checked only when the value
+  changes. Receiving stock records a quantity, never a cost. A driver still gets
+  `amount_due` on the order he delivers. The app hides the same things
+  (`seesFinance()` in `src/prototype/session.ts`) and treats the fields as
+  missing, never as 0. `backend/test/finance-hidden.test.ts` proves these.
 - Shops (`routes/businesses.ts`): adding or removing one, and its portal logins,
   needs `adm.users` or `ord.approve` (Owner, General Manager). An edit is checked
   per field: the credit limit and payment terms need `fin.credit` (Owner,

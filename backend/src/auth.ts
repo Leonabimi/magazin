@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken'
 import type { FastifyRequest } from 'fastify'
 import { db } from './db.ts'
 import type { Perm } from './permissions.ts'
-import type { MemberRow, UserRow } from './types.ts'
+import type { Auth, MemberRow, UserRow } from './types.ts'
 import { permsFor } from './permissions.ts'
 import { unauthorized, forbidden, conflict } from './util.ts'
 import { forgetUserDevices } from './push.ts'
@@ -219,3 +219,7 @@ export function requirePerm(...perms: Perm[]) {
     }
   }
 }
+
+/** Does this login hold `perm`? Like requirePerm, the owner always does. For routes that
+ *  answer to several roles but must leave some fields out for those without it. */
+export const holds = (auth: Auth, perm: Perm) => auth.memberType === 'owner' || auth.perms.has(perm)

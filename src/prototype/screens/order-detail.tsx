@@ -18,6 +18,7 @@ import { t, tn } from '../../i18n.ts'
 import api from '../../api.ts'
 import type { FiscalReceipt } from '../../api.ts'
 import { mzApp, toast } from '../runtime.ts'
+import { seesFinance } from '../session.ts'
 import { printReceipt } from '../receipt-print.ts'
 import { REASONS, cashAtDoor, overReturned, returnsValue } from '../returns.ts'
 
@@ -56,6 +57,8 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, on
   const balance = Number(client.balance) || 0;
   const exposure = balance + (order.stage === "pending" || order.stage === "approved" ? order.total : 0);
   const overCredit = limit > 0 && exposure > limit;
+  // What the shop owes and its credit limit are for fin.view; warehouse and drivers see the order, not the account.
+  const account = role === "client" || seesFinance(mzApp.current?.user);
 
   const tabs = [
     role === "warehouse" ? "Pick list" : "Overview",
@@ -136,12 +139,12 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, on
 
         <div className="od-body">
           {order.stage === "delivered" && order.apiId && <OrderReceipts order={order} canCancel={role === "finance" || mzApp.current?.user?.type === "owner"} />}
-          {tab === "Overview" && <OverviewTab order={order} client={client} products={products} stockOk={stockOk} shortLines={shortLines} overCredit={overCredit} exposure={exposure} limit={limit} overdue={overdue} />}
+          {tab === "Overview" && <OverviewTab order={order} client={client} products={products} stockOk={stockOk} shortLines={shortLines} overCredit={overCredit} exposure={exposure} limit={limit} overdue={overdue} account={account} />}
           {tab === "Lines"    && <LinesTab order={order} products={products} />}
           {tab === "Pick list"&& <PickTab order={order} products={products} />}
           {tab === "Layout"   && <LayoutTab order={order} products={products} />}
           {tab === "Invoice"  && <InvoiceTab order={order} client={client} products={products} invoice={myInvoices?.find(i => i.order_id === order.apiId)} />}
-          {tab === "Customer" && <CustomerTab client={client} invoices={myInvoices} overdue={overdue} />}
+          {tab === "Customer" && <CustomerTab client={client} invoices={myInvoices} overdue={overdue} account={account} />}
           {tab === "Route"    && <RouteTab order={order} businesses={businesses} />}
           {tab === "Proof"    && <ProofTab proof={proof} setProof={setProof} order={order} products={products} />}
           {tab === "Timeline" && <TimelineTab order={order} />}
@@ -159,7 +162,7 @@ function actionLabel(role, stage) {
   return t("Next step →");
 }
 
-function OverviewTab({ order, client, products, stockOk, shortLines, overCredit, exposure, limit, overdue }) {
+function OverviewTab({ order, client, products, stockOk, shortLines, overCredit, exposure, limit, overdue, account }) {
   const totals = computeOrderTotals(order, products);
   return (
     <div className="od-grid-2">
@@ -169,7 +172,7 @@ function OverviewTab({ order, client, products, stockOk, shortLines, overCredit,
           <div><div className="lbl">{t("Business")}</div><div className="val">{client.name}</div></div>
           <div><div className="lbl">{t("Tier")}</div><div className="val">{client.tier ? t(client.tier) : "—"}</div></div>
           <div><div className="lbl">{t("City")}</div><div className="val">{client.city || "—"}</div></div>
-          <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{limit ? eur(limit) : "—"}</div></div>
+          {account && <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{limit ? eur(limit) : "—"}</div></div>}
         </div>
       </div>
       <div className="od-section">
@@ -185,7 +188,7 @@ function OverviewTab({ order, client, products, stockOk, shortLines, overCredit,
         <h3>{t("Checks")}</h3>
         <div className="od-checks">
           <CheckRow ok={stockOk} ok_text={t("Every line is in stock")} warn_text={tn(shortLines.length, "Short on 1 line", "Short on {n} lines")} detail={stockOk ? null : shortLines.map(l => `${l.name} ×${l.qty}`).join(", ")} />
-          <CheckRow ok={!overCredit} ok_text={limit ? t("Within credit · {used} of {limit}", { used: eur(exposure), limit: eur(limit) }) : t("No credit limit set")} warn_text={t("Over credit limit · {used} of {limit}", { used: eur(exposure), limit: eur(limit) })} />
+          {account && <CheckRow ok={!overCredit} ok_text={limit ? t("Within credit · {used} of {limit}", { used: eur(exposure), limit: eur(limit) }) : t("No credit limit set")} warn_text={t("Over credit limit · {used} of {limit}", { used: eur(exposure), limit: eur(limit) })} />}
           {overdue && <CheckRow ok={overdue.length === 0} ok_text={t("No overdue invoices")} warn_text={tn(overdue.length, "1 overdue invoice", "{n} overdue invoices")} detail={overdue.length ? overdue.map(i => i.code).join(", ") : null} />}
           {order.notes && <CheckRow ok={true} ok_text={t("Customer note")} detail={order.notes} />}
         </div>
@@ -362,7 +365,7 @@ function InvoiceTab({ order, client, products, invoice }) {
   );
 }
 
-function CustomerTab({ client, invoices, overdue }) {
+function CustomerTab({ client, invoices, overdue, account }) {
   const open = invoices ? invoices.filter(i => i.status !== "paid") : null;
   const sum = (list, k) => list.reduce((s, i) => s + (Number(i[k]) || 0), 0);
   return (
@@ -378,7 +381,7 @@ function CustomerTab({ client, invoices, overdue }) {
           <div><div className="lbl">{t("Phone")}</div><div className="val">{client.phone || "—"}</div></div>
         </div>
       </div>
-      <div className="od-section">
+      {account && <div className="od-section">
         <h3>{t("Account")}</h3>
         <div className="od-kv">
           <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{client.limit ? eur(client.limit) : "—"}</div></div>
@@ -387,7 +390,7 @@ function CustomerTab({ client, invoices, overdue }) {
           {open && <div><div className="lbl">{t("Open invoices")}</div><div className="val mono">{open.length} · {eur(sum(open, "balance"))}</div></div>}
           {overdue && <div><div className="lbl">{t("Overdue")}</div><div className="val mono" style={overdue.length ? { color: "var(--danger)" } : undefined}>{overdue.length ? eur(sum(overdue, "balance")) : t("None")}</div></div>}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

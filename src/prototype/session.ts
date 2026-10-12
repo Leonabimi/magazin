@@ -62,6 +62,14 @@ export function can(user: SessionUser | null | undefined, ...perms: string[]): b
   return Array.isArray(held) && perms.some(p => held.includes(p))
 }
 
+/** May this person see what shops owe, their credit limits and what goods cost us? That is `fin.view`
+ *  (Owner, General Manager, Finance); the server leaves those fields out for everyone else, so
+ *  screens leave the figures out too. The offline demo has no session and no grants: it is one
+ *  sample dataset, so it shows them. */
+export function seesFinance(user: SessionUser | null | undefined): boolean {
+  return !user?.live || can(user, "fin.view")
+}
+
 // ── On-device session + last-synced data ──────────────────────────────
 // The signed-in user and the last data the server sent are kept on the
 // device, so the app opens straight into the workspace and still shows the

@@ -138,9 +138,23 @@ describe('adapters', () => {
     expect(b).toMatchObject({ contact: 'Besnik', limit: 6000, terms: 15 })
     expect(b.color).toBe(adaptBusiness({ id: 'b1' }).color)
   })
-  test('business: the shop credit we owe it, 0 when the server sends none', () => {
+  test('business: the shop credit we owe it', () => {
     expect(adaptBusiness({ id: 'b1', balance: '12.5', credit: '20' })).toMatchObject({ balance: 12.5, credit: 20 })
-    expect(adaptBusiness({ id: 'b1' }).credit).toBe(0)
+    expect(adaptBusiness({ id: 'b1', balance: 0, credit: 0, credit_limit: 0 })).toMatchObject({ balance: 0, credit: 0, limit: 0 })
+  })
+  test('business: what the server leaves out for warehouse and drivers stays undefined, never 0', () => {
+    const b = adaptBusiness({ id: 'b1', name: 'Liria', city: 'Prishtinë', address: 'Rr. Nënë Tereza 1', phone: '+383 44 111 222' })
+    expect(b).toMatchObject({ name: 'Liria', address: 'Rr. Nënë Tereza 1', phone: '+383 44 111 222' })
+    expect(b.limit).toBeUndefined()
+    expect(b.balance).toBeUndefined()
+    expect(b.credit).toBeUndefined()
+    expect(b.terms).toBeUndefined()
+  })
+  test('product: no purchase price from the server means no cost, not a cost of 0', () => {
+    const base = { id: 'p', sku: 'S', name: 'N', sale_price: '14.4' }
+    expect(adaptProduct({ ...base, cost_price: '10.2' }).cost).toBe(10.2)
+    expect(adaptProduct({ ...base, cost_price: null }).cost).toBe(0)   // allowed to see it, none set
+    expect(adaptProduct(base).cost).toBeUndefined()                    // hidden
   })
   test('order: what is still due on its invoice, null before invoicing', () => {
     expect(adaptOrder({ id: 'u', code: 'ORD-2', amount_due: '0', lines: [] }).amountDue).toBe(0)
