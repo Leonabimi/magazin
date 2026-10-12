@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // shop-credit.test.tsx — money we owe a shop, as people use it: the payment
-// dialog offering the shop's credit, the credit dialog (use it on an invoice,
+// dialog offering the shop's credit (never choosing it, booking once), the credit dialog (use it on an invoice,
 // pay it back), the shop's own Account panel, Finance's list of shops in
 // credit, and a statement that ends in credit.
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -24,7 +24,7 @@ const credit = (available: number): ShopCredit => ({
 })
 
 describe('Record payment when the shop has credit', () => {
-  test('Shop credit is chosen, for the smaller of the credit and the balance, and is sent as method credit', async () => {
+  test('Shop credit is offered with its amount, but the usual method stays chosen; picking it fills in up to the credit', async () => {
     signedIn({ type: 'owner' })
     vi.spyOn(api, 'shopCredit').mockResolvedValue(credit(20))
     const done = vi.fn()
@@ -32,8 +32,11 @@ describe('Record payment when the shop has credit', () => {
     expect(await screen.findByText('Market Liria has €20.00 in shop credit.')).toBeTruthy()
     expect(api.shopCredit).toHaveBeenCalledWith('b1')
     const method = screen.getByRole('combobox') as HTMLSelectElement
-    expect(method.value).toBe('credit')
-    expect(screen.getByDisplayValue('20.00')).toBeTruthy()
+    expect(method.value).toBe('transfer')                              // credit only when Finance picks it
+    expect(screen.getByDisplayValue('35.50')).toBeTruthy()
+    expect(screen.getByRole('option', { name: 'Shop credit · €20.00' })).toBeTruthy()
+    fireEvent.change(method, { target: { value: 'credit' } })
+    expect(screen.getByDisplayValue('20.00')).toBeTruthy()            // up to the credit
     fireEvent.change(method, { target: { value: 'transfer' } })
     expect(screen.getByDisplayValue('35.50')).toBeTruthy()           // money: up to the balance
     fireEvent.change(method, { target: { value: 'credit' } })
@@ -43,6 +46,36 @@ describe('Record payment when the shop has credit', () => {
     fireEvent.change(screen.getByDisplayValue('25'), { target: { value: '15,50' } })
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
     expect(done).toHaveBeenCalledWith('15.50', 'credit', '')
+  })
+  test("the credit's late answer changes nothing the clerk chose or typed", async () => {
+    signedIn({ type: 'owner' })
+    let answer: (c: ShopCredit) => void = () => {}
+    vi.spyOn(api, 'shopCredit').mockReturnValue(new Promise((r) => { answer = r }))
+    render(<PaymentModal inv={{ code: 'INV-2026-00041', customer: 'Market Liria', balance: 120, businessId: 'b1' }} onClose={() => {}} onDone={() => {}} />)
+    const method = screen.getByRole('combobox') as HTMLSelectElement
+    fireEvent.change(method, { target: { value: 'cash' } })
+    fireEvent.change(screen.getByDisplayValue('120.00'), { target: { value: '100' } })
+    answer(credit(50))
+    expect(await screen.findByText('Market Liria has €50.00 in shop credit.')).toBeTruthy()
+    expect(method.value).toBe('cash')
+    expect(screen.getByDisplayValue('100')).toBeTruthy()
+    // Switching method after typing keeps the typed amount.
+    fireEvent.change(method, { target: { value: 'credit' } })
+    expect(screen.getByDisplayValue('100')).toBeTruthy()
+    expect(screen.getByText('Up to €50.00')).toBeTruthy()
+  })
+  test('a double click books the payment once, and the button waits while it saves', async () => {
+    signedIn({ type: 'owner' })
+    vi.spyOn(api, 'shopCredit').mockResolvedValue({ available: 0, movements: [] })
+    let finish: () => void = () => {}
+    const done = vi.fn(() => new Promise<void>((r) => { finish = r }))
+    render(<PaymentModal inv={{ code: 'INV-2026-00053', customer: 'Kafe Diamond', balance: 80, businessId: 'b2' }} onClose={() => {}} onDone={done} />)
+    const save = screen.getByRole('button', { name: 'Record payment' }) as HTMLButtonElement
+    fireEvent.click(save); fireEvent.click(save)
+    expect(done).toHaveBeenCalledOnce()
+    await waitFor(() => expect(save.disabled).toBe(true))
+    finish()
+    await waitFor(() => expect(save.disabled).toBe(false))
   })
   test('a shop without credit gets the usual methods only', async () => {
     signedIn({ type: 'owner' })

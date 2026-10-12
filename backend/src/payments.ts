@@ -2,9 +2,11 @@
 // POST /invoices/:id/payments (finance) and by a delivery where the driver
 // collected cash (POST /orders/:id/deliver → cashCollected; `atDelivery` names
 // the order and the day, which the driver's cash count uses, cash.ts). Dates are
-// the workspace's own (Kosovo time), not UTC. Call inside tx().
+// the workspace's own (Kosovo time), not UTC. What the order still owes changes,
+// so the order gets an event (`paid`): the apps' delta sync (GET /orders?since=)
+// then brings it back, and a driver's "To collect" is current. Call inside tx().
 import { db } from './db.ts'
-import { logActivity } from './events.ts'
+import { logActivity, orderEvent } from './events.ts'
 import { money, uid } from './util.ts'
 import { countryOf } from './countries.ts'
 import { localToday } from './delivery.ts'
@@ -26,4 +28,6 @@ export function applyPayment(auth: Actor, inv: Row, amount: number, method: stri
     message: `Payment €${amount.toFixed(2)} recorded for ${inv.code} (${biz?.name})`,
     ref: { type: 'invoice', id: inv.id, code: inv.code },
   })
+  // A delivery writes its own event ('delivered') in the same transaction.
+  if (inv.order_id && !atDelivery) orderEvent(inv.order_id, auth, { kind: 'paid', payload: { invoice: inv.code, amount: money(amount), method } })
 }

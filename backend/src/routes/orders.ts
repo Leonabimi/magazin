@@ -192,7 +192,8 @@ function loadOrder(req: FastifyRequest<{ Params: IdParams }>) {
 
 function assertStage(o: Row, expected: string) {
   if (o.stage !== expected) {
-    throw unprocessable('WRONG_STAGE', `order is "${o.stage}", expected "${expected}"`)
+    // details.stage: where the order is now (the app says "already delivered" / "cancelled").
+    throw unprocessable('WRONG_STAGE', `order is "${o.stage}", expected "${expected}"`, { stage: o.stage, expected })
   }
 }
 
@@ -480,7 +481,6 @@ export default async function orderRoutes(app: FastifyInstance) {
   // ── POST /orders/:id/deliver ── delivery → delivered
   app.post<{ Params: IdParams; Body: JsonBody }>('/orders/:id/deliver', { preHandler: requirePerm('log.view') }, async (req) => {
     const o = loadOrder(req)
-    assertStage(o, 'delivery')
     const body: JsonBody = req.body ?? {}
     // A delivery recorded offline on the phone syncs later with the moment it
     // actually happened; accept that time if it's within the last 3 days.
@@ -488,6 +488,13 @@ export default async function orderRoutes(app: FastifyInstance) {
     const deliveredAt = Number.isFinite(at) && at <= Date.now() + 60_000 && Date.now() - at < 3 * 86400_000
       ? new Date(at).toISOString().replace('T', ' ').slice(0, 19)
       : null
+    // The same delivery sent again by the person who recorded it (the answer was
+    // lost on a bad connection, or the phone's outbox retried): it is done, and
+    // nothing changes. Delivered by someone else, or cancelled: WRONG_STAGE.
+    if (o.stage === 'delivered' && deliveredAt && o.delivered_at === deliveredAt && o.driver_user_id === req.auth.userId) {
+      return { order: buildOrder(o.id) }
+    }
+    assertStage(o, 'delivery')
     const cash = money(Number(body.cashCollected) || 0)
     if (!Number.isFinite(cash)) throw badRequest('cashCollected must be an amount')
     tx(() => {

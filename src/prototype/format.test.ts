@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   dayLabel, daysBetween, delta, displayName, eur, eur0, fmtDate, fold, groupIban, hm, initials, int, km,
-  matches, monthYear, pct1, productArt, sevTone, weekdayNames,
+  localDay, matches, monthYear, pct1, productArt, sevTone, weekdayNames,
 } from './format.ts'
 
 describe('money and numbers', () => {
@@ -84,5 +84,20 @@ describe('names and search', () => {
   test('productArt uses the picture when there is one', () => {
     expect(productArt({ image: 'a.png' }).backgroundImage).toBe('url(a.png)')
     expect(productArt(null).background).toMatch(/gradient/)
+  })
+})
+
+describe('localDay', () => {
+  test("the calendar day in the workspace's time zone, not UTC", () => {
+    // 22:30 UTC is already the next day in Prishtinë (summer time, UTC+2).
+    expect(localDay('2026-10-06T22:30:00Z', 'Europe/Belgrade')).toBe('2026-10-07')
+    expect(localDay('2026-10-06T21:30:00Z', 'Europe/Belgrade')).toBe('2026-10-06')
+    expect(localDay(new Date('2026-01-15T23:30:00Z'), 'Europe/Belgrade')).toBe('2026-01-16')   // winter, UTC+1
+  })
+  test("the device's day without a zone or with an unknown one; nothing for nothing", () => {
+    const d = new Date(2026, 9, 12, 8, 0)
+    expect(localDay(d)).toBe('2026-10-12')
+    expect(localDay(d, 'Nowhere/Atlantis')).toBe('2026-10-12')
+    expect([localDay(null), localDay('not a date')]).toEqual(['', ''])
   })
 })

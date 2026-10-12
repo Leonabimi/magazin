@@ -90,6 +90,25 @@ const MONTHS_LONG = {
 /** "October 2026" / "tetor 2026". */
 export const monthYear = (d: Date = new Date()) => `${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`
 
+const pad2 = (n: number) => String(n).padStart(2, '0')
+/**
+ * The calendar day ("2026-10-12") a moment falls on in a time zone, such as the
+ * workspace's (country.ts → timeZone()); the device's own day without one.
+ * '' for nothing or an unreadable date.
+ */
+export function localDay(v: DateLike, timeZone?: string): string {
+  if (!v) return ''
+  const d = toDate(v)
+  if (isNaN(d.getTime())) return ''
+  if (timeZone) {
+    try {
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d).map(x => [x.type, x.value]))
+      return `${p.year}-${p.month}-${p.day}`
+    } catch { /* an unknown zone: the device's day */ }
+  }
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+}
+
 export function daysBetween(a: Exclude<DateLike, null | undefined>, b: Date = new Date()): number | null {
   const d1 = toDate(a)
   if (isNaN(d1.getTime())) return null

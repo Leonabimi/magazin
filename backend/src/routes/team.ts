@@ -1,10 +1,16 @@
 // routes/team.ts — workspace members (owner + employees).
+//
+// Who may manage a login: the Owner anyone; anyone else with adm.users only a
+// member whose role's permissions they all hold themselves, and only such a role
+// may they give (mayManage). So a General Manager adds drivers, but can't create,
+// reset, re-role or disable a Finance login, and nobody but the Owner touches the Owner.
 import type { FastifyInstance } from 'fastify'
-import type { IdParams, JsonBody, Row } from '../types.ts'
+import type { Auth, IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import { uid, nowIso, badRequest, notFound, forbidden, oneOf } from '../util.ts'
 import { requirePerm, hashPassword, setPassword, tempPassword, existingLogin, MIN_PASSWORD } from '../auth.ts'
 import { logActivity } from '../events.ts'
+import { ROLE_GRANTS, isRoleKey } from '../permissions.ts'
 
 const EMP_ROLES = ['manager', 'finance', 'warehouse', 'driver']
 const ROLE_COLOR = {
@@ -13,6 +19,16 @@ const ROLE_COLOR = {
   warehouse: 'linear-gradient(135deg,#A855F7,#581C87)',
   driver: 'linear-gradient(135deg,#F59E0B,#92400E)',
 }
+
+/** May this person create, change, reset or disable a login with this role (or give it)? */
+export function mayManage(auth: Pick<Auth, 'memberType' | 'perms'>, roleKey: unknown): boolean {
+  if (auth.memberType === 'owner') return true
+  if (!isRoleKey(roleKey) || roleKey === 'owner') return false
+  return ROLE_GRANTS[roleKey].every((p) => auth.perms.has(p))
+}
+const beyondYou = () => forbidden('that role has rights you do not have — ask the owner')
+/** The role a member row works with: a shop login is 'client', the owner 'owner'. */
+const roleOf = (m: { role_key?: string | null; member_type?: string }) => m.role_key || (m.member_type === 'owner' ? 'owner' : null)
 
 const MEMBER_COLS = `
   SELECT wm.id, wm.user_id, wm.member_type, wm.role_key, wm.status,
@@ -57,6 +73,7 @@ export default async function teamRoutes(app: FastifyInstance) {
     if (!name) throw badRequest('name is required')
     if (!email.includes('@')) throw badRequest('a valid email is required')
     if (!oneOf(EMP_ROLES, roleKey)) throw badRequest(`role must be one of ${EMP_ROLES.join(', ')}`)
+    if (!mayManage(req.auth, roleKey)) throw beyondYou()
     if (b.password && String(b.password).length < MIN_PASSWORD) throw badRequest(`the password must be at least ${MIN_PASSWORD} characters`)
 
     const out = tx(() => {
@@ -64,6 +81,7 @@ export default async function teamRoutes(app: FastifyInstance) {
       // (re-)added; a login from anywhere else is refused (EMAIL_IN_USE, auth.ts).
       const existing = existingLogin(req.auth.workspaceId, email)?.member
       if (existing && existing.status !== 'disabled') throw badRequest('this person is already on the team')
+      if (existing && !mayManage(req.auth, roleOf(existing))) throw beyondYou()
       let temp = null
       let userId = existing?.user_id
       if (!userId) {
@@ -104,6 +122,7 @@ export default async function teamRoutes(app: FastifyInstance) {
     const m = db.prepare('SELECT * FROM workspace_members WHERE id = ? AND workspace_id = ?').get(req.params.id, req.auth.workspaceId)
     if (!m) throw notFound('member not found')
     if (m.member_type === 'owner') throw forbidden('the owner changes their own password from their account')
+    if (!mayManage(req.auth, roleOf(m))) throw beyondYou()
     const elsewhere = db.prepare('SELECT COUNT(*) c FROM workspace_members WHERE user_id = ? AND workspace_id != ?')
       .get(m.user_id, req.auth.workspaceId)!.c
     if (elsewhere > 0) throw forbidden('this login also belongs to another workspace — ask them to change it themselves')
@@ -130,6 +149,7 @@ export default async function teamRoutes(app: FastifyInstance) {
     const b: JsonBody = req.body ?? {}
     const roleKey = b.roleKey || b.role || b.role_key
     if (roleKey && !oneOf(EMP_ROLES, roleKey)) throw badRequest('invalid role')
+    if (!mayManage(req.auth, roleOf(m)) || (roleKey && !mayManage(req.auth, roleKey))) throw beyondYou()
     // A login is shared between workspaces; one workspace must not rename it for the others.
     if (b.name && db.prepare('SELECT COUNT(*) c FROM workspace_members WHERE user_id = ? AND workspace_id != ?').get(m.user_id, req.auth.workspaceId)!.c > 0) {
       throw forbidden('this login also belongs to another workspace — they change their own name')
@@ -150,6 +170,7 @@ export default async function teamRoutes(app: FastifyInstance) {
       .get(req.params.id, req.auth.workspaceId)
     if (!m) throw notFound('team member not found')
     if (m.member_type === 'owner') throw badRequest('the owner cannot be removed')
+    if (!mayManage(req.auth, roleOf(m))) throw beyondYou()
     db.prepare("UPDATE workspace_members SET status = 'disabled' WHERE id = ?").run(m.id)
     const u = db.prepare('SELECT name FROM users WHERE id = ?').get(m.user_id)
     logActivity(req.auth, {

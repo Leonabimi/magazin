@@ -15,7 +15,7 @@ import { ChangePasswordModal } from './account.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
 import { can } from '../session.ts'
-import { onOutboxChange, queueDelivery, withOutbox } from '../outbox.ts'
+import { keepUnsent, onOutboxChange, queueDelivery, withOutbox } from '../outbox.ts'
 import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox, TabBar } from './shared.tsx'
 import { CatIcon } from './products.tsx'
 import { AuditLogScreen } from './audit.tsx'
@@ -24,7 +24,8 @@ import { PaymentModal } from './invoices.tsx'
 import { RouteMap } from './route-map.tsx'
 import { depotCity, fmtDuration, googleMapsStopUrl, googleMapsUrl, groupStops, orderStop, usePlannedRoute } from './route-plan.ts'
 import type { RouteStop } from './route-plan.ts'
-import { displayName, eur, eur0, fmtDate, initials, int, km, matches } from '../format.ts'
+import { displayName, eur, eur0, fmtDate, initials, int, km, localDay, matches } from '../format.ts'
+import { timeZone } from '../country.ts'
 import { t, tn } from '../../i18n.ts'
 import { useOrderFromPush } from '../../native-push.ts'
 
@@ -34,6 +35,8 @@ const ROLE_THEME = {
   warehouse: { name: t("Warehouse"),       glyph: "▦", color: "linear-gradient(135deg,#A855F7,#581C87)", action: t("Mark picked"),      done: t("picked"),    from: "picking",   to: "delivery" },
   driver:    { name: t("Driver"),          glyph: "↗", color: "linear-gradient(135deg,#F59E0B,#92400E)", action: t("Confirm delivery"), done: t("delivered"), from: "delivery",  to: "delivered"},
 };
+// When each role's step happened on an order, for "Today's progress".
+const STEP_AT = { manager: "approvedAt", finance: "invoicedAt", warehouse: "pickedAt", driver: "deliveredAt" };
 
 function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProducts, businesses, onSignOut }) {
   const me = user.emp;
@@ -48,6 +51,9 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
   const mine = (o) => me.role !== "driver" || !o.driver || o.driver === me.name;
   const myQueue = orders.filter(o => o.stage === theme.from && mine(o));
   const myDone  = orders.filter(o => STAGES.findIndex(s => s.id === o.stage) > STAGES.findIndex(s => s.id === theme.from) && (me.role !== "driver" || o.driver === me.name));
+  // Today's progress: this step done today (the workspace's day), against what still waits.
+  const today = localDay(new Date(), timeZone());
+  const doneToday = myDone.filter(o => o.pendingSync || localDay(o[STEP_AT[me.role] || "approvedAt"], timeZone()) === today);
   const [navOpen, setNavOpen] = React.useState(false);
   const [pwOpen, setPwOpen] = React.useState(false);
   const [route, setRoute] = React.useState("tasks");
@@ -59,29 +65,49 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
   const [filter, setFilter] = React.useState("all");
   const [q, setQ] = React.useState("");
 
+  // One request per order at a time: a double press must not send a step twice.
+  const inFlight = React.useRef(new Set<string>());
+  const [busy, setBusy] = React.useState<ReadonlySet<string>>(() => new Set());
+  const mark = (id: string, on: boolean) => { if (on) inFlight.current.add(id); else inFlight.current.delete(id); setBusy(new Set(inFlight.current)); };
   const advance = async (id, proof?) => {
     const order = orders.find(o => o.id === id);
-    if (!order) return;
+    if (!order || inFlight.current.has(id)) return;
     if (mzApp.current?.live) {
-      try { await api.advanceOrder(order, proof); await mzApp.current.reload(); toast(`${order.id} · ${theme.done}`, { kind: "ok" }); }
+      // A delivery carries the moment it was confirmed, offline or not: sent again
+      // (its answer lost on a bad connection), the server knows it as the same one.
+      const at = new Date().toISOString();
+      const kept = order.stage === "delivery" ? {
+        apiId: order.apiId, code: order.id, shop: order.client?.name, at,
+        names: Object.fromEntries([...(order.lines || []).map(l => [l.sku, l.name]), ...(products || []).filter(p => p.id && proof?.empties?.[p.id] != null).map(p => [p.id, p.name])]),
+        signedByName: proof?.signedByName || order.client?.contact, notes: proof?.notes, cash: Number(proof?.cash) || 0, empties: proof?.empties, returns: proof?.returns,
+      } : null;
+      mark(id, true);
+      try { await api.advanceOrder(order, kept ? { ...proof, at } : proof); await mzApp.current.reload(); toast(`${order.id} · ${theme.done}`, { kind: "ok" }); }
       catch (ex) {
-        if ((ex?.status === 0 || ex?.status >= 500) && order.stage === "delivery") {
+        if ((ex?.status === 0 || ex?.status >= 500) && kept) {
           // No signal at the door, or the server can't be reached: keep the delivery
           // on the phone and sync it later.
-          queueDelivery({ apiId: order.apiId, code: order.id, signedByName: proof?.signedByName || order.client?.contact, notes: proof?.notes, cash: Number(proof?.cash) || 0, empties: proof?.empties, returns: proof?.returns, at: new Date().toISOString() });
+          queueDelivery(kept);
           toast(t("{code} saved on this phone — it will sync when you're back online", { code: order.id }), { kind: "ok", ttl: 7000 });
         } else if (ex?.status === 0) {
           toast(t("You're offline — try again when you have a connection"), { kind: "warn" });
+        } else if (ex?.code === "WRONG_STAGE") {
+          // Someone moved it on first. A delivery that held cash, returns or empties
+          // is kept on the phone (outbox.ts) so they still reach Finance.
+          const holds = kept && (kept.cash > 0 || Object.values(kept.returns || {}).some((r: { qty?: unknown }) => Number(r?.qty) > 0) || Object.values(kept.empties || {}).some(n => Number(n) > 0));
+          if (holds) keepUnsent(kept, ex);
+          else toast(t("This order has already moved on."), { kind: "warn" });
+          mzApp.current?.reload?.();
         } else {
           toast(ex.code === "FORBIDDEN" ? t("Your role can't perform this step") : t(ex.message || "Action failed"), { kind: "danger" });
         }
-      }
+      } finally { mark(id, false); }
       setOpen(null); setSel(new Set());
       return;
     }
     const actorName = me.role === "driver" ? me.name : null;
     const updates = applyOrderTransition({ order, toStage: theme.to, products, setProducts, actorName });
-    setOrders(prev => prev.map(o => o.id === id ? { ...o, ...updates } : o));
+    setOrders(prev => prev.map(o => o.id === id ? { ...o, ...updates, [STEP_AT[me.role] || "approvedAt"]: new Date().toISOString() } : o));
     setOpen(null);
     setSel(new Set());
   };
@@ -148,8 +174,8 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         <div className="emp-side-stat">
           <div className="lbl">{t("Today's progress")}</div>
           <div className="emp-side-ring">
-            <ProgressRing pct={Math.round((myDone.length / Math.max(1, myDone.length + myQueue.length)) * 100)} small />
-            <div><div className="mono" style={{ fontSize: 22, fontWeight: 700, lineHeight: 1 }}>{myDone.length}<span style={{ fontSize: 13, color: "var(--ink-3)", fontWeight: 500 }}> / {myDone.length + myQueue.length}</span></div><div style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("tasks done")}</div></div>
+            <ProgressRing pct={Math.round((doneToday.length / Math.max(1, doneToday.length + myQueue.length)) * 100)} small />
+            <div><div className="mono" style={{ fontSize: 22, fontWeight: 700, lineHeight: 1 }}>{doneToday.length}<span style={{ fontSize: 13, color: "var(--ink-3)", fontWeight: 500 }}> / {doneToday.length + myQueue.length}</span></div><div style={{ fontSize: 11, color: "var(--ink-3)" }}>{t("tasks done")}</div></div>
           </div>
         </div>
 
@@ -213,7 +239,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
                       <td className="num">{o.items}</td>
                       <td className="num"><b>{eur(o.total)}</b></td>
                       <td>{o.priority === "High" ? <Pill kind="warn">{t("High")}</Pill> : <Pill>{t("Normal")}</Pill>}</td>
-                      <td style={{ textAlign: "right" }}><button className="btn-accent btn btn-sm" onClick={e => { e.stopPropagation(); advance(o.id); }}><Icon name="check" size={11} />{theme.action}</button></td>
+                      <td style={{ textAlign: "right" }}><button className="btn-accent btn btn-sm" disabled={busy.has(o.id)} onClick={e => { e.stopPropagation(); advance(o.id); }}><Icon name="check" size={11} />{theme.action}</button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -252,7 +278,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "alerts" && me.role === "manager" && <ManagerAlerts orders={orders} products={products} businesses={businesses} />}
         {route === "inventory" && me.role === "warehouse" && <WarehouseInventory products={products} />}
         {route === "ar" && me.role === "finance" && <FinanceAR q={q} businesses={businesses} />}
-        {route === "route" && me.role === "driver" && <DriverRoute orders={myQueue} me={me} businesses={businesses} onOpen={setOpen} onDeliver={advance} />}
+        {route === "route" && me.role === "driver" && <DriverRoute orders={myQueue} me={me} businesses={businesses} busy={busy} onOpen={setOpen} onDeliver={advance} />}
         {route === "returns" && (me.role === "warehouse" || me.role === "manager") && <React.Suspense fallback={null}><ReturnsScreen canCheck embedded /></React.Suspense>}
         {route === "prices" && me.role === "manager" && <React.Suspense fallback={null}><ShopPricesPanel businesses={businesses} products={products} /></React.Suspense>}
         {route === "cash" && me.role === "driver" && <React.Suspense fallback={null}><MyCash /></React.Suspense>}
@@ -261,7 +287,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "history" && <AuditLogScreen embedded />}
       </main>
 
-      {open && <OrderDetail order={orders.find(o => o.id === open.id) || open} role={me.role} products={products} businesses={businesses} onClose={() => setOpen(null)} onAdvance={advance} onEdit={me.role === "manager" && mzApp.current?.live ? setEditing : null} />}
+      {open && <OrderDetail order={orders.find(o => o.id === open.id) || open} role={me.role} products={products} businesses={businesses} busy={busy.has(open.id)} onClose={() => setOpen(null)} onAdvance={advance} onEdit={me.role === "manager" && mzApp.current?.live ? setEditing : null} />}
     </div>
   );
 }
@@ -534,7 +560,7 @@ function FinanceAR({ q = "", businesses = [] }) {
     {creditFor && <React.Suspense fallback={null}><ShopCreditDialog biz={creditFor} onClose={() => setCreditFor(null)} onChanged={() => setVersion(v => v + 1)} /></React.Suspense>}
   </>);
 }
-function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
+function DriverRoute({ orders, me, businesses, busy = new Set<string>() as ReadonlySet<string>, onOpen, onDeliver }) {
   const stops = orders.map(o => orderStop(o, businesses));
   const depot = depotCity((businesses || []).map(b => b.city).concat(orders.map(o => o.client.city)));
   const route = usePlannedRoute(stops, depot);
@@ -575,7 +601,7 @@ function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
                 {os.map(x => (
                   <div key={x.id} className={one ? undefined : "drv-order"}>
                     {!one && <div className="drv-order-row" onClick={() => onOpen(x)} role="button"><span className="mono">{x.id}</span> · {tn(x.items, "1 item", "{n} items")} · {eur(x.total)}
-                      <button className="btn-accent btn btn-sm" onClick={e => { e.stopPropagation(); onDeliver(x.id); }}><Icon name="check" size={11} />{t("Delivered")}</button></div>}
+                      <button className="btn-accent btn btn-sm" disabled={busy.has(x.id)} onClick={e => { e.stopPropagation(); onDeliver(x.id); }}><Icon name="check" size={11} />{t("Delivered")}</button></div>}
                     {x.notes && <div className="ocard-note"><Icon name="book" size={12} /><span>{x.notes}</span></div>}
                     {!x.driver && <Pill kind="warn">{t("Unassigned")}</Pill>}
                   </div>
@@ -584,7 +610,7 @@ function DriverRoute({ orders, me, businesses, onOpen, onDeliver }) {
               <div className="drv-actions">
                 {phone && <a className="btn btn-sm" href={`tel:${phone.replace(/[^\d+]/g, "")}`} aria-label={t("Call {name}", { name: o.client.name })}><Icon name="phone" size={11} />{t("Call")}</a>}
                 {"at" in s && <a className="btn btn-sm" href={googleMapsStopUrl(s as RouteStop & { at: [number, number] })} target="_blank" rel="noreferrer"><Icon name="chevron" size={11} />{t("Directions")}</a>}
-                {one && <button className="btn-accent btn btn-sm" onClick={() => onDeliver(o.id)}><Icon name="check" size={11} />{t("Delivered")}</button>}
+                {one && <button className="btn-accent btn btn-sm" disabled={busy.has(o.id)} onClick={() => onDeliver(o.id)}><Icon name="check" size={11} />{t("Delivered")}</button>}
               </div>
             </li>
           );

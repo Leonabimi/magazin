@@ -115,13 +115,13 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | 403 | missing permission |
 | 404 | not found, or another tenant's id |
 | 409 | `STOCK_SHORTAGE` |
-| 422 | `WRONG_STAGE`, `DELIVERY_DATE`, `BELOW_MINIMUM`, `NOT_ENOUGH_CREDIT` |
+| 422 | `WRONG_STAGE` (`details: { stage, expected }`: where the order is now), `DELIVERY_DATE`, `BELOW_MINIMUM`, `NOT_ENOUGH_CREDIT` |
 
 | Endpoint | Guard | Notes |
 |---|---|---|
 | `GET /health` | — | `{ ok, signup }` |
 | `POST /auth/signup` · `/auth/login` · `/auth/logout` | — | login takes `portal` (owner/staff/client); an unknown email gets the same 401 after the same hashing work |
-| `GET /me` | signed in | user, membership, permissions, workspace country and address |
+| `GET /me` | signed in | user, membership, permissions, workspace country, address and `timeZone` (the app's "today") |
 | `POST /auth/password` · `/auth/delete-account` | signed in | password change signs out other devices |
 | `GET /pulse` | signed in | version stamp for live refresh |
 | `POST /push/devices` · `/push/devices/forget` | signed in | phone push tokens |
@@ -141,7 +141,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /orders/:id/invoice` | `fin.invoice` | creates the invoice |
 | `POST /orders/:id/pick` | `inv.adjust` | stock leaves |
 | `POST /orders/:id/assign-driver` | `log.assign` | |
-| `POST /orders/:id/deliver` | `log.view` | proof, `cashCollected` (above what is due: a cash payment without an invoice and shop credit), `deliveredAt` (offline), `returns: [{ sku, qty, reason }]` (credited before the cash; above what was due when prepaid: shop credit) |
+| `POST /orders/:id/deliver` | `log.view` | proof, `cashCollected` (above what is due: a cash payment without an invoice and shop credit), `deliveredAt` (offline), `returns: [{ sku, qty, reason }]` (credited before the cash; above what was due when prepaid: shop credit). Sent again by the person it is booked to with the same `deliveredAt` (a lost answer, the outbox): 200 with the order, nothing changes; otherwise `WRONG_STAGE` |
 | `GET /standing-orders` | `ord.view` | shops see their own; staff `?businessId=` |
 | `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days; lines must be this workspace's products (POST 400, PATCH 404) |
 | `GET /promotions` | signed in | staff: all; a shop: only those that apply to it today |
@@ -163,15 +163,15 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /returns` | `ord.view` | `?open=1` (not yet checked) or `?month=` / `from`/`to`; a shop sees only its own |
 | `POST /returns/:id/receive` | `inv.receive` | `{ qty }` counted on the truck; refused/wrong goods go back into stock; `ALREADY_CHECKED` |
 | `GET /invoices` · `GET /invoices/:id` | `fin.view` or the shop's own | |
-| `POST /invoices/:id/payments` | `fin.payment` | `method: 'credit'` pays from the shop's credit (`NOT_ENOUGH_CREDIT`); invoices carry `credit_used` |
-| `POST /invoices/:id/void` | `fin.invoice` | cancels by credit note; `reason` goes on it; what was paid becomes shop credit (`credited`); `INVOICE_HAS_RETURNS` once returns were credited; an order still in the warehouse is cancelled with it (`orderCancelled`), one out for delivery refuses (`ORDER_OUT_FOR_DELIVERY`) |
+| `POST /invoices/:id/payments` | `fin.payment` | `method: 'credit'` pays from the shop's credit (`NOT_ENOUGH_CREDIT`); invoices carry `credit_used`; the order gets a `paid` event, so the delta sync brings back its new `amount_due` |
+| `POST /invoices/:id/void` | `fin.invoice` | cancels by credit note; `reason` goes on it; what was paid becomes shop credit (`credited`); `INVOICE_HAS_RETURNS` once returns were credited; an order still in the warehouse is cancelled with it (`orderCancelled`), one out for delivery refuses (`ORDER_OUT_FOR_DELIVERY`); the order gets an `invoice_cancelled` event (delta sync) |
 | `GET /credit-notes` · `GET /credit-notes/:id` | `fin.view` or the shop's own | with frozen parties and lines |
 | `GET /fiscal/receipts` · `GET /fiscal/receipts/:id` | `fin.view` or the shop's own | `?orderId=` narrows to one order |
 | `POST /fiscal/receipts/:id/cancel` | `fin.invoice` | cancellation receipt; `reason` required |
 | `GET /fiscal/journal` | `fin.view` | recomputes the register: `{ ok, documents, problems, beforeRegister }` |
 | `GET /receivables/aging` | `fin.view` | 0–30 / 31–60 / 61–90 / 90+, and `dso` (days of the last 90 days' invoicing still owed; null without invoices) |
 | `GET /team` | `adm.users`, `ord.view` or `log.view` | |
-| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | an email that has a login outside this workspace → 409 `EMAIL_IN_USE`; a disabled member is re-enabled |
+| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | an email that has a login outside this workspace → 409 `EMAIL_IN_USE`; a disabled member is re-enabled. Not the Owner: only a member (and a role to give) whose grants the caller all holds, else 403 (a General Manager can't create, reset, re-role or disable a Finance login) |
 | `GET /analytics/dashboard` | `fin.view` | revenue, margin, receivables |
 | `GET /activity` · `/deliveries` | staff | activity: staff without `adm.audit` get only their areas; deliveries: order totals and shop names, which every staff role's `ord.view` covers (drivers collect cash) |
 | `GET /roles` | signed in | the permission catalog |

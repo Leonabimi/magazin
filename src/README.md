@@ -25,15 +25,15 @@ one-line header saying what it is; this list mirrors those headers.
 | File | What it is |
 |---|---|
 | `app.tsx` | `<App>`: sign-in routing, the shared data state, `reload()`, the **Owner** shell and its dashboard/orders screens |
-| `app-chrome.tsx` | around every portal: offline banner, pull-to-refresh, error boundary (crash card) |
+| `app-chrome.tsx` | around every portal: offline banner (and the deliveries that couldn't be sent), pull-to-refresh, error boundary (crash card) |
 | `runtime.ts` | shared mutable refs every screen can reach: `mzApp.current` (user, `reload`), `toast()` |
 | `session.ts` | `GET /me` → the user object; `can()` (does this person hold a permission); saved session and per-user offline cache; `DEMO_MODE` |
 | `live.ts` | `/pulse` polling, "new work for you" toasts, notifications, app badge (`needsMe`) |
-| `outbox.ts` | driver deliveries recorded offline and synced later |
+| `outbox.ts` | driver deliveries recorded offline and synced later; refused ones kept with the reason (`unsent`) |
 | `lazy.ts` | `lazyScreen()`: load screens on first use; reload once after a release |
 | `data.tsx` | the offline demo dataset and its pipeline (`applyOrderTransition`, `computeOrderTotals`) |
-| `country.ts` | the workspace's VAT rates and tax-id label |
-| `format.ts` | money, numbers, dates, delivery days, initials, accent-free search (`matches`) |
+| `country.ts` | the workspace's VAT rates, tax-id label and time zone |
+| `format.ts` | money, numbers, dates, the day in a time zone (`localDay`), delivery days, initials, accent-free search (`matches`) |
 | `csv.ts` | spreadsheet (CSV) parsing for catalog import |
 | `order-parse.ts` | WhatsApp/Viber/email text → order lines; shop named in the message |
 | `insights.ts` | shops that stopped ordering (`atRiskShops`) |

@@ -20,7 +20,7 @@ import { createHash } from 'node:crypto'
 import { db } from './db.ts'
 import type { Actor, Row } from './types.ts'
 import { uid, money, nextSeq, addDays } from './util.ts'
-import { logActivity } from './events.ts'
+import { logActivity, orderEvent } from './events.ts'
 import { countryOf } from './countries.ts'
 import { localToday } from './delivery.ts'
 import { gainCredit } from './shop-credit.ts'
@@ -84,7 +84,8 @@ export function issueInvoice(actor: Actor, order: Row): { id: string; code: stri
 /**
  * Cancel an invoice with a credit note for its full amount. What the shop had
  * already paid on it is owed back: it becomes the shop's credit
- * (shop-credit.ts), returned as `toCredit`. Call inside tx().
+ * (shop-credit.ts), returned as `toCredit`. The order then owes nothing, so it
+ * gets an event (the apps' delta sync brings it back). Call inside tx().
  */
 export function issueCreditNote(actor: Actor, inv: Row, reason: string): { id: string; code: string; toCredit: number } {
   const issue = yearOf(actor.workspaceId)
@@ -104,6 +105,7 @@ export function issueCreditNote(actor: Actor, inv: Row, reason: string): { id: s
   db.prepare("UPDATE invoices SET status = 'void' WHERE id = ?").run(inv.id)
   db.prepare('UPDATE businesses SET balance = MAX(0, balance - ?) WHERE id = ?').run(money(inv.total - inv.amount_paid - (inv.amount_credited || 0)), inv.business_id)
   logActivity(actor, { kind: 'invoice.credited', severity: 'warning', message: `Credit note ${code} cancels invoice ${inv.code} — ${reason}`, ref: { type: 'credit_note', id, code } })
+  if (inv.order_id) orderEvent(inv.order_id, actor, { kind: 'invoice_cancelled', payload: { invoice: inv.code, credit_note: code } })
   const toCredit = money(inv.amount_paid)
   if (toCredit > 0.004) gainCredit(actor, { kind: 'cancel', businessId: inv.business_id, amount: toCredit, invoiceId: inv.id, creditNoteId: id, ref: inv.code })
   return { id, code, toCredit }

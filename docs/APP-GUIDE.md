@@ -88,6 +88,13 @@ which screens that person gets in the Staff portal (see §2). The email must not
 have a Magazin login already (one login belongs to one workspace); inviting
 someone you removed earlier brings their login back.
 
+Only the Owner manages every login. Someone else with the team right (the
+General Manager) may create, reset, change or disable only a login whose role's
+rights they all hold themselves, and give only such a role: today that is
+Manager and Driver logins (and shop logins). Finance (payments, refunds,
+cancelling invoices) and Warehouse (stock adjustments) are the Owner's, and
+nobody but the Owner touches the Owner (`backend/src/routes/team.ts`).
+
 ### Products
 ![Owner products](screenshots/04-owner-products.png)
 The catalog every client sees. Each card shows price, stock on hand, and
@@ -219,9 +226,11 @@ It shows on the shop's card in **Businesses**, in Finance's **Receivables**
 under **Shops in credit**, on the statement, and in the shop's own **Account**
 ("Your supplier owes you", with its history). The Owner and Finance can:
 - **Use on an invoice**: from the credit dialog, or with **Record payment**:
-  when the shop has credit, the method starts as **Shop credit** for the
-  smaller of the credit and the balance. The invoice is paid, but it is not
-  counted as money received (cash count, **Collected**).
+  when the shop has credit, the dialog says how much and offers **Shop credit ·
+  €X** as a method, but the usual method stays chosen: credit is used only when
+  Finance picks it (for up to the smaller of the credit and the balance). What
+  the clerk chose or typed is never changed afterwards. The invoice is paid,
+  but it is not counted as money received (cash count, **Collected**).
 - **Refund**: pay it back in cash or by bank transfer, with a reference.
 
 A shop can never use or be paid back more than it has (`NOT_ENOUGH_CREDIT`).
@@ -249,7 +258,8 @@ shop sees the lower balance on its invoices.
 ### Dispatch
 ![Owner dispatch](screenshots/06-owner-dispatch.png)
 Logistics view: orders ready to dispatch, active routes, completed
-deliveries, and "Auto-assign routes" to batch-assign drivers.
+deliveries, and "Auto-assign routes" to batch-assign drivers. It counts only
+the orders that were really assigned, and says how many couldn't be, and why.
 
 ### Invoices
 ![Owner invoices](screenshots/07-owner-invoices.png)
@@ -267,7 +277,11 @@ order detail shows the receipt, with Print and (Owner/Finance) Cancel.
 Tracks outstanding / overdue / collected totals (**Collected** is money
 received, not shop credit used) and lets the Owner (or Finance staff) record a
 payment against each invoice; an invoice lists its payments, and credit used
-shows as **Shop credit**. Each invoice has
+shows as **Shop credit**. **Overdue** is the server's rule, the same as on the
+dashboard: past its due date with a balance, so a part-paid invoice that is late
+counts, sorts with the late ones and reads **Overdue · part-paid**. Record
+payment and Cancel with credit note wait while they save, so a double click
+books once. Each invoice has
 **Print / PDF**: a hidden iframe in browsers and the desktop app, and the native
 `MagazinPrint` plugin (Android print service / iOS print sheet) in the phone
 app. It also has **Email customer** (`mailto:`). The list exports to CSV.
@@ -328,6 +342,13 @@ screens specific to the job.
 | Finance | approved → picking | "Generate invoice" |
 | Warehouse | picking → delivery | "Mark picked" |
 | Driver | delivery → delivered | "Confirm delivery" |
+
+A step button sends its step once, however often it is pressed. If someone else
+moved the order on first, the app says "This order has already moved on." and
+reloads. The sidebar's **Today's progress** counts the role's step done today
+(the workspace's day, Kosovo time) against what still waits. The order's
+**Invoice** tab (Finance, General Manager) shows the order's real invoice, or
+"No invoice yet"; it never makes up a number.
 
 ### General Manager
 Signed in as `marc@northwind.test`.
@@ -489,7 +510,16 @@ app (`android/`, `ios/`). The full guide is [`docs/MOBILE.md`](MOBILE.md). What 
   Staff see it on order cards and driver stops.
 - **Drivers can confirm deliveries without signal** (`outbox.ts`), or while the
   server can't be reached. The delivery waits on the phone and syncs with its real
-  time when the connection is back, under the driver who recorded it.
+  time when the connection is back, under the driver who recorded it. If the
+  server refuses it for good (someone else delivered or cancelled the order
+  meanwhile, or another refusal), it is not thrown away: the driver gets a red
+  message naming the order and the cash to hand to Finance ("ORD-30157 was
+  already delivered by someone else. The €20.00 you collected wasn't recorded:
+  hand it to Finance."), and the top banner reads "1 delivery couldn't be
+  sent". Tapping it lists each one (order, shop, cash, returns, empties, reason)
+  with **Done** to clear it once handed over. The same happens when an online
+  delivery with cash, returns or empties is refused because the order already
+  moved on.
 - **Native-only** (`native.ts`): edge-to-edge system bars, Android back
   closes the top sheet or drawer, haptics, splash screen.
 - **Server address** is set on the sign-in screen in the phone app

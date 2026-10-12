@@ -118,9 +118,13 @@ describe('shop credit', () => {
     expect(mine.payments.filter((p: Json) => p.order_code === o.code).map((p: Json) => p.amount).sort()).toEqual([7.5, inv.total].sort())
     expected = money(expected + 7.5)
     expect((await credit()).movements[0]).toMatchObject({ kind: 'overpaid', amount: 7.5, order_code: o.code })
-    // The phone sends the same delivery again (offline outbox): already delivered, nothing booked twice.
+    // The phone sends the same delivery again (its answer was lost, or the outbox
+    // retried): accepted as already done, and nothing is booked twice.
+    const payments = () => db.prepare('SELECT COUNT(*) c FROM payments WHERE order_id = ? OR invoice_id = ?').get(o.id, inv.id)
+    const booked = payments()
     const again = await api('POST', `/orders/${o.id}/deliver`, driver, body)
-    expect([again.status, again.body.error.code]).toEqual([422, 'WRONG_STAGE'])
+    expect([again.status, again.body.order.stage]).toEqual([200, 'delivered'])
+    expect(payments()).toEqual(booked)
     expect((await credit()).available).toBe(expected)
   })
 

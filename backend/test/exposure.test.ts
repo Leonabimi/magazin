@@ -63,9 +63,10 @@ describe('what a login can see and change', () => {
     const me = (await api('GET', '/me', shop)).body
     expect(me.role).toBe('client')
     expect(me.permissions).not.toContain('ord.approve')
-    // Staff roles still change as before.
+    // Staff roles still change: by the Owner (a manager lacks Finance's rights, roles.test.ts).
     const nuria = (await api('GET', '/team', owner)).body.members.find((m: Json) => m.email === 'nuria@leon.es')
-    const r = await api('PATCH', `/team/${nuria.id}`, manager, { roleKey: 'warehouse' })
+    expect((await api('PATCH', `/team/${nuria.id}`, manager, { roleKey: 'warehouse' })).status).toBe(403)
+    const r = await api('PATCH', `/team/${nuria.id}`, owner, { roleKey: 'warehouse' })
     expect(r.status).toBe(200)
     expect(r.body.member.role_key).toBe('warehouse')
   })

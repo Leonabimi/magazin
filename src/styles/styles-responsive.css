@@ -230,6 +230,10 @@ img, svg, video { max-width: 100%; }
   box-shadow: var(--sh-md, 0 8px 24px rgba(0,0,0,.18));
   width: max-content; max-width: calc(100vw - 24px);
 }
+/* Deliveries the server refused (outbox.ts): the banner is a button that lists them. */
+button.offline-banner { border: 0; font-family: inherit; text-align: left; cursor: pointer; }
+.offline-banner.is-danger { background: #8A2F26; }
+@media (pointer: coarse) { button.offline-banner { min-height: 40px; } }
 
 .install-wrap { margin-top: 14px; }
 .install-btn {

@@ -96,6 +96,11 @@ in the same change.
   value changes count, because the edit form sends the rest back. The app hides
   what a person can't do (`can()` in `src/prototype/session.ts`).
   `backend/test/roles.test.ts` proves these.
+- Team logins (`routes/team.ts → mayManage`): the Owner manages anyone. Anyone
+  else with `adm.users` may create, reset the password of, change or disable
+  only a member whose role's grants they all hold, and give only such a role,
+  so nobody hands themselves rights through a second login (a General Manager
+  can't create or take over a Finance login). The Owner is never touched.
 - One login belongs to one workspace. An invite (`POST /team`,
   `POST /businesses/:id/contacts`) for an email that already has a login is
   refused with 409 `EMAIL_IN_USE`, unless that login is already a member of this
@@ -126,7 +131,7 @@ in place.
 | `inventory_movements` | every stock change | kinds: receive, reserve, release, pick, adjust, writeoff, return |
 | `orders` | the pipeline row | `stage`, `channel`, totals, per-stage actor + time, `delivery_date`, `standing_order_id` |
 | `order_lines` | what was ordered | `unit_price` and `vat_rate` frozen at order time |
-| `order_events` | an order's timeline | append-only; `kind` placed/approved/invoiced/picked/delivered/cancelled/edited/… |
+| `order_events` | an order's timeline | append-only; `kind` placed/approved/invoiced/picked/delivered/cancelled/edited/returned/paid/invoice_cancelled/… |
 | `invoices` / `payments` | receivables | one invoice per order, created at the Finance step (`fiscal-docs.ts`: `INV-<year>-NNNNN`, parties frozen in `seller_json`/`buyer_json`, `supply_date`, `hash`); payments update `amount_paid` and the shop's `balance` (`payments.ts`); cash a driver takes at the door also records `payments.order_id` and the day it was taken; returns credited at delivery add to `amount_credited`, and what is due is `total − amount_paid − amount_credited` (never below 0); a payment with method `credit` is paid from shop credit (not money received); cash taken above what was due is a cash payment without an invoice |
 | `shop_credits` | money the distributor owes a shop (`shop-credit.ts`) | one row per movement, never changed (triggers): + `return` / `cancel` / `overpaid`, − `applied` (with its `credit` payment) / `refund` (cash or transfer); available credit = the sum, never below 0 |
 | `credit_notes` | corrections to an issued invoice | `CN-<year>-NNNNN`, reason, frozen parties; `kind` `cancel` (the whole invoice, its lines copied) or `return` (only the goods given back at delivery) |
@@ -292,6 +297,10 @@ Every transition writes an `order_events` row and an `activity_log` row.
 - **Delta sync:** `GET /orders?since=<cursor>` returns only orders with newer
   events. The client merges them by id (`api.syncOrders`), with a full reload
   every 15 minutes. Closed orders older than 400 days are left out unless `?all=1`.
+  So anything that changes what an order still owes (`amount_due`, the driver's
+  "To collect") writes an order event: a payment or shop credit used
+  (`payments.ts`, `paid`), a cancelling credit note (`fiscal-docs.ts`,
+  `invoice_cancelled`), a return (`returned`).
 - **Push:** `orderEvent()` → `push.ts` notifies whoever acts next on the order,
   in their phone's language (FCM / APNs). It is off unless the server has
   credentials (`docs/MOBILE.md`).
@@ -345,10 +354,15 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
   so the app opens straight into the workspace, even offline.
 - `outbox.ts`: drivers can confirm deliveries without signal, with cash, empties
   and returns. They sync later with their real time; `withOutbox` shows them as
-  delivered meanwhile. A delivery leaves the phone only when the server accepted
-  it, or answered with a definite refusal (shown to the driver). No connection, a
-  server or gateway error (5xx, a proxy's own error page), 429 or a signed-out
-  session keep it for the next try, and only the person who recorded it sends it.
+  delivered meanwhile. A delivery leaves the queue when the server accepted it
+  (the driver's own delivery sent again with the same time is accepted and
+  changes nothing), or answered with a definite refusal: then it moves to the
+  phone's "couldn't be sent" list (`mz_outbox_unsent`) with the reason, never
+  dropped, so its cash, returns and empties reach Finance; the banner lists them
+  (`app-chrome.tsx`). No connection, a server or gateway error (5xx, a proxy's own
+  error page), 429 or a signed-out session keep it for the next try, and only the
+  person who recorded it sends it. An online delivery sends its time too, so an
+  answer lost on the way replays as the same delivery.
 - **Demo mode** (`VITE_DEMO` not `0`, `session.ts → DEMO_MODE`): when the API
   can't be reached, sign-in falls back to the seed data in `data.tsx`. The app
   tests use this to render every screen without a server. The product tour
@@ -453,7 +467,9 @@ What protects the app itself, on each platform. The server's side is §2.2 and
    rows, never below 0, and the rows never change. Payments with method
    `credit` are not money received.
 8. **Retries are safe:** `POST /orders` with the same `Idempotency-Key` replays
-   the stored result; the delivery outbox treats `WRONG_STAGE` as already done.
+   the stored result; `POST /orders/:id/deliver` from the person it is booked to,
+   with the same `deliveredAt`, answers 200 and changes nothing. Any other
+   `WRONG_STAGE` is a real refusal, which the delivery outbox keeps on the phone.
 9. **Every visible text** goes through `t()` and has Albanian
    (`node scripts/i18n-check.mjs` fails CI otherwise).
 9. **Data never becomes markup or script.** HTML built as strings escapes every
