@@ -20,9 +20,10 @@ import { createHash } from 'node:crypto'
 import { db } from './db.ts'
 import type { Actor, Row } from './types.ts'
 import { uid, money, nextSeq, addDays } from './util.ts'
-import { logActivity } from './events.ts'
+import { logActivity, orderEvent } from './events.ts'
 import { countryOf } from './countries.ts'
 import { localToday } from './delivery.ts'
+import { gainCredit } from './shop-credit.ts'
 
 export interface Party { name: string; address: string | null; city?: string | null; nui: string | null; vatNumber: string | null; email?: string | null; phone?: string | null; iban?: string | null }
 export interface DocLine { sku: string; description: string; qty: number; unit_price: number; vat_rate: number; line_total: number; discount_pct: number }
@@ -80,8 +81,13 @@ export function issueInvoice(actor: Actor, order: Row): { id: string; code: stri
   return { id, code }
 }
 
-/** Cancel an invoice with a credit note for its full amount. Call inside tx(). */
-export function issueCreditNote(actor: Actor, inv: Row, reason: string): { id: string; code: string } {
+/**
+ * Cancel an invoice with a credit note for its full amount. What the shop had
+ * already paid on it is owed back: it becomes the shop's credit
+ * (shop-credit.ts), returned as `toCredit`. The order then owes nothing, so it
+ * gets an event (the apps' delta sync brings it back). Call inside tx().
+ */
+export function issueCreditNote(actor: Actor, inv: Row, reason: string): { id: string; code: string; toCredit: number } {
   const issue = yearOf(actor.workspaceId)
   const year = issue.slice(0, 4)
   const code = `CN-${year}-${String(nextSeq(actor.workspaceId, `credit:${year}`, 1)).padStart(5, '0')}`
@@ -99,14 +105,19 @@ export function issueCreditNote(actor: Actor, inv: Row, reason: string): { id: s
   db.prepare("UPDATE invoices SET status = 'void' WHERE id = ?").run(inv.id)
   db.prepare('UPDATE businesses SET balance = MAX(0, balance - ?) WHERE id = ?').run(money(inv.total - inv.amount_paid - (inv.amount_credited || 0)), inv.business_id)
   logActivity(actor, { kind: 'invoice.credited', severity: 'warning', message: `Credit note ${code} cancels invoice ${inv.code} — ${reason}`, ref: { type: 'credit_note', id, code } })
-  return { id, code }
+  if (inv.order_id) orderEvent(inv.order_id, actor, { kind: 'invoice_cancelled', payload: { invoice: inv.code, credit_note: code } })
+  const toCredit = money(inv.amount_paid)
+  if (toCredit > 0.004) gainCredit(actor, { kind: 'cancel', businessId: inv.business_id, amount: toCredit, invoiceId: inv.id, creditNoteId: id, ref: inv.code })
+  return { id, code, toCredit }
 }
 
 /**
  * Credit part of an invoice: the goods the shop gave back at delivery
  * (returns.ts). The invoice stays valid; what is due drops by the credit note's
  * total (`amount_credited`), and an invoice credited in full with nothing paid
- * counts as cancelled. Prices are VAT-inclusive, as on the order. Call inside tx().
+ * counts as cancelled. When the shop had already paid for the goods it gave
+ * back, the part above what was still due becomes its credit (shop-credit.ts).
+ * Prices are VAT-inclusive, as on the order. Call inside tx().
  */
 export function issueReturnCreditNote(actor: Actor, inv: Row, returned: { sku: string; description: string; qty: number; unit_price: number; vat_rate: number; discount_pct: number }[], reason: string): { id: string; code: string; total: number } {
   const issue = yearOf(actor.workspaceId)
@@ -133,6 +144,8 @@ export function issueReturnCreditNote(actor: Actor, inv: Row, returned: { sku: s
   db.prepare('UPDATE invoices SET amount_credited = ?, status = ? WHERE id = ?').run(credited, status, inv.id)
   db.prepare('UPDATE businesses SET balance = MAX(0, balance - ?) WHERE id = ?').run(Math.min(total, Math.max(0, due)), inv.business_id)
   logActivity(actor, { kind: 'invoice.credited', severity: 'warning', message: `Credit note ${code} for ${inv.code}: €${total.toFixed(2)} — ${reason}`, ref: { type: 'credit_note', id, code } })
+  const excess = money(total - Math.max(0, due))
+  if (excess > 0.004) gainCredit(actor, { kind: 'return', businessId: inv.business_id, amount: excess, invoiceId: inv.id, creditNoteId: id, ref: inv.code })
   return { id, code, total }
 }
 

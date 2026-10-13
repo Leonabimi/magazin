@@ -9,7 +9,7 @@ import * as React from 'react'
 import api from '../../api.ts'
 import type { PurchaseBook, SalesBook } from '../../api.ts'
 import { DecimalInput, FormField, Modal } from './shared.tsx'
-import { eur, fmtDate } from '../format.ts'
+import { eur, fmtDate, localDay } from '../format.ts'
 import { downloadCsv } from '../invoice-print.ts'
 import { purchaseBookCsv, salesBookCsv } from '../sales-book.ts'
 import { toast } from '../runtime.ts'
@@ -34,7 +34,7 @@ function RateTotals({ rates, totals }: { rates: number[]; totals: SalesBook['tot
 }
 
 function AddPurchase({ rates, month, onAdded }: { rates: number[]; month: string; onAdded: () => void }) {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDay()
   const blank = { supplier: '', supplierNui: '', supplierVat: '', number: '', date: today.startsWith(month) ? today : `${month}-01`, nets: {} as Record<string, string> }
   const [f, setF] = React.useState(blank)
   const [busy, setBusy] = React.useState(false)

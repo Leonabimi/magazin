@@ -37,7 +37,7 @@ export async function sessionUser() {
   const w = me.workspace || {};
   // The workspace's country: which VAT rates products may carry, what the tax id is called.
   const base = { live: true, email, role: me.role, permissions: me.permissions || [], company: w.name || "", companyAddress: w.address || "",
-    push: me.push || [], country: w.country || "XK", vatRates: w.vatRates || [0, 8, 18], standardVat: w.standardVat ?? 18, taxIdLabel: w.taxIdLabel || "NUI" };
+    push: me.push || [], country: w.country || "XK", vatRates: w.vatRates || [0, 8, 18], standardVat: w.standardVat ?? 18, taxIdLabel: w.taxIdLabel || "NUI", timeZone: w.timeZone || "Europe/Belgrade" };
   if (me.memberType === "client_user") {
     let biz = me.business ? { ...me.business } : null;
     try {
@@ -50,6 +50,16 @@ export async function sessionUser() {
     return { ...base, type: "staff", emp: { name: me.user.name, email: me.user.email, role: me.role } };
   }
   return { ...base, type: "owner", name: me.user.name, company: me.workspace?.name || "Workspace" };
+}
+
+/** Does this signed-in person hold at least one of these permissions (GET /me →
+ *  `permissions`, the grants in backend/src/permissions.ts)? The owner holds all
+ *  of them, as on the server. Screens use it to hide what the server would refuse. */
+export function can(user: SessionUser | null | undefined, ...perms: string[]): boolean {
+  if (!user) return false
+  if (user.type === "owner") return true
+  const held: unknown = user.permissions
+  return Array.isArray(held) && perms.some(p => held.includes(p))
 }
 
 // ── On-device session + last-synced data ──────────────────────────────

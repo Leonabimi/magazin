@@ -7,7 +7,7 @@ import { db } from './db.ts'
 import type { Perm } from './permissions.ts'
 import type { MemberRow, UserRow } from './types.ts'
 import { permsFor } from './permissions.ts'
-import { unauthorized, forbidden } from './util.ts'
+import { unauthorized, forbidden, conflict } from './util.ts'
 import { forgetUserDevices } from './push.ts'
 
 const DEFAULT_SECRET = 'magazin-dev-secret-change-me'
@@ -52,6 +52,39 @@ export function verifyPassword(pw: unknown, hash: string | null | undefined): bo
     memory: Number(m[1]), passes: Number(m[2]), parallelism: Number(m[3]), tagLength: expected.length,
   })
   return timingSafeEqual(actual, expected)
+}
+
+// A throwaway hash, made once at startup. Signing in with an email that has no
+// login still runs one Argon2id check against it, so "no such email" takes as
+// long as "wrong password" and the response time doesn't say which emails exist.
+const DUMMY_HASH = hashPassword(randomBytes(16).toString('base64'))
+
+/** verifyPassword for a login looked up by email. `hash` is missing when nobody
+ *  has that email (or unusable, for a deleted login): the dummy hash is checked
+ *  instead and the answer is false, after the same amount of work. */
+export function verifyLoginPassword(pw: unknown, hash: string | null | undefined): boolean {
+  const real = !!hash && (hash.startsWith('$2') || hash.startsWith('$argon2id$'))
+  const ok = verifyPassword(pw, real ? hash : DUMMY_HASH)
+  return real && ok
+}
+
+const userByEmailStmt = db.prepare<[string], UserRow>('SELECT * FROM users WHERE email = ?')
+const memberOfStmt = db.prepare<[string, string], MemberRow>('SELECT * FROM workspace_members WHERE workspace_id = ? AND user_id = ?')
+
+/**
+ * The existing login an invite may attach (POST /team, POST /businesses/:id/contacts),
+ * or null when the email is new. A login can be attached only when it is already a
+ * member of this workspace, in any status: re-inviting a disabled member re-enables
+ * them. Any other login is refused (409 EMAIL_IN_USE). Its password was set outside
+ * this workspace, so whoever knows it (another workspace's admin, say) could sign
+ * in here with it, or this workspace's admin could sign in to theirs.
+ */
+export function existingLogin(workspaceId: string, email: string): { user: UserRow; member: MemberRow } | null {
+  const user = userByEmailStmt.get(email)
+  if (!user) return null
+  const member = memberOfStmt.get(workspaceId, user.id)
+  if (!member) throw conflict('EMAIL_IN_USE', 'this email already has a Magazin login — use a different email')
+  return { user, member }
 }
 
 export const MIN_PASSWORD = 8
@@ -170,6 +203,15 @@ export async function requireStaff(req: FastifyRequest) {
     throw forbidden('this resource is not available to client accounts')
   }
 }
+
+/**
+ * May this login see the business's money: purchase prices, a shop's credit
+ * limit, balance, payment terms, shop credit and the supplier's notes about it?
+ * The Owner, and staff with fin.view (General Manager, Finance). Not Warehouse or
+ * Drivers, and never a shop's login (which has its own, narrower rules).
+ */
+export const seesMoney = (auth: { memberType: string; perms: ReadonlySet<string> }) =>
+  auth.memberType === 'owner' || (auth.memberType !== 'client_user' && auth.perms.has('fin.view'))
 
 // Route guard factory: requires the caller to hold at least one of `perms`.
 // Owner bypasses every check.

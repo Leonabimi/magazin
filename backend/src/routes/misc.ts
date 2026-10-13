@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import type { PageQuery } from '../types.ts'
 import { db } from '../db.ts'
-import { requireAuth, requireStaff } from '../auth.ts'
+import { requireAuth, requirePerm, requireStaff } from '../auth.ts'
 import { rolesCatalog, PERMISSIONS, type Perm } from '../permissions.ts'
 import { money } from '../util.ts'
 import { dsoDays } from './invoices.ts'
@@ -20,7 +20,8 @@ const ACTIVITY_AREAS: [string, Perm][] = [
 
 // Version stamps for GET /pulse. activity_log and order_events are append-only,
 // so their counts move on every write; products/businesses carry updated_at and
-// invoices change through amount_paid/amount_credited/status.
+// invoices change through amount_paid/amount_credited/status. A shop's credit
+// (shop_credits) is append-only too; staff see it move through the activity log.
 const staffPulse = db.prepare<[string, string, string, string, string], Record<string, unknown>>(`
   SELECT
     (SELECT COUNT(*) FROM activity_log WHERE workspace_id = ?) AS a,
@@ -29,12 +30,13 @@ const staffPulse = db.prepare<[string, string, string, string, string], Record<s
     (SELECT MAX(updated_at) || COUNT(*) FROM businesses WHERE workspace_id = ?) AS b,
     (SELECT COUNT(*) || ':' || TOTAL(amount_paid) || ':' || TOTAL(amount_credited) || ':' || SUM(status = 'paid') || ':' || SUM(status = 'void') FROM invoices WHERE workspace_id = ?) AS i
 `)
-const clientPulse = db.prepare<[string, string, string, string, string, string], Record<string, unknown>>(`
+const clientPulse = db.prepare<[string, string, string, string, string, string, string, string], Record<string, unknown>>(`
   SELECT
     (SELECT COUNT(*) FROM order_events e JOIN orders o ON o.id = e.order_id WHERE o.workspace_id = ? AND o.business_id = ?) AS e,
     (SELECT MAX(updated_at) || COUNT(*) FROM products WHERE workspace_id = ?) AS p,
     (SELECT updated_at FROM businesses WHERE id = ?) AS b,
-    (SELECT COUNT(*) || ':' || TOTAL(amount_paid) || ':' || TOTAL(amount_credited) || ':' || SUM(status = 'paid') || ':' || SUM(status = 'void') FROM invoices WHERE workspace_id = ? AND business_id = ?) AS i
+    (SELECT COUNT(*) || ':' || TOTAL(amount_paid) || ':' || TOTAL(amount_credited) || ':' || SUM(status = 'paid') || ':' || SUM(status = 'void') FROM invoices WHERE workspace_id = ? AND business_id = ?) AS i,
+    (SELECT COUNT(*) FROM shop_credits WHERE workspace_id = ? AND business_id = ?) AS c
 `)
 
 export default async function miscRoutes(app: FastifyInstance) {
@@ -44,7 +46,7 @@ export default async function miscRoutes(app: FastifyInstance) {
   app.get('/pulse', { preHandler: requireAuth }, async (req) => {
     const ws = req.auth.workspaceId
     const row = req.auth.memberType === 'client_user'
-      ? clientPulse.get(ws, req.auth.businessId!, ws, req.auth.businessId!, ws, req.auth.businessId!)
+      ? clientPulse.get(ws, req.auth.businessId!, ws, req.auth.businessId!, ws, req.auth.businessId!, ws, req.auth.businessId!)
       : staffPulse.get(ws, ws, ws, ws, ws)
     return { v: createHash('sha256').update(JSON.stringify(row)).digest('base64url').slice(0, 16) }
   })
@@ -109,9 +111,9 @@ export default async function miscRoutes(app: FastifyInstance) {
     permissions: PERMISSIONS,
   }))
 
-  // ── GET /analytics/dashboard ── workspace KPI bundle (staff/owner only —
-  // exposes the whole workspace's revenue, margin and AR)
-  app.get('/analytics/dashboard', { preHandler: requireStaff }, async (req) => {
+  // ── GET /analytics/dashboard ── workspace KPI bundle: the whole workspace's
+  // revenue, margin and AR, so it needs fin.view (owner, manager, finance)
+  app.get('/analytics/dashboard', { preHandler: requirePerm('fin.view') }, async (req) => {
     const ws = req.auth.workspaceId
     const g = (sql: string, ...p: unknown[]) => db.prepare(sql).get(ws, ...p)!
     const revenue = g("SELECT COALESCE(SUM(total),0) v FROM orders WHERE workspace_id = ? AND stage != 'cancelled'").v
@@ -122,17 +124,23 @@ export default async function miscRoutes(app: FastifyInstance) {
     const businesses = g("SELECT COUNT(*) v FROM businesses WHERE workspace_id = ? AND deleted_at IS NULL").v
     const lowStock = g("SELECT COUNT(*) v FROM products WHERE workspace_id = ? AND deleted_at IS NULL AND par_level > 0 AND on_hand <= par_level").v
     const outstanding = g("SELECT COALESCE(SUM(total - amount_paid - amount_credited),0) v FROM invoices WHERE workspace_id = ? AND status IN ('open','draft')").v
-    const cogs = db.prepare(`
-      SELECT COALESCE(SUM(ol.qty * COALESCE(p.cost_price, ol.unit_price * 0.6)),0) v
-      FROM order_lines ol JOIN orders o ON o.id = ol.order_id JOIN products p ON p.id = ol.product_id
+    // Gross margin with VAT left out of both sides: sale prices (and line totals)
+    // include VAT, cost prices don't. Each line comes out of the rate it was sold
+    // at; a product without a cost counts at 60% of its net unit price. The app's
+    // dashboard works it out the same way (src/prototype/margin.ts).
+    const sales = db.prepare<[string], { net: number; cogs: number }>(`
+      SELECT COALESCE(SUM(ol.line_total / (1 + ol.vat_rate / 100.0)), 0) AS net,
+             COALESCE(SUM(ol.qty * COALESCE(NULLIF(p.cost_price, 0), ol.unit_price / (1 + ol.vat_rate / 100.0) * 0.6)), 0) AS cogs
+      FROM order_lines ol JOIN orders o ON o.id = ol.order_id LEFT JOIN products p ON p.id = ol.product_id
       WHERE o.workspace_id = ? AND o.stage != 'cancelled'
-    `).get(ws)!.v
-    const margin = revenue > 0 ? ((revenue - cogs) / revenue) * 100 : 0
+    `).get(ws)!
+    const margin = sales.net > 0 ? ((sales.net - sales.cogs) / sales.net) * 100 : 0
     // Delivered on or before the day it was promised, of the delivered orders that had one.
     const onTime = g(`SELECT COUNT(*) AS n, COALESCE(SUM(date(delivered_at) <= delivery_date), 0) AS v FROM orders
       WHERE workspace_id = ? AND stage = 'delivered' AND delivery_date IS NOT NULL AND delivered_at IS NOT NULL`)
     return {
       revenue: money(revenue),
+      revenue_net: money(sales.net),
       orders: orderCount,
       pending,
       delivered,

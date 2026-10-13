@@ -85,9 +85,42 @@ in the same change.
 - Permissions: 24 ids in 5 groups (`permissions.ts → PERMISSIONS`), granted per
   role by `ROLE_GRANTS`. The Owner has all of them. Drivers have only
   `ord.view`, `log.view` and `log.assign`.
+- Money follows the grants, not "is staff": the analytics dashboard (revenue,
+  margin, receivables) needs `fin.view`. The few routes guarded only by
+  `requireStaff` / `requireAuth` return nothing beyond what every staff role's
+  grants already cover (the list is in `backend/README.md`).
+- Staff without `fin.view` (Warehouse, Drivers; `auth.ts → seesMoney`) get a
+  shop's details but not its `credit_limit`, `balance`, `payment_terms_days`,
+  `credit` or the supplier's `notes` (`routes/businesses.ts`), and no product's
+  `cost_price`, in any reply, the write routes' included (`routes/products.ts`).
+  They can't set a purchase price either (create, edit, import → 403, even an
+  unchanged value, so the hidden one can't be guessed by trying values).
+  `backend/test/staff-scope.test.ts` walks every endpoint they can read and
+  fails on any of those keys.
+- Shops (`routes/businesses.ts`): adding or removing one, and its portal logins,
+  needs `adm.users` or `ord.approve` (Owner, General Manager). An edit is checked
+  per field: the credit limit and payment terms need `fin.credit` (Owner,
+  Finance), every other field `adm.users` or `ord.approve`. Only fields whose
+  value changes count, because the edit form sends the rest back. The app hides
+  what a person can't do (`can()` in `src/prototype/session.ts`).
+  `backend/test/roles.test.ts` proves these.
+- Team logins (`routes/team.ts → mayManage`): the Owner manages anyone. Anyone
+  else with `adm.users` may create, reset the password of, change or disable
+  only a member whose role's grants they all hold, and give only such a role,
+  so nobody hands themselves rights through a second login (a General Manager
+  can't create or take over a Finance login). The Owner is never touched.
+- One login belongs to one workspace. An invite (`POST /team`,
+  `POST /businesses/:id/contacts`) for an email that already has a login is
+  refused with 409 `EMAIL_IN_USE`, unless that login is already a member of this
+  workspace (a disabled member is re-enabled). Otherwise whoever set that
+  password elsewhere could sign in here. Logins shared before this rule keep
+  working, but nobody resets or renames them from one workspace.
 - Sign-up is closed in production (`SIGNUP_OPEN` in `auth.ts`). Owners are
   created with `npm run create-owner`.
 - Passwords: Argon2id (OWASP minimums); old bcrypt hashes are upgraded on login.
+  Signing in with an unknown email still runs one Argon2id check against a
+  throwaway hash (`verifyLoginPassword`), so the response time doesn't tell
+  which emails have an account.
 - Sign-in attempts: 8 failures per IP+email in 15 minutes lock that pair (`ratelimit.ts`).
 
 ### 2.3 Data model (`schema.sql`)
@@ -102,12 +135,13 @@ in place.
 | `users` | a login (email + password) | `token_version` for sign-out-everywhere |
 | `workspace_members` | user ↔ workspace | `member_type` owner/employee/client_user, `role_key`, `business_id` for shops, `status` |
 | `businesses` | shops the distributor supplies | tier, `credit_limit`, `balance` (open AR), `payment_terms_days`, `status` active/on_hold/archived |
-| `products` | catalog + stock | `on_hand`, `reserved` (held by open orders), `sale_price` **VAT-inclusive**, `vat_rate`, `par_level` |
+| `products` | catalog + stock | `on_hand`, `reserved` (held by open orders), `sale_price` **VAT-inclusive**, `cost_price` **without VAT**, `vat_rate`, `par_level` |
 | `inventory_movements` | every stock change | kinds: receive, reserve, release, pick, adjust, writeoff, return |
 | `orders` | the pipeline row | `stage`, `channel`, totals, per-stage actor + time, `delivery_date`, `standing_order_id` |
 | `order_lines` | what was ordered | `unit_price` and `vat_rate` frozen at order time |
-| `order_events` | an order's timeline | append-only; `kind` placed/approved/invoiced/picked/delivered/cancelled/edited/… |
-| `invoices` / `payments` | receivables | one invoice per order, created at the Finance step (`fiscal-docs.ts`: `INV-<year>-NNNNN`, parties frozen in `seller_json`/`buyer_json`, `supply_date`, `hash`); payments update `amount_paid` and the shop's `balance` (`payments.ts`); cash a driver takes at the door also records `payments.order_id` and the day it was taken; returns credited at delivery add to `amount_credited`, and what is due is `total − amount_paid − amount_credited` |
+| `order_events` | an order's timeline | append-only; `kind` placed/approved/invoiced/picked/delivered/cancelled/edited/returned/paid/invoice_cancelled/… |
+| `invoices` / `payments` | receivables | one invoice per order, created at the Finance step (`fiscal-docs.ts`: `INV-<year>-NNNNN`, parties frozen in `seller_json`/`buyer_json`, `supply_date`, `hash`); payments update `amount_paid` and the shop's `balance` (`payments.ts`); cash a driver takes at the door also records `payments.order_id` and the day it was taken; returns credited at delivery add to `amount_credited`, and what is due is `total − amount_paid − amount_credited` (never below 0); a payment booked by mistake is undone, never deleted (`undone_at`/`undone_on`/`undone_by`/`undo_reason`, see §2.8c); a payment with method `credit` is paid from shop credit (not money received); cash taken above what was due is a cash payment without an invoice |
+| `shop_credits` | money the distributor owes a shop (`shop-credit.ts`) | one row per movement, never changed (triggers): + `return` / `cancel` / `overpaid`, − `applied` (with its `credit` payment) / `refund` (cash or transfer) / `correction` (door cash entered by mistake, with the `overpaid` row's payment), + `unapplied` (that `credit` payment undone); available credit = the sum, never below 0 |
 | `credit_notes` | corrections to an issued invoice | `CN-<year>-NNNNN`, reason, frozen parties; `kind` `cancel` (the whole invoice, its lines copied) or `return` (only the goods given back at delivery) |
 | `order_returns` | goods given back at delivery (`returns.ts`) | per line: qty, reason damaged/refused/wrong/expired, the credit note; `received_qty`/`received_at` once the warehouse checked the truck |
 | `fiscal_receipts` | consumer receipts (`fiscal-receipts.ts`) | `FR-<running no>`, daily number, payload as issued, mode test/atk, status pending/fiscalized, NUIKF, QR; cancellation receipts reference the original |
@@ -130,7 +164,7 @@ in place.
    reserve stock                              creates invoice,      on_hand −= qty            deliveries row,
    (reserved += qty)                          shop.balance += total reserved −= qty           optional cash payment
         │                                                           (stock leaves)
-        └─ cancel (ord.approve) from pending/approved/picking: releases the reservation, voids an unpaid invoice (refused once anything is paid)
+        └─ cancel (ord.approve) from pending/approved/picking: releases the reservation, cancels the invoice by a credit note; what was paid becomes shop credit
 ```
 
 | Step | Endpoint (`routes/orders.ts`) | Stock / money effect |
@@ -141,9 +175,9 @@ in place.
 | invoice | `POST /orders/:id/invoice` | creates `invoices` row (due = terms); `businesses.balance += total` |
 | pick | `POST /orders/:id/pick` | `on_hand −= qty`, `reserved −= qty` |
 | assign | `POST /orders/:id/assign-driver` | sets `driver_user_id` |
-| deliver | `POST /orders/:id/deliver` | `deliveries` row; `returns` → `order_returns` rows and one `return` credit note (before the cash); `cashCollected` → cash payment up to what is still due; `deliveredAt` accepted up to 3 days back (offline phones) |
+| deliver | `POST /orders/:id/deliver` | `deliveries` row; `returns` → `order_returns` rows and one `return` credit note (before the cash); `cashCollected` → cash payment up to what is still due, the rest a cash payment without an invoice and shop credit (`overpaid`); `deliveredAt` accepted up to 3 days back (offline phones) |
 | check a return | `POST /returns/:id/receive` | refused or wrong goods: `on_hand += counted`, a `return` movement; damaged or expired: nothing (a loss) |
-| cancel | `POST /orders/:id/cancel` | releases what is still reserved; voids an unpaid invoice and reduces the shop's balance; refused with `INVOICE_HAS_PAYMENTS` once anything was paid (refund first) |
+| cancel | `POST /orders/:id/cancel` | releases what is still reserved; cancels the invoice by a credit note and reduces the shop's balance by what was due; what was already paid becomes shop credit (`credited` in the reply) |
 
 Each transition checks the current stage (`assertStage` → `422 WRONG_STAGE`).
 Every transition writes an `order_events` row and an `activity_log` row.
@@ -205,6 +239,8 @@ Every transition writes an `order_events` row and an `activity_log` row.
   lines. The invoice stays valid and sealed; its `amount_credited` grows and the
   shop's balance drops. An invoice credited in full with nothing paid becomes
   `void`. The cash at the door is applied afterwards, up to what is still due.
+  When the shop had already paid for what it gave back, the part of the credit
+  note above what was due becomes shop credit (§2.8c).
 - Stock does not move then. The warehouse counts the truck on **Returns → To check**
   (`inv.receive`). Refused or wrong goods go back into stock with a `return`
   movement; damaged or expired ones never do. A count below what the driver
@@ -233,7 +269,62 @@ Every transition writes an `order_events` row and an `activity_log` row.
 - **Statement** (`statementOf`): every invoice (+), credit note (−) and payment
   (−) of one shop by date, the opening balance before the period, the running
   and closing balance, and today's unpaid invoices by days past due. A shop's
-  login can read its own; staff need `fin.view`.
+  login can read its own; staff need `fin.view`. Shop credit paid back is a
+  debit (`refund`); credit used on an invoice is listed (`credit_applied`, its
+  `amount`) but moves no balance, because that credit was already counted when
+  it arose. A balance below 0 is what the distributor owes the shop: closing =
+  what the shop owes − its available credit.
+
+### 2.8c Shop credit (`shop-credit.ts`, `routes/shop-credit.ts`)
+
+- Money the distributor owes a shop, kept in `shop_credits`: one row per
+  movement, never updated or deleted (triggers; only deleting the workspace
+  removes them). Available credit = the sum of the shop's rows, never below 0:
+  every use is checked in the same `tx()`.
+- It arises in three places: a return credit note above what was still due
+  (`return`, `issueReturnCreditNote`); a paid invoice cancelled by a void or an
+  order cancel (`cancel`, `issueCreditNote`: what was paid); cash at the door
+  above what was due (`overpaid`: a cash payment without an invoice, with the
+  order and day of the delivery, so `cash.ts` counts it).
+- It is used on an invoice by `POST /invoices/:id/payments` with method
+  `credit` (`fin.payment`): `applyPayment` records it like any payment (the
+  invoice and `businesses.balance` move), plus an `applied` row (−) with the
+  payment. It is paid back by `POST /businesses/:id/credit/refund` (`refund`, −).
+  More than the shop has → `422 NOT_ENOUGH_CREDIT`.
+- Door cash entered by mistake (the driver typed more than they took) is taken
+  back by `POST /businesses/:id/credit/correct` (`fin.payment`, `correctOverpaid`):
+  a `correction` row (−) with a required reason and the `overpaid` row's
+  payment. Only from an `overpaid` row (`422 NOT_DOOR_CASH`), at most what is
+  left of it (`422 CORRECTION_TOO_LARGE`) and what the shop has. The payment is
+  never changed: `cash.ts` nets corrections out of the driver's day, and a day
+  already counted keeps its count with `expected` and `difference` moved by the
+  correction. The statement shows it as a `correction` debit. A ledger created
+  before this kind existed is rebuilt by `db.ts` with every row (a CHECK can't be
+  altered in SQLite).
+- `GET /businesses/:id/credit` (`fin.view`, or the shop's own login, without
+  Finance's notes) lists it; `GET /businesses` rows carry `credit`.
+- `businesses.balance` stays what the shop owes (≥ 0). A `credit` payment is
+  not money received: the driver's cash, the **Collected** figure and the
+  statement's payment lines leave it out.
+
+**Undoing a payment** (`payments.ts → undoPayment`, `POST /payments/:id/undo`,
+`fin.payment`):
+- A payment booked by mistake is never deleted. The row is marked undone (`undone_at`,
+  `undone_on` = the workspace's day, `undone_by`, a required `undo_reason`) and stops
+  counting: `invoices.amount_paid` drops (a `paid` invoice goes back to `open`),
+  `businesses.balance` rises, the order gets a `payment_undone` event (delta sync,
+  `amount_due`) and the activity log a `payment.undone`. A `credit` payment gives its
+  credit back as an `unapplied` row (+) with that payment.
+- `cash.ts` leaves undone payments out of a driver's day. The statement keeps the
+  payment on its day and adds a `payment_undone` debit on the day of the undo (from
+  shop credit: a line for the record that moves no balance).
+- Who may (`undoBlock`, also sent per payment as `undo_blocked` in `GET /invoices/:id`
+  to staff with `fin.payment`): Finance on the day the payment was recorded, the Owner
+  later (`UNDO_TOO_LATE`). Door cash: until Finance counts that driver's day, for
+  everyone (`CASH_COUNTED`), whatever the day. Refused: cash on a fiscal receipt that
+  is not cancelled (`RECEIPT_PRINTED`), a payment on a cancelled invoice
+  (`INVOICE_VOID`: it is shop credit already), cash above what was due
+  (`NOT_ON_INVOICE`: corrected in the shop credit instead), twice (`409 ALREADY_UNDONE`).
 
 ### 2.9 Keeping apps current
 
@@ -243,6 +334,10 @@ Every transition writes an `order_events` row and an `activity_log` row.
 - **Delta sync:** `GET /orders?since=<cursor>` returns only orders with newer
   events. The client merges them by id (`api.syncOrders`), with a full reload
   every 15 minutes. Closed orders older than 400 days are left out unless `?all=1`.
+  So anything that changes what an order still owes (`amount_due`, the driver's
+  "To collect") writes an order event: a payment or shop credit used
+  (`payments.ts`, `paid`), a cancelling credit note (`fiscal-docs.ts`,
+  `invoice_cancelled`), a return (`returned`).
 - **Push:** `orderEvent()` → `push.ts` notifies whoever acts next on the order,
   in their phone's language (FCM / APNs). It is off unless the server has
   credentials (`docs/MOBILE.md`).
@@ -288,6 +383,7 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
   - `apiId` is the UUID used in API calls.
 - Server address: `/api` in production web builds, `localhost:3001` in dev.
   Phones and desktop ask for it at sign-in (`api.setServer`, `normalizeServer`).
+  Only `https://`, or plain `http://` to a local address (`server-policy.ts`, §3.7).
 
 ### 3.3 Working offline
 
@@ -295,10 +391,15 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
   so the app opens straight into the workspace, even offline.
 - `outbox.ts`: drivers can confirm deliveries without signal, with cash, empties
   and returns. They sync later with their real time; `withOutbox` shows them as
-  delivered meanwhile. A delivery leaves the phone only when the server accepted
-  it, or answered with a definite refusal (shown to the driver). No connection, a
-  server or gateway error (5xx, a proxy's own error page), 429 or a signed-out
-  session keep it for the next try, and only the person who recorded it sends it.
+  delivered meanwhile. A delivery leaves the queue when the server accepted it
+  (the driver's own delivery sent again with the same time is accepted and
+  changes nothing), or answered with a definite refusal: then it moves to the
+  phone's "couldn't be sent" list (`mz_outbox_unsent`) with the reason, never
+  dropped, so its cash, returns and empties reach Finance; the banner lists them
+  (`app-chrome.tsx`). No connection, a server or gateway error (5xx, a proxy's own
+  error page), 429 or a signed-out session keep it for the next try, and only the
+  person who recorded it sends it. An online delivery sends its time too, so an
+  answer lost on the way replays as the same delivery.
 - **Demo mode** (`VITE_DEMO` not `0`, `session.ts → DEMO_MODE`): when the API
   can't be reached, sign-in falls back to the seed data in `data.tsx`. The app
   tests use this to render every screen without a server. The product tour
@@ -338,10 +439,43 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
 |---|---|
 | `prototype/order-parse.ts` | WhatsApp/Viber/email text → order lines (quantities, Albanian number words, typos, sizes) |
 | `prototype/insights.ts` | shops that stopped ordering (silent for twice their usual gap between orders) |
+| `prototype/margin.ts` | gross margin with VAT left out of both sides: the dashboard tile and the product form's preview |
 | `screens/route-plan.ts` | delivery route: city table + nearest-neighbour + OSRM road time + Google Maps links |
 | `screens/warehouse-layout.ts` | aisles from categories, bays from SKUs, serpentine pick walk |
 | `prototype/barcode.ts` | barcode reading: hardware scanners, camera (native `BarcodeDetector` or lazy zxing WebAssembly, needs CSP `'wasm-unsafe-eval'`), product lookup |
 | `prototype/csv.ts` | spreadsheet import (BOM, `;`/`,`/tab, quotes, accents in headers) |
+
+### 3.7 App security
+
+What protects the app itself, on each platform. The server's side is §2.2 and
+`docs/DEPLOY.md` §9.
+
+- **No HTML from data.** Printouts (`invoice-print.ts`, `receipt-print.ts`)
+  escape every value with `esc()`, dates and numbers included. Leaflet gets
+  shop names as text nodes (`leaflet-map.tsx`). Screens are React, and nothing
+  uses `dangerouslySetInnerHTML`.
+- **Content-Security-Policy** in every build: `vite.config.js` writes a `<meta>`
+  tag from `server-policy.ts → contentSecurityPolicy()`. It allows scripts only
+  from the app (plus `'wasm-unsafe-eval'` for the zxing barcode and QR code),
+  `object-src 'none'`, and inline styles. `connect-src` allows any https host,
+  because phones and desktop pick their server at sign-in, and http only to
+  this computer. The dev server has no policy, because React Fast Refresh runs an
+  inline script. The backend also sends its own, stricter header (`app.ts`).
+- **Server addresses** (`server-policy.ts → serverAddressProblem`): https
+  anywhere; plain http only for localhost, 127.x, 10.x (the emulator's
+  10.0.2.2), 172.16–31.x and 192.168.x. `api.setServer` refuses the rest, and a
+  saved address that breaks the rule is dropped.
+- **Android:** `allowBackup="false"` plus `data_extraction_rules.xml`, so the
+  sign-in never leaves the phone in a backup or transfer. Plain http (cleartext,
+  mixed content) only in a dev sync (`MZ_DEV_HTTP=1`, `capacitor.config.ts`).
+  Release builds refuse it whatever was synced (`src/release/AndroidManifest.xml`),
+  are not debuggable, and are signed with the release key (`app/build.gradle`,
+  `docs/MOBILE.md`).
+- **Desktop:** `contextIsolation`, `sandbox`, no Node in the page. Every page
+  stays on `app://magazin/` (links open outside, no new windows or
+  `<webview>`), and only notifications, clipboard, full screen and the camera
+  are allowed. The packaged binary has Electron's fuses set
+  (`desktop/package.json → build.electronFuses`, `docs/DESKTOP.md`).
 
 ---
 
@@ -353,19 +487,31 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
    approved, picking). Every change to `on_hand` or `reserved` writes an
    `inventory_movements` row in the same `tx()`.
 3. **Prices** are VAT-inclusive (`sale_price`); order lines freeze `unit_price`
-   and `vat_rate`. Money goes through `money()` (`util.ts`) on the server and
-   `eur()` in the app.
+   and `vat_rate`. Cost prices (`cost_price`) are without VAT, so the gross
+   margin compares sales without VAT (each line out of its own rate) with cost
+   (`prototype/margin.ts`, `GET /analytics/dashboard`). Money goes through
+   `money()` (`util.ts`) on the server and `eur()` in the app.
 4. **Issued invoices are never changed.** Corrections are credit notes, every
    issued document is sealed in `fiscal_journal`, and numbers come from
    `counters` inside the issuing transaction, so there are no gaps.
 5. **Stage changes** only go through the transition endpoints (each asserts the
    current stage) and always write an `order_events` row.
 6. **AR:** `businesses.balance` equals the open invoice totals minus payments
-   and credited returns, maintained by invoice / payment / return / void / cancel together.
-7. **Retries are safe:** `POST /orders` with the same `Idempotency-Key` replays
-   the stored result; the delivery outbox treats `WRONG_STAGE` as already done.
-8. **Every visible text** goes through `t()` and has Albanian
+   (shop credit used included) and credited returns, maintained by invoice /
+   payment / undo / return / void / cancel together, and is never negative: what a
+   shop paid beyond what it owes is shop credit. A payment is never deleted: one
+   booked by mistake is undone (marked, with a reason) and stops counting.
+7. **Shop credit:** a shop's available credit is the sum of its `shop_credits`
+   rows, never below 0, and the rows never change. Payments with method
+   `credit` are not money received.
+8. **Retries are safe:** `POST /orders` with the same `Idempotency-Key` replays
+   the stored result; `POST /orders/:id/deliver` from the person it is booked to,
+   with the same `deliveredAt`, answers 200 and changes nothing. Any other
+   `WRONG_STAGE` is a real refusal, which the delivery outbox keeps on the phone.
+9. **Every visible text** goes through `t()` and has Albanian
    (`node scripts/i18n-check.mjs` fails CI otherwise).
+9. **Data never becomes markup or script.** HTML built as strings escapes every
+   value, and there is no inline script, which the Content-Security-Policy would block (§3.7).
 
 ---
 

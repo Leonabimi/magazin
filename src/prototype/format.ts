@@ -43,6 +43,23 @@ export function fmtDate(v: DateLike, { year = true } = {}): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${year ? ' ' + d.getFullYear() : ''}`
 }
 
+/**
+ * Midnight that starts the local calendar day `offset` days from `from` (negative: earlier).
+ * Counts calendar days, not 24-hour steps, so the 23- and 25-hour days when the clocks change
+ * are still one day each.
+ */
+export function dayStart(from: Date | number = new Date(), offset = 0): Date {
+  const d = new Date(from)
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() + offset)
+  return d
+}
+
+/** The last `n` local calendar days, oldest first and today last: each from its midnight (`start`) to the next (`end`). */
+export function lastDays(n: number, now: Date | number = new Date()): { start: Date; end: number }[] {
+  return Array.from({ length: n }, (_, i) => ({ start: dayStart(now, i + 1 - n), end: dayStart(now, i + 2 - n).getTime() }))
+}
+
 /** Lower case without accents ("Ujë" → "uje"), so people can type without ë/ç. */
 export const fold = (v: unknown): string => String(v ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
@@ -89,6 +106,27 @@ const MONTHS_LONG = {
 }[lang]
 /** "October 2026" / "tetor 2026". */
 export const monthYear = (d: Date = new Date()) => `${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+/**
+ * The calendar day ("2026-10-12") a moment falls on in a time zone, such as the
+ * workspace's (country.ts → timeZone()); the device's own day without one.
+ * Without a moment, today. Use it wherever the app asks "today": toISOString()
+ * gives the UTC day, which is yesterday in Kosovo between 00:00 and 02:00.
+ * '' for nothing or an unreadable date.
+ */
+export function localDay(v: DateLike = new Date(), timeZone?: string): string {
+  if (!v) return ''
+  const d = toDate(v)
+  if (isNaN(d.getTime())) return ''
+  if (timeZone) {
+    try {
+      const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d).map(x => [x.type, x.value]))
+      return `${p.year}-${p.month}-${p.day}`
+    } catch { /* an unknown zone: the device's day */ }
+  }
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+}
 
 export function daysBetween(a: Exclude<DateLike, null | undefined>, b: Date = new Date()): number | null {
   const d1 = toDate(a)

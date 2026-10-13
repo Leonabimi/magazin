@@ -50,20 +50,21 @@ describe('returns at delivery', () => {
   const balance = async () => (await api('GET', `/businesses/${biz.id}`, owner)).body.business.balance
 
   let order: Json, inv: Json, returned: Json[]
-  test('the driver records returns: a credit note covers them and the cash pays what the shop kept', async () => {
+  test('the driver records returns: a credit note covers them, the cash pays what the shop kept, and cash above that is its credit', async () => {
     ;({ o: order, inv } = await outForDelivery([{ productId: a.id, qty: 10 }, { productId: b.id, qty: 4 }]))
     const la = order.lines.find((l: Json) => l.sku === a.sku), lb = order.lines.find((l: Json) => l.sku === b.sku)
     const credit = money(la.price * 3 + lb.price * 1)
     const before = await balance()
     const r = await api('POST', `/orders/${order.id}/deliver`, driver, {
-      signedByName: 'Jordi', cashCollected: 9999,
+      signedByName: 'Jordi', cashCollected: order.total,   // the whole order, before the returns were counted
       returns: [{ sku: a.sku, qty: 2, reason: 'refused' }, { sku: a.sku, qty: 1, reason: 'damaged' }, { sku: b.sku, qty: 1, reason: 'expired' }, { sku: b.sku, qty: 0, reason: 'wrong' }],
     })
     expect(r.status).toBe(200)
     expect(r.body.order.stage).toBe('delivered')
     const i = await invoice(inv.id)
     expect(i.amount_credited).toBe(credit)
-    expect(i.amount_paid).toBe(money(order.total - credit))          // cash capped at what is due
+    expect(i.amount_paid).toBe(money(order.total - credit))          // the invoice gets what is due
+    expect((await api('GET', `/businesses/${biz.id}/credit`, finance)).body.available).toBe(credit)   // the rest is the shop's credit
     expect(i).toMatchObject({ status: 'paid', balance: 0, credit_note: null })
     expect(i.returns).toEqual([expect.objectContaining({ code: expect.stringMatching(/^CN-\d{4}-\d{5}$/), total: credit })])
     expect(await balance()).toBe(money(before - order.total))       // invoiced, then credited and paid
@@ -119,10 +120,13 @@ describe('returns at delivery', () => {
     const { o, inv: full } = await outForDelivery([{ productId: b.id, qty: 2 }])
     full.total = o.total
     const before = await balance()
+    const credit = async () => (await api('GET', `/businesses/${biz.id}/credit`, finance)).body.available
+    const creditBefore = await credit()
     await api('POST', `/orders/${o.id}/deliver`, driver, { cashCollected: 50, returns: [{ sku: b.sku, qty: 2, reason: 'refused' }] })
     const i = await invoice(full.id)
     expect(i).toMatchObject({ status: 'void', balance: 0, amount_paid: 0, amount_credited: full.total })
     expect(await balance()).toBe(money(before - full.total))
+    expect(await credit()).toBe(money(creditBefore + 50))            // cash for goods all sent back: the shop's credit
     expect((await api('POST', `/invoices/${full.id}/payments`, finance, { amount: 1 })).status).toBe(422)
     const month = i.issue_date.slice(0, 7)
     const rows = (await api('GET', `/fiscal/sales-book?month=${month}`, finance)).body.salesBook.rows

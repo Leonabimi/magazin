@@ -84,7 +84,20 @@ from a Mac, and Linux packages from Linux. CI does all three.
 - **Links leave the app:** websites, `mailto:` and `tel:` links open in the
   browser, mail app or phone app. The app window only ever shows Magazin.
 - **Locked down:** the page has no Node.js or file access (`contextIsolation`,
-  `sandbox`). It can only use notifications, the clipboard and full screen.
+  `sandbox`). It can only use notifications, copying, full screen and the
+  camera (barcodes, never the microphone). It can't leave `app://magazin/` or
+  open windows: links go to the system apps. Its Content-Security-Policy allows
+  only the app's own scripts, and it talks to https servers, or plain http on
+  this computer.
+- **Fuses:** the installers' Electron binary ignores `ELECTRON_RUN_AS_NODE`,
+  `NODE_OPTIONS` and `--inspect`, so it can't be started as a plain Node.js.
+  It loads the app only from its own `app.asar`, which Windows and macOS check
+  against the hash taken at build time. Cookie encryption stays off: the app
+  keeps no cookies (it signs in with a token), and on Linux the keyring would
+  ask for its password at every start. Set in `desktop/package.json → build.electronFuses`; check a
+  build with `npx @electron/fuses read --app release/linux-unpacked/magazin`.
+  An unsigned macOS build is signed ad hoc after the fuses change, so it still
+  opens on Apple silicon.
 
 ## How it works
 
@@ -102,8 +115,11 @@ the server address and skips the browser-only service worker.
 
 `e2e/desktop-smoke.mjs` drives the real app with Playwright. It covers first
 launch, connecting to a server, owner, driver and client sign-in, Ctrl+K,
-external links, and a restart that keeps the session. CI runs it against the
-**packaged** Linux build:
+external links, no Content-Security-Policy violations, and a restart that keeps
+the session. CI runs it against the **packaged** Linux build. Its fuses turn
+`--inspect` off, so the test drives it through Chromium's DevTools port
+(`--remote-debugging-port`). It also starts it without the D-Bus session, so a
+locked keyring can't hold the window:
 
 ```sh
 cd desktop && npm run web                     # or npm run dist
@@ -111,6 +127,11 @@ cd ../e2e && MZ_API=http://localhost:3001 node desktop-smoke.mjs
 MZ_DESKTOP_BIN=../desktop/release/linux-unpacked/magazin node desktop-smoke.mjs   # a packaged build
 ```
 
+`MZ_DESKTOP_ARGS` passes extra switches, such as `--no-sandbox`. Without
+`xvfb-run`, unpack Ubuntu's package without installing it:
+`apt-get download xvfb && dpkg -x xvfb_*.deb xvfb`. Then start
+`xvfb/usr/bin/Xvfb :93 &` and run the test with `DISPLAY=:93`.
+
 Running from a VS Code terminal? It exports `ELECTRON_RUN_AS_NODE=1`, so
 start the app with `env -u ELECTRON_RUN_AS_NODE npm start`. The smoke test
-already removes it.
+already removes it, and a packaged build ignores it.

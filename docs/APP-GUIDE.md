@@ -38,7 +38,7 @@ sidebar: 10 day-to-day screens, plus 3 admin-only screens under "Owner".
 
 ### Dashboard
 ![Owner dashboard](screenshots/01-owner-dashboard.png)
-Landing screen after sign-in. KPI tiles (revenue over 30 days against the 30
+Landing screen after sign-in. KPI tiles (revenue without VAT over 30 days against the 30
 before, gross margin, orders awaiting approval, receivables with what is
 overdue) plus a 5-step "getting started"
 checklist for a brand-new workspace (create account → invite team → add
@@ -47,28 +47,78 @@ regular customers who stopped ordering (silent for twice their usual gap
 between orders, `src/prototype/insights.ts`) with the value they would have
 ordered; the Manager sees the same under Alerts.
 
+**Revenue is shown without VAT** everywhere the Owner sees it: the dashboard tile, chart and
+top customers and products, the weekly recap and Analytics. Each order line comes out of the VAT
+rate it was sold at (`orderNet` in `src/prototype/margin.ts`; `GET /analytics/dashboard` gives the
+same as `revenue_net`), and the labels say "excl. VAT". What is owed or paid keeps its VAT:
+invoices, balances, open-order values and cart and order totals. The 30-day chart has one bar per
+local calendar day, also on the days the clocks change.
+
+**Gross margin** leaves VAT out of both sides. Cost prices are entered
+without VAT (what you pay the brewery or supplier), while sale prices and
+order lines include it, so each line's sales count without the VAT it was
+sold at: margin = (sales without VAT − cost) / sales without VAT. Birra Peja
+at €14.40 with 18% VAT is €12.20 without; at a cost of €10.20 that is 16.4%.
+A product without a cost price counts at 60% of its price without VAT, and
+the tile then says "(est.)". It reads "healthy" from 15% and turns amber
+below 8% (`src/prototype/margin.ts`; `GET /analytics/dashboard` gives the
+same figure).
+
 ### Businesses
 ![Owner businesses](screenshots/02-owner-businesses.png)
 The client roster — every shop/bar/restaurant this magazine supplies. Each
 card shows tier (Bronze/Silver/Gold/Platinum), credit limit, and current
 balance. "Add business" is also where a supplier onboards a new client; the
 shop's people then get a **client-portal login** from the card's **Portal
-logins** button (`POST /businesses/:id/contacts`).
+logins** button (`POST /businesses/:id/contacts`). A shop you owe money to
+shows **Shop credit** on its card: tap it to see why, use it on an invoice or
+pay it back (see Shop credit below).
+
+Who does what with shops (the server checks it, the screen shows only what is allowed):
+
+| | Add or remove a shop | Portal logins | Shop details | Credit limit and payment terms |
+|---|---|---|---|---|
+| Owner | yes | yes | yes | yes |
+| General Manager | yes | yes | yes | read-only, "Set by Finance" |
+| Finance | — | — | read-only | yes |
+
+A shop the General Manager adds starts with no credit (€0, 30 days) until Finance
+sets it. A portal login needs an email that has no Magazin login yet: an email
+already used by another supplier's workspace is refused ("this email already has
+a Magazin login — use a different email").
 
 ### Team
 ![Owner team](screenshots/03-owner-team.png)
 The employee roster. "Invite employee" creates a login with one of 4 roles
 (General Manager, Finance, Warehouse, Driver) — the role determines exactly
-which screens that person gets in the Staff portal (see §2).
+which screens that person gets in the Staff portal (see §2). The email must not
+have a Magazin login already (one login belongs to one workspace); inviting
+someone you removed earlier brings their login back.
+
+Only the Owner manages every login. Someone else with the team right (the
+General Manager) may create, reset, change or disable only a login whose role's
+rights they all hold themselves, and give only such a role: today that is
+Manager and Driver logins (and shop logins). Finance (payments, refunds,
+cancelling invoices) and Warehouse (stock adjustments) are the Owner's, and
+nobody but the Owner touches the Owner (`backend/src/routes/team.ts`).
 
 ### Products
 ![Owner products](screenshots/04-owner-products.png)
 The catalog every client sees. Each card shows price, stock on hand, and
 units reserved against open orders. "Add product" / clicking a card opens
-the product form (SKU, category, price, VAT, par level, image). **Import**
-loads a whole catalog from a CSV (Excel/Sheets, English or Spanish headers;
-checked first, all-or-nothing, `POST /products/import`), and **Export** writes
-the same columns. In the phone app, exports open the share sheet
+the product form (SKU, category, price, VAT, par level, image). The **cost
+price is without VAT** and the **sale price includes it**; the form's preview
+shows the price without VAT, the margin on it, and the stock value at cost.
+Editing a product: **Stock on hand** is read-only (use **Receive stock**), **Reorder qty** saves,
+and clearing the cost price clears it (the margin then estimates it). The preview's **Case price**
+is the price itself for a product sold by the case, carton, box or pallet, and price × units per case
+for one sold by the bottle or can. A save the server refuses (a duplicate SKU, say) keeps the form
+open with what was typed. Clearing a shop's email in Businesses clears it.
+**Import** loads a whole catalog from a CSV (Excel/Sheets, English, Albanian
+or Spanish headers; checked first, all-or-nothing, `POST /products/import`),
+and **Export** writes the same columns. The template and the export call them
+`price incl. vat` and `cost excl. vat` (`çmimi me tvsh`, `kosto pa tvsh`);
+files with the older `price` / `cost` headings still import. In the phone app, exports open the share sheet
 (`MagazinFiles` plugin).
 
 ### Orders
@@ -167,7 +217,42 @@ Receivables, and **Account statement** in the shop's own Account) is the
 *kartela*: pick the dates (this year by default) and it lists the opening
 balance, every invoice, credit note and payment with the balance after each,
 the closing balance, and what is unpaid today by age. **Print / PDF**, **Export
-CSV** and (staff) **Email** (`backend/src/statement.ts`).
+CSV** and (staff) **Email** (`backend/src/statement.ts`). A balance below zero
+is money you owe the shop, and the statement says so in words (**In credit:
+€20.00**). Shop credit used on an invoice is listed for the record without
+moving the balance (no money changed hands); credit paid back is a debit.
+
+### Shop credit (money you owe a shop)
+When a shop has paid more than it ends up owing, the difference is its **shop
+credit** (`backend/src/shop-credit.ts`). It appears when:
+- goods it gave back at delivery were already paid for: the part of the
+  return's credit note above what was still due;
+- a paid invoice is cancelled (**Cancel with credit note**), or a paid order is
+  cancelled while still in the warehouse: the invoice is cancelled by a credit
+  note as usual, and what was paid becomes credit (the message says how much);
+- the driver takes more cash at the door than was due: the Proof tab warns
+  "… more than due — goes to the shop's credit", and that cash still counts in
+  the driver's day.
+
+It shows on the shop's card in **Businesses**, in Finance's **Receivables**
+under **Shops in credit**, on the statement, and in the shop's own **Account**
+("Your supplier owes you", with its history). The Owner and Finance can:
+- **Use on an invoice**: from the credit dialog, or with **Record payment**:
+  when the shop has credit, the dialog says how much and offers **Shop credit ·
+  €X** as a method, but the usual method stays chosen: credit is used only when
+  Finance picks it (for up to the smaller of the credit and the balance). What
+  the clerk chose or typed is never changed afterwards. The invoice is paid,
+  but it is not counted as money received (cash count, **Collected**).
+- **Refund**: pay it back in cash or by bank transfer, with a reference.
+- **Correct**: when the driver typed more cash than they took (1000 for
+  100,00), the extra became credit that was never real. **Correct** on that
+  "Cash above what was due" line takes it back, up to what is left of it, with a
+  reason. The driver's cash for that day drops by the same amount; if Finance
+  had already counted it, the count stays and the shortfall shrinks. The
+  statement shows **Cash entered by mistake, taken back**, and the shop sees the
+  correction (without the reason).
+
+A shop can never use or be paid back more than it has (`NOT_ENOUGH_CREDIT`).
 
 ### Returns
 Goods a shop gives back at delivery. The driver records them on the stop's
@@ -176,8 +261,9 @@ Goods a shop gives back at delivery. The driver records them on the stop's
 invoice, the returns and what is left to pay, and won't confirm more than was
 delivered. Confirming the delivery issues a **credit note** for just those lines
 straight away, so the shop's balance and the cash the driver collects match what
-the shop kept (an order refused in full cancels its invoice this way). This works
-offline too.
+the shop kept (an order refused in full cancels its invoice this way). If the
+shop had already paid for those goods, what they were worth becomes its shop
+credit. This works offline too.
 
 Stock doesn't move yet. **Returns → To check** (Owner, General Manager,
 Warehouse) lists what is on its way back: the warehouse counts the truck and
@@ -191,7 +277,8 @@ shop sees the lower balance on its invoices.
 ### Dispatch
 ![Owner dispatch](screenshots/06-owner-dispatch.png)
 Logistics view: orders ready to dispatch, active routes, completed
-deliveries, and "Auto-assign routes" to batch-assign drivers.
+deliveries, and "Auto-assign routes" to batch-assign drivers. It counts only
+the orders that were really assigned, and says how many couldn't be, and why.
 
 ### Invoices
 ![Owner invoices](screenshots/07-owner-invoices.png)
@@ -199,14 +286,34 @@ One invoice is generated automatically per order at the finance step,
 numbered `INV-<year>-00001…` in issue order and **sealed**: the seller's and
 shop's details are frozen into it, and it is recorded in the fiscal register.
 Cancelling one issues a numbered **credit note** (`CN-<year>-…`) with the reason;
-invoices are never edited or deleted. What this covers under Kosovo's VAT law,
+invoices are never edited or deleted. A paid invoice can be cancelled too: what
+was paid becomes the shop's credit. What this covers under Kosovo's VAT law,
 and what consumer receipts still need from ATK: [`FISCAL.md`](FISCAL.md).
 A customer marked **Individual (final consumer)** also gets a fiscal receipt
 when its order is delivered. These are off by default; **Test** mode signs
 them locally and marks them TEST until the software is certified by ATK. The
 order detail shows the receipt, with Print and (Owner/Finance) Cancel.
-Tracks outstanding / overdue / collected totals and lets the Owner (or
-Finance staff) record a payment against each invoice. Each invoice has
+Tracks outstanding / overdue / collected totals (**Collected** is money
+received, not shop credit used) and lets the Owner (or Finance staff) record a
+payment against each invoice; an invoice lists its payments, and credit used
+shows as **Shop credit**. **Overdue** is the server's rule, the same as on the
+dashboard: past its due date with a balance, so a part-paid invoice that is late
+counts, sorts with the late ones and reads **Overdue · part-paid**. Record
+payment and Cancel with credit note wait while they save, so a double click
+books once.
+
+**Undo a payment** booked by mistake (wrong amount, wrong shop, a cheque that
+bounced): open the invoice and press **Undo** on that payment, then say why. The
+payment stays on the invoice, struck through, with the day and the reason; the
+invoice (and the order's "To collect") owes the money again, and shop credit used
+for it comes back. The statement gets a **Payment undone** line on the day of the
+undo, the activity log says who did it and why, and the shop sees the undo on its
+invoice and statement (without the reason). Finance can undo a payment on the day
+it was recorded; after that only the Owner can. A driver's door cash can be undone
+until Finance counts that driver's day. When Undo isn't offered, the payment says
+why: cash on a fiscal receipt (cancel the receipt instead), a day already counted,
+or a past day for Finance. A payment on a cancelled invoice can't be undone: it
+became shop credit when the invoice was cancelled. Each invoice has
 **Print / PDF**: a hidden iframe in browsers and the desktop app, and the native
 `MagazinPrint` plugin (Android print service / iOS print sheet) in the phone
 app. It also has **Email customer** (`mailto:`). The list exports to CSV.
@@ -222,7 +329,8 @@ the declaration in ATK's EDI. See [FISCAL.md](FISCAL.md) §2a.
 Revenue, orders, average basket and active customers; the revenue trend,
 category mix, top products, top customers, and operations (share delivered,
 share cancelled, items per order, share of customers who ordered) over a
-selectable window (14d/30d/90d/YTD). Cancelled orders are left out.
+selectable window (14d/30d/90d/YTD), all without VAT. Cancelled orders are left out. Year to date
+starts at midnight on 1 January on the device's clock.
 
 ### Roles & permissions *(Owner-only)*
 ![Owner permissions](screenshots/09-owner-permissions.png)
@@ -268,6 +376,13 @@ screens specific to the job.
 | Warehouse | picking → delivery | "Mark picked" |
 | Driver | delivery → delivered | "Confirm delivery" |
 
+A step button sends its step once, however often it is pressed. If someone else
+moved the order on first, the app says "This order has already moved on." and
+reloads. The sidebar's **Today's progress** counts the role's step done today
+(the workspace's day, Kosovo time) against what still waits. The order's
+**Invoice** tab (Finance, General Manager) shows the order's real invoice, or
+"No invoice yet"; it never makes up a number.
+
 ### General Manager
 Signed in as `marc@northwind.test`.
 
@@ -288,6 +403,10 @@ can see where the backlog is building.
 **Alerts** — operational signals: approval backlogs, stock nearing par,
 client tier upgrades ready for review, route status.
 
+**Businesses** — the Owner's Businesses screen: add and remove shops, edit their
+details, give their people portal logins. The credit limit and payment terms
+are read-only here ("Set by Finance").
+
 ![Manager completed](screenshots/24-manager-completed.png)
 **Completed** — orders this manager has already approved.
 
@@ -303,10 +422,16 @@ Signed in as `pau@northwind.test`.
 ![Finance receivables](screenshots/31-finance-receivables.png)
 **Receivables** — AR aging buckets (0–30 / 31–60 / 61–90 / 90+ days), this
 role's reason for existing (`fin.invoice`, `fin.payment`, `fin.vat`,
-`fin.credit` grants). Tapping a shop opens its account statement.
+`fin.credit` grants). Tapping a shop opens its account statement. Below,
+**Shops in credit** lists the shops you owe money to; **Open** shows the credit
+and its history, with **Use on an invoice** and **Refund**.
 
 **Driver cash** — count each driver's cash against what they took at the door
 (see Owner → Driver cash and the account statement).
+
+**Businesses** — the shops, where Finance sets each one's credit limit and
+payment terms and opens its statement. The other details, adding and removing
+shops and their portal logins stay with the Owner and General Manager.
 
 ![Finance completed](screenshots/32-finance-completed.png) ![Finance activity](screenshots/33-finance-activity.png)
 
@@ -321,6 +446,11 @@ picker walks the warehouse once.
 **Inventory** — stock against par levels, lowest first, and **Receive stock**
 for deliveries from suppliers (`inv.receive`). Stock only goes down through
 picking: there is one warehouse, and no count or write-off screen yet.
+Warehouse staff add and edit products without purchase prices: the cost, the
+margin and the stock value at cost are the Owner's, the General Manager's and
+Finance's. Their export and import template have no cost column, and a file of
+theirs with costs in it is refused. In an order, they (and drivers) see the
+shop's name, address and phone, but not its credit limit, balance or terms.
 
 **Returns** — goods drivers brought back: count them, and refused goods go
 back into stock (see Owner → Returns). The General Manager has it too.
@@ -340,7 +470,9 @@ on a map with the total distance and time, and a Call and a Directions button pe
 stop. Drivers are the narrowest role in the system (`ord.view`, `log.view`,
 `log.assign` only: no finance or inventory at all). On each stop's **Proof** tab
 the driver records the signature, cash received, goods the shop gives back
-(see Owner → Returns) and the empty crates it returns.
+(see Owner → Returns) and the empty crates it returns. It shows what is still
+to collect (after any payment in advance and the returns); cash typed above
+that is flagged before confirming, because it becomes the shop's credit.
 
 **My cash** — the cash taken at the door today, payment by payment, and
 **Hand over** at the end of the day.
@@ -359,11 +491,15 @@ server-side; see the tenant-isolation checks in
 
 ![Client dashboard](screenshots/60-client-dashboard.png)
 **Dashboard** — spend this month, orders placed, average basket, tier
-savings, a 12-week spend trend, and top categories.
+savings, a 12-week spend trend, and top categories. Cancelled orders are not counted in
+any of them (they stay in Recent orders, marked **Cancelled**). **Time to reorder** counts the
+days from the dates the orders were placed.
 
 ![Client catalog](screenshots/61-client-catalog.png)
 **Catalog** — the supplier's products at this shop's prices (its own price, if
-agreed, shown as **Your price**), add to cart. Tapping a product opens its
+agreed, shown as **Your price**), add to cart. Stock shown is what the shop can order
+(on hand less reserved), and a deal starting or ending today follows the shop's own calendar day,
+as in the cart. A cart may hold everything that is available. Tapping a product opens its
 details from the right: price, stock (in stock / low / out of stock), how it is
 sold, the shop's own history with it, and more from the same category, with a
 quantity stepper and **Add to cart**. The
@@ -377,7 +513,8 @@ top of **My orders** (pause / resume / stop) and on the Owner's Orders screen;
 staff can set one up from **New order**.
 
 ![Client orders](screenshots/62-client-orders.png)
-**My orders** — every order this business has placed, with live stage.
+**My orders** — every order this business has placed, with live stage; a cancelled one says
+**Cancelled** in red.
 
 ![Client tracking](screenshots/63-client-tracking.png)
 **Live tracking** — orders currently out for delivery (empty state shown
@@ -388,7 +525,9 @@ here — nothing was in transit at the moment of the tour).
 
 ![Client account](screenshots/65-client-account.png)
 **Account** — company profile, contact details, credit terms, and the
-**Account statement** (kartela) to view, print or export.
+**Account statement** (kartela) to view, print or export. When the supplier owes
+the shop money, **Your credit** shows how much and why; it is used on the next
+invoice or paid back.
 
 ---
 
@@ -417,15 +556,30 @@ app (`android/`, `ios/`). The full guide is [`docs/MOBILE.md`](MOBILE.md). What 
   Staff see it on order cards and driver stops.
 - **Drivers can confirm deliveries without signal** (`outbox.ts`), or while the
   server can't be reached. The delivery waits on the phone and syncs with its real
-  time when the connection is back, under the driver who recorded it.
+  time when the connection is back, under the driver who recorded it. If the
+  server refuses it for good (someone else delivered or cancelled the order
+  meanwhile, or another refusal), it is not thrown away: the driver gets a red
+  message naming the order and the cash to hand to Finance ("ORD-30157 was
+  already delivered by someone else. The €20.00 you collected wasn't recorded:
+  hand it to Finance."), and the top banner reads "1 delivery couldn't be
+  sent". Tapping it lists each one (order, shop, cash, returns, empties, reason)
+  with **Done** to clear it once handed over. The same happens when an online
+  delivery with cash, returns or empties is refused because the order already
+  moved on.
 - **Native-only** (`native.ts`): edge-to-edge system bars, Android back
   closes the top sheet or drawer, haptics, splash screen.
 - **Server address** is set on the sign-in screen in the phone app
   (`api.setServer`). Web builds call same-origin `/api`. In the Android
   emulator, `localhost` is retried as `10.0.2.2`, the host computer.
+  Addresses need `https://`. Plain `http://` is accepted only for a server on
+  the same computer or the local network (10.x, 172.16–31.x, 192.168.x).
+  Anything else gets "Use an https:// address…" before anything is sent
+  (`src/server-policy.ts`). Store builds refuse plain http altogether; a dev
+  build allows it for testing (docs/MOBILE.md).
 
 For each release tag (`v*`), or when started by hand, CI builds an installable
-APK and runs the app on an **Android emulator** (`e2e/android-smoke.mjs`),
+APK (signed for the store when the release key is set up, otherwise a debug
+build named `TEST-BUILD`) and runs the app on an **Android emulator** (`e2e/android-smoke.mjs`),
 driving the real WebView. Device screenshots are uploaded as an artifact.
 The same emulator test runs locally (docs/TESTING.md).
 

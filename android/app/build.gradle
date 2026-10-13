@@ -1,5 +1,25 @@
 apply plugin: 'com.android.application'
 
+// Release signing (docs/MOBILE.md): android/keystore.properties (gitignored) or
+// the MZ_KEYSTORE_FILE / MZ_KEYSTORE_PASSWORD / MZ_KEY_ALIAS / MZ_KEY_PASSWORD
+// environment (CI). The environment wins. Without either, assembleRelease
+// makes an unsigned APK, which phones refuse to install.
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+if (keystorePropsFile.exists()) keystorePropsFile.withInputStream { keystoreProps.load(it) }
+def signing = [
+    storeFile    : System.getenv('MZ_KEYSTORE_FILE') ?: keystoreProps.getProperty('storeFile'),
+    storePassword: System.getenv('MZ_KEYSTORE_PASSWORD') ?: keystoreProps.getProperty('storePassword'),
+    keyAlias     : System.getenv('MZ_KEY_ALIAS') ?: keystoreProps.getProperty('keyAlias'),
+    keyPassword  : System.getenv('MZ_KEY_PASSWORD') ?: keystoreProps.getProperty('keyPassword'),
+]
+def hasReleaseKey = signing.storeFile as boolean
+if (hasReleaseKey) {
+    def missing = signing.findAll { !it.value }.collect { it.key }
+    if (missing) throw new GradleException("Release signing: ${missing.join(', ')} missing (android/keystore.properties or MZ_KEY* environment, see docs/MOBILE.md)")
+    if (!rootProject.file(signing.storeFile).exists()) throw new GradleException("Release signing: keystore not found at ${rootProject.file(signing.storeFile)}")
+}
+
 android {
     namespace = "app.magazin.distribution"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -17,21 +37,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    // Release signing comes from the environment (CI secrets); without it,
-    // assembleRelease produces an unsigned APK and assembleDebug still works.
     signingConfigs {
         release {
-            if (System.getenv("MZ_KEYSTORE_PATH")) {
-                storeFile file(System.getenv("MZ_KEYSTORE_PATH"))
-                storePassword System.getenv("MZ_KEYSTORE_PASSWORD")
-                keyAlias System.getenv("MZ_KEY_ALIAS")
-                keyPassword System.getenv("MZ_KEY_PASSWORD")
+            if (hasReleaseKey) {
+                storeFile rootProject.file(signing.storeFile)
+                storePassword signing.storePassword
+                keyAlias signing.keyAlias
+                keyPassword signing.keyPassword
             }
         }
     }
     buildTypes {
+        // The store build: signed with the release key, not debuggable, plain
+        // http refused (src/release/AndroidManifest.xml). Not minified: R8
+        // would need keep rules for the Capacitor plugins found at runtime.
         release {
-            if (System.getenv("MZ_KEYSTORE_PATH")) signingConfig signingConfigs.release
+            if (hasReleaseKey) signingConfig signingConfigs.release
+            debuggable false
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

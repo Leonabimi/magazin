@@ -21,7 +21,7 @@ The app's dev server proxies `/api` here.
 | Script | Does |
 | --- | --- |
 | `npm run dev` / `npm start` | start with / without restart-on-change |
-| `npm run demo:kosovo` | add the Kosovo demo (5 staff, 10 shops, ~60 orders, a standing order, one shop that stopped ordering); safe to re-run; on a closed-sign-up server prefix `SIGNUP=open` |
+| `npm run demo:kosovo` | add the Kosovo demo (5 staff, 10 shops, ~60 orders, a standing order, one shop that stopped ordering, one with shop credit); safe to re-run; on a closed-sign-up server prefix `SIGNUP=open` |
 | `npm run create-owner -- email "Name" "Company"` | new distributor on a production server (sign-up closed); prints a temporary password |
 | `npm run reset-password -- email` | new temporary password for a locked-out login |
 | `npm run migrate` / `npm run seed` | create the schema (also happens on start); `seed:reset` / `db:reset` drop everything |
@@ -57,7 +57,7 @@ src/
   app.ts           buildApp(): /api prefix, security headers + CSP, CORS, compression, error envelope, static web app, routes
   db.ts            SQLite connection, tx(), migrate(): schema.sql + addColumn() for later columns
   schema.sql       every table (see ARCHITECTURE.md §2.3)
-  auth.ts          Argon2id passwords (bcrypt upgraded), JWT, authenticate / requireAuth / requirePerm / requireStaff
+  auth.ts          Argon2id passwords (bcrypt upgraded), JWT, authenticate / requireAuth / requirePerm / requireStaff, existingLogin (EMAIL_IN_USE)
   permissions.ts   the 24 permissions and the grants per role (source of truth)
   events.ts        logActivity() (activity feed) and orderEvent() (order timeline → push)
   util.ts          ids, money(), order/business codes, ApiError helpers, oneOf()
@@ -67,7 +67,8 @@ src/
   shop-prices.ts   prices agreed with one shop; the cheaper of those and a promotion (pure; the app has an identical copy)
   cash.ts          drivers' door cash per day: Hand over, Finance's count, the difference
   statement.ts     a shop's account statement (kartela): opening, lines with running balance, closing, unpaid by age
-  payments.ts      applyPayment(): invoice amount_paid + shop balance
+  payments.ts      applyPayment(): invoice amount_paid + shop balance; undoPayment() / undoBlock(): a payment booked by mistake, undone (who may, when)
+  shop-credit.ts   money owed to a shop (shop_credits): from returns, cancelled paid invoices, cash above what was due; used on an invoice, paid back, or corrected when door cash was entered by mistake
   empties.ts       returnable crates and kegs: the movements ledger and each shop's balance
   returns.ts       goods given back at delivery: the credit note, the warehouse check, restocking
   fiscal-docs.ts   tax invoices and credit notes: sequential numbers, frozen parties, the sealed register
@@ -86,6 +87,7 @@ src/
     promotions.ts  volume discounts; activePromos() used to price orders
     shop-prices.ts prices per shop; shopPricesOf() used to price orders; the month's report
     cash.ts        drivers' cash (mine, hand over, count) and GET /businesses/:id/statement
+    shop-credit.ts a shop's credit (GET /businesses/:id/credit) and paying it back
     fiscal.ts      fiscal receipts: list, read, cancel
     empties.ts     empties balances, history, counted corrections
     returns.ts     returns at delivery: the list and the warehouse check
@@ -113,34 +115,35 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | 403 | missing permission |
 | 404 | not found, or another tenant's id |
 | 409 | `STOCK_SHORTAGE` |
-| 422 | `WRONG_STAGE`, `DELIVERY_DATE`, `BELOW_MINIMUM` |
+| 422 | `WRONG_STAGE` (`details: { stage, expected }`: where the order is now), `DELIVERY_DATE`, `BELOW_MINIMUM`, `NOT_ENOUGH_CREDIT` |
 
 | Endpoint | Guard | Notes |
 |---|---|---|
 | `GET /health` | — | `{ ok, signup }` |
-| `POST /auth/signup` · `/auth/login` · `/auth/logout` | — | login takes `portal` (owner/staff/client) |
-| `GET /me` | signed in | user, membership, permissions, workspace country and address |
+| `POST /auth/signup` · `/auth/login` · `/auth/logout` | — | login takes `portal` (owner/staff/client); an unknown email gets the same 401 after the same hashing work |
+| `GET /me` | signed in | user, membership, permissions, workspace country, address and `timeZone` (the app's "today") |
 | `POST /auth/password` · `/auth/delete-account` | signed in | password change signs out other devices |
 | `GET /pulse` | signed in | version stamp for live refresh |
 | `POST /push/devices` · `/push/devices/forget` | signed in | phone push tokens |
 | `GET /workspace` | signed in | company details, delivery schedule, next delivery dates |
 | `PATCH /workspace` | `adm.billing` | IBAN checked; `deliveryDays`, `orderCutoff`, `minOrder`; `vatNumber`, `exemptNote`; `fiscalMode` (off/test; atk refused), `fiscalUnit`, `fiscalPos` |
-| `GET /products` · `GET /products/:id` | `inv.view` | |
-| `POST /products` · `PATCH/DELETE /products/:id` · `POST /products/import` | `inv.edit` | import is checked first, all-or-nothing (`dryRun`) |
+| `GET /products` · `GET /products/:id` | `inv.view` | `cost_price` only for `fin.view` (a shop gets no `supplier` either) |
+| `POST /products` · `PATCH/DELETE /products/:id` · `POST /products/import` | `inv.edit` | import is checked first, all-or-nothing (`dryRun`); a cost (`costPrice`) needs `fin.view`, else 403, even unchanged |
 | `POST /products/:id/receive` | `inv.receive` | adds stock |
-| `GET /businesses` · `GET /businesses/:id` | `ord.view` | |
-| `POST /businesses` · `PATCH/DELETE /businesses/:id` · `GET/POST /businesses/:id/contacts` | `adm.users`, `ord.approve` or `fin.credit` | contacts = the shop's portal logins |
+| `GET /businesses` · `GET /businesses/:id` | `ord.view` | `credit`: the shop credit it has now (money we owe it); `credit_limit`, `balance`, `payment_terms_days`, `credit` and `notes` only for `fin.view` (a shop's own login: all but `notes`) |
+| `POST /businesses` · `DELETE /businesses/:id` · `GET/POST /businesses/:id/contacts` | `adm.users` or `ord.approve` | contacts = the shop's portal logins; a new shop keeps credit 0 and 30 days unless the caller has `fin.credit` (else 403); a contact email that has a login outside this workspace → 409 `EMAIL_IN_USE` |
+| `PATCH /businesses/:id` | `adm.users`, `ord.approve` or `fin.credit` | checked per field: `creditLimit` / `paymentTermsDays` need `fin.credit`, the rest `adm.users` or `ord.approve`; unchanged values pass; a refused change → 403 and nothing is saved |
 | `GET /orders` | `ord.view` | `?since=<cursor>` delta; shops see their own |
 | `GET /orders/:id` | `ord.view` | with its events |
 | `POST /orders` | `ord.create` | `Idempotency-Key`; `deliveryDate`, `channel`; shops get the minimum |
 | `PATCH /orders/:id` | `ord.create` | change lines / day / note before invoicing (shops: while pending) |
-| `POST /orders/:id/approve` · `/cancel` | `ord.approve` | cancel only before delivery, and not once anything is paid (`INVOICE_HAS_PAYMENTS`) |
+| `POST /orders/:id/approve` · `/cancel` | `ord.approve` | cancel only before delivery; a paid invoice is cancelled too and what was paid becomes shop credit (`credited`) |
 | `POST /orders/:id/invoice` | `fin.invoice` | creates the invoice |
 | `POST /orders/:id/pick` | `inv.adjust` | stock leaves |
 | `POST /orders/:id/assign-driver` | `log.assign` | |
-| `POST /orders/:id/deliver` | `log.view` | proof, `cashCollected`, `deliveredAt` (offline), `returns: [{ sku, qty, reason }]` (credited before the cash) |
+| `POST /orders/:id/deliver` | `log.view` | proof, `cashCollected` (above what is due: a cash payment without an invoice and shop credit), `deliveredAt` (offline), `returns: [{ sku, qty, reason }]` (credited before the cash; above what was due when prepaid: shop credit). Sent again by the person it is booked to with the same `deliveredAt` (a lost answer, the outbox): 200 with the order, nothing changes; otherwise `WRONG_STAGE` |
 | `GET /standing-orders` | `ord.view` | shops see their own; staff `?businessId=` |
-| `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days |
+| `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days; lines must be this workspace's products (POST 400, PATCH 404) |
 | `GET /promotions` | signed in | staff: all; a shop: only those that apply to it today |
 | `POST /promotions` · `PATCH/DELETE /promotions/:id` | `ord.discount` | product / category / all, `minQty`, `discountPct` (≤ 90), `tiers`, dates |
 | `GET /shop-prices` | `ord.discount`, `ord.create` with `?businessId=`, or the shop's own | drivers / warehouse / finance get 403; a shop sees only its own |
@@ -149,7 +152,10 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /cash/mine?day=` · `POST /cash/mine/handover` | `log.view` | the signed-in driver's door cash that day; Hand over records it (`NOTHING_TO_HAND_OVER`, `ALREADY_CONFIRMED`) |
 | `GET /cash/drivers?day=` \| `?month=` | `fin.view` | every driver-day: total, declared, expected, counted, difference, late |
 | `POST /cash/drivers/confirm` | `fin.payment` | `{ driverId, day, counted, note? }`; a shortfall is only recorded (`ALREADY_CONFIRMED`, `NOTHING_TO_COUNT`) |
-| `GET /businesses/:id/statement?from=&to=` | `fin.view` or the shop's own | the kartela; default this year to today |
+| `GET /businesses/:id/statement?from=&to=` | `fin.view` or the shop's own | the kartela; default this year to today; shop credit used is a `credit_applied` line that moves no balance, credit paid back a `refund` debit, door cash corrected a `correction` debit |
+| `GET /businesses/:id/credit` | `fin.view` or the shop's own | `{ available, movements }` (a shop's login gets no notes or names) |
+| `POST /businesses/:id/credit/refund` | `fin.payment` | `{ amount, method: 'cash' \| 'transfer', reference?, note? }`; more than it has → `NOT_ENOUGH_CREDIT` |
+| `POST /businesses/:id/credit/correct` | `fin.payment` | `{ creditId, amount, note }`: door cash entered by mistake, taken back from an `overpaid` row; the driver's day drops with it; `NOT_DOOR_CASH`, `CORRECTION_TOO_LARGE` (`details.left`), `NOT_ENOUGH_CREDIT`; a reason is required |
 | `GET /fiscal/sales-book?month=YYYY-MM` (or `from`/`to`) | `fin.vat` | the sales book: one row per invoice and credit note (negative), VAT per rate, totals |
 | `GET /purchases?month=` · `POST /purchases` · `DELETE /purchases/:id` | `fin.vat` | supplier invoices: `supplier`, `number`, `date`, `rates: { "18": { net, vat? } }` (VAT worked out when left out; must match within rounding) |
 | `GET /fiscal/vat?month=` | `fin.vat` | VAT on sales, on purchases, and to pay |
@@ -158,20 +164,27 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /returns` | `ord.view` | `?open=1` (not yet checked) or `?month=` / `from`/`to`; a shop sees only its own |
 | `POST /returns/:id/receive` | `inv.receive` | `{ qty }` counted on the truck; refused/wrong goods go back into stock; `ALREADY_CHECKED` |
 | `GET /invoices` · `GET /invoices/:id` | `fin.view` or the shop's own | |
-| `POST /invoices/:id/payments` | `fin.payment` | |
-| `POST /invoices/:id/void` | `fin.invoice` | cancels by credit note; `reason` goes on it; `INVOICE_HAS_RETURNS` once returns were credited; an order still in the warehouse is cancelled with it (`orderCancelled`), one out for delivery refuses (`ORDER_OUT_FOR_DELIVERY`) |
+| `POST /invoices/:id/payments` | `fin.payment` | `method: 'credit'` pays from the shop's credit (`NOT_ENOUGH_CREDIT`); invoices carry `credit_used`; the order gets a `paid` event, so the delta sync brings back its new `amount_due` |
+| `POST /payments/:id/undo` | `fin.payment` | `{ reason }` (required): the payment is marked undone, never deleted; the invoice owes it again, a `credit` payment's credit comes back, the order gets a `payment_undone` event; Finance on the day it was recorded, then only the Owner (`UNDO_TOO_LATE`); door cash until the driver's day is counted (`CASH_COUNTED`); `RECEIPT_PRINTED`, `INVOICE_VOID`, `NOT_ON_INVOICE`, `409 ALREADY_UNDONE`. `GET /invoices/:id` payments carry `undone_on` (staff: `undo_reason`, `undone_by`; with `fin.payment`: `undo_blocked`, null when it may be undone) |
+| `POST /invoices/:id/void` | `fin.invoice` | cancels by credit note; `reason` goes on it; what was paid becomes shop credit (`credited`); `INVOICE_HAS_RETURNS` once returns were credited; an order still in the warehouse is cancelled with it (`orderCancelled`), one out for delivery refuses (`ORDER_OUT_FOR_DELIVERY`); the order gets an `invoice_cancelled` event (delta sync) |
 | `GET /credit-notes` · `GET /credit-notes/:id` | `fin.view` or the shop's own | with frozen parties and lines |
 | `GET /fiscal/receipts` · `GET /fiscal/receipts/:id` | `fin.view` or the shop's own | `?orderId=` narrows to one order |
 | `POST /fiscal/receipts/:id/cancel` | `fin.invoice` | cancellation receipt; `reason` required |
 | `GET /fiscal/journal` | `fin.view` | recomputes the register: `{ ok, documents, problems, beforeRegister }` |
 | `GET /receivables/aging` | `fin.view` | 0–30 / 31–60 / 61–90 / 90+, and `dso` (days of the last 90 days' invoicing still owed; null without invoices) |
 | `GET /team` | `adm.users`, `ord.view` or `log.view` | |
-| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | |
-| `GET /activity` · `/deliveries` · `/analytics/dashboard` | staff | |
+| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | an email that has a login outside this workspace → 409 `EMAIL_IN_USE`; a disabled member is re-enabled. Not the Owner: only a member (and a role to give) whose grants the caller all holds, else 403 (a General Manager can't create, reset, re-role or disable a Finance login) |
+| `GET /analytics/dashboard` | `fin.view` | revenue, margin, receivables |
+| `GET /activity` · `/deliveries` | staff | activity: staff without `adm.audit` get only their areas; deliveries: order totals and shop names, which every staff role's `ord.view` covers (drivers collect cash) |
 | `GET /roles` | signed in | the permission catalog |
 
 The order pipeline, stock and money rules for these endpoints:
 [`../ARCHITECTURE.md` §2.4](../ARCHITECTURE.md#24-the-order-pipeline-the-spine).
+
+`GET /analytics/dashboard` gives `revenue` with VAT and `revenue_net` without
+it. `gross_margin` is (net sales − cost) / net sales in %: cost prices are
+entered without VAT, and each order line comes out of the VAT rate it was
+sold at. A product without a cost counts at 60% of its net price.
 
 ## Inspect the database
 

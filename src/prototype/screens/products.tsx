@@ -6,8 +6,10 @@ import api from '../../api.ts'
 import { DecimalInput, EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
+import { can } from '../session.ts'
 import { eur, eur0, int, matches, num1, pct1 } from '../format.ts'
 import { standardVat, vatChoices } from '../country.ts'
+import { netOfVat, unitMargin } from '../margin.ts'
 import { ExportProductsButton, ImportProductsModal } from './product-import.tsx'
 import { ReceiveStockDialog } from './scanner.tsx'
 import { decimalComma, t, tn } from '../../i18n.ts'
@@ -94,9 +96,9 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
       try {
         if (editing) await api.updateProduct(editing.id, p);
         else await api.createProduct(p);
-        await mzApp.current.reload();
-        toast(editing ? `${p.name} updated` : `${p.name} added`, { kind: "ok" });
-      } catch (ex) { toast(t(ex.message || "Save failed"), { kind: "danger" }); }
+      } catch (ex) { toast(t(ex.message || "Save failed"), { kind: "danger" }); return; }   // refused: the form stays open with what was typed
+      await mzApp.current.reload();
+      toast(editing ? t("{name} updated", { name: p.name }) : t("{name} added", { name: p.name }), { kind: "ok" });
       setOpen(false);
       return;
     }
@@ -111,12 +113,12 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
   const remove = async (p) => {
     setConfirmSku(null);
     if (mzApp.current?.live) {
-      try { await api.deleteProduct(p.id); await mzApp.current.reload(); toast(`${p.name} removed`, { kind: "warn" }); }
+      try { await api.deleteProduct(p.id); await mzApp.current.reload(); toast(t("{name} removed", { name: p.name }), { kind: "warn" }); }
       catch (ex) { toast(t(ex.message || "Delete failed"), { kind: "danger" }); }
       return;
     }
     setProducts(prev => prev.filter(x => x.sku !== p.sku));
-    toast(`${p.name} removed`, { kind: "warn", undo: () => setProducts(prev => [...prev, p]) });
+    toast(t("{name} removed", { name: p.name }), { kind: "warn", undo: () => setProducts(prev => [...prev, p]) });
   };
   const renameCategory = async (from, to) => {
     const affected = products.filter(p => p.cat === from);
@@ -163,7 +165,7 @@ function ProductsScreen({ products, setProducts, open, setOpen }) {
       {confirmSku === p.sku
         ? <><button className="btn btn-sm" onClick={() => setConfirmSku(null)}>{t("Keep")}</button><button className="btn btn-sm btn-danger" onClick={() => remove(p)}>{t("Remove")}</button></>
         : <><button className="iconbtn" onClick={() => setOpen(p)} aria-label={t("Edit {name}", { name: p.name })} title={t("Edit")}><Icon name="edit" size={13} /></button>
-            <button className="iconbtn" onClick={() => setConfirmSku(p.sku)} aria-label={`Remove ${p.name}`} title={t("Remove")}><Icon name="x" size={13} /></button></>}
+            <button className="iconbtn" onClick={() => setConfirmSku(p.sku)} aria-label={t("Remove {name}", { name: p.name })} title={t("Remove")}><Icon name="x" size={13} /></button></>}
     </div>
   );
 
@@ -303,9 +305,16 @@ function CategoryManager({ products, onRename, onClose }) {
 // Suggested categories, stored in English (as imports and the Kosovo demo do) and shown with t(). Any name works.
 const PROD_CATS = ["Beer", "Wine", "Spirits", "Soft drinks", "Water", "Juice", "Coffee & Tea", "Mixers", "Snacks", "Other"];
 const PROD_UNITS = ["bottle", "can", "case", "keg", "carton", "pallet", "box", "kg", "L"];
+// Sold by the pack: the price is already for the whole case, carton, box or pallet, not for one bottle in it.
+const PACK_UNITS = ["case", "carton", "box", "pallet"];
 
 function ProductForm({ initial, onSubmit, onClose }) {
   const isEdit = !!initial;
+  // Purchase prices, margin and stock value at cost are for the Owner, the General Manager and
+  // Finance (fin.view); the server neither sends the cost to others nor accepts one from them.
+  const seesCost = can(mzApp.current?.user, 'fin.view');
+  // On the server, stock moves by receiving, picking and delivering; it ignores a number typed into an edit.
+  const stockByReceiving = isEdit && !!mzApp.current?.live;
   const [f, setF] = React.useState(() => ({
     name: "", brand: "", sku: "", barcode: "",
     cat: PROD_CATS[0], unit: "bottle", unitsPerCase: 24, volume: "33cl",
@@ -318,8 +327,11 @@ function ProductForm({ initial, onSubmit, onClose }) {
     ...(initial || {}),
   }));
   const set = (k, v) => setF(s => ({ ...s, [k]: v }));
-  const margin = +f.price && +f.cost ? (((+f.price - +f.cost) / +f.price) * 100) : 0;
-  const priceIncVat = +f.price ? (+f.price * (1 + (+f.vat / 100))) : 0;
+  // The sale price includes VAT and the cost doesn't: the margin compares them without VAT (margin.ts).
+  const margin = unitMargin(+f.price, +f.cost, +f.vat);
+  const priceExVat = +f.price ? netOfVat(+f.price, +f.vat) : 0;
+  // A price per bottle or can makes a case of price × units per case; a price per pack is the case price already.
+  const casePrice = !(+f.price > 0) ? 0 : PACK_UNITS.includes(f.unit) ? +f.price : +f.price * (+f.unitsPerCase || 0);
 
   const ok = f.name.trim() && +f.price > 0 && f.cat;
 
@@ -333,10 +345,10 @@ function ProductForm({ initial, onSubmit, onClose }) {
           </div>
           <FormField label={t("Image URL")}><input value={f.image} onChange={e => set("image", e.target.value)} placeholder={t("https://…")} /></FormField>
           <div className="pf-prev">
-            <div className="pf-prev-row"><span>{t("Margin")}</span><b className="mono">{margin ? pct1(margin) : "—"}</b></div>
-            <div className="pf-prev-row"><span>{t("Price inc. VAT")}</span><b className="mono">{priceIncVat ? eur(priceIncVat) : "—"}</b></div>
-            <div className="pf-prev-row"><span>{t("Case price")}</span><b className="mono">{(+f.price && +f.unitsPerCase) ? eur(+f.price * +f.unitsPerCase) : "—"}</b></div>
-            <div className="pf-prev-row"><span>{t("Stock value")}</span><b className="mono">{(+f.cost && +f.stock) ? eur0(+f.cost * +f.stock) : "—"}</b></div>
+            {seesCost && <div className="pf-prev-row"><span>{t("Margin")}</span><b className="mono">{margin != null ? pct1(margin) : "—"}</b></div>}
+            <div className="pf-prev-row"><span>{t("Price excl. VAT")}</span><b className="mono">{priceExVat ? eur(priceExVat) : "—"}</b></div>
+            <div className="pf-prev-row"><span>{t("Case price")}</span><b className="mono">{casePrice > 0 ? eur(casePrice) : "—"}</b></div>
+            {seesCost && <div className="pf-prev-row"><span>{t("Stock value")}</span><b className="mono">{(+f.cost && +f.stock) ? eur0(+f.cost * +f.stock) : "—"}</b></div>}
           </div>
         </aside>
 
@@ -381,8 +393,8 @@ function ProductForm({ initial, onSubmit, onClose }) {
           <div className="pf-sec">
             <div className="pf-sec-hd">{t("Pricing")}</div>
             <div className="pf-row-3">
-              <FormField label={t("Cost price (€)")}><DecimalInput value={f.cost} onChange={v => set("cost", v)} placeholder={dec("11.20")} /></FormField>
-              <FormField label={t("Sale price (€) *")}><DecimalInput value={f.price} onChange={v => set("price", v)} placeholder={dec("18.40")} /></FormField>
+              {seesCost && <FormField label={t("Cost price excl. VAT (€)")}><DecimalInput value={f.cost} onChange={v => set("cost", v)} placeholder={dec("11.20")} /></FormField>}
+              <FormField label={t("Sale price incl. VAT (€) *")}><DecimalInput value={f.price} onChange={v => set("price", v)} placeholder={dec("18.40")} /></FormField>
               <FormField label={t("VAT rate")}>
                 <select value={f.vat} onChange={e => set("vat", +e.target.value)}>
                   {vatChoices(initial?.vat).map(v => <option key={v.v} value={v.v}>{v.label}</option>)}
@@ -394,7 +406,7 @@ function ProductForm({ initial, onSubmit, onClose }) {
           <div className="pf-sec">
             <div className="pf-sec-hd">{t("Inventory")}</div>
             <div className="pf-row-3">
-              <FormField label={t("Stock on hand")}><input type="number" min="0" value={f.stock} onChange={e => set("stock", e.target.value)} /></FormField>
+              <FormField label={<>{t("Stock on hand")}{stockByReceiving && <small className="form-hint"> · {t("Receive stock to change it")}</small>}</>}><input type="number" min="0" value={f.stock} disabled={stockByReceiving} onChange={e => set("stock", e.target.value)} /></FormField>
               <FormField label={t("Par (low-stock alert)")}><input type="number" min="0" value={f.par} onChange={e => set("par", e.target.value)} /></FormField>
               <FormField label={t("Reorder qty")}><input type="number" min="0" value={f.reorderQty} onChange={e => set("reorderQty", e.target.value)} /></FormField>
             </div>
@@ -428,7 +440,7 @@ function ProductForm({ initial, onSubmit, onClose }) {
         <button className="btn" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({
           ...f,
-          price: +f.price, cost: +f.cost || 0, stock: +f.stock || 0, par: +f.par || 0,
+          price: +f.price, cost: seesCost ? +f.cost || 0 : undefined, stock: +f.stock || 0, par: +f.par || 0,
           minOrder: +f.minOrder || 1, reorderQty: +f.reorderQty || 0,
           unitsPerCase: +f.unitsPerCase || 1, abv: +f.abv || 0, vat: +f.vat || 0,
           weight: +f.weight || 0, width: +f.width || 0, height: +f.height || 0, depth: +f.depth || 0,

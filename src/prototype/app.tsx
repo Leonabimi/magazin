@@ -12,7 +12,7 @@ import { ChangePasswordModal } from './screens/account.tsx'
 import { DeliveryDay, OrderCards } from './screens/order-cards.tsx'
 import { atRiskShops } from './insights.ts'
 import { StandingOrdersList } from './screens/standing.tsx'
-import { delta, displayName, eur, eur0, fmtDate, hm, initials, int, matches, pct1, sevTone } from './format.ts'
+import { delta, displayName, eur, eur0, fmtDate, hm, initials, int, lastDays, matches, pct1, sevTone } from './format.ts'
 import { BrandMark, EmptyState, FilterChips, NavScrim, PageHead, SearchBox, TabBar } from './screens/shared.tsx'
 import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksPanel } from './tweaks-panel.tsx'
 import { useTweaks } from './use-tweaks.ts'
@@ -21,7 +21,8 @@ import { claude, current, mzApp, registerCommandPalette, toast } from './runtime
 import { DEMO_ACCOUNTS, DEMO_MODE, DEMO_PASSWORD, cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
 import type { SessionUser } from './session.ts'
 import { modKey } from '../platform.ts'
-import { setCountryFrom } from './country.ts'
+import { setCountryFrom, standardVat } from './country.ts'
+import { grossMargin, lineNet, marginHealth, orderNet } from './margin.ts'
 import { monthYear } from './format.ts'
 import { t as tr, tActor, tChannel, tMsg, tn } from '../i18n.ts'
 import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
@@ -518,7 +519,11 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
     const order = orders.find(o => o.id === id);
     if (!order) return;
     if (mzApp.current?.live) {
-      try { await api.cancel(order.apiId, "cancelled by owner"); await mzApp.current.reload(); toast(tr("{code} cancelled", { code: order.id }), { kind: "warn" }); }
+      try {
+        const r = await api.cancel(order.apiId, "cancelled by owner"); await mzApp.current.reload();
+        // What was already paid becomes the shop's credit (backend/src/shop-credit.ts).
+        toast(r?.credited > 0 ? tr("{code} cancelled — {amount} paid goes to the shop's credit", { code: order.id, amount: eur(r.credited) }) : tr("{code} cancelled", { code: order.id }), { kind: "warn" });
+      }
       catch (ex) { toast(tr(ex.message || "Could not cancel the order"), { kind: "danger" }); }
       setOpenOrder(null);
       return;
@@ -636,15 +641,15 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   const placedTs = (o) => o.placedAt ? new Date(o.placedAt).getTime() : null;
   const last30 = live.filter(o => placedTs(o) != null && now - placedTs(o) < 30 * DAY);
   const prev30 = live.filter(o => placedTs(o) != null && now - placedTs(o) >= 30 * DAY && now - placedTs(o) < 60 * DAY);
-  const rev30 = last30.reduce((s, o) => s + o.total, 0);
-  const revPrev = prev30.reduce((s, o) => s + o.total, 0);
-  const revenue = live.reduce((s, o) => s + o.total, 0);
-  const missingCost = live.some(o => o.lines.some(l => !products.find(p => p.sku === l.sku)?.cost));
-  const cogs = live.reduce((s, o) => s + o.lines.reduce((a, l) => {
-    const p = products.find(p => p.sku === l.sku);
-    return a + (p?.cost || l.price * 0.6) * l.qty;
-  }, 0), 0);
-  const margin = revenue > 0 ? ((revenue - cogs) / revenue) * 100 : 0;
+  // Revenue is shown without VAT (margin.ts → orderNet). What is owed, such as the open orders and receivables below, keeps it.
+  const vat = standardVat();
+  const net = (o) => orderNet(o, vat);
+  const rev30 = last30.reduce((s, o) => s + net(o), 0);
+  const revPrev = prev30.reduce((s, o) => s + net(o), 0);
+  const revenue = live.reduce((s, o) => s + net(o), 0);
+  // Costs are entered without VAT, so the margin is on sales without VAT too (margin.ts).
+  const { pct: margin, estimated: missingCost } = grossMargin(live, products, vat);
+  const health = marginHealth(margin);
   const byStage = (id) => orders.filter(o => o.stage === id);
   const pendingOrders = byStage("pending");
   const unassigned = orders.filter(o => o.stage === "delivery" && !o.driver);
@@ -656,20 +661,18 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   const d = revPrev > 0 ? delta(rev30, revPrev) : null;
 
   const stats = [
-    { lbl: tr("Revenue · 30 days"), v: eur0(rev30), sub: d ? tr("{change} vs previous 30 days", { change: d.label }) : tn(last30.length, "1 order", "{n} orders"), route: "analytics", icon: "chart", tone: d && !d.flat && !d.up ? "warn" : "" },
+    { lbl: tr("Revenue excl. VAT · 30 days"), v: eur0(rev30), sub: d ? tr("{change} vs previous 30 days", { change: d.label }) : tn(last30.length, "1 order", "{n} orders"), route: "analytics", icon: "chart", tone: d && !d.flat && !d.up ? "warn" : "" },
     revenue > 0
-      ? { lbl: missingCost ? tr("Gross margin (est.)") : tr("Gross margin"), v: pct1(margin), sub: missingCost ? tr("some products have no cost price") : margin > 30 ? tr("healthy") : tr("review pricing"), route: "analytics", icon: "chart", tone: margin < 20 ? "warn" : "" }
+      ? { lbl: missingCost ? tr("Gross margin (est.)") : tr("Gross margin"), v: pct1(margin), sub: missingCost ? tr("some products have no cost price") : health === "healthy" ? tr("healthy") : tr("review pricing"), route: "analytics", icon: "chart", tone: health === "low" ? "warn" : "" }
       : { lbl: tr("Gross margin"), v: "—", sub: tr("shows after the first order"), route: "analytics", icon: "chart", tone: "" },
     { lbl: tr("Awaiting approval"), v: int(pendingOrders.length), sub: pendingOrders.length ? tr("{amount} waiting", { amount: eur0(pendingOrders.reduce((s, o) => s + o.total, 0)) }) : tr("nothing waiting"), route: "orders", icon: "cart", tone: pendingOrders.length ? "warn" : "" },
     { lbl: tr("Receivables"), v: eur0(openAR), sub: overdueInv.length ? tr("{amount} overdue", { amount: eur0(overdueAmt) }) : tr("nothing overdue"), route: "invoices", icon: "invoice", tone: overdueInv.length ? "bad" : "" },
   ];
 
-  // Daily revenue for the last 30 days.
-  const series = Array.from({ length: 30 }, (_, i) => {
-    const start = new Date(now - (29 - i) * DAY); start.setHours(0, 0, 0, 0);
-    const end = start.getTime() + DAY;
-    return { day: start, v: live.filter(o => placedTs(o) != null && placedTs(o) >= start.getTime() && placedTs(o) < end).reduce((s, o) => s + o.total, 0) };
-  });
+  // Daily revenue for the last 30 local calendar days, today last. Each day runs from one local midnight to the
+  // next, so the 23- and 25-hour days when the clocks change are neither counted twice nor skipped.
+  const series = lastDays(30, now).map(({ start, end }) =>
+    ({ day: start, v: live.filter(o => placedTs(o) != null && placedTs(o) >= start.getTime() && placedTs(o) < end).reduce((s, o) => s + net(o), 0) }));
 
   const PIPE = [
     { id: "pending", label: tr("Pending"), hint: tr("manager approves") },
@@ -690,10 +693,10 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   const quiet = atRiskShops(orders, now).flatMap(r => { const b = businesses.find(x => x.id === r.clientId); return b ? [{ ...r, b }] : []; });
 
   const custTotals = new Map();
-  live.forEach(o => custTotals.set(o.client.name, { name: o.client.name, color: o.client.color, city: o.client.city, v: (custTotals.get(o.client.name)?.v || 0) + o.total, n: (custTotals.get(o.client.name)?.n || 0) + 1 }));
+  live.forEach(o => custTotals.set(o.client.name, { name: o.client.name, color: o.client.color, city: o.client.city, v: (custTotals.get(o.client.name)?.v || 0) + net(o), n: (custTotals.get(o.client.name)?.n || 0) + 1 }));
   const topCust = [...custTotals.values()].sort((a, b) => b.v - a.v).slice(0, 5);
   const prodTotals = new Map();
-  live.forEach(o => o.lines.forEach(l => prodTotals.set(l.sku, { sku: l.sku, name: l.name, units: (prodTotals.get(l.sku)?.units || 0) + l.qty, v: (prodTotals.get(l.sku)?.v || 0) + l.qty * l.price })));
+  live.forEach(o => o.lines.forEach(l => prodTotals.set(l.sku, { sku: l.sku, name: l.name, units: (prodTotals.get(l.sku)?.units || 0) + l.qty, v: (prodTotals.get(l.sku)?.v || 0) + lineNet(l, vat) })));
   const topProd = [...prodTotals.values()].sort((a, b) => b.v - a.v).slice(0, 5);
   const topMax = Math.max(1, ...topProd.map(p => p.v));
 
@@ -756,7 +759,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
 
       <div className="dash-row dash-row-2-1">
         <section className="dcard">
-          <header className="dcard-hd"><div><h3>{tr("Revenue")}</h3><p>{tr("Daily order value · last 30 days")}</p></div><div className="dcard-big tnum">{eur0(rev30)}</div></header>
+          <header className="dcard-hd"><div><h3>{tr("Revenue excl. VAT")}</h3><p>{tr("Per day · last 30 days")}</p></div><div className="dcard-big tnum">{eur0(rev30)}</div></header>
           <AreaChart series={series} />
         </section>
         <section className="dcard">
@@ -811,7 +814,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
 
       <div className="dash-row dash-row-1-1">
         <section className="dcard">
-          <header className="dcard-hd"><div><h3>{tr("Top customers")}</h3><p>{tr("By order value, all time")}</p></div><button className="btn btn-sm" onClick={() => onNav("businesses")}>{tr("All businesses")}</button></header>
+          <header className="dcard-hd"><div><h3>{tr("Top customers")}</h3><p>{tr("By revenue excl. VAT, all time")}</p></div><button className="btn btn-sm" onClick={() => onNav("businesses")}>{tr("All businesses")}</button></header>
           {topCust.length === 0 ? <div className="dcard-empty">{tr("No orders yet.")}</div> : (
             <div className="rank-list">
               {topCust.map((c, i) => (
@@ -826,7 +829,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
           )}
         </section>
         <section className="dcard">
-          <header className="dcard-hd"><div><h3>{tr("Top products")}</h3><p>{tr("By order value, all time")}</p></div><button className="btn btn-sm" onClick={() => onNav("inventory")}>{tr("Catalog")}</button></header>
+          <header className="dcard-hd"><div><h3>{tr("Top products")}</h3><p>{tr("By revenue excl. VAT, all time")}</p></div><button className="btn btn-sm" onClick={() => onNav("inventory")}>{tr("Catalog")}</button></header>
           {topProd.length === 0 ? <div className="dcard-empty">{tr("No orders yet.")}</div> : (
             <div className="rank-list">
               {topProd.map(p => (
@@ -858,7 +861,7 @@ function AreaChart({ series }) {
   const area = `${line} L${x(series.length - 1)},${H - P.b} L${x(0)},${H - P.b} Z`;
   const ticks = [0, 7, 14, 21, 29];
   return (<div className="area-wrap">
-    <svg className="area-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={tr("Revenue per day, last 30 days")}>
+    <svg className="area-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={tr("Revenue excl. VAT per day, last 30 days")}>
       <defs>
         <linearGradient id="ac-fill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="var(--accent)" stopOpacity=".22" />
@@ -965,4 +968,4 @@ function AIAssistant({ open, setOpen, ctx }) {
 
 
 
-export { App };
+export { App, OwnerDashboard };

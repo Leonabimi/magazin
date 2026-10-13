@@ -1,10 +1,19 @@
 // returns.test.ts — the driver's returns entry turned into the request, what
 // it is worth, over-returns, and the month's summary on the Returns screen.
 import { describe, expect, test } from 'vitest'
-import { overReturned, reasonLabel, returnsOf, returnsValue, summarize } from './returns.ts'
+import { cashAtDoor, overReturned, reasonLabel, returnsOf, returnsValue, summarize } from './returns.ts'
 import type { ReturnRecord } from './returns.ts'
 
 const lines = [{ sku: 'BIR', qty: 10, price: 14.4 }, { sku: 'UJE', qty: 2, price: 3.6 }]
+
+describe('cash at the door', () => {
+  test('what is due after the returns; cash above it is the shop\'s credit', () => {
+    expect(cashAtDoor(lines, 151.2, '151.20')).toEqual({ due: 151.2, extra: 0 })
+    expect(cashAtDoor(lines, 151.2, '151.20', { BIR: { qty: 1, reason: 'refused' } })).toEqual({ due: 136.8, extra: 14.4 })
+    expect(cashAtDoor(lines, 0, 20)).toEqual({ due: 0, extra: 20 })            // already paid: all of it is credit
+    expect(cashAtDoor(lines, 10, '', { BIR: { qty: 2, reason: 'damaged' } })).toEqual({ due: 0, extra: 0 })
+  })
+})
 
 describe('the driver\'s entry', () => {
   test('only whole positive counts are sent; nothing returned sends nothing', () => {

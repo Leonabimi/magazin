@@ -15,6 +15,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `i18n.ts` | `t()`, `tn()`, `tMsg()`, the current `lang` (device or saved choice) |
 | `i18n-sq.ts` | Albanian, keyed by the English text; `SQ_ACTIVITY` patterns for the activity feed |
 | `platform.ts` | where the app runs: browser, installed PWA, Capacitor (`isNative`), Electron (`isDesktop`) |
+| `server-policy.ts` | which servers the app may use (https anywhere, plain http only on this computer or the local network) and the Content-Security-Policy the build adds to `index.html` |
 | `native.ts` | phone-app-only setup: system bars, Android back button, haptics, splash |
 | `native-push.ts` | push registration and "tap opens the order" (`useOrderFromPush`) |
 | `pwa.ts` | service worker, "new version" prompt, install prompt |
@@ -24,29 +25,31 @@ one-line header saying what it is; this list mirrors those headers.
 | File | What it is |
 |---|---|
 | `app.tsx` | `<App>`: sign-in routing, the shared data state, `reload()`, the **Owner** shell and its dashboard/orders screens |
-| `app-chrome.tsx` | around every portal: offline banner, pull-to-refresh, error boundary (crash card) |
+| `app-chrome.tsx` | around every portal: offline banner (and the deliveries that couldn't be sent), pull-to-refresh, error boundary (crash card) |
 | `runtime.ts` | shared mutable refs every screen can reach: `mzApp.current` (user, `reload`), `toast()` |
-| `session.ts` | `GET /me` → the user object; saved session and per-user offline cache; `DEMO_MODE` |
+| `session.ts` | `GET /me` → the user object; `can()` (does this person hold a permission); saved session and per-user offline cache; `DEMO_MODE` |
 | `live.ts` | `/pulse` polling, "new work for you" toasts, notifications, app badge (`needsMe`) |
-| `outbox.ts` | driver deliveries recorded offline and synced later |
+| `outbox.ts` | driver deliveries recorded offline and synced later; refused ones kept with the reason (`unsent`) |
 | `lazy.ts` | `lazyScreen()`: load screens on first use; reload once after a release |
-| `data.tsx` | the offline demo dataset and its pipeline (`applyOrderTransition`, `computeOrderTotals`) |
-| `country.ts` | the workspace's VAT rates and tax-id label |
-| `format.ts` | money, numbers, dates, delivery days, initials, accent-free search (`matches`) |
+| `data.tsx` | the offline demo dataset and its pipeline (`applyOrderTransition`, `computeOrderTotals`), the pipeline steps (`STAGES`) and `stageLabel` (names Cancelled too) |
+| `country.ts` | the workspace's VAT rates, tax-id label and time zone |
+| `format.ts` | money, numbers, dates, the day in a time zone or on the device (`localDay`), the local calendar day (`dayStart`, `lastDays`), delivery days, initials, accent-free search (`matches`) |
 | `csv.ts` | spreadsheet (CSV) parsing for catalog import |
 | `order-parse.ts` | WhatsApp/Viber/email text → order lines; shop named in the message |
 | `insights.ts` | shops that stopped ordering (`atRiskShops`) |
+| `margin.ts` | gross margin with VAT left out of both sides (`grossMargin`, `unitMargin`, `netOfVat`), revenue without VAT (`orderNet`, `lineNet`) and the dashboard's healthy / amber cut-offs (`marginHealth`) |
+| `stock.ts` | what a shop can order of a product: on hand less reserved (`availableOf`) |
 | `barcode.ts` | barcodes: hardware scanners (`useScannerWedge`), camera (`startCameraScan`), `findByCode`, `validEan` |
 | `promotions.ts` | volume discount rules (`bestPromo`, `nextPromo`); identical copy of `backend/src/promotions.ts` |
 | `shop-prices.ts` | prices agreed with one shop (`linePriceFor`: the best promotion, the shop's rule, the cheaper of the two); identical copy of `backend/src/shop-prices.ts` |
 | `empties.ts` | `useEmpties`: crates and kegs each shop holds, `emptiesTotal` |
-| `returns.ts` | returns at delivery: the driver's entry (`returnsOf`, `returnsValue`, `overReturned`), reasons, the month's `summarize` |
+| `returns.ts` | returns at delivery: the driver's entry (`returnsOf`, `returnsValue`, `overReturned`), what is left to collect at the door (`cashAtDoor`), reasons, the month's `summarize` |
 | `sales-book.ts` | the sales and purchase books as CSV rows (`salesBookCsv`, `purchaseBookCsv`) |
 | `invoice-print.ts` | printable tax invoice, credit note and account statement (`invoiceHtml`, `creditNoteHtml`, `statementHtml`, `statementCsv`); `printHtml` (iframe on web/desktop, native plugin on phones) |
 | `receipt-print.ts` | fiscal receipt on 58–80 mm paper, laid out like ATK's examples, with the QR drawn by zxing's writer |
 | `improvements.tsx` | toast host, command palette (Ctrl/⌘+K), activity drawer |
 | `tweaks-panel.tsx`, `use-tweaks.ts` | the design tweaks panel: dark mode, density, accent colour, sidebar width, assistant button |
-| `ui.tsx` | icons and small atoms: `Icon`, `Avatar`, `Pill`, `Pipeline`, `StockBar` |
+| `ui.tsx` | icons and small atoms: `Icon`, `Avatar`, `Pill`, `StagePill` (an order's stage, Cancelled in red), `Pipeline`, `StockBar` |
 | `use-escape.ts`, `use-scroll-top.ts` | Escape closes a dialog; a new screen starts at its top |
 
 ## `prototype/screens/` — one file per screen or dialog
@@ -65,12 +68,13 @@ one-line header saying what it is; this list mirrors those headers.
 | `shop-prices.tsx` | Owner, Manager | prices per shop: `ShopPricesDialog` (Businesses → Prices), `ShopPricesPanel` (staff portal → Shop prices), `ShopPriceReport` (on Promotions) |
 | `cash.tsx` | Driver, Finance, Owner | drivers' door cash: `MyCash` (Hand over), `DriverCash` (count per driver and day, month view) |
 | `statement.tsx` | Owner, Finance, Shop | the account statement (kartela): `StatementDialog` with print / PDF, CSV, email |
+| `shop-credit.tsx` | Owner, Finance, Shop | money we owe a shop: `ShopCreditDialog` (history, Use on an invoice, Refund), `ShopsInCredit` (Finance → Receivables), `ShopCreditPanel` (the shop's Account) |
 | `empties.tsx` | Owner, Manager, Shop | empties per shop: `EmptiesList`, `EmptiesDialog` (count, history) |
 | `returns.tsx` | Owner, Manager, Warehouse | returns at delivery: To check (count the truck), Report (the month by reason, product, shop, driver) |
 | `sales-book.tsx` | Owner, Finance | VAT books: VAT to pay, the sales book, the purchase book (add supplier invoices), CSVs |
 | `scanner.tsx` | Owner, Manager, Warehouse, Shop | the scan dialog (camera + code field); `ReceiveStockDialog` |
 | `products.tsx`, `product-import.tsx` | Owner, Manager | catalog and product form; CSV import/export |
-| `businesses.tsx` | Owner | shops, credit, portal logins |
+| `businesses.tsx` | Owner, Manager, Finance | shops, credit, portal logins; each person sees only what their permissions allow |
 | `employees.tsx` | Owner | team, invite, reset password |
 | `deliveries.tsx`, `route-map.tsx`, `leaflet-map.tsx`, `route-plan.ts` | Owner, Driver | dispatch, the map (Leaflet loaded on first use), route planning |
 | `warehouse-layout.ts` | Warehouse | aisles/bays from the catalog, pick walk |

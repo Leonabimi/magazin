@@ -230,6 +230,10 @@ img, svg, video { max-width: 100%; }
   box-shadow: var(--sh-md, 0 8px 24px rgba(0,0,0,.18));
   width: max-content; max-width: calc(100vw - 24px);
 }
+/* Deliveries the server refused (outbox.ts): the banner is a button that lists them. */
+button.offline-banner { border: 0; font-family: inherit; text-align: left; cursor: pointer; }
+.offline-banner.is-danger { background: #8A2F26; }
+@media (pointer: coarse) { button.offline-banner { min-height: 40px; } }
 
 .install-wrap { margin-top: 14px; }
 .install-btn {
@@ -520,9 +524,20 @@ img, svg, video { max-width: 100%; }
    cut their label rather than overflow. */
 .pipe { max-width: 100%; min-width: 0; }
 .pipe-step { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Wider screens have room for every label: steps size to their text. */
+@media (min-width: 481px) { .pipe-step { flex: 1 0 auto; } }
 @media (max-width: 480px) {
-  .pipe-step { padding: 5px 7px !important; font-size: 10.5px !important; flex: 1 1 auto; text-align: center; }
-  .pipe-step.active { flex: 0 0 auto; }
+  /* Five labels at ~10px were unreadable: only the current step keeps its
+     name; the others become short bars (filled = done). Screen readers
+     still get every label. */
+  .pipe { align-items: center; gap: 4px; padding: 6px 8px !important; }
+  .pipe-step:not(.active) {
+    flex: 1 1 0; min-width: 10px; height: 6px; padding: 0 !important; margin: 0 !important;
+    font-size: 0 !important; color: transparent !important; border-radius: 999px !important; clip-path: none !important;
+    background: var(--surface-3) !important; box-shadow: none !important;
+  }
+  .pipe-step.done { background: color-mix(in srgb, var(--accent) 45%, var(--surface-3)) !important; }
+  .pipe-step.active { flex: 0 0 auto; margin: 0 !important; padding: 5px 12px !important; font-size: 12px !important; clip-path: none !important; border-radius: 999px !important; }
 }
 /* Changing an order opens over its detail drawer (both are .modal-bg). */
 .modal-bg:has(.nord) { z-index: 210; }
@@ -737,6 +752,39 @@ a.btn, a.btn:hover { text-decoration: none; }
 .stmt-card-amt { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; font-weight: 600; }
 .stmt-card-amt .is-credit { color: var(--ok, #15803d); }
 
+/* Shop credit: money we owe a shop (screens/shop-credit.tsx, the Businesses card,
+   the payment dialog, the driver's Proof tab, the statement) */
+.sc-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2, var(--bg)); border: 1px solid var(--line); }
+.sc-total span { color: var(--ink-3); font-size: 13px; }
+.sc-total b { font-size: 20px; font-weight: 650; color: var(--ok, #15803d); }
+.sc-amt { white-space: nowrap; }
+.sc-amt.is-in, .val.is-credit { color: var(--ok, #15803d); }
+.sc-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; }
+.sc-form .modal-foot { margin-top: 0; }
+.sc-hint { margin-right: auto; font-size: 12px; color: var(--ink-3); }
+.sc-shops { margin-top: 16px; }
+.sc-row-btn { width: 100%; border: 0; border-radius: 8px; padding: 6px 8px; margin: 0 -8px; width: calc(100% + 16px); background: transparent; font: inherit; cursor: pointer; text-align: left; }
+.sc-row-btn:hover { background: var(--surface-2, var(--bg)); }
+.sc-row-btn b { color: var(--ok, #15803d) !important; }
+.stmt-card-amt .is-info { color: var(--ink-3); font-weight: 500; }
+.inv-pays { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.inv-pays-hd { font-size: 12px; font-weight: 500; color: var(--ink-3); }
+.inv-pay { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-2); }
+/* A payment undone stays, struck through, with the day and the reason (screens/invoices.tsx → PaymentLine). */
+.inv-pay { align-items: center; }
+.inv-pay > span:first-child { min-width: 0; }
+.inv-pay small { display: block; font-size: 12px; color: var(--ink-3); }
+.inv-pay-amt { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.inv-pay.is-undone .tnum { text-decoration: line-through; color: var(--ink-3); }
+.cash-extra { border-color: var(--ok, #15803d); }
+@media (pointer: coarse) {
+  .sc-row-btn { min-height: 40px; }
+}
+@media (max-width: 640px) {
+  .sc-shops .sp-row { flex-wrap: wrap; }
+}
+/* "Set by Finance" after a read-only field's label (screens/businesses.tsx) */
+.form-hint { font-weight: 400; color: var(--ink-3); }
 /* Add / edit business form (screens/businesses.tsx → BusinessForm).
    minmax(0, 1fr) lets inputs shrink, so the right column never runs past
    the sheet; on phones the pairs stack. */
@@ -756,3 +804,29 @@ a.btn, a.btn:hover { text-decoration: none; }
 }
 .form-field input.range:focus-visible { box-shadow: 0 0 0 4px var(--accent-ring) !important; }
 @media (pointer: coarse) { .form-field input.range::-webkit-slider-thumb { width: 24px; height: 24px; } }
+
+/* Touch screens, continued: fields and filters the block above misses.
+   Form fields were 38px, filter bars 36px, and a search box's text input
+   only ~22px of its box, so a tap just above or below the text missed it. */
+@media (pointer: coarse) {
+  .form-field > input:not(.range):not([type=checkbox]):not([type=radio]), .form-field > select { height: 44px !important; }
+  .fsearch, .fselect, .cat-search, .search { min-height: 40px; height: auto !important; }
+  .search { padding-top: 0; padding-bottom: 0; }
+  .fsearch input, .cat-search input, .search input { align-self: stretch; min-height: 38px; }
+  .fselect select { height: 38px; }
+  .cat-chip, .cat-sort select { min-height: 40px; }
+  .port-foot-btn { height: 44px !important; }
+}
+
+/* Phones */
+@media (max-width: 640px) {
+  /* The cart count was a grey dot sitting on the cart icon; make it a
+     visible accent badge on the button's corner. */
+  .mbar-cart .port-badge {
+    top: -5px; right: -5px;
+    background: var(--accent) !important; color: #fff !important;
+    box-shadow: 0 0 0 2px var(--surface) !important;
+  }
+  /* Empty states: 32px italic titles took three lines on a phone. */
+  .empty-hero h3 { font-size: 22px !important; font-style: normal; line-height: 1.25; text-wrap: balance; }
+}

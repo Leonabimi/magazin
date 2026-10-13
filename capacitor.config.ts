@@ -3,6 +3,12 @@
 // then open android/ in Android Studio or ios/ in Xcode — see docs/MOBILE.md.
 import type { CapacitorConfig } from '@capacitor/cli'
 
+// Plain-http servers (the emulator's 10.0.2.2, a laptop on the Wi-Fi) only in
+// a dev build: `npm run app:build:dev` sets MZ_DEV_HTTP=1 when it syncs. Every
+// other build refuses plain http, and release APKs refuse it whatever the last
+// sync said (android/app/src/release/AndroidManifest.xml). See docs/MOBILE.md.
+const devHttp = process.env.MZ_DEV_HTTP === '1'
+
 const config: CapacitorConfig = {
   appId: 'app.magazin.distribution',
   appName: 'Magazin',
@@ -10,12 +16,10 @@ const config: CapacitorConfig = {
   backgroundColor: '#131A35',
   server: {
     androidScheme: 'https',
-    // Lets a test phone reach a dev server over plain http on the LAN.
-    // Production servers should be https; this flag is harmless there.
-    cleartext: true,
+    cleartext: devHttp,
   },
   android: {
-    allowMixedContent: true,
+    allowMixedContent: devHttp,
   },
   ios: {
     contentInset: 'never',
