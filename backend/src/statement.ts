@@ -10,12 +10,17 @@
 // already counted when it arose (the credit note, the payment above what was
 // due), so it shows as a line for the record (credit_applied, its `amount`)
 // that leaves the balance as it was.
+//
+// A payment undone (payments.ts → undoPayment) keeps its line on the day it was
+// received, and a 'payment_undone' debit on the day it was undone puts the
+// money back on what the shop owes. Undoing a use of shop credit gives the credit
+// back: a line for the record (its `amount`) that moves no balance, like the use.
 import { db } from './db.ts'
 import { money } from './util.ts'
 
 export interface StatementLine {
   date: string
-  kind: 'invoice' | 'credit_note' | 'payment' | 'credit_applied' | 'refund' | 'correction'
+  kind: 'invoice' | 'credit_note' | 'payment' | 'credit_applied' | 'refund' | 'correction' | 'payment_undone'
   code: string
   /** The invoice a credit note, payment or use of credit belongs to (cash taken
    *  at the door above what was due: its order); a refund's reference. */
@@ -24,7 +29,7 @@ export interface StatementLine {
   method: string | null
   debit: number
   credit: number
-  /** credit_applied: the shop credit used (it moves no balance). */
+  /** credit_applied: the shop credit used; payment_undone of a use of credit: the credit given back (neither moves the balance). */
   amount?: number
   balance: number
 }
@@ -54,10 +59,10 @@ function movements(workspaceId: string, businessId: string): Move[] {
     WHERE c.workspace_id = ? AND c.business_id = ?
   `).all(workspaceId, businessId) as { date: string; code: string; total: number; ref: string }[]
   const pay = db.prepare(`
-    SELECT p.received_on AS date, p.amount, p.method, COALESCE(i.code, o.code) AS ref FROM payments p
+    SELECT p.received_on AS date, p.amount, p.method, COALESCE(i.code, o.code) AS ref, p.undone_on FROM payments p
     LEFT JOIN invoices i ON i.id = p.invoice_id LEFT JOIN orders o ON o.id = p.order_id
     WHERE p.workspace_id = ? AND p.business_id = ? ORDER BY p.created_at
-  `).all(workspaceId, businessId) as { date: string; amount: number; method: string; ref: string | null }[]
+  `).all(workspaceId, businessId) as { date: string; amount: number; method: string; ref: string | null; undone_on: string | null }[]
   const refunds = db.prepare(`
     SELECT on_date AS date, -amount AS amount, method, reference FROM shop_credits
     WHERE workspace_id = ? AND business_id = ? AND kind = 'refund' ORDER BY created_at
@@ -68,7 +73,7 @@ function movements(workspaceId: string, businessId: string): Move[] {
     LEFT JOIN payments p ON p.id = sc.payment_id LEFT JOIN orders o ON o.id = p.order_id
     WHERE sc.workspace_id = ? AND sc.business_id = ? AND sc.kind = 'correction' ORDER BY sc.created_at
   `).all(workspaceId, businessId) as { date: string; amount: number; ref: string | null }[]
-  // On one day: invoices first, then credit notes, payments, credit used, refunds, corrections.
+  // On one day: invoices first, then credit notes, payments, credit used, refunds, corrections, undos.
   const moves: Move[] = [
     ...inv.map((r) => ({ date: r.date, kind: 'invoice' as const, code: r.code, ref: null, method: null, debit: money(r.total), credit: 0, seq: 0 })),
     ...cn.map((r) => ({ date: r.date, kind: 'credit_note' as const, code: r.code, ref: r.ref, method: null, debit: 0, credit: money(r.total), seq: 1 })),
@@ -77,6 +82,9 @@ function movements(workspaceId: string, businessId: string): Move[] {
       : { date: r.date, kind: 'payment' as const, code: '', ref: r.ref, method: r.method, debit: 0, credit: money(r.amount), seq: 2 }),
     ...refunds.map((r) => ({ date: r.date, kind: 'refund' as const, code: '', ref: r.reference, method: r.method, debit: money(r.amount), credit: 0, seq: 4 })),
     ...corrections.map((r) => ({ date: r.date, kind: 'correction' as const, code: '', ref: r.ref, method: null, debit: money(r.amount), credit: 0, seq: 5 })),
+    ...pay.filter((r) => r.undone_on).map((r) => r.method === 'credit'
+      ? { date: r.undone_on!, kind: 'payment_undone' as const, code: '', ref: r.ref, method: r.method, debit: 0, credit: 0, amount: money(r.amount), seq: 6 }
+      : { date: r.undone_on!, kind: 'payment_undone' as const, code: '', ref: r.ref, method: r.method, debit: money(r.amount), credit: 0, seq: 6 }),
   ]
   return moves.sort((a, b) => a.date.localeCompare(b.date) || a.seq - b.seq || a.code.localeCompare(b.code))
 }

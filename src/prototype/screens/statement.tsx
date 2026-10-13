@@ -74,7 +74,7 @@ export function StatementDialog({ biz, supplier, email, onClose }: {
                   <small>{fmtDate(l.date, { year: false })}{l.code ? <> · <span className="mono">{l.code}</span></> : null}</small>
                 </div>
                 <div className="stmt-card-amt tnum">
-                  {l.kind === 'credit_applied'
+                  {l.kind === 'credit_applied' || (l.kind === 'payment_undone' && l.method === 'credit')
                     ? <span className="is-info">{eur(l.amount ?? 0)}</span>
                     : <span className={l.debit ? '' : 'is-credit'}>{l.debit ? `+${eur(l.debit)}` : `−${eur(l.credit)}`}</span>}
                   <small>{balanceText(l.balance)}</small>

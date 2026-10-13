@@ -1,12 +1,13 @@
 // screens/invoices.tsx — invoice list + generation
 //
 // Live mode: renders real invoices from GET /invoices (issued by the order
-// `invoice` pipeline step) and supports recording payments / voiding.
+// `invoice` pipeline step) and supports recording payments, undoing one booked
+// by mistake (with a reason; backend/src/payments.ts says who may) and voiding.
 // Offline mode: synthesises invoices from orders so the demo still populates.
 
 import * as React from 'react'
 import api from '../../api.ts'
-import type { WorkspaceInfo } from '../../api.ts'
+import type { InvoicePayment, WorkspaceInfo } from '../../api.ts'
 import { computeOrderTotals } from '../data.tsx'
 import { BrandMark, DecimalInput, EmptyState, FormField, Modal, PageHead } from './shared.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
@@ -160,7 +161,7 @@ function LiveInvoices({ invoices, onRefresh }) {
       </>)}
     </div>
 
-    {openInv && <LiveInvoiceDoc inv={openInv} company={company} voiding={voiding} onClose={() => setOpenInv(null)} onPay={() => { setPayFor(openInv); setOpenInv(null); }} onVoid={async () => {
+    {openInv && <LiveInvoiceDoc inv={openInv} company={company} voiding={voiding} onClose={() => setOpenInv(null)} onPay={() => { setPayFor(openInv); setOpenInv(null); }} onUndone={() => { setOpenInv(null); onRefresh?.(); }} onVoid={async () => {
       // An issued invoice is never deleted: a credit note cancels it, with the reason on it.
       // What was already paid on it becomes the shop's credit. One at a time: a double
       // press must not ask twice.
@@ -247,6 +248,34 @@ function PaymentModal({ inv, onClose, onDone }) {
   );
 }
 
+// Why a payment can't be undone (payments.ts → undoBlock), for the person who records payments.
+const UNDO_BLOCKED: Record<string, string> = {
+  UNDO_TOO_LATE: "Only the Owner can undo it after the day it was recorded",
+  CASH_COUNTED: "The driver's cash for that day is counted",
+  RECEIPT_PRINTED: "On a fiscal receipt: cancel the receipt instead",
+};
+
+/**
+ * One payment on the invoice. An undone one stays, struck through, with the day
+ * (and, for staff, why). With `onUndo`, the person may undo it: an Undo button.
+ */
+function PaymentLine({ p, onUndo, busy }: { p: InvoicePayment; onUndo?: () => void; busy: boolean }) {
+  const blocked = p.undo_blocked && UNDO_BLOCKED[p.undo_blocked];
+  return (
+    <div className={`inv-pay${p.undone_on ? " is-undone" : ""}`}>
+      <span>
+        {fmtDate(p.received_on)} · {methodName(p.method)}{p.reference ? ` · ${p.reference}` : ""}
+        {p.undone_on && <small>{t("Undone {date}", { date: fmtDate(p.undone_on) })}{p.undo_reason ? `: ${p.undo_reason}` : ""}{p.undone_by ? ` · ${p.undone_by}` : ""}</small>}
+        {!p.undone_on && blocked && <small>{t(blocked)}</small>}
+      </span>
+      <span className="inv-pay-amt">
+        <span className="tnum">{eur(p.amount)}</span>
+        {onUndo && <button type="button" className="btn btn-sm" disabled={busy} onClick={onUndo}><Icon name="history" size={11} />{t("Undo")}</button>}
+      </span>
+    </div>
+  );
+}
+
 /** A ready-to-send email about one invoice, opened in the person's own mail app. */
 function invoiceMailto(inv, supplier: string) {
   const subject = supplier ? t("Invoice {code} from {supplier}", { code: inv.code, supplier }) : `${t("Invoice")} ${inv.code}`;
@@ -268,16 +297,34 @@ function invoiceMailto(inv, supplier: string) {
   return `mailto:${encodeURIComponent(inv.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-function LiveInvoiceDoc({ inv, company, voiding = false, onClose, onPay, onVoid }: { inv: any; company: WorkspaceInfo | null; voiding?: boolean; onClose: () => void; onPay: () => void; onVoid: () => void }) {
+function LiveInvoiceDoc({ inv, company, voiding = false, onClose, onPay, onVoid, onUndone }: { inv: any; company: WorkspaceInfo | null; voiding?: boolean; onClose: () => void; onPay: () => void; onVoid: () => void; onUndone?: () => void }) {
   const bg = React.useRef<HTMLDivElement>(null);
   useEscape(bg, onClose);
   // Show the parties as frozen on the invoice when it was issued, like the printout.
-  const [frozen, setFrozen] = React.useState<{ supplier?: WorkspaceInfo; customer?: { name: string; address?: string; city?: string; nui?: string; vatNumber?: string }; payments?: { id: string; method: string; amount: number; received_on: string; reference?: string | null }[] } | null>(null);
+  const [frozen, setFrozen] = React.useState<{ supplier?: WorkspaceInfo; customer?: { name: string; address?: string; city?: string; nui?: string; vatNumber?: string }; payments?: InvoicePayment[] } | null>(null);
   React.useEffect(() => {
     let alive = true;
     api.invoice(inv.id).then(r => { if (alive) setFrozen({ supplier: r.supplier, customer: r.customer, payments: r.payments || [] }); }).catch(() => {});
     return () => { alive = false; };
   }, [inv.id]);
+  // Undo a payment booked by mistake: the reason is required; one at a time.
+  const [undoing, setUndoing] = React.useState(false);
+  const undoingRef = React.useRef(false);
+  const undo = async (p: InvoicePayment) => {
+    if (undoingRef.current) return;
+    const reason = window.prompt(t("Why is this payment being undone? {amount} on {code} will be owed again.", { amount: eur(p.amount), code: inv.code }));
+    if (reason == null) return;
+    if (reason.trim().length < 3) { toast(t("Say why the payment is being undone"), { kind: "danger" }); return; }
+    undoingRef.current = true; setUndoing(true);
+    try {
+      await api.undoPayment(p.id, reason.trim());
+      toast(p.method === "credit" ? t("Payment of {amount} undone; the shop credit is back", { amount: eur(p.amount) }) : t("Payment of {amount} undone; {code} owes it again", { amount: eur(p.amount), code: inv.code }), { kind: "warn" });
+      mzApp.current?.reload();
+      onUndone?.();
+    } catch (ex) {
+      toast(ex.code && UNDO_BLOCKED[ex.code] ? t(UNDO_BLOCKED[ex.code]) : ex.code === "ALREADY_UNDONE" ? t("This payment was already undone") : t(ex.message || "Could not undo the payment"), { kind: "danger" });
+    } finally { undoingRef.current = false; setUndoing(false); }
+  };
   if (frozen?.supplier) company = { ...company, ...frozen.supplier } as WorkspaceInfo;
   const billTo = frozen?.customer ? { name: frozen.customer.name, vat: frozen.customer.nui, vatNumber: frozen.customer.vatNumber, address: [frozen.customer.address, frozen.customer.city].filter(Boolean).join(", ") } : { name: inv.customer, vat: inv.customerVat, vatNumber: "", address: inv.customerAddress };
   const supplier = company?.name || String(mzApp.current?.user?.company || t("Your company"));
@@ -343,7 +390,7 @@ function LiveInvoiceDoc({ inv, company, voiding = false, onClose, onPay, onVoid 
           <div className="inv-pays">
             <div className="inv-pays-hd">{t("Payments")}</div>
             {frozen.payments.map(p => (
-              <div key={p.id} className="inv-pay"><span>{fmtDate(p.received_on)} · {methodName(p.method)}{p.reference ? ` · ${p.reference}` : ""}</span><span className="tnum">{eur(p.amount)}</span></div>
+              <PaymentLine key={p.id} p={p} busy={undoing} onUndo={p.undo_blocked === null && !p.undone_on ? () => undo(p) : undefined} />
             ))}
           </div>
         )}

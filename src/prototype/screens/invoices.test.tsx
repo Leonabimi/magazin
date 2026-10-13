@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 // invoices.test.tsx — the owner's Invoices page: overdue follows the server's
-// flag (part-paid or not, like the dashboard), and cancelling an invoice by
-// credit note happens once however often the button is pressed. And the
+// flag (part-paid or not, like the dashboard), cancelling an invoice by credit
+// note happens once however often the button is pressed, and a payment booked by
+// mistake is undone with a reason (or says why it can't be). And the
 // offline Invoices screen (#68): on phones each invoice is a card (customer,
 // codes, total, status) that opens the invoice; wider screens keep the table.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import api from '../../api.ts'
-import { mzApp } from '../runtime.ts'
+import { mzApp, registerToast } from '../runtime.ts'
 import { SEED_ORDERS } from '../data.tsx'
 import { InvoicesScreen } from './invoices.tsx'
 
@@ -81,5 +82,60 @@ describe('offline Invoices on a phone', () => {
     const { container } = render(<InvoicesScreen orders={SEED_ORDERS} setOrders={() => {}} />)
     fireEvent.click(container.querySelector('.ocards .ocard')!)
     expect(screen.getAllByText(`INV-${invoiced[0].id.replace('ORD-', '')}`).length).toBeGreaterThan(1)
+  })
+})
+
+describe('Invoices: undo a payment', () => {
+  const PAYMENTS = [
+    { id: 'p1', method: 'transfer', amount: 70, received_on: '2026-08-02', reference: 'PAG-1', undone_on: null, undo_blocked: null },
+    { id: 'p2', method: 'cash', amount: 30, received_on: '2026-08-01', undone_on: null, undo_blocked: 'UNDO_TOO_LATE' },
+    { id: 'p3', method: 'card', amount: 20, received_on: '2026-08-01', undone_on: '2026-08-01', undo_reason: 'wrong shop', undone_by: 'Nuria', undo_blocked: 'ALREADY_UNDONE' },
+  ]
+  const open = async () => {
+    const reload = vi.fn(async () => {})
+    mzApp.current = { live: true, reload, user: { type: 'employee', permissions: ['fin.payment'] } } as never
+    vi.spyOn(api, 'workspace').mockResolvedValue({ name: 'Dardania Pije' })
+    vi.spyOn(api, 'invoice').mockResolvedValue({ payments: PAYMENTS })
+    const refresh = vi.fn()
+    render(<InvoicesScreen live invoices={LIST} orders={[]} setOrders={() => {}} onRefresh={refresh} />)
+    fireEvent.click([...document.querySelectorAll('table tbody tr')].find((r) => r.textContent!.includes('INV-D'))!)
+    await screen.findByText(/PAG-1/)
+    return { reload, refresh }
+  }
+
+  test('only the payment that may be undone has the button; the others say why not, or when it was undone', async () => {
+    await open()
+    expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(1)
+    expect(screen.getByText('Only the Owner can undo it after the day it was recorded')).toBeTruthy()
+    const undone = document.querySelector('.inv-pay.is-undone')!
+    expect(undone.textContent).toContain('wrong shop')
+    expect(undone.textContent).toContain('Nuria')
+  })
+
+  test('a reason is required; then it is undone once, and every screen reloads', async () => {
+    const { reload, refresh } = await open()
+    const ask = vi.spyOn(window, 'prompt').mockReturnValueOnce('  ').mockReturnValue('booked twice')
+    let finish: (v: unknown) => void = () => {}
+    const undo = vi.spyOn(api, 'undoPayment').mockReturnValue(new Promise((r) => { finish = r }) as never)
+    const btn = screen.getByRole('button', { name: 'Undo' })
+    fireEvent.click(btn)
+    expect(undo).not.toHaveBeenCalled()             // no reason: nothing sent
+    fireEvent.click(btn); fireEvent.click(btn)
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(undo).toHaveBeenCalledExactlyOnceWith('p1', 'booked twice')
+    finish({ ok: true })
+    await waitFor(() => expect(refresh).toHaveBeenCalled())
+    expect(reload).toHaveBeenCalled()
+  })
+
+  test("the server's refusal is said in words", async () => {
+    const said = vi.fn()
+    const unregister = registerToast(said)
+    await open()
+    vi.spyOn(window, 'prompt').mockReturnValue('typo')
+    vi.spyOn(api, 'undoPayment').mockRejectedValue(Object.assign(new Error('x'), { code: 'CASH_COUNTED' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(said).toHaveBeenCalledWith("The driver's cash for that day is counted", { kind: 'danger' }))
+    unregister()
   })
 })

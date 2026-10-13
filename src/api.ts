@@ -125,9 +125,10 @@ export interface CashPayment { id: string; order_code: string | null; business_n
 /** A shop's account statement, kartela (backend/src/statement.ts). A balance below 0 is what the
  *  distributor owes the shop. `credit_applied`: shop credit used on an invoice (`amount`; it moves no
  *  balance, no money changed hands); `refund`: shop credit paid back (a debit); `correction`: door cash
- *  entered by mistake, taken back (a debit). */
+ *  entered by mistake, taken back (a debit); `payment_undone`: a payment undone (a debit, on the day of the
+ *  undo; a use of shop credit undone gives the credit back: `amount`, no balance moved). */
 export interface StatementLine {
-  date: string; kind: 'invoice' | 'credit_note' | 'payment' | 'credit_applied' | 'refund' | 'correction'; code: string; ref: string | null; method: string | null
+  date: string; kind: 'invoice' | 'credit_note' | 'payment' | 'credit_applied' | 'refund' | 'correction' | 'payment_undone'; code: string; ref: string | null; method: string | null
   debit: number; credit: number; amount?: number; balance: number
 }
 export interface Statement {
@@ -137,7 +138,7 @@ export interface Statement {
 }
 /** Money the distributor owes a shop (backend/src/shop-credit.ts): + gained, − used or paid back. */
 export interface ShopCreditMovement {
-  id: string; kind: 'return' | 'cancel' | 'overpaid' | 'applied' | 'refund' | 'correction'; amount: number; on: string; at: string
+  id: string; kind: 'return' | 'cancel' | 'overpaid' | 'applied' | 'refund' | 'correction' | 'unapplied'; amount: number; on: string; at: string
   invoice_code: string | null; credit_note_code: string | null; order_code: string | null; method: string | null; reference: string | null
   /** Staff only. */
   note?: string | null; by_name?: string | null
@@ -145,6 +146,12 @@ export interface ShopCreditMovement {
   correctable?: number
 }
 export interface ShopCredit { available: number; movements: ShopCreditMovement[] }
+/** A payment on an invoice (GET /invoices/:id). Undone ones stay, with the day of the undo. Staff only: the
+ *  reason and who; with fin.payment, `undo_blocked`: null when they may undo it, else why not (payments.ts → undoBlock). */
+export interface InvoicePayment {
+  id: string; method: string; amount: number; received_on: string; reference?: string | null; undone_on: string | null
+  undo_reason?: string | null; undone_by?: string | null; undo_blocked?: string | null
+}
 /** A fiscal receipt as issued (backend/src/fiscal-receipts.ts → Receipt). */
 export interface FiscalReceipt {
   id: string; code: string; number: number; daily_no: number; kind: 'regular' | 'cancellation'; order_id: string | null
@@ -329,6 +336,8 @@ const api = {
   async fiscalReceipts(orderId?: string): Promise<FiscalReceipt[]> { return (await this.get(`/fiscal/receipts${orderId ? `?orderId=${encodeURIComponent(orderId)}` : ''}`)).receipts },
   async cancelReceipt(id: string, reason: string): Promise<FiscalReceipt> { return (await this.post(`/fiscal/receipts/${id}/cancel`, { reason })).receipt },
   voidInvoice(id: string, reason: string) { return this.post(`/invoices/${id}/void`, { reason }) },
+  /** A payment booked by mistake: undone with the reason, never deleted (fin.payment). */
+  undoPayment(id: string, reason: string) { return this.post(`/payments/${encodeURIComponent(id)}/undo`, { reason }) },
   async dashboard() { return this.get('/analytics/dashboard') },
   async activity(limit = 50): Promise<Json[]> { return (await this.get(`/activity?limit=${limit}`)).activity },
   async deliveries() { return (await this.get('/deliveries')).deliveries },
