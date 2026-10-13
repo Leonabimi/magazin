@@ -499,7 +499,10 @@ days from the dates the orders were placed.
 **Catalog** — the supplier's products at this shop's prices (its own price, if
 agreed, shown as **Your price**), add to cart. Stock shown is what the shop can order
 (on hand less reserved), and a deal starting or ending today follows the shop's own calendar day,
-as in the cart. A cart may hold everything that is available. The
+as in the cart. A cart may hold everything that is available. Tapping a product opens its
+details from the right: price, stock (in stock / low / out of stock), how it is
+sold, the shop's own history with it, and more from the same category, with a
+quantity stepper and **Add to cart**. The
 cart offers the next delivery days and shows how far the order is from the
 supplier's minimum. **Repeat every…** turns the cart into a **standing order**
 (`backend/src/routes/standing.ts`): the server checks every 5 minutes and

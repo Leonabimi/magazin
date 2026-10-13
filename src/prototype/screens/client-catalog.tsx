@@ -1,4 +1,4 @@
-// screens/client-catalog.tsx — overhauled catalog with modern category selector, better cards, product detail drawer
+// screens/client-catalog.tsx — shop catalog: category tabs, product cards, and the product detail drawer
 
 import * as React from 'react'
 import { Icon } from '../ui.tsx'
@@ -188,6 +188,7 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
   const stock = availableOf(product);
   const outOfStock = stock <= 0;
   const lowStock = !outOfStock && stock < 20;
+  const price = product.ownPrice ?? product.price;
 
   // suggested pairings — other products in same category
   const pairings = products.filter(p => p.cat === product.cat && p.sku !== product.sku).slice(0, 4);
@@ -200,91 +201,84 @@ function ProductDrawer({ product, onClose, addToCart, cart, products, orders, bi
 
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="pdrawer" onClick={e => e.stopPropagation()}>
-        <button className="pdrawer-close" onClick={onClose} aria-label={t("Close")}><Icon name="x" size={14} /></button>
-
-        <div className="pdrawer-hero" style={productArt(product)}>
-          <div className="pdrawer-hero-grain" />
-          <div className="pdrawer-hero-cat">{product.cat}</div>
-          {!product.image && <div className="pdrawer-hero-glyph"><CatIcon cat={product.cat} size={80} /></div>}
-          {timesOrdered > 0 && (
-            <div className="pdrawer-hero-badge">
-              <Icon name="check" size={11} />{t("Ordered {n}× before", { n: timesOrdered })}
-            </div>
-          )}
+      <div className="pdrawer" role="dialog" aria-modal="true" aria-label={product.name} onClick={e => e.stopPropagation()}>
+        <div className="pdrawer-top">
+          <span className="pdrawer-top-sku mono">{product.sku}</span>
+          <button className="pdrawer-close" onClick={onClose} aria-label={t("Close")}><Icon name="x" size={16} /></button>
         </div>
 
         <div className="pdrawer-body">
-          <div className="pdrawer-eyebrow mono">{product.sku} · {product.cat}</div>
+          <div className="pdrawer-hero" style={productArt(product)}>
+            <div className="pdrawer-hero-cat">{t(product.cat)}</div>
+            {!product.image && <div className="pdrawer-hero-glyph"><CatIcon cat={product.cat} size={64} /></div>}
+            {timesOrdered > 0 && (
+              <div className="pdrawer-hero-badge">
+                <Icon name="check" size={12} />{t("Ordered {n}× before", { n: timesOrdered })}
+              </div>
+            )}
+          </div>
+
           <h2 className="pdrawer-title">{product.name}</h2>
 
           <div className="pdrawer-pricing">
             <div>
-              <div className="pdrawer-price">{eur(product.ownPrice ?? product.price)}{product.ownPrice != null && <s className="cat-card-was">{eur(product.price)}</s>}</div>
+              <div className="pdrawer-price">{eur(price)}{product.ownPrice != null && <s>{eur(product.price)}</s>}</div>
               <div className="pdrawer-unit">{product.ownPrice != null ? t("Your price") : t("per unit")}{product.vat != null ? ` · ${t("incl. {n}% VAT", { n: product.vat })}` : ""}</div>
             </div>
-            <div className={`pdrawer-stock ${lowStock || outOfStock ? "low" : ""}`}>
+            <div className={`pdrawer-stock${outOfStock ? " out" : lowStock ? " low" : ""}`}>
               <span className="dot" />
-              <div>
-                <div className="lbl">{outOfStock ? t("Out of stock") : lowStock ? t("Low stock") : t("In stock")}</div>
-                <div className="val mono">{t("{n} available", { n: stock })}</div>
-              </div>
+              {outOfStock ? t("Out of stock") : `${lowStock ? t("Low stock") : t("In stock")} · ${t("{n} available", { n: stock })}`}
             </div>
           </div>
 
           {product.description && <p className="pdrawer-desc">{product.description}</p>}
 
-          <div className="pdrawer-specs">
-            <div><div className="lbl">{t("Sold as")}</div><div className="val">{[product.unit && t(product.unit), product.volume].filter(Boolean).join(" · ") || "—"}</div></div>
-            <div><div className="lbl">{t("Case")}</div><div className="val">{product.unitsPerCase > 1 ? tn(product.unitsPerCase, "1 unit", "{n} units") : "—"}</div></div>
-            <div><div className="lbl">{t("Min order")}</div><div className="val">{tn(product.minOrder || 1, "1 unit", "{n} units")}</div></div>
-            <div><div className="lbl">{t("Brand")}</div><div className="val">{product.brand || "—"}</div></div>
-          </div>
+          <dl className="pdrawer-specs">
+            <div><dt>{t("Sold as")}</dt><dd>{[product.unit && t(product.unit), product.volume].filter(Boolean).join(" · ") || "—"}</dd></div>
+            <div><dt>{t("Case")}</dt><dd>{product.unitsPerCase > 1 ? tn(product.unitsPerCase, "1 unit", "{n} units") : "—"}</dd></div>
+            <div><dt>{t("Min order")}</dt><dd>{tn(product.minOrder || 1, "1 unit", "{n} units")}</dd></div>
+            <div><dt>{t("Brand")}</dt><dd>{product.brand || "—"}</dd></div>
+          </dl>
 
           {orderHistory.length > 0 && (
-            <div className="pdrawer-history">
-              <div className="pdrawer-history-hd">
-                <Icon name="history" size={12} />
-                <span>{t("Your order history")}</span>
-              </div>
-              <div className="pdrawer-history-stats">
-                <div><div className="lbl">{t("Times ordered")}</div><div className="val mono">{orderHistory.length}</div></div>
-                <div><div className="lbl">{t("Units bought")}</div><div className="val mono">{timesOrdered}</div></div>
-                <div><div className="lbl">{t("Last ordered")}</div><div className="val">{lastOrdered || "—"}</div></div>
-              </div>
-            </div>
+            <section className="pdrawer-history">
+              <div className="pdrawer-sec-hd"><Icon name="history" size={14} />{t("Your order history")}</div>
+              <dl className="pdrawer-history-stats">
+                <div><dt>{t("Times ordered")}</dt><dd>{orderHistory.length}</dd></div>
+                <div><dt>{t("Units bought")}</dt><dd>{timesOrdered}</dd></div>
+                <div><dt>{t("Last ordered")}</dt><dd>{lastOrdered || "—"}</dd></div>
+              </dl>
+            </section>
           )}
 
           {pairings.length > 0 && (
-            <div className="pdrawer-pair">
-              <div className="pdrawer-pair-hd">{t("More in {category}", { category: product.cat })}</div>
+            <section className="pdrawer-pair">
+              <div className="pdrawer-sec-hd">{t("More in {category}", { category: t(product.cat) })}</div>
               <div className="pdrawer-pair-grid">
-                {pairings.map((pp, i) => {
-                  return (
-                    <div key={pp.sku} className="pdrawer-pair-card" onClick={() => onOpenProduct(pp)}>
-                      <div className="img" style={productArt(pp)}>{!pp.image && <span><CatIcon cat={pp.cat} size={18} /></span>}</div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div className="name">{pp.name}</div>
-                        <div className="mono" style={{ fontSize: 10, color: "var(--ink-3)" }}>{eur(pp.ownPrice ?? pp.price)}</div>
-                      </div>
-                      <button className="add" onClick={e => { e.stopPropagation(); addToCart(pp.sku, 1); }}><Icon name="plus" size={12} /></button>
+                {pairings.map(pp => (
+                  <div key={pp.sku} className="pdrawer-pair-card" onClick={() => onOpenProduct(pp)}>
+                    <div className="img" style={productArt(pp)}>{!pp.image && <span><CatIcon cat={pp.cat} size={18} /></span>}</div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="name">{pp.name}</div>
+                      <div className="price">{eur(pp.ownPrice ?? pp.price)}</div>
                     </div>
-                  );
-                })}
+                    <button className="add" onClick={e => { e.stopPropagation(); addToCart(pp.sku, 1); }} aria-label={t("Add to cart")}><Icon name="plus" size={14} /></button>
+                  </div>
+                ))}
               </div>
-            </div>
+            </section>
           )}
         </div>
 
         <div className="pdrawer-foot">
           <div className="pdrawer-stepper">
-            <button onClick={() => setQty(Math.max(1, qty - 1))}>−</button>
-            <span className="mono">{qty}</span>
-            <button onClick={() => setQty(qty + 1)}>+</button>
+            <button onClick={() => setQty(Math.max(1, qty - 1))} disabled={qty <= 1} aria-label="−">−</button>
+            <span>{qty}</span>
+            <button onClick={() => setQty(qty + 1)} aria-label="+">+</button>
           </div>
-          <div className="pdrawer-foot-total mono">{eur((product.ownPrice ?? product.price) * qty)}</div>
           <button className="btn-accent btn btn-lg" onClick={() => { addToCart(product.sku, qty); onClose(); }}>
-            <Icon name="cart" size={13} />{inCart ? t("Update cart") : t("Add to cart")}
+            <Icon name="cart" size={14} />{inCart ? t("Update cart") : t("Add to cart")}
+            <span className="pdrawer-foot-total">{eur(price * qty)}</span>
           </button>
         </div>
       </div>
