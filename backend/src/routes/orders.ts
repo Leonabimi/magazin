@@ -237,13 +237,17 @@ export default async function orderRoutes(app: FastifyInstance) {
     }
     if (merged.size === 0) throw badRequest('order must have at least one line with qty > 0')
 
-    // Idempotency: replay the stored response if this key was already used.
-    // Scoped to the workspace so keys can never collide across tenants.
-    const idemKey = req.headers['idempotency-key']
+    // Idempotency: replay the stored response if this key was already used, by
+    // this same login: a key sent by another shop (or staff member) in the
+    // workspace must never hand them someone else's order.
+    const rawKey = req.headers['idempotency-key']
+    const idemKey = typeof rawKey === 'string' && rawKey ? rawKey : null
+    if (idemKey && idemKey.length > 200) throw badRequest('Idempotency-Key is too long')
+    const idemScope = `order.place:${req.auth.memberId}`
     if (idemKey) {
       const prior = db.prepare(
         'SELECT response FROM idempotency_keys WHERE workspace_id = ? AND key = ? AND scope = ?',
-      ).get(req.auth.workspaceId, idemKey, 'order.place')
+      ).get(req.auth.workspaceId, idemKey, idemScope)
       if (prior) return JSON.parse(prior.response)
     }
 
@@ -272,7 +276,7 @@ export default async function orderRoutes(app: FastifyInstance) {
 
     if (idemKey) {
       db.prepare('INSERT OR IGNORE INTO idempotency_keys (key, workspace_id, scope, response) VALUES (?, ?, ?, ?)')
-        .run(idemKey, req.auth.workspaceId, 'order.place', JSON.stringify(result))
+        .run(idemKey, req.auth.workspaceId, idemScope, JSON.stringify(result))
     }
     return result
   })

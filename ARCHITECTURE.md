@@ -515,6 +515,10 @@ What protects the app itself, on each platform. The server's side is §2.2 and
 
 ---
 
+`npm run db:check` (`integrity.ts`) reads these back from a database and lists
+every row that breaks one; `backend/test/integrity.test.ts` runs every money and
+stock flow through the API and requires it to find nothing.
+
 ## 5. Recipes
 
 **Add an API endpoint.**
