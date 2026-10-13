@@ -768,3 +768,22 @@ a.btn, a.btn:hover { text-decoration: none; }
 }
 /* "Set by Finance" after a read-only field's label (screens/businesses.tsx) */
 .form-hint { font-weight: 400; color: var(--ink-3); }
+/* Add / edit business form (screens/businesses.tsx → BusinessForm).
+   minmax(0, 1fr) lets inputs shrink, so the right column never runs past
+   the sheet; on phones the pairs stack. */
+.biz-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.biz-form-row > .form-field, .biz-form-row .form-field > input, .biz-form-row .form-field > select { min-width: 0; width: 100%; }
+.biz-tier { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.biz-tier button { min-width: 0; padding-left: 4px; padding-right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .biz-form-row { grid-template-columns: minmax(0, 1fr); }
+  .biz-tier button { min-height: 40px; }
+}
+/* A range slider inside a form field is a track, not a text box. */
+.form-field input.range {
+  height: 4px !important; padding: 0 !important; margin: 17px 0 !important;
+  border: 0 !important; border-radius: 2px !important; box-shadow: none !important;
+  background: var(--surface-3) !important;
+}
+.form-field input.range:focus-visible { box-shadow: 0 0 0 4px var(--accent-ring) !important; }
+@media (pointer: coarse) { .form-field input.range::-webkit-slider-thumb { width: 24px; height: 24px; } }
