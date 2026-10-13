@@ -1,8 +1,9 @@
 // screens/shop-credit.tsx — a shop's credit: money we owe it (backend/src/shop-credit.ts),
 // from goods it returned after paying, a paid invoice cancelled, or cash above
 // what was due. ShopCreditDialog (Owner → Businesses, Finance → Receivables):
-// what it has, its history and, with fin.payment, "Use on an invoice" and
-// "Refund". ShopsInCredit (Finance → Receivables): the shops we owe.
+// what it has, its history and, with fin.payment, "Use on an invoice",
+// "Refund", and "Correct" on cash a driver entered by mistake (more than they
+// took). ShopsInCredit (Finance → Receivables): the shops we owe.
 // ShopCreditPanel (the shop's Account): its own credit and history.
 
 import * as React from 'react'
@@ -27,11 +28,13 @@ function movementText(m: ShopCreditMovement) {
     : m.kind === 'cancel' ? [t('Paid invoice cancelled'), m.invoice_code]
     : m.kind === 'overpaid' ? [t('Cash above what was due'), m.order_code]
     : m.kind === 'applied' ? [t('Used on an invoice'), m.invoice_code]
+    : m.kind === 'correction' ? [t('Cash entered by mistake, taken back'), m.order_code]
     : [t('Paid back'), methodName(m.method), m.reference]
   return parts.filter(Boolean).join(' · ')
 }
 
-export function CreditHistory({ movements }: { movements: ShopCreditMovement[] }) {
+/** onCorrect (Finance): a "Correct" button on door cash that a correction can still take back. */
+export function CreditHistory({ movements, onCorrect }: { movements: ShopCreditMovement[]; onCorrect?: (m: ShopCreditMovement) => void }) {
   if (!movements.length) return <div className="fmeta">{t("No shop credit yet.")}</div>
   return (
     <div className="sp-list">
@@ -39,6 +42,9 @@ export function CreditHistory({ movements }: { movements: ShopCreditMovement[] }
         <div key={m.id} className="sp-row">
           <div className="sp-main"><b>{movementText(m)}</b><small>{fmtDate(m.on)}{m.by_name ? ` · ${m.by_name}` : ''}{m.note ? ` · ${m.note}` : ''}</small></div>
           <b className={`tnum sc-amt${m.amount > 0 ? ' is-in' : ''}`}>{m.amount > 0 ? `+${eur(m.amount)}` : `−${eur(-m.amount)}`}</b>
+          {onCorrect && m.kind === 'overpaid' && (m.correctable ?? 0) > 0.004 && (
+            <button type="button" className="btn btn-sm" onClick={() => onCorrect(m)}>{t("Correct")}</button>
+          )}
         </div>
       ))}
     </div>
@@ -50,10 +56,11 @@ export function ShopCreditDialog({ biz, onClose, onChanged }: { biz: { id: strin
   const [data, setData] = React.useState<ShopCredit | null>(null)
   const [err, setErr] = React.useState('')
   const [mode, setMode] = React.useState<'' | 'use' | 'refund'>('')
+  const [correcting, setCorrecting] = React.useState<ShopCreditMovement | null>(null)
   const load = React.useCallback(() => api.shopCredit(biz.id).then((d) => { setData(d); setErr('') }).catch((ex) => setErr(t(ex?.message || 'Could not load'))), [biz.id])
   React.useEffect(() => { load() }, [load])
   const can = canMoveCredit()
-  const done = async () => { setMode(''); await load(); onChanged?.(); mzApp.current?.reload?.() }
+  const done = async () => { setMode(''); setCorrecting(null); await load(); onChanged?.(); mzApp.current?.reload?.() }
 
   return (
     <Modal onClose={onClose} title={t("Shop credit · {name}", { name: biz.name })} sub={t("Money you owe this shop: goods it returned after paying, a paid invoice cancelled, or cash above what was due.")}>
@@ -70,7 +77,8 @@ export function ShopCreditDialog({ biz, onClose, onChanged }: { biz: { id: strin
           )}
           {mode === 'use' && data && <UseCredit biz={biz} available={data.available} onDone={done} />}
           {mode === 'refund' && data && <RefundCredit biz={biz} available={data.available} onDone={done} />}
-          <div className="od-section"><h3>{t("History")}</h3><CreditHistory movements={data.movements} /></div>
+          {correcting && <CorrectCredit key={correcting.id} biz={biz} movement={correcting} available={data.available} onDone={done} onCancel={() => setCorrecting(null)} />}
+          <div className="od-section"><h3>{t("History")}</h3><CreditHistory movements={data.movements} onCorrect={can && data.available > 0.004 ? (m) => { setMode(''); setCorrecting(m) } : undefined} /></div>
         </div>
       )}
     </Modal>
@@ -163,6 +171,43 @@ function RefundCredit({ biz, available, onDone }: { biz: { id: string; name: str
       <div className="modal-foot">
         <span className="sc-hint">{t("Up to {amount}", { amount: eur(available) })}</span>
         <button className="btn-accent btn" disabled={!ok || busy} onClick={submit}><Icon name="check" size={13} />{t("Pay back")}</button>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The driver typed more cash than they took: take back up to what is left of
+ * that door cash (and what the shop still has), with the reason. The driver's
+ * cash for that day drops with it.
+ */
+function CorrectCredit({ biz, movement, available, onDone, onCancel }: { biz: { id: string; name: string }; movement: ShopCreditMovement; available: number; onDone: () => Promise<void>; onCancel: () => void }) {
+  const max = Math.min(movement.correctable ?? 0, available)
+  const [amount, setAmount] = React.useState(max.toFixed(2))
+  const [note, setNote] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const amt = Number(amount)
+  const ok = amt > 0 && amt <= max + 0.001 && note.trim().length >= 3
+  const submit = async () => {
+    setBusy(true)
+    try {
+      await api.correctCredit(biz.id, { creditId: movement.id, amount: amt, note: note.trim() })
+      toast(t("{amount} taken back from {name}'s credit", { amount: eur(amt), name: biz.name }), { kind: 'ok' })
+      await onDone()
+    } catch (ex) { toast(t(ex?.message || 'Could not save'), { kind: 'danger' }) }
+    setBusy(false)
+  }
+  return (
+    <div className="sc-form" role="group" aria-label={t("Correct cash entered by mistake")}>
+      <div className="fmeta">{t("Cash on {order} was entered as more than the driver took. What you take back leaves the shop's credit and the driver's cash for that day.", { order: movement.order_code ?? '—' })}</div>
+      <div className="od-grid-2">
+        <FormField label={t("Amount (€)")}><DecimalInput value={amount} onChange={setAmount} aria-label={t("Amount to take back")} /></FormField>
+        <FormField label={t("Reason")}><input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("e.g. typed 100,00 as 1000")} aria-label={t("Reason")} /></FormField>
+      </div>
+      <div className="modal-foot">
+        <span className="sc-hint">{t("Up to {amount}", { amount: eur(max) })}</span>
+        <button type="button" className="btn" onClick={onCancel}>{t("Cancel")}</button>
+        <button className="btn-accent btn" disabled={!ok || busy} onClick={submit}><Icon name="check" size={13} />{t("Take back")}</button>
       </div>
     </div>
   )

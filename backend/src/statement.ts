@@ -15,7 +15,7 @@ import { money } from './util.ts'
 
 export interface StatementLine {
   date: string
-  kind: 'invoice' | 'credit_note' | 'payment' | 'credit_applied' | 'refund'
+  kind: 'invoice' | 'credit_note' | 'payment' | 'credit_applied' | 'refund' | 'correction'
   code: string
   /** The invoice a credit note, payment or use of credit belongs to (cash taken
    *  at the door above what was due: its order); a refund's reference. */
@@ -62,7 +62,13 @@ function movements(workspaceId: string, businessId: string): Move[] {
     SELECT on_date AS date, -amount AS amount, method, reference FROM shop_credits
     WHERE workspace_id = ? AND business_id = ? AND kind = 'refund' ORDER BY created_at
   `).all(workspaceId, businessId) as { date: string; amount: number; method: string | null; reference: string | null }[]
-  // On one day: invoices first, then credit notes, payments, credit used, refunds.
+  // Door cash entered by mistake, taken back (shop-credit.ts → correctOverpaid): it undoes part of a payment.
+  const corrections = db.prepare(`
+    SELECT sc.on_date AS date, -sc.amount AS amount, o.code AS ref FROM shop_credits sc
+    LEFT JOIN payments p ON p.id = sc.payment_id LEFT JOIN orders o ON o.id = p.order_id
+    WHERE sc.workspace_id = ? AND sc.business_id = ? AND sc.kind = 'correction' ORDER BY sc.created_at
+  `).all(workspaceId, businessId) as { date: string; amount: number; ref: string | null }[]
+  // On one day: invoices first, then credit notes, payments, credit used, refunds, corrections.
   const moves: Move[] = [
     ...inv.map((r) => ({ date: r.date, kind: 'invoice' as const, code: r.code, ref: null, method: null, debit: money(r.total), credit: 0, seq: 0 })),
     ...cn.map((r) => ({ date: r.date, kind: 'credit_note' as const, code: r.code, ref: r.ref, method: null, debit: 0, credit: money(r.total), seq: 1 })),
@@ -70,6 +76,7 @@ function movements(workspaceId: string, businessId: string): Move[] {
       ? { date: r.date, kind: 'credit_applied' as const, code: '', ref: r.ref, method: r.method, debit: 0, credit: 0, amount: money(r.amount), seq: 3 }
       : { date: r.date, kind: 'payment' as const, code: '', ref: r.ref, method: r.method, debit: 0, credit: money(r.amount), seq: 2 }),
     ...refunds.map((r) => ({ date: r.date, kind: 'refund' as const, code: '', ref: r.reference, method: r.method, debit: money(r.amount), credit: 0, seq: 4 })),
+    ...corrections.map((r) => ({ date: r.date, kind: 'correction' as const, code: '', ref: r.ref, method: null, debit: money(r.amount), credit: 0, seq: 5 })),
   ]
   return moves.sort((a, b) => a.date.localeCompare(b.date) || a.seq - b.seq || a.code.localeCompare(b.code))
 }

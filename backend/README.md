@@ -68,7 +68,7 @@ src/
   cash.ts          drivers' door cash per day: Hand over, Finance's count, the difference
   statement.ts     a shop's account statement (kartela): opening, lines with running balance, closing, unpaid by age
   payments.ts      applyPayment(): invoice amount_paid + shop balance
-  shop-credit.ts   money owed to a shop (shop_credits): from returns, cancelled paid invoices, cash above what was due; used on an invoice or paid back
+  shop-credit.ts   money owed to a shop (shop_credits): from returns, cancelled paid invoices, cash above what was due; used on an invoice, paid back, or corrected when door cash was entered by mistake
   empties.ts       returnable crates and kegs: the movements ledger and each shop's balance
   returns.ts       goods given back at delivery: the credit note, the warehouse check, restocking
   fiscal-docs.ts   tax invoices and credit notes: sequential numbers, frozen parties, the sealed register
@@ -152,9 +152,10 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /cash/mine?day=` · `POST /cash/mine/handover` | `log.view` | the signed-in driver's door cash that day; Hand over records it (`NOTHING_TO_HAND_OVER`, `ALREADY_CONFIRMED`) |
 | `GET /cash/drivers?day=` \| `?month=` | `fin.view` | every driver-day: total, declared, expected, counted, difference, late |
 | `POST /cash/drivers/confirm` | `fin.payment` | `{ driverId, day, counted, note? }`; a shortfall is only recorded (`ALREADY_CONFIRMED`, `NOTHING_TO_COUNT`) |
-| `GET /businesses/:id/statement?from=&to=` | `fin.view` or the shop's own | the kartela; default this year to today; shop credit used is a `credit_applied` line that moves no balance, credit paid back a `refund` debit |
+| `GET /businesses/:id/statement?from=&to=` | `fin.view` or the shop's own | the kartela; default this year to today; shop credit used is a `credit_applied` line that moves no balance, credit paid back a `refund` debit, door cash corrected a `correction` debit |
 | `GET /businesses/:id/credit` | `fin.view` or the shop's own | `{ available, movements }` (a shop's login gets no notes or names) |
 | `POST /businesses/:id/credit/refund` | `fin.payment` | `{ amount, method: 'cash' \| 'transfer', reference?, note? }`; more than it has → `NOT_ENOUGH_CREDIT` |
+| `POST /businesses/:id/credit/correct` | `fin.payment` | `{ creditId, amount, note }`: door cash entered by mistake, taken back from an `overpaid` row; the driver's day drops with it; `NOT_DOOR_CASH`, `CORRECTION_TOO_LARGE` (`details.left`), `NOT_ENOUGH_CREDIT`; a reason is required |
 | `GET /fiscal/sales-book?month=YYYY-MM` (or `from`/`to`) | `fin.vat` | the sales book: one row per invoice and credit note (negative), VAT per rate, totals |
 | `GET /purchases?month=` · `POST /purchases` · `DELETE /purchases/:id` | `fin.vat` | supplier invoices: `supplier`, `number`, `date`, `rates: { "18": { net, vat? } }` (VAT worked out when left out; must match within rounding) |
 | `GET /fiscal/vat?month=` | `fin.vat` | VAT on sales, on purchases, and to pay |

@@ -513,17 +513,17 @@ CREATE TABLE IF NOT EXISTS shop_credits (
   workspace_id   TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   business_id    TEXT NOT NULL REFERENCES businesses(id),
   amount         REAL NOT NULL,
-  kind           TEXT NOT NULL CHECK (kind IN ('return','cancel','overpaid','applied','refund')),
+  kind           TEXT NOT NULL CHECK (kind IN ('return','cancel','overpaid','applied','refund','correction')),
   invoice_id     TEXT REFERENCES invoices(id),
   credit_note_id TEXT REFERENCES credit_notes(id),
-  payment_id     TEXT REFERENCES payments(id),
+  payment_id     TEXT REFERENCES payments(id),   -- overpaid: the door-cash payment; correction: the same one, taken back
   method         TEXT CHECK (method IN ('cash','transfer')),   -- how a refund was paid
   reference      TEXT,
   note           TEXT,
   on_date        TEXT NOT NULL,             -- the workspace's own day, like payments.received_on
   created_by     TEXT REFERENCES users(id),
   created_at     TEXT NOT NULL DEFAULT (datetime('now')),
-  CHECK ((kind IN ('return','cancel','overpaid') AND amount > 0) OR (kind IN ('applied','refund') AND amount < 0))
+  CHECK ((kind IN ('return','cancel','overpaid') AND amount > 0) OR (kind IN ('applied','refund','correction') AND amount < 0))
 );
 CREATE INDEX IF NOT EXISTS idx_shop_credits_biz ON shop_credits (workspace_id, business_id);
 CREATE TRIGGER IF NOT EXISTS shop_credits_no_update BEFORE UPDATE ON shop_credits

@@ -1,13 +1,14 @@
 // routes/shop-credit.ts — a shop's credit: money the distributor owes it (shop-credit.ts).
 //   GET  /businesses/:id/credit          { available, movements } (fin.view, or the shop's own login)
 //   POST /businesses/:id/credit/refund   { amount, method: 'cash' | 'transfer', reference?, note? } (fin.payment)
+//   POST /businesses/:id/credit/correct  { creditId, amount, note } door cash entered by mistake, taken back (fin.payment)
 // Credit is used on an invoice through POST /invoices/:id/payments with method 'credit'.
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { IdParams, JsonBody } from '../types.ts'
 import { db, tx } from '../db.ts'
 import { badRequest, money, notFound, oneOf } from '../util.ts'
 import { authenticate, requirePerm } from '../auth.ts'
-import { creditOf, refundCredit } from '../shop-credit.ts'
+import { correctOverpaid, creditOf, refundCredit } from '../shop-credit.ts'
 
 /** A shop's login reads its own credit; staff need fin.view. */
 async function creditGuard(req: FastifyRequest) {
@@ -40,6 +41,16 @@ export default async function shopCreditRoutes(app: FastifyInstance) {
     const reference = String(body.reference ?? '').trim().slice(0, 100) || null
     const note = String(body.note ?? '').trim().slice(0, 200) || null
     tx(() => refundCredit(req.auth, b.id, amount, method, reference, note))
+    return creditOf(req.auth.workspaceId, b.id, false)
+  })
+
+  app.post<{ Params: IdParams; Body: JsonBody }>('/businesses/:id/credit/correct', { preHandler: requirePerm('fin.payment') }, async (req) => {
+    const b = shopOf(req)
+    const body: JsonBody = req.body ?? {}
+    const amount = money(body.amount)
+    if (!(amount > 0) || !Number.isFinite(amount)) throw badRequest('amount must be greater than 0')
+    const note = String(body.note ?? '').trim().slice(0, 200)
+    tx(() => correctOverpaid(req.auth, b.id, String(body.creditId ?? ''), amount, note))
     return creditOf(req.auth.workspaceId, b.id, false)
   })
 }

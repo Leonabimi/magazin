@@ -33,22 +33,25 @@ export interface CashDay {
 }
 
 const DOOR = "p.workspace_id = ? AND p.method = 'cash' AND p.order_id IS NOT NULL"
+// What the driver really took: the payment less any correction of cash typed by
+// mistake (shop-credit.ts → correctOverpaid; those rows are negative).
+const NET = "(p.amount + (SELECT TOTAL(c.amount) FROM shop_credits c WHERE c.payment_id = p.id AND c.kind = 'correction'))"
 
 /** One driver's door cash on one day. */
 export function cashPayments(workspaceId: string, driverId: string, day: string): CashPayment[] {
   return db.prepare(`
-    SELECT p.id, o.code AS order_code, b.name AS business_name, p.amount, p.created_at AS at
+    SELECT p.id, o.code AS order_code, b.name AS business_name, ROUND(${NET}, 2) AS amount, p.created_at AS at
     FROM payments p JOIN businesses b ON b.id = p.business_id LEFT JOIN orders o ON o.id = p.order_id
-    WHERE ${DOOR} AND p.recorded_by = ? AND p.received_on = ? ORDER BY p.created_at
+    WHERE ${DOOR} AND p.recorded_by = ? AND p.received_on = ? AND ${NET} > 0.004 ORDER BY p.created_at
   `).all(workspaceId, driverId, day) as CashPayment[]
 }
 
 /** Every driver-day with door cash or a handover, newest first; one day or a period. */
 export function cashDays(workspaceId: string, from: string, to: string, driverId?: string): CashDay[] {
   const totals = db.prepare(`
-    SELECT p.recorded_by AS driver, p.received_on AS day, SUM(p.amount) AS total
+    SELECT p.recorded_by AS driver, p.received_on AS day, SUM(${NET}) AS total
     FROM payments p WHERE ${DOOR} AND p.received_on BETWEEN ? AND ? ${driverId ? 'AND p.recorded_by = ?' : ''}
-    GROUP BY p.recorded_by, p.received_on
+    GROUP BY p.recorded_by, p.received_on HAVING SUM(${NET}) > 0.004
   `).all(...[workspaceId, from, to, ...(driverId ? [driverId] : [])]) as Row[]
   const handovers = db.prepare(`
     SELECT h.*, uc.name AS confirmed_name FROM cash_handovers h LEFT JOIN users uc ON uc.id = h.confirmed_by

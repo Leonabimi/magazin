@@ -2,7 +2,7 @@
 // shop-credit.test.tsx — money we owe a shop, as people use it: the payment
 // dialog offering the shop's credit (never choosing it, booking once), the credit dialog (use it on an invoice,
 // pay it back), the shop's own Account panel, Finance's list of shops in
-// credit, and a statement that ends in credit.
+// credit, a statement that ends in credit, and correcting door cash entered by mistake.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import api from '../../api.ts'
@@ -161,5 +161,55 @@ describe('where shop credit shows', () => {
     expect(await screen.findByText('In credit: €20.00')).toBeTruthy()
     expect(screen.getByText('Market Liria is in credit: it is used on the next invoice or paid back.')).toBeTruthy()
     expect(screen.getAllByText('€20.00 in credit').length).toBeGreaterThan(0)
+  })
+})
+
+describe('Correcting door cash entered by mistake', () => {
+  const typo = (available: number, correctable: number): ShopCredit => ({
+    available,
+    movements: [
+      { id: 'o1', kind: 'overpaid', amount: 900, on: '2026-10-12', at: '2026-10-12 10:00:00', invoice_code: null, credit_note_code: null, order_code: 'ORD-30170', method: null, reference: null, by_name: 'Valon', correctable },
+      { id: 'r1', kind: 'return', amount: 30, on: '2026-10-10', at: '2026-10-10 09:00:00', invoice_code: 'INV-2026-00041', credit_note_code: 'CN-2026-00003', order_code: 'ORD-30157', method: null, reference: null, by_name: 'Valon' },
+    ],
+  })
+
+  test('Finance corrects it: up to what is left, only with a reason, then the history shows it', async () => {
+    signedIn({ type: 'employee', permissions: ['fin.view', 'fin.payment'] })
+    const after: ShopCredit = { available: 31, movements: [
+      { id: 'c1', kind: 'correction', amount: -899, on: '2026-10-12', at: '2026-10-12 18:00:00', invoice_code: null, credit_note_code: null, order_code: 'ORD-30170', method: null, reference: null, note: 'typed 1000', by_name: 'Blerta' },
+      ...typo(31, 1).movements] }
+    vi.spyOn(api, 'shopCredit').mockResolvedValueOnce(typo(930, 900)).mockResolvedValue(after)
+    const fix = vi.spyOn(api, 'correctCredit').mockResolvedValue(after)
+    render(<ShopCreditDialog biz={{ id: 'b1', name: 'Market Ylli' }} onClose={() => {}} />)
+    expect(await screen.findByText('Cash above what was due · ORD-30170')).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Correct' })).toHaveLength(1)   // only on door cash
+    fireEvent.click(screen.getByRole('button', { name: 'Correct' }))
+    expect(screen.getByDisplayValue('900.00')).toBeTruthy()
+    expect(screen.getByText('Up to €900.00')).toBeTruthy()
+    const take = screen.getByRole('button', { name: 'Take back' }) as HTMLButtonElement
+    expect(take.disabled).toBe(true)                                    // no reason yet
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'typed 1000' } })
+    const amount = screen.getByLabelText('Amount to take back')
+    fireEvent.change(amount, { target: { value: '900,01' } })
+    expect(take.disabled).toBe(true)                                    // more than is left
+    fireEvent.change(amount, { target: { value: '899' } })
+    fireEvent.click(take)
+    await waitFor(() => expect(fix).toHaveBeenCalledWith('b1', { creditId: 'o1', amount: 899, note: 'typed 1000' }))
+    expect(await screen.findByText('Cash entered by mistake, taken back · ORD-30170')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Take back' })).toBeNull()
+  })
+
+  test('no Correct for a manager who only looks, nor once nothing is left of it', async () => {
+    signedIn({ type: 'employee', permissions: ['fin.view'] })
+    vi.spyOn(api, 'shopCredit').mockResolvedValue(typo(930, 900))
+    render(<ShopCreditDialog biz={{ id: 'b1', name: 'Market Ylli' }} onClose={() => {}} />)
+    expect(await screen.findByText('Cash above what was due · ORD-30170')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Correct' })).toBeNull()
+    cleanup()
+    signedIn({ type: 'owner' })
+    vi.spyOn(api, 'shopCredit').mockResolvedValue(typo(30, 0))
+    render(<ShopCreditDialog biz={{ id: 'b1', name: 'Market Ylli' }} onClose={() => {}} />)
+    expect(await screen.findByText('Cash above what was due · ORD-30170')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Correct' })).toBeNull()
   })
 })

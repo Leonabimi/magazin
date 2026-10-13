@@ -133,7 +133,7 @@ in place.
 | `order_lines` | what was ordered | `unit_price` and `vat_rate` frozen at order time |
 | `order_events` | an order's timeline | append-only; `kind` placed/approved/invoiced/picked/delivered/cancelled/edited/returned/paid/invoice_cancelled/… |
 | `invoices` / `payments` | receivables | one invoice per order, created at the Finance step (`fiscal-docs.ts`: `INV-<year>-NNNNN`, parties frozen in `seller_json`/`buyer_json`, `supply_date`, `hash`); payments update `amount_paid` and the shop's `balance` (`payments.ts`); cash a driver takes at the door also records `payments.order_id` and the day it was taken; returns credited at delivery add to `amount_credited`, and what is due is `total − amount_paid − amount_credited` (never below 0); a payment with method `credit` is paid from shop credit (not money received); cash taken above what was due is a cash payment without an invoice |
-| `shop_credits` | money the distributor owes a shop (`shop-credit.ts`) | one row per movement, never changed (triggers): + `return` / `cancel` / `overpaid`, − `applied` (with its `credit` payment) / `refund` (cash or transfer); available credit = the sum, never below 0 |
+| `shop_credits` | money the distributor owes a shop (`shop-credit.ts`) | one row per movement, never changed (triggers): + `return` / `cancel` / `overpaid`, − `applied` (with its `credit` payment) / `refund` (cash or transfer) / `correction` (door cash entered by mistake, with the `overpaid` row's payment); available credit = the sum, never below 0 |
 | `credit_notes` | corrections to an issued invoice | `CN-<year>-NNNNN`, reason, frozen parties; `kind` `cancel` (the whole invoice, its lines copied) or `return` (only the goods given back at delivery) |
 | `order_returns` | goods given back at delivery (`returns.ts`) | per line: qty, reason damaged/refused/wrong/expired, the credit note; `received_qty`/`received_at` once the warehouse checked the truck |
 | `fiscal_receipts` | consumer receipts (`fiscal-receipts.ts`) | `FR-<running no>`, daily number, payload as issued, mode test/atk, status pending/fiscalized, NUIKF, QR; cancellation receipts reference the original |
@@ -283,6 +283,16 @@ Every transition writes an `order_events` row and an `activity_log` row.
   invoice and `businesses.balance` move), plus an `applied` row (−) with the
   payment. It is paid back by `POST /businesses/:id/credit/refund` (`refund`, −).
   More than the shop has → `422 NOT_ENOUGH_CREDIT`.
+- Door cash entered by mistake (the driver typed more than they took) is taken
+  back by `POST /businesses/:id/credit/correct` (`fin.payment`, `correctOverpaid`):
+  a `correction` row (−) with a required reason and the `overpaid` row's
+  payment. Only from an `overpaid` row (`422 NOT_DOOR_CASH`), at most what is
+  left of it (`422 CORRECTION_TOO_LARGE`) and what the shop has. The payment is
+  never changed: `cash.ts` nets corrections out of the driver's day, and a day
+  already counted keeps its count with `expected` and `difference` moved by the
+  correction. The statement shows it as a `correction` debit. A ledger created
+  before this kind existed is rebuilt by `db.ts` with every row (a CHECK can't be
+  altered in SQLite).
 - `GET /businesses/:id/credit` (`fin.view`, or the shop's own login, without
   Finance's notes) lists it; `GET /businesses` rows carry `credit`.
 - `businesses.balance` stays what the shop owes (≥ 0). A `credit` payment is
