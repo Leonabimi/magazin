@@ -756,3 +756,29 @@ a.btn, a.btn:hover { text-decoration: none; }
 }
 .form-field input.range:focus-visible { box-shadow: 0 0 0 4px var(--accent-ring) !important; }
 @media (pointer: coarse) { .form-field input.range::-webkit-slider-thumb { width: 24px; height: 24px; } }
+
+/* Touch screens, continued: fields and filters the block above misses.
+   Form fields were 38px, filter bars 36px, and a search box's text input
+   only ~22px of its box, so a tap just above or below the text missed it. */
+@media (pointer: coarse) {
+  .form-field > input:not(.range):not([type=checkbox]):not([type=radio]), .form-field > select { height: 44px !important; }
+  .fsearch, .fselect, .cat-search, .search { min-height: 40px; height: auto !important; }
+  .search { padding-top: 0; padding-bottom: 0; }
+  .fsearch input, .cat-search input, .search input { align-self: stretch; min-height: 38px; }
+  .fselect select { height: 38px; }
+  .cat-chip, .cat-sort select { min-height: 40px; }
+  .port-foot-btn { height: 44px !important; }
+}
+
+/* Phones */
+@media (max-width: 640px) {
+  /* The cart count was a grey dot sitting on the cart icon; make it a
+     visible accent badge on the button's corner. */
+  .mbar-cart .port-badge {
+    top: -5px; right: -5px;
+    background: var(--accent) !important; color: #fff !important;
+    box-shadow: 0 0 0 2px var(--surface) !important;
+  }
+  /* Empty states: 32px italic titles took three lines on a phone. */
+  .empty-hero h3 { font-size: 22px !important; font-style: normal; line-height: 1.25; text-wrap: balance; }
+}
