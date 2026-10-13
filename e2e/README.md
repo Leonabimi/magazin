@@ -8,6 +8,7 @@ tests that need no server live next to the code (`npm test`); see
 |---|---|
 | `seed-data.spec.js` (`npm run seed:data`) | builds 3 demo workspaces through the UI (below) |
 | `tour-screenshots.spec.js` | screenshots every screen for [`../docs/APP-GUIDE.md`](../docs/APP-GUIDE.md) |
+| `shot.mjs` | one screenshot of one screen as one demo role and size, with JS errors and failed API calls (`node shot.mjs driver "My cash" phone`) |
 | `responsive-audit.mjs` | every screen × 6 roles × 5 sizes: sideways scroll, JS errors, failed API calls, small touch targets (`BROWSER=webkit` for Safari's engine) |
 | `desktop-smoke.mjs` | the Electron desktop app end to end |
 | `android-smoke.mjs` | the Android app on an emulator (CI) |

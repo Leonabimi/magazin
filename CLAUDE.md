@@ -7,6 +7,29 @@ Manager, Finance, Warehouse, Driver) each own one step of the order pipeline:
 their own portal. It is one React app (web, PWA, Android/iOS through
 Capacitor, desktop through Electron) on one Fastify + SQLite server.
 
+## Save tokens: skills and lookups
+
+Don't read big files whole (`src/i18n-sq.ts` is ~100 KB, `app.tsx` ~57 KB,
+`api.ts` ~40 KB). `node scripts/mz.mjs` finds endpoints, client methods,
+tables, permissions, error codes and Albanian texts and prints `file:line`;
+Read only that range. Project skills in `.claude/skills/`:
+
+| Skill | Use it for |
+|---|---|
+| `magazin-navigate` | finding code; which files never to read whole |
+| `magazin-domain` | roles, pipeline, stock, money, invoices in one page |
+| `magazin-endpoint` | a new or changed API endpoint, end to end |
+| `magazin-screen` | a screen, dialog or visible text (Albanian without opening `i18n-sq.ts`) |
+| `magazin-schema` | a new column or table |
+| `magazin-fiscal` | invoices, credit notes, the sealed register, ATK receipts, VAT books |
+| `magazin-run` | start the app with demo data; screenshot any screen as any role (`e2e/shot.mjs`) |
+| `magazin-verify` | narrow tests first, then the CI gate; reading failures |
+| `magazin-review` | reviewing a diff against the bugs this repo has actually had |
+| `magazin-ship` | commit message, PR body (Why / What / Verification), stacked PRs, CI and reviews |
+
+Cloud sessions run `.claude/hooks/session-start.sh` first: it installs Node 24
+(if needed) and both `node_modules`, so tests run without setup.
+
 ## Read first
 
 | You want to… | Read |
@@ -37,7 +60,8 @@ e2e/                 browser checks against a running app (Playwright)
 desktop/             Electron wrapper     android/, ios/  Capacitor projects
 deploy/, Dockerfile  production: one container + Caddy
 docs/                guides; docs/screenshots/ for APP-GUIDE
-scripts/             i18n-check.mjs and build helpers
+scripts/             mz.mjs (lookups), i18n-check.mjs, docs-check.mjs, build helpers
+.claude/skills/      project skills for agents (see above)
 ```
 
 ## Commands

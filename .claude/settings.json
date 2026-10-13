@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node scripts/mz.mjs *)",
+      "Bash(node scripts/i18n-check.mjs*)",
+      "Bash(node scripts/docs-check.mjs*)",
+      "Bash(npx vitest run *)",
+      "Bash(npx eslint *)",
+      "Bash(npm run lint*)",
+      "Bash(npm run typecheck*)",
+      "Bash(npm test*)",
+      "Bash(npm run test:coverage*)",
+      "Bash(node shot.mjs *)",
+      "Bash(npm run db:tables*)",
+      "Bash(npm run db:query *)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh"
+          }
+        ]
+      }
+    ]
+  }
+}
