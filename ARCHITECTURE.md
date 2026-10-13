@@ -140,8 +140,8 @@ in place.
 | `orders` | the pipeline row | `stage`, `channel`, totals, per-stage actor + time, `delivery_date`, `standing_order_id` |
 | `order_lines` | what was ordered | `unit_price` and `vat_rate` frozen at order time |
 | `order_events` | an order's timeline | append-only; `kind` placed/approved/invoiced/picked/delivered/cancelled/edited/returned/paid/invoice_cancelled/… |
-| `invoices` / `payments` | receivables | one invoice per order, created at the Finance step (`fiscal-docs.ts`: `INV-<year>-NNNNN`, parties frozen in `seller_json`/`buyer_json`, `supply_date`, `hash`); payments update `amount_paid` and the shop's `balance` (`payments.ts`); cash a driver takes at the door also records `payments.order_id` and the day it was taken; returns credited at delivery add to `amount_credited`, and what is due is `total − amount_paid − amount_credited` (never below 0); a payment with method `credit` is paid from shop credit (not money received); cash taken above what was due is a cash payment without an invoice |
-| `shop_credits` | money the distributor owes a shop (`shop-credit.ts`) | one row per movement, never changed (triggers): + `return` / `cancel` / `overpaid`, − `applied` (with its `credit` payment) / `refund` (cash or transfer) / `correction` (door cash entered by mistake, with the `overpaid` row's payment); available credit = the sum, never below 0 |
+| `invoices` / `payments` | receivables | one invoice per order, created at the Finance step (`fiscal-docs.ts`: `INV-<year>-NNNNN`, parties frozen in `seller_json`/`buyer_json`, `supply_date`, `hash`); payments update `amount_paid` and the shop's `balance` (`payments.ts`); cash a driver takes at the door also records `payments.order_id` and the day it was taken; returns credited at delivery add to `amount_credited`, and what is due is `total − amount_paid − amount_credited` (never below 0); a payment booked by mistake is undone, never deleted (`undone_at`/`undone_on`/`undone_by`/`undo_reason`, see §2.8c); a payment with method `credit` is paid from shop credit (not money received); cash taken above what was due is a cash payment without an invoice |
+| `shop_credits` | money the distributor owes a shop (`shop-credit.ts`) | one row per movement, never changed (triggers): + `return` / `cancel` / `overpaid`, − `applied` (with its `credit` payment) / `refund` (cash or transfer) / `correction` (door cash entered by mistake, with the `overpaid` row's payment), + `unapplied` (that `credit` payment undone); available credit = the sum, never below 0 |
 | `credit_notes` | corrections to an issued invoice | `CN-<year>-NNNNN`, reason, frozen parties; `kind` `cancel` (the whole invoice, its lines copied) or `return` (only the goods given back at delivery) |
 | `order_returns` | goods given back at delivery (`returns.ts`) | per line: qty, reason damaged/refused/wrong/expired, the credit note; `received_qty`/`received_at` once the warehouse checked the truck |
 | `fiscal_receipts` | consumer receipts (`fiscal-receipts.ts`) | `FR-<running no>`, daily number, payload as issued, mode test/atk, status pending/fiscalized, NUIKF, QR; cancellation receipts reference the original |
@@ -306,6 +306,25 @@ Every transition writes an `order_events` row and an `activity_log` row.
 - `businesses.balance` stays what the shop owes (≥ 0). A `credit` payment is
   not money received: the driver's cash, the **Collected** figure and the
   statement's payment lines leave it out.
+
+**Undoing a payment** (`payments.ts → undoPayment`, `POST /payments/:id/undo`,
+`fin.payment`):
+- A payment booked by mistake is never deleted. The row is marked undone (`undone_at`,
+  `undone_on` = the workspace's day, `undone_by`, a required `undo_reason`) and stops
+  counting: `invoices.amount_paid` drops (a `paid` invoice goes back to `open`),
+  `businesses.balance` rises, the order gets a `payment_undone` event (delta sync,
+  `amount_due`) and the activity log a `payment.undone`. A `credit` payment gives its
+  credit back as an `unapplied` row (+) with that payment.
+- `cash.ts` leaves undone payments out of a driver's day. The statement keeps the
+  payment on its day and adds a `payment_undone` debit on the day of the undo (from
+  shop credit: a line for the record that moves no balance).
+- Who may (`undoBlock`, also sent per payment as `undo_blocked` in `GET /invoices/:id`
+  to staff with `fin.payment`): Finance on the day the payment was recorded, the Owner
+  later (`UNDO_TOO_LATE`). Door cash: until Finance counts that driver's day, for
+  everyone (`CASH_COUNTED`), whatever the day. Refused: cash on a fiscal receipt that
+  is not cancelled (`RECEIPT_PRINTED`), a payment on a cancelled invoice
+  (`INVOICE_VOID`: it is shop credit already), cash above what was due
+  (`NOT_ON_INVOICE`: corrected in the shop credit instead), twice (`409 ALREADY_UNDONE`).
 
 ### 2.9 Keeping apps current
 
@@ -479,8 +498,9 @@ What protects the app itself, on each platform. The server's side is §2.2 and
    current stage) and always write an `order_events` row.
 6. **AR:** `businesses.balance` equals the open invoice totals minus payments
    (shop credit used included) and credited returns, maintained by invoice /
-   payment / return / void / cancel together, and is never negative: what a
-   shop paid beyond what it owes is shop credit.
+   payment / undo / return / void / cancel together, and is never negative: what a
+   shop paid beyond what it owes is shop credit. A payment is never deleted: one
+   booked by mistake is undone (marked, with a reason) and stops counting.
 7. **Shop credit:** a shop's available credit is the sum of its `shop_credits`
    rows, never below 0, and the rows never change. Payments with method
    `credit` are not money received.

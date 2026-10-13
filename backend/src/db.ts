@@ -68,11 +68,17 @@ export function migrate() {
   addColumn('order_lines', 'shop_price_id', 'TEXT')
   // Driver cash (cash.ts): the order a cash payment was taken for at the door
   addColumn('payments', 'order_id', 'TEXT')
+  // Undo payment (payments.ts → undoPayment): the row stays, marked undone
+  addColumn('payments', 'undone_at', 'TEXT')
+  addColumn('payments', 'undone_on', 'TEXT')
+  addColumn('payments', 'undone_by', 'TEXT')
+  addColumn('payments', 'undo_reason', 'TEXT')
   // Shop credit (shop-credit.ts) is a new table, shop_credits: schema.sql creates it on old databases too.
   // Corrections of door cash typed by mistake added the kind 'correction'. A CHECK can't
   // be altered in SQLite, so a ledger made before then is rebuilt with every row kept.
+  // Undoing a payment made from credit added 'unapplied' the same way.
   const ledger = db.prepare<[], { sql: string }>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'shop_credits'").get()
-  if (ledger && !ledger.sql.includes("'correction'")) rebuildShopCredits(sql)
+  if (ledger && !ledger.sql.includes("'unapplied'")) rebuildShopCredits(sql)
   return db
 }
 

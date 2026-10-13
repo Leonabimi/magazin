@@ -32,7 +32,8 @@ export interface CashDay {
   late: number
 }
 
-const DOOR = "p.workspace_id = ? AND p.method = 'cash' AND p.order_id IS NOT NULL"
+// An undone payment (payments.ts → undoPayment) was never taken.
+const DOOR = "p.workspace_id = ? AND p.method = 'cash' AND p.order_id IS NOT NULL AND p.undone_at IS NULL"
 // What the driver really took: the payment less any correction of cash typed by
 // mistake (shop-credit.ts → correctOverpaid; those rows are negative).
 const NET = "(p.amount + (SELECT TOTAL(c.amount) FROM shop_credits c WHERE c.payment_id = p.id AND c.kind = 'correction'))"

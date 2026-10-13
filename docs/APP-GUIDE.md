@@ -300,7 +300,20 @@ shows as **Shop credit**. **Overdue** is the server's rule, the same as on the
 dashboard: past its due date with a balance, so a part-paid invoice that is late
 counts, sorts with the late ones and reads **Overdue · part-paid**. Record
 payment and Cancel with credit note wait while they save, so a double click
-books once. Each invoice has
+books once.
+
+**Undo a payment** booked by mistake (wrong amount, wrong shop, a cheque that
+bounced): open the invoice and press **Undo** on that payment, then say why. The
+payment stays on the invoice, struck through, with the day and the reason; the
+invoice (and the order's "To collect") owes the money again, and shop credit used
+for it comes back. The statement gets a **Payment undone** line on the day of the
+undo, the activity log says who did it and why, and the shop sees the undo on its
+invoice and statement (without the reason). Finance can undo a payment on the day
+it was recorded; after that only the Owner can. A driver's door cash can be undone
+until Finance counts that driver's day. When Undo isn't offered, the payment says
+why: cash on a fiscal receipt (cancel the receipt instead), a day already counted,
+or a past day for Finance. A payment on a cancelled invoice can't be undone: it
+became shop credit when the invoice was cancelled. Each invoice has
 **Print / PDF**: a hidden iframe in browsers and the desktop app, and the native
 `MagazinPrint` plugin (Android print service / iOS print sheet) in the phone
 app. It also has **Email customer** (`mailto:`). The list exports to CSV.

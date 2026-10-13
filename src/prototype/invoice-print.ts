@@ -63,8 +63,8 @@ export function invoiceHtml({ invoice: inv, lines, payments, supplier: co = {}, 
     const base = net(gross, rate)
     return `<tr><td>${esc(t('Taxable at {rate}%', { rate }))}</td><td class="n">${money(base)}</td></tr><tr><td>${esc(t('VAT {rate}%', { rate }))}</td><td class="n">${money(gross - base)}</td></tr>`
   }).join('')
-  const pays = payments.length ? `<h3>${t('Payments')}</h3><table><tbody>${payments.map((p: { received_on: string; method: string; reference?: string; amount: number }) =>
-    `<tr><td>${day(p.received_on)} · ${esc(methodName(p.method))}${p.reference ? ` · ${esc(p.reference)}` : ''}</td><td class="n">${money(p.amount)}</td></tr>`).join('')}</tbody></table>` : ''
+  const pays = payments.length ? `<h3>${t('Payments')}</h3><table><tbody>${payments.map((p: { received_on: string; method: string; reference?: string; amount: number; undone_on?: string | null }) =>
+    `<tr><td>${day(p.received_on)} · ${esc(methodName(p.method))}${p.reference ? ` · ${esc(p.reference)}` : ''}${p.undone_on ? ` · ${esc(t('undone {date}', { date: day(p.undone_on) }))}` : ''}</td><td class="n">${p.undone_on ? `<s>${money(p.amount)}</s>` : money(p.amount)}</td></tr>`).join('')}</tbody></table>` : ''
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(inv.code)}</title><style>${STYLE}</style></head><body>
     <header><div><div style="font-weight:700;font-size:16px">${esc(from)}</div>
       ${party(co.vat_id && `${taxIdLabel()} ${co.vat_id}`, co.vat_number && `${t('VAT no.')} ${co.vat_number}`, co.address, [co.phone, co.email].filter(Boolean).join(' · '))}
@@ -124,6 +124,9 @@ export function statementText(l: Statement['lines'][number]) {
   if (l.kind === 'credit_applied') return [t('Paid from shop credit'), l.ref ?? '', eur(l.amount ?? 0)].filter(Boolean).join(' · ')
   if (l.kind === 'refund') return [t('Shop credit paid back'), methodName(l.method), l.ref ?? ''].filter(Boolean).join(' · ')
   if (l.kind === 'correction') return [t('Cash entered by mistake, taken back'), l.ref ?? ''].filter(Boolean).join(' · ')
+  if (l.kind === 'payment_undone') return l.method === 'credit'
+    ? [t('Payment from shop credit undone'), l.ref ?? '', eur(l.amount ?? 0)].filter(Boolean).join(' · ')
+    : [t('Payment undone'), methodName(l.method), l.ref ?? ''].filter(Boolean).join(' · ')
   return [t('Payment'), methodName(l.method), l.ref ?? ''].filter(Boolean).join(' · ')
 }
 /** A running balance: below zero it is what we owe the shop, said in words. */

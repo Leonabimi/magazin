@@ -42,6 +42,13 @@ describe('tax invoice', () => {
     expect(invoiceHtml({ invoice, lines: [lines[0]], payments: [], supplier: seller, customer })).not.toContain('Law No. 05/L-037')
     expect(invoiceHtml({ invoice, lines, payments: [], supplier: { ...seller, exempt_note: 'Neni 27 i Ligjit' }, customer })).toContain('Neni 27 i Ligjit')
   })
+  test('an undone payment is printed struck through, with the day of the undo', () => {
+    const paid = invoiceHtml({ invoice, lines, supplier: seller, customer, payments: [
+      { received_on: '2026-10-01', method: 'transfer', amount: 40, undone_on: '2026-10-02' },
+      { received_on: '2026-10-03', method: 'cash', amount: 10, undone_on: null }] })
+    expect(paid).toMatch(/undone [^<]*<\/td><td class="n"><s>[^<]*40\.00<\/s>/)
+    expect(paid).not.toMatch(/<s>[^<]*10\.00/)
+  })
   test('a cancelled invoice names its credit note', () => {
     const v = invoiceHtml({ invoice: { ...invoice, status: 'void', credit_note: { code: 'CN-2026-00003', issue_date: '2026-10-09', reason: 'wrong prices' } }, lines, payments: [], supplier: seller, customer })
     expect(v).toContain('Cancelled by credit note CN-2026-00003 on 9 Oct 2026: wrong prices')
@@ -96,6 +103,12 @@ describe('account statement (kartela)', () => {
     expect(html).toContain('In credit: €20.00')
     expect(html).toContain('Dardania Pije sh.p.k. owes Market Liria €20.00')
     expect(statementCsv(inCredit).at(-1)?.[2]).toBe('Closing balance · In credit: €20.00')
+  })
+  test('a payment undone: a debit on the day of the undo; from shop credit, the credit given back', () => {
+    const undone = [
+      { date: '2026-10-04', kind: 'payment_undone' as const, code: '', ref: 'INV-2026-00051', method: 'transfer', debit: 40, credit: 0, balance: 40 },
+      { date: '2026-10-04', kind: 'payment_undone' as const, code: '', ref: 'INV-2026-00050', method: 'credit', debit: 0, credit: 0, amount: 30, balance: 40 }]
+    expect(undone.map(statementText)).toEqual(['Payment undone · Bank transfer · INV-2026-00051', 'Payment from shop credit undone · INV-2026-00050 · €30.00'])
   })
   test('the CSV starts with the opening balance and ends with the closing one', () => {
     const rows = statementCsv(st)

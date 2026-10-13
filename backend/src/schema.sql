@@ -229,7 +229,12 @@ CREATE TABLE IF NOT EXISTS payments (
   reference    TEXT,
   recorded_by  TEXT REFERENCES users(id),
   order_id     TEXT REFERENCES orders(id), -- set when a driver collected it at the door (cash.ts)
-  created_at   TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  -- Undone (payments.ts → undoPayment): booked by mistake. The row stays; it no longer counts.
+  undone_at    TEXT,
+  undone_on    TEXT,                       -- the workspace's own day of the undo (the statement's line)
+  undone_by    TEXT REFERENCES users(id),
+  undo_reason  TEXT
 );
 
 CREATE TABLE IF NOT EXISTS deliveries (
@@ -507,23 +512,24 @@ CREATE TABLE IF NOT EXISTS cash_handovers (
 -- cancelled (cancel), cash taken at the door above what was due (overpaid,
 -- with that cash payment). A negative amount is credit used on an invoice
 -- (applied, with its 'credit' payment) or paid back (refund, cash or transfer).
--- A shop's available credit is the sum, and it never goes below 0.
+-- A 'credit' payment that is undone gives its credit back (unapplied, positive,
+-- with that payment). A shop's available credit is the sum, and it never goes below 0.
 CREATE TABLE IF NOT EXISTS shop_credits (
   id             TEXT PRIMARY KEY,
   workspace_id   TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   business_id    TEXT NOT NULL REFERENCES businesses(id),
   amount         REAL NOT NULL,
-  kind           TEXT NOT NULL CHECK (kind IN ('return','cancel','overpaid','applied','refund','correction')),
+  kind           TEXT NOT NULL CHECK (kind IN ('return','cancel','overpaid','applied','refund','correction','unapplied')),
   invoice_id     TEXT REFERENCES invoices(id),
   credit_note_id TEXT REFERENCES credit_notes(id),
-  payment_id     TEXT REFERENCES payments(id),   -- overpaid: the door-cash payment; correction: the same one, taken back
+  payment_id     TEXT REFERENCES payments(id),   -- overpaid: the door-cash payment; correction: the same one, taken back; applied/unapplied: the 'credit' payment
   method         TEXT CHECK (method IN ('cash','transfer')),   -- how a refund was paid
   reference      TEXT,
   note           TEXT,
   on_date        TEXT NOT NULL,             -- the workspace's own day, like payments.received_on
   created_by     TEXT REFERENCES users(id),
   created_at     TEXT NOT NULL DEFAULT (datetime('now')),
-  CHECK ((kind IN ('return','cancel','overpaid') AND amount > 0) OR (kind IN ('applied','refund','correction') AND amount < 0))
+  CHECK ((kind IN ('return','cancel','overpaid','unapplied') AND amount > 0) OR (kind IN ('applied','refund','correction') AND amount < 0))
 );
 CREATE INDEX IF NOT EXISTS idx_shop_credits_biz ON shop_credits (workspace_id, business_id);
 CREATE TRIGGER IF NOT EXISTS shop_credits_no_update BEFORE UPDATE ON shop_credits

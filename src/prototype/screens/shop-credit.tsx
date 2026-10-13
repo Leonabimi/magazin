@@ -29,6 +29,7 @@ function movementText(m: ShopCreditMovement) {
     : m.kind === 'overpaid' ? [t('Cash above what was due'), m.order_code]
     : m.kind === 'applied' ? [t('Used on an invoice'), m.invoice_code]
     : m.kind === 'correction' ? [t('Cash entered by mistake, taken back'), m.order_code]
+    : m.kind === 'unapplied' ? [t('Given back: payment undone'), m.invoice_code]
     : [t('Paid back'), methodName(m.method), m.reference]
   return parts.filter(Boolean).join(' · ')
 }

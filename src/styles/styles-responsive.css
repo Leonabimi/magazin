@@ -759,6 +759,12 @@ a.btn, a.btn:hover { text-decoration: none; }
 .inv-pays { margin-top: 14px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .inv-pays-hd { font-size: 12px; font-weight: 500; color: var(--ink-3); }
 .inv-pay { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-2); }
+/* A payment undone stays, struck through, with the day and the reason (screens/invoices.tsx → PaymentLine). */
+.inv-pay { align-items: center; }
+.inv-pay > span:first-child { min-width: 0; }
+.inv-pay small { display: block; font-size: 12px; color: var(--ink-3); }
+.inv-pay-amt { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.inv-pay.is-undone .tnum { text-decoration: line-through; color: var(--ink-3); }
 .cash-extra { border-color: var(--ok, #15803d); }
 @media (pointer: coarse) {
   .sc-row-btn { min-height: 40px; }

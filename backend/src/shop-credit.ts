@@ -14,6 +14,8 @@
 // (POST /businesses/:id/credit/refund). Cash typed by mistake at the door is
 // taken back by a correction (POST /businesses/:id/credit/correct): only from an
 // 'overpaid' row, with a reason, and the driver's cash for that day drops with it.
+// A use of credit that is undone (payments.ts → undoPayment) gives it back:
+// an 'unapplied' row with that payment.
 //
 // Rows are never changed (schema.sql triggers). Available credit is the sum of
 // a shop's rows and never goes below 0: every use is checked inside the same
@@ -27,7 +29,7 @@ import { countryOf } from './countries.ts'
 import { localToday } from './delivery.ts'
 import type { Actor, Row } from './types.ts'
 
-export type CreditKind = 'return' | 'cancel' | 'overpaid' | 'applied' | 'refund' | 'correction'
+export type CreditKind = 'return' | 'cancel' | 'overpaid' | 'applied' | 'refund' | 'correction' | 'unapplied'
 
 export interface CreditMovement {
   id: string

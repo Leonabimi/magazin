@@ -133,12 +133,12 @@ describe('correcting door cash entered by mistake', () => {
 
   test('a ledger made before corrections existed is rebuilt: rows kept, still append-only, corrections accepted', () => {
     const rows = db.prepare('SELECT * FROM shop_credits ORDER BY rowid').all()
-    // Put the table back the way #60 created it (no 'correction' in its CHECKs), without the corrections.
+    // Put the table back the way #60 created it (no 'correction' or 'unapplied' in its CHECKs), without the corrections.
     db.transaction(() => {
       db.exec(`DROP TRIGGER shop_credits_no_update; DROP TRIGGER shop_credits_no_delete; ALTER TABLE shop_credits RENAME TO sc_new`)
       const old = (db.prepare("SELECT sql FROM sqlite_master WHERE name = 'sc_new'").get() as Json).sql
         .replace('CREATE TABLE "sc_new"', 'CREATE TABLE shop_credits').replace('CREATE TABLE sc_new', 'CREATE TABLE shop_credits')
-        .replace(",'correction')", ')').replace(",'correction') AND amount < 0", ') AND amount < 0')
+        .replaceAll(",'correction'", '').replaceAll(",'unapplied'", '')
       expect(old).not.toContain("'correction'")
       db.exec(`${old}; INSERT INTO shop_credits SELECT * FROM sc_new WHERE kind != 'correction'; DROP TABLE sc_new`)
     })()

@@ -67,7 +67,7 @@ src/
   shop-prices.ts   prices agreed with one shop; the cheaper of those and a promotion (pure; the app has an identical copy)
   cash.ts          drivers' door cash per day: Hand over, Finance's count, the difference
   statement.ts     a shop's account statement (kartela): opening, lines with running balance, closing, unpaid by age
-  payments.ts      applyPayment(): invoice amount_paid + shop balance
+  payments.ts      applyPayment(): invoice amount_paid + shop balance; undoPayment() / undoBlock(): a payment booked by mistake, undone (who may, when)
   shop-credit.ts   money owed to a shop (shop_credits): from returns, cancelled paid invoices, cash above what was due; used on an invoice, paid back, or corrected when door cash was entered by mistake
   empties.ts       returnable crates and kegs: the movements ledger and each shop's balance
   returns.ts       goods given back at delivery: the credit note, the warehouse check, restocking
@@ -165,6 +165,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /returns/:id/receive` | `inv.receive` | `{ qty }` counted on the truck; refused/wrong goods go back into stock; `ALREADY_CHECKED` |
 | `GET /invoices` · `GET /invoices/:id` | `fin.view` or the shop's own | |
 | `POST /invoices/:id/payments` | `fin.payment` | `method: 'credit'` pays from the shop's credit (`NOT_ENOUGH_CREDIT`); invoices carry `credit_used`; the order gets a `paid` event, so the delta sync brings back its new `amount_due` |
+| `POST /payments/:id/undo` | `fin.payment` | `{ reason }` (required): the payment is marked undone, never deleted; the invoice owes it again, a `credit` payment's credit comes back, the order gets a `payment_undone` event; Finance on the day it was recorded, then only the Owner (`UNDO_TOO_LATE`); door cash until the driver's day is counted (`CASH_COUNTED`); `RECEIPT_PRINTED`, `INVOICE_VOID`, `NOT_ON_INVOICE`, `409 ALREADY_UNDONE`. `GET /invoices/:id` payments carry `undone_on` (staff: `undo_reason`, `undone_by`; with `fin.payment`: `undo_blocked`, null when it may be undone) |
 | `POST /invoices/:id/void` | `fin.invoice` | cancels by credit note; `reason` goes on it; what was paid becomes shop credit (`credited`); `INVOICE_HAS_RETURNS` once returns were credited; an order still in the warehouse is cancelled with it (`orderCancelled`), one out for delivery refuses (`ORDER_OUT_FOR_DELIVERY`); the order gets an `invoice_cancelled` event (delta sync) |
 | `GET /credit-notes` · `GET /credit-notes/:id` | `fin.view` or the shop's own | with frozen parties and lines |
 | `GET /fiscal/receipts` · `GET /fiscal/receipts/:id` | `fin.view` or the shop's own | `?orderId=` narrows to one order |

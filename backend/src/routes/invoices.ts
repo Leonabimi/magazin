@@ -1,6 +1,7 @@
 // routes/invoices.ts — AR: invoices, payments, credit notes, and the fiscal
 // register check. Invoices are issued at the Finance step (fiscal-docs.ts):
-// they are never edited; "void" issues a credit note that cancels one.
+// they are never edited; "void" issues a credit note that cancels one. A
+// payment booked by mistake is undone (POST /payments/:id/undo), never deleted.
 import type { FastifyInstance } from 'fastify'
 import type { IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
@@ -8,7 +9,8 @@ import {
   money, today, badRequest, notFound, unprocessable, oneOf } from '../util.ts'
 import type { FastifyRequest } from 'fastify'
 import { authenticate, requirePerm } from '../auth.ts'
-import { applyPayment } from '../payments.ts'
+import { applyPayment, paymentOf, undoBlock, undoPayment } from '../payments.ts'
+import type { PaymentRow } from '../payments.ts'
 import { issueCreditNote, verifyJournal } from '../fiscal-docs.ts'
 import { cancelInWarehouse } from './orders.ts'
 import { useCredit } from '../shop-credit.ts'
@@ -71,7 +73,7 @@ const JOINED = `
          cn.id AS credit_id, cn.code AS credit_code, cn.issue_date AS credit_date, cn.reason AS credit_reason,
          (SELECT json_group_array(json_object('id', r.id, 'code', r.code, 'issue_date', r.issue_date, 'total', r.total))
             FROM credit_notes r WHERE r.invoice_id = i.id AND r.kind = 'return') AS return_notes,
-         (SELECT TOTAL(p.amount) FROM payments p WHERE p.invoice_id = i.id AND p.method = 'credit') AS credit_used
+         (SELECT TOTAL(p.amount) FROM payments p WHERE p.invoice_id = i.id AND p.method = 'credit' AND p.undone_at IS NULL) AS credit_used
   FROM invoices i JOIN businesses b ON b.id = i.business_id
   LEFT JOIN orders o ON o.id = i.order_id
   LEFT JOIN credit_notes cn ON cn.invoice_id = i.id AND cn.kind = 'cancel'
@@ -109,8 +111,21 @@ export default async function invoiceRoutes(app: FastifyInstance) {
       SELECT sku, name_at_purchase AS description, qty, unit_price, vat_rate, line_total, discount_pct
       FROM order_lines WHERE order_id = ?
     `).all(row.order_id || '')
-    const payments = db.prepare('SELECT id, method, amount, received_on, reference FROM payments WHERE invoice_id = ? ORDER BY created_at')
-      .all(row.id)
+    // Undone payments stay in the list, marked. Staff who record payments also
+    // get why they can't undo one (undo_blocked, payments.ts → undoBlock); a
+    // shop's login doesn't get Finance's reason.
+    const own = req.auth.memberType === 'client_user'
+    const canPay = !own && (req.auth.memberType === 'owner' || req.auth.perms.has('fin.payment'))
+    const payments = db.prepare(`
+      SELECT p.*, i.status AS invoice_status, i.code AS invoice_code, u.name AS undone_by_name FROM payments p
+      JOIN invoices i ON i.id = p.invoice_id LEFT JOIN users u ON u.id = p.undone_by
+      WHERE p.invoice_id = ? ORDER BY p.created_at
+    `).all(row.id).map((p) => ({
+      id: p.id, method: p.method, amount: p.amount, received_on: p.received_on, reference: p.reference,
+      undone_on: p.undone_on ?? null,
+      ...(own ? {} : { undo_reason: p.undo_reason ?? null, undone_by: p.undone_by_name ?? null }),
+      ...(canPay ? { undo_blocked: undoBlock(req.auth, p as PaymentRow) } : {}),
+    }))
     // Who issued it and to whom: the parties frozen when it was issued (an
     // invoice issued before that existed falls back to today's details).
     const ws = db.prepare('SELECT name, vat_id, vat_number, address, phone, email, iban, invoice_note, exempt_note FROM workspaces WHERE id = ?')
@@ -145,6 +160,17 @@ export default async function invoiceRoutes(app: FastifyInstance) {
       return db.prepare(`${JOINED} AND i.id = ?`).get(req.auth.workspaceId, inv.id)!
     })
     return { ok: true, invoice: outInvoice(result) }
+  })
+
+  // ── POST /payments/:id/undo ── a payment booked by mistake: { reason }
+  app.post<{ Params: IdParams; Body: JsonBody }>('/payments/:id/undo', { preHandler: requirePerm('fin.payment') }, async (req) => {
+    const p = paymentOf(req.auth.workspaceId, req.params.id)
+    if (!p) throw notFound('payment not found')
+    const result = tx(() => {
+      undoPayment(req.auth, p, req.body?.reason)
+      return p.invoice_id ? db.prepare(`${JOINED} AND i.id = ?`).get(req.auth.workspaceId, p.invoice_id) : undefined
+    })
+    return { ok: true, invoice: result ? outInvoice(result) : null }
   })
 
   // ── POST /invoices/:id/void ── cancels the invoice with a credit note
