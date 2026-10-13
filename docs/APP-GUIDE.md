@@ -363,7 +363,10 @@ savings, a 12-week spend trend, and top categories.
 
 ![Client catalog](screenshots/61-client-catalog.png)
 **Catalog** — the supplier's products at this shop's prices (its own price, if
-agreed, shown as **Your price**), add to cart. The
+agreed, shown as **Your price**), add to cart. Tapping a product opens its
+details from the right: price, stock (in stock / low / out of stock), how it is
+sold, the shop's own history with it, and more from the same category, with a
+quantity stepper and **Add to cart**. The
 cart offers the next delivery days and shows how far the order is from the
 supplier's minimum. **Repeat every…** turns the cart into a **standing order**
 (`backend/src/routes/standing.ts`): the server checks every 5 minutes and
