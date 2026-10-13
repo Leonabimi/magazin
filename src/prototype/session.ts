@@ -52,6 +52,16 @@ export async function sessionUser() {
   return { ...base, type: "owner", name: me.user.name, company: me.workspace?.name || "Workspace" };
 }
 
+/** Does this signed-in person hold at least one of these permissions (GET /me →
+ *  `permissions`, the grants in backend/src/permissions.ts)? The owner holds all
+ *  of them, as on the server. Screens use it to hide what the server would refuse. */
+export function can(user: SessionUser | null | undefined, ...perms: string[]): boolean {
+  if (!user) return false
+  if (user.type === "owner") return true
+  const held: unknown = user.permissions
+  return Array.isArray(held) && perms.some(p => held.includes(p))
+}
+
 // ── On-device session + last-synced data ──────────────────────────────
 // The signed-in user and the last data the server sent are kept on the
 // device, so the app opens straight into the workspace and still shows the

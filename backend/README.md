@@ -57,7 +57,7 @@ src/
   app.ts           buildApp(): /api prefix, security headers + CSP, CORS, compression, error envelope, static web app, routes
   db.ts            SQLite connection, tx(), migrate(): schema.sql + addColumn() for later columns
   schema.sql       every table (see ARCHITECTURE.md §2.3)
-  auth.ts          Argon2id passwords (bcrypt upgraded), JWT, authenticate / requireAuth / requirePerm / requireStaff
+  auth.ts          Argon2id passwords (bcrypt upgraded), JWT, authenticate / requireAuth / requirePerm / requireStaff, existingLogin (EMAIL_IN_USE)
   permissions.ts   the 24 permissions and the grants per role (source of truth)
   events.ts        logActivity() (activity feed) and orderEvent() (order timeline → push)
   util.ts          ids, money(), order/business codes, ApiError helpers, oneOf()
@@ -118,7 +118,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | Endpoint | Guard | Notes |
 |---|---|---|
 | `GET /health` | — | `{ ok, signup }` |
-| `POST /auth/signup` · `/auth/login` · `/auth/logout` | — | login takes `portal` (owner/staff/client) |
+| `POST /auth/signup` · `/auth/login` · `/auth/logout` | — | login takes `portal` (owner/staff/client); an unknown email gets the same 401 after the same hashing work |
 | `GET /me` | signed in | user, membership, permissions, workspace country and address |
 | `POST /auth/password` · `/auth/delete-account` | signed in | password change signs out other devices |
 | `GET /pulse` | signed in | version stamp for live refresh |
@@ -129,7 +129,8 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /products` · `PATCH/DELETE /products/:id` · `POST /products/import` | `inv.edit` | import is checked first, all-or-nothing (`dryRun`) |
 | `POST /products/:id/receive` | `inv.receive` | adds stock |
 | `GET /businesses` · `GET /businesses/:id` | `ord.view` | |
-| `POST /businesses` · `PATCH/DELETE /businesses/:id` · `GET/POST /businesses/:id/contacts` | `adm.users`, `ord.approve` or `fin.credit` | contacts = the shop's portal logins |
+| `POST /businesses` · `DELETE /businesses/:id` · `GET/POST /businesses/:id/contacts` | `adm.users` or `ord.approve` | contacts = the shop's portal logins; a new shop keeps credit 0 and 30 days unless the caller has `fin.credit` (else 403); a contact email that has a login outside this workspace → 409 `EMAIL_IN_USE` |
+| `PATCH /businesses/:id` | `adm.users`, `ord.approve` or `fin.credit` | checked per field: `creditLimit` / `paymentTermsDays` need `fin.credit`, the rest `adm.users` or `ord.approve`; unchanged values pass; a refused change → 403 and nothing is saved |
 | `GET /orders` | `ord.view` | `?since=<cursor>` delta; shops see their own |
 | `GET /orders/:id` | `ord.view` | with its events |
 | `POST /orders` | `ord.create` | `Idempotency-Key`; `deliveryDate`, `channel`; shops get the minimum |
@@ -140,7 +141,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /orders/:id/assign-driver` | `log.assign` | |
 | `POST /orders/:id/deliver` | `log.view` | proof, `cashCollected`, `deliveredAt` (offline), `returns: [{ sku, qty, reason }]` (credited before the cash) |
 | `GET /standing-orders` | `ord.view` | shops see their own; staff `?businessId=` |
-| `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days |
+| `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days; lines must be this workspace's products (POST 400, PATCH 404) |
 | `GET /promotions` | signed in | staff: all; a shop: only those that apply to it today |
 | `POST /promotions` · `PATCH/DELETE /promotions/:id` | `ord.discount` | product / category / all, `minQty`, `discountPct` (≤ 90), `tiers`, dates |
 | `GET /shop-prices` | `ord.discount`, `ord.create` with `?businessId=`, or the shop's own | drivers / warehouse / finance get 403; a shop sees only its own |
@@ -166,8 +167,9 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /fiscal/journal` | `fin.view` | recomputes the register: `{ ok, documents, problems, beforeRegister }` |
 | `GET /receivables/aging` | `fin.view` | 0–30 / 31–60 / 61–90 / 90+, and `dso` (days of the last 90 days' invoicing still owed; null without invoices) |
 | `GET /team` | `adm.users`, `ord.view` or `log.view` | |
-| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | |
-| `GET /activity` · `/deliveries` · `/analytics/dashboard` | staff | |
+| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | an email that has a login outside this workspace → 409 `EMAIL_IN_USE`; a disabled member is re-enabled |
+| `GET /analytics/dashboard` | `fin.view` | revenue, margin, receivables |
+| `GET /activity` · `/deliveries` | staff | activity: staff without `adm.audit` get only their areas; deliveries: order totals and shop names, which every staff role's `ord.view` covers (drivers collect cash) |
 | `GET /roles` | signed in | the permission catalog |
 
 The order pipeline, stock and money rules for these endpoints:

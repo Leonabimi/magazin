@@ -40,7 +40,11 @@ describe('delete account', () => {
     const prod = (await api('POST', '/products', { tok: owner, body: { name: 'Water 1L', salePrice: 1.2, openingStock: 50 } })).body.product
     const biz = (await api('POST', '/businesses', { tok: owner, body: { name: 'Shop One' } })).body.business
     expect((await api('POST', `/businesses/${biz.id}/contacts`, { tok: owner, body: { name: 'Sam', email: 'sam@shopone.test', password: 'client-pass-1' } })).status).toBe(200)
-    expect((await api('POST', '/team', { tok: owner, body: { name: 'Andreu', email: 'andreu@leon.es', roleKey: 'driver' } })).status).toBe(200)
+    // A login another workspace made can't be added any more (EMAIL_IN_USE); databases
+    // from before that rule may still share one.
+    expect((await api('POST', '/team', { tok: owner, body: { name: 'Andreu', email: 'andreu@leon.es', roleKey: 'driver' } })).status).toBe(409)
+    db.prepare("INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, status) SELECT ?, ?, id, 'employee', 'driver', 'active' FROM users WHERE email = 'andreu@leon.es'")
+      .run(`m-${Date.now()}`, wsId)
     const shop = (await login('sam@shopone.test', 'client-pass-1', 'client')).body.token
     expect((await api('POST', '/orders', { tok: shop, body: { lines: [{ productId: prod.id, qty: 2 }] } })).status).toBe(200)
 

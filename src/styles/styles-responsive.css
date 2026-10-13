@@ -748,6 +748,8 @@ a.btn, a.btn:hover { text-decoration: none; }
 .stmt-card-amt { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; font-weight: 600; }
 .stmt-card-amt .is-credit { color: var(--ok, #15803d); }
 
+/* "Set by Finance" after a read-only field's label (screens/businesses.tsx) */
+.form-hint { font-weight: 400; color: var(--ink-3); }
 /* Add / edit business form (screens/businesses.tsx → BusinessForm).
    minmax(0, 1fr) lets inputs shrink, so the right column never runs past
    the sheet; on phones the pairs stack. */

@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+// businesses.test.tsx — the Businesses screen offers each person only what the
+// server lets them do (backend/src/routes/businesses.ts): Finance sets credit
+// limits and payment terms; the General Manager adds and removes shops and their
+// portal logins and edits their details, with credit read-only ("Set by Finance").
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import api from '../../api.ts'
+import type { Business } from '../../api.ts'
+import { mzApp } from '../runtime.ts'
+import { BusinessesScreen } from './businesses.tsx'
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); mzApp.current = null })
+
+// The default grants (backend/src/permissions.ts → ROLE_GRANTS), as GET /me sends them.
+const MANAGER = ['inv.view', 'inv.edit', 'inv.receive', 'ord.view', 'ord.create', 'ord.approve', 'ord.discount', 'fin.view', 'log.view', 'log.assign', 'log.route', 'adm.users', 'adm.audit']
+const FINANCE = ['inv.view', 'ord.view', 'fin.view', 'fin.invoice', 'fin.payment', 'fin.vat', 'fin.credit', 'adm.audit']
+const liria = {
+  id: 'b1', code: 'C-001', name: 'Market Liria', city: 'Prishtinë', tier: 'Gold', contact: 'Besnik', email: 'liria@shop.test',
+  phone: '', address: '', vatId: '', vatNumber: '', kind: 'business', notes: 'back door', terms: 60, limit: 6000, balance: 1200, color: '#A8552B',
+} as Business
+
+function openAs(type: string, permissions: string[]) {
+  mzApp.current = { live: true, reload: vi.fn(async () => {}), user: { type, permissions } }
+  vi.spyOn(api, 'empties').mockResolvedValue({ balances: [] } as never)
+  const update = vi.spyOn(api, 'updateBusiness').mockResolvedValue({} as never)
+  const create = vi.spyOn(api, 'createBusiness').mockResolvedValue({} as never)
+  render(<BusinessesScreen businesses={[liria]} setBusinesses={() => {}} products={[]} />)
+  return { update, create }
+}
+const button = (name: string | RegExp) => screen.queryByRole('button', { name })
+const field = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElement | HTMLSelectElement
+/** Disabled itself or by its <fieldset>: the browser won't let anyone change it. */
+const locked = (el: Element) => el.matches(':disabled')
+
+describe('Finance', () => {
+  test('changes the credit limit and payment terms only: no adding, removing or portal logins', async () => {
+    const { update } = openAs('staff', FINANCE)
+    for (const hidden of [/Add business/, 'Portal logins', 'Remove Market Liria', 'Prices', 'Empties']) expect(button(hidden), String(hidden)).toBeNull()
+    expect(button('Statement')).toBeTruthy()
+    fireEvent.click(button('Edit')!)
+    expect(screen.getByText(/The Owner or General Manager changes the shop's details/)).toBeTruthy()
+    expect(locked(screen.getByDisplayValue('Market Liria'))).toBe(true)
+    expect(locked(screen.getByRole('button', { name: 'Platinum' }))).toBe(true)
+    expect(locked(screen.getByDisplayValue('back door'))).toBe(true)
+    expect(screen.queryByText(/Set by Finance/)).toBeNull()
+    expect(locked(field(/Credit limit/)) || locked(field(/Payment terms/))).toBe(false)
+    expect(field(/Payment terms/).value).toBe('60')            // the shop's own terms, not a default
+    fireEvent.change(field(/Payment terms/), { target: { value: '30' } })
+    fireEvent.change(field(/Credit limit/), { target: { value: '8000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith('b1', { limit: 8000, paymentTerms: 30 }))
+  })
+})
+
+describe('the General Manager', () => {
+  test('edits the details; the credit limit and payment terms are read-only, set by Finance', async () => {
+    const { update } = openAs('staff', MANAGER)
+    for (const shown of ['Portal logins', 'Remove Market Liria', 'Prices', 'Statement']) expect(button(shown), shown).toBeTruthy()
+    fireEvent.click(button('Edit')!)
+    expect(screen.getAllByText(/Set by Finance/)).toHaveLength(2)
+    expect(locked(field(/Credit limit/))).toBe(true)
+    expect(locked(field(/Payment terms/))).toBe(true)
+    expect(locked(screen.getByDisplayValue('back door'))).toBe(false)
+    fireEvent.change(screen.getByDisplayValue('Market Liria'), { target: { value: 'Market Liria 2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(update).toHaveBeenCalled())
+    const sent = update.mock.calls[0][1]
+    expect(sent).toEqual(expect.objectContaining({ name: 'Market Liria 2', city: 'Prishtinë', notes: 'back door' }))
+    expect(sent).not.toHaveProperty('limit')
+    expect(sent).not.toHaveProperty('paymentTerms')
+  })
+
+  test('adds a shop with no credit, for Finance to set', async () => {
+    const { create } = openAs('staff', MANAGER)
+    fireEvent.click(screen.getAllByRole('button', { name: /Add business/ })[0])
+    const form = within(document.querySelector<HTMLElement>('.modal')!)
+    expect(form.getByLabelText(/Credit limit/).closest('label')!.textContent).toMatch(/€0.*Set by Finance/)
+    fireEvent.change(form.getByPlaceholderText('e.g. Kafe Dardania'), { target: { value: 'Bar Nou' } })
+    fireEvent.change(form.getByPlaceholderText('Prishtinë'), { target: { value: 'Pejë' } })
+    fireEvent.click(form.getByRole('button', { name: 'Add business' }))
+    await waitFor(() => expect(create).toHaveBeenCalledWith({
+      name: 'Bar Nou', city: 'Pejë', contact: '', email: '', phone: '', address: '', vatId: '', vatNumber: '', kind: 'business', tier: 'Silver', notes: '',
+    }))
+  })
+
+  test('a portal login with an email from another workspace shows why it was refused', async () => {
+    openAs('staff', MANAGER)
+    vi.spyOn(api, 'contacts').mockResolvedValue([])
+    vi.spyOn(api, 'addContact').mockRejectedValue(new Error('this email already has a Magazin login — use a different email'))
+    fireEvent.click(button('Portal logins')!)
+    const dialog = within(document.querySelector<HTMLElement>('.modal')!)
+    await dialog.findByText(/No logins yet/)
+    fireEvent.change(dialog.getByPlaceholderText('orders@bar.com'), { target: { value: 'someone@elsewhere.test' } })
+    fireEvent.click(dialog.getByRole('button', { name: 'Create login' }))
+    expect(await dialog.findByText('this email already has a Magazin login — use a different email')).toBeTruthy()
+  })
+})
+
+describe('the Owner', () => {
+  test('sees every action, and the form sends details and credit together', async () => {
+    const { update } = openAs('owner', [])
+    for (const shown of ['Portal logins', 'Remove Market Liria', 'Prices', 'Statement']) expect(button(shown), shown).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /Add business/ }).length).toBeGreaterThan(0)
+    fireEvent.click(button('Edit')!)
+    expect(screen.queryByText(/Set by Finance/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith('b1', expect.objectContaining({ name: 'Market Liria', limit: 6000, paymentTerms: 60, notes: 'back door' })))
+  })
+})

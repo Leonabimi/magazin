@@ -72,7 +72,10 @@ describe('what a login can see and change', () => {
 
   test('a login that also works for another workspace is not renamed from this one', async () => {
     const other = (await api('POST', '/auth/signup', undefined, { email: `rival-${Date.now()}@t.test`, password: 'secret-12', name: 'Rita', company: 'Rival SL' })).body
-    expect((await api('POST', '/team', other.token, { name: 'Andreu', email: 'andreu@leon.es', roleKey: 'driver' })).status).toBe(200)
+    // Another workspace can't add Leon's driver any more (EMAIL_IN_USE); older databases may still share one.
+    expect((await api('POST', '/team', other.token, { name: 'Andreu', email: 'andreu@leon.es', roleKey: 'driver' })).status).toBe(409)
+    db.prepare("INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, status) SELECT ?, ?, id, 'employee', 'driver', 'active' FROM users WHERE email = 'andreu@leon.es'")
+      .run(`m-${Date.now()}`, other.workspace.id)
     const andreu = (await api('GET', '/team', owner)).body.members.find((m: Json) => m.email === 'andreu@leon.es')
     expect((await api('PATCH', `/team/${andreu.id}`, owner, { name: 'Renamed' })).status).toBe(403)
     expect((db.prepare("SELECT name FROM users WHERE email = 'andreu@leon.es'").get() as { name: string }).name).toBe('Andreu Mas')

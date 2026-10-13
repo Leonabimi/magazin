@@ -85,9 +85,29 @@ in the same change.
 - Permissions: 24 ids in 5 groups (`permissions.ts → PERMISSIONS`), granted per
   role by `ROLE_GRANTS`. The Owner has all of them. Drivers have only
   `ord.view`, `log.view` and `log.assign`.
+- Money follows the grants, not "is staff": the analytics dashboard (revenue,
+  margin, receivables) needs `fin.view`. The few routes guarded only by
+  `requireStaff` / `requireAuth` return nothing beyond what every staff role's
+  grants already cover (the list is in `backend/README.md`).
+- Shops (`routes/businesses.ts`): adding or removing one, and its portal logins,
+  needs `adm.users` or `ord.approve` (Owner, General Manager). An edit is checked
+  per field: the credit limit and payment terms need `fin.credit` (Owner,
+  Finance), every other field `adm.users` or `ord.approve`. Only fields whose
+  value changes count, because the edit form sends the rest back. The app hides
+  what a person can't do (`can()` in `src/prototype/session.ts`).
+  `backend/test/roles.test.ts` proves these.
+- One login belongs to one workspace. An invite (`POST /team`,
+  `POST /businesses/:id/contacts`) for an email that already has a login is
+  refused with 409 `EMAIL_IN_USE`, unless that login is already a member of this
+  workspace (a disabled member is re-enabled). Otherwise whoever set that
+  password elsewhere could sign in here. Logins shared before this rule keep
+  working, but nobody resets or renames them from one workspace.
 - Sign-up is closed in production (`SIGNUP_OPEN` in `auth.ts`). Owners are
   created with `npm run create-owner`.
 - Passwords: Argon2id (OWASP minimums); old bcrypt hashes are upgraded on login.
+  Signing in with an unknown email still runs one Argon2id check against a
+  throwaway hash (`verifyLoginPassword`), so the response time doesn't tell
+  which emails have an account.
 - Sign-in attempts: 8 failures per IP+email in 15 minutes lock that pair (`ratelimit.ts`).
 
 ### 2.3 Data model (`schema.sql`)

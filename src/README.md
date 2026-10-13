@@ -26,7 +26,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `app.tsx` | `<App>`: sign-in routing, the shared data state, `reload()`, the **Owner** shell and its dashboard/orders screens |
 | `app-chrome.tsx` | around every portal: offline banner, pull-to-refresh, error boundary (crash card) |
 | `runtime.ts` | shared mutable refs every screen can reach: `mzApp.current` (user, `reload`), `toast()` |
-| `session.ts` | `GET /me` → the user object; saved session and per-user offline cache; `DEMO_MODE` |
+| `session.ts` | `GET /me` → the user object; `can()` (does this person hold a permission); saved session and per-user offline cache; `DEMO_MODE` |
 | `live.ts` | `/pulse` polling, "new work for you" toasts, notifications, app badge (`needsMe`) |
 | `outbox.ts` | driver deliveries recorded offline and synced later |
 | `lazy.ts` | `lazyScreen()`: load screens on first use; reload once after a release |
@@ -71,7 +71,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `sales-book.tsx` | Owner, Finance | VAT books: VAT to pay, the sales book, the purchase book (add supplier invoices), CSVs |
 | `scanner.tsx` | Owner, Manager, Warehouse, Shop | the scan dialog (camera + code field); `ReceiveStockDialog` |
 | `products.tsx`, `product-import.tsx` | Owner, Manager | catalog and product form; CSV import/export |
-| `businesses.tsx` | Owner | shops, credit, portal logins |
+| `businesses.tsx` | Owner, Manager, Finance | shops, credit, portal logins; each person sees only what their permissions allow |
 | `employees.tsx` | Owner | team, invite, reset password |
 | `deliveries.tsx`, `route-map.tsx`, `leaflet-map.tsx`, `route-plan.ts` | Owner, Driver | dispatch, the map (Leaflet loaded on first use), route planning |
 | `warehouse-layout.ts` | Warehouse | aisles/bays from the catalog, pick walk |

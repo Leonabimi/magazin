@@ -1,11 +1,13 @@
 // tenancy.test.ts — drives the real app
 // in-process (buildApp + inject) against the throwaway test database.
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import jwt from 'jsonwebtoken'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
+import { db } from '../src/db.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
 const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
@@ -104,11 +106,31 @@ describe("Tenant isolation", () => {
     bInv = (await api('GET', '/invoices', { tok: B.token })).body.invoices[0]
     if (bInv) ok((await api('POST', `/invoices/${bInv.id}/payments`, { tok: A.token, body: { amount: 1, method: 'cash' } })).status === 404, "A pay B's invoice -> 404")
 
-    // A invites someone using B's owner email — creates a NEW membership in A only,
-    // it must not expose or move B's data.
+    // A invites someone using B's owner email. That login's password was set in B,
+    // so A may not attach it — as staff or as a shop's portal login.
     invite = await api('POST', '/team', { tok: A.token, body: { name: 'Bru', email: B.user.email, roleKey: 'manager' } })
-    ok(invite.status === 200, 'A can invite by an email that exists in B (same person, new membership)')
-    ok((await api('GET', '/businesses', { tok: A.token })).body.businesses.length === 1, "inviting a shared email did not import B's businesses")
+    ok(invite.status === 409 && invite.body.error.code === 'EMAIL_IN_USE', `A cannot add B's owner login to its team -> 409 EMAIL_IN_USE (${invite.status})`)
+    ok(invite.body.error.message === 'this email already has a Magazin login — use a different email', 'the refusal says to use another email')
+    const portal = await api('POST', `/businesses/${da.b.id}/contacts`, { tok: A.token, body: { email: B.user.email.toUpperCase() } })
+    ok(portal.status === 409 && portal.body.error.code === 'EMAIL_IN_USE', "A cannot make B's owner login a portal login of its shop -> 409")
+    ok((await api('GET', '/team', { tok: A.token })).body.members.length === 1, "A's team is unchanged")
+    ok((await api('GET', `/businesses/${da.b.id}/contacts`, { tok: A.token })).body.contacts.length === 0, "A's shop has no portal login")
+    ok((await api('POST', '/auth/login', { body: { email: B.user.email, password: 'secret-12', portal: 'staff' } })).body.workspace.id === B.workspace.id, "B's owner still signs in to B only")
+  })
+
+  test("a disabled member of this workspace can be invited again", async () => {
+    const email = `back-${Date.now()}@t.test`
+    const first = (await api('POST', '/team', { tok: A.token, body: { name: 'Rita', email, roleKey: 'driver' } })).body
+    ok((await api('DELETE', `/team/${first.member.id}`, { tok: A.token })).status === 200, 'A removes Rita')
+    const again = await api('POST', '/team', { tok: A.token, body: { name: 'Rita', email, roleKey: 'warehouse' } })
+    ok(again.status === 200 && again.body.member.id === first.member.id && again.body.member.status === 'active', 'the same membership comes back')
+    ok(again.body.member.role_key === 'warehouse' && again.body.tempPassword === null, 'with the new role, and her own password')
+    ok((await api('POST', '/team', { tok: B.token, body: { name: 'Rita', email, roleKey: 'driver' } })).status === 409, "B still can't add her")
+    // The same for a shop's portal login removed with its shop's access.
+    const shopLogin = (await api('POST', `/businesses/${da.b.id}/contacts`, { tok: A.token, body: { email: `shop-${email}`, password: 'long-enough-1' } })).body
+    db.prepare("UPDATE workspace_members SET status = 'disabled' WHERE id = ?").run(shopLogin.contact.id)
+    const back = await api('POST', `/businesses/${da.b.id}/contacts`, { tok: A.token, body: { email: `shop-${email}` } })
+    ok(back.status === 200 && back.body.contact.id === shopLogin.contact.id && back.body.tempPassword === null, 'the portal login comes back too')
   })
 
   test("idempotency keys do not collide across workspaces", async () => {
@@ -176,12 +198,14 @@ describe("Tenant isolation", () => {
   })
 
   test("a workspace cannot reset a login that also belongs to another workspace", async () => {
-    // A invites an employee; B then invites the same email (an existing user).
+    // A invites an employee. B can't add the same login any more (EMAIL_IN_USE),
+    // but databases from before that rule can hold one shared login: make one.
     const email = `shared-${Date.now()}@t.test`
     const inA = (await api('POST', '/team', { tok: A.token, body: { name: 'Sam', email, roleKey: 'driver' } })).body
     ok(inA.member && inA.tempPassword, 'A invites Sam')
-    const inB = (await api('POST', '/team', { tok: B.token, body: { name: 'Sam', email, roleKey: 'driver' } })).body
-    ok(inB.member, 'B adds the same login to its team')
+    const inB = { member: { id: randomUUID() } }
+    db.prepare("INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, status, joined_at) VALUES (?, ?, ?, 'employee', 'driver', 'active', datetime('now'))")
+      .run(inB.member.id, B.workspace.id, inA.member.user_id)
     const r = await api('POST', `/members/${inB.member.id}/reset-password`, { tok: B.token })
     ok(r.status === 403, "B can't reset a password that also unlocks workspace A")
     ok((await api('POST', '/auth/login', { body: { email, password: inA.tempPassword } })).status === 200, "Sam's password is unchanged")

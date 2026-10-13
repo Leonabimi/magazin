@@ -104,4 +104,27 @@ describe('standing orders', () => {
     expect((await api('POST', '/standing-orders', driver, { businessId: biz.id, days: [1], lines: [{ productId: a.id, qty: 1 }] })).status).toBe(403)
     expect((await api('DELETE', `/standing-orders/${so.id}`, client)).status).toBe(200)
   })
+
+  test("another workspace's product can't go into one, and its name and price never show", async () => {
+    const other = (await api('POST', '/auth/signup', undefined, { email: `so-${Date.now()}@t.test`, password: 'secret-12', name: 'Ana', company: 'Alpha' })).body.token
+    const theirs = (await api('POST', '/products', other, { name: 'Secret Lager', sku: 'SEC-1', salePrice: 77.7, openingStock: 10 })).body.product
+    expect(theirs.id).toBeTruthy()
+    expect((await api('POST', '/standing-orders', client, { days: [2], lines: [{ productId: theirs.id, qty: 1 }] })).status).toBe(400)
+    const so = (await api('POST', '/standing-orders', client, { days: [2], lines: [{ productId: a.id, qty: 1 }] })).body.standingOrder
+    for (const tok of [client, manager, owner]) {
+      const r = await api('PATCH', `/standing-orders/${so.id}`, tok, { lines: [{ productId: a.id, qty: 2 }, { productId: theirs.id, qty: 1 }] })
+      expect(r.status).toBe(404)
+      expect(JSON.stringify(r.body)).not.toMatch(/Secret Lager|77\.7|SEC-1/)
+    }
+    expect(JSON.parse((db.prepare('SELECT lines FROM standing_orders WHERE id = ?').get(so.id) as Json).lines)).toEqual([{ productId: a.id, qty: 1 }])
+    // A line saved before this check existed shows as a removed product, in every answer.
+    db.prepare('UPDATE standing_orders SET lines = ? WHERE id = ?').run(JSON.stringify([{ productId: theirs.id, qty: 1 }]), so.id)
+    const listed = (await api('GET', '/standing-orders', client)).body.standingOrders.find((x: Json) => x.id === so.id)
+    const paused = (await api('PATCH', `/standing-orders/${so.id}`, client, { active: false })).body.standingOrder
+    for (const shown of [listed, paused]) {
+      expect(shown.lines).toEqual([{ productId: theirs.id, qty: 1, sku: null, name: '(removed product)', price: 0 }])
+      expect(JSON.stringify(shown)).not.toMatch(/Secret Lager|77\.7/)
+    }
+    expect((await api('DELETE', `/standing-orders/${so.id}`, client)).status).toBe(200)
+  })
 })
