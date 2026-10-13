@@ -187,3 +187,18 @@ The Vercel address stays the same. A quick tunnel gets a **new address every
 time it restarts** (for example after a reboot), so run the last command again
 with the new one. When the production server is up, deploy once with
 `BACKEND=https://app.yourcompany.com` and stop the tunnel.
+
+**"The server is not reachable right now — try again in a moment"** on the
+Vercel link means Vercel's `/api` got an error page instead of the API. Check,
+in order:
+
+```sh
+docker ps --filter name=magazin                 # both containers up? if not: docker start magazin-friends magazin-tunnel
+curl -s http://127.0.0.1:3002/health            # the API answers locally?  if not: docker logs magazin-friends
+docker logs magazin-tunnel 2>&1 | grep -o 'https://.*trycloudflare.com' | tail -1   # current tunnel address
+BACKEND=https://<that address> node scripts/deploy-vercel.mjs                      # re-point Vercel at it
+```
+
+Running the API outside Docker needs Node 24.7+ for Argon2id. On older Node
+it still starts (passwords are hashed with bcrypt and upgraded later), but
+accounts that already have Argon2id hashes can't sign in until Node is upgraded.

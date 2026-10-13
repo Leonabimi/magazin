@@ -1,5 +1,6 @@
 // auth.ts — password hashing, JWT, and the request auth/permission guards.
-import { argon2Sync, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import * as crypto from 'node:crypto'
+import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import type { FastifyRequest } from 'fastify'
@@ -29,15 +30,27 @@ if (JWT_SECRET === DEFAULT_SECRET || JWT_SECRET.length < 32) {
 //   $argon2id$v=19$m=19456,t=2,p=1$<salt>$<hash>
 // Accounts created before the switch still have bcrypt hashes; those verify
 // through bcryptjs and are re-hashed on the next successful login.
+//
+// crypto.argon2Sync only exists from Node 24.7. A named import of it makes the
+// whole server fail to start on older Node ("server is not reachable" in the
+// app), so it is looked up at runtime: without it new passwords are hashed
+// with bcrypt, and they move to Argon2id on the first login after an upgrade.
 const ARGON2 = { memory: 19456, passes: 2, parallelism: 1, tagLength: 32 }
 const ARGON2_PARAMS = `m=${ARGON2.memory},t=${ARGON2.passes},p=${ARGON2.parallelism}`
 const b64 = (buf: Buffer) => buf.toString('base64').replace(/=+$/, '')
 
 type Argon2Params = typeof ARGON2
+type Argon2Sync = (algorithm: 'argon2id', p: Argon2Params & { message: string; nonce: Buffer }) => Buffer
+const argon2Sync = (crypto as unknown as { argon2Sync?: Argon2Sync }).argon2Sync
+export const HAS_ARGON2 = typeof argon2Sync === 'function'
+if (!HAS_ARGON2) {
+  console.warn(`WARNING: Node ${process.versions.node} has no Argon2id (needs 24.7+); hashing passwords with bcrypt until Node is upgraded`)
+}
 const argon2id = (pw: unknown, nonce: Buffer, { memory, passes, parallelism, tagLength }: Argon2Params) =>
-  argon2Sync('argon2id', { message: String(pw), nonce, memory, passes, parallelism, tagLength })
+  argon2Sync!('argon2id', { message: String(pw), nonce, memory, passes, parallelism, tagLength })
 
 export function hashPassword(pw: unknown): string {
+  if (!HAS_ARGON2) return bcrypt.hashSync(String(pw), 10)
   const salt = randomBytes(16)
   return `$argon2id$v=19$${ARGON2_PARAMS}$${b64(salt)}$${b64(argon2id(pw, salt, ARGON2))}`
 }
@@ -46,7 +59,7 @@ export function verifyPassword(pw: unknown, hash: string | null | undefined): bo
   if (!hash) return false
   if (hash.startsWith('$2')) return bcrypt.compareSync(String(pw), hash)
   const m = /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/.exec(hash)
-  if (!m) return false
+  if (!m || !HAS_ARGON2) return false
   const expected = Buffer.from(m[5], 'base64')
   const actual = argon2id(pw, Buffer.from(m[4], 'base64'), {
     memory: Number(m[1]), passes: Number(m[2]), parallelism: Number(m[3]), tagLength: expected.length,
@@ -83,7 +96,7 @@ export function setPassword(userId: string, pw: string): void {
 }
 
 /** True when a stored hash should be upgraded to the current Argon2id settings. */
-export const needsRehash = (hash: string) => !String(hash).startsWith(`$argon2id$v=19$${ARGON2_PARAMS}$`)
+export const needsRehash = (hash: string) => HAS_ARGON2 && !String(hash).startsWith(`$argon2id$v=19$${ARGON2_PARAMS}$`)
 
 /** JWT payload. Only `mid` is trusted; everything else is re-read from the DB. */
 interface Claims { uid: string; wid: string; mid: string; type: string; role: string | null; bid: string | null; tv: number }
