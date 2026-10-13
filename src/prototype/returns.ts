@@ -26,6 +26,17 @@ export function returnsOf(draft?: ReturnDraft | null): ReturnLine[] | undefined 
 }
 
 /** The value of what came back, at the order's VAT-inclusive prices. */
+/**
+ * At the door: what is still due once the returns are credited (`due` is the
+ * invoice's due, or the order total when it isn't known), and the cash typed
+ * above that, which the server keeps as the shop's credit (backend/src/shop-credit.ts).
+ */
+export function cashAtDoor(lines: { sku: string; price: number }[], due: number, cash: unknown, draft?: ReturnDraft | null): { due: number; extra: number } {
+  const left = Math.max(0, Math.round((due - returnsValue(lines, draft)) * 100) / 100)
+  const extra = Math.round(((Number(cash) || 0) - left) * 100) / 100
+  return { due: left, extra: extra > 0.004 ? extra : 0 }
+}
+
 export function returnsValue(lines: { sku: string; price: number }[], draft?: ReturnDraft | null): number {
   const price = new Map(lines.map((l) => [l.sku, Number(l.price) || 0]))
   const sum = (returnsOf(draft) || []).reduce((s, r) => s + (price.get(r.sku) ?? 0) * r.qty, 0)

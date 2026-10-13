@@ -2,7 +2,8 @@
 // a phone: a drinks distributor in Prishtinë with Albanian staff, ten shops
 // and bars across Kosovo (each with a portal login), local products at 18% /
 // 8% VAT, and ~2½ months of orders. Most are delivered and paid; some are
-// overdue; a few wait at every pipeline step, so every role has work.
+// overdue; a few wait at every pipeline step, so every role has work. One shop
+// paid an order in advance and gave a case back: it has shop credit.
 //
 //   npm run demo:kosovo        (uses DATABASE_PATH like the server; safe to re-run)
 //
@@ -230,6 +231,19 @@ await call('POST', '/standing-orders', liria.token, {
     db.prepare('UPDATE invoices SET hash = ? WHERE id = ?').run(hash, i.id)
     prev = hash
   }
+}
+
+// Market Liria paid an order in advance and gave a damaged case back at the
+// door: what it had paid for that case is its shop credit (shop-credit.ts).
+// After the register rebuild above, so the invoice and credit note are sealed as issued.
+{
+  const juice = products.find((p) => p.sku === 'LEN-001')!
+  const o = (await call('POST', '/orders', owner, { businessId: liria.id, lines: [{ productId: juice.id, qty: 6 }], channel: 'Phone' })).order
+  await call('POST', `/orders/${o.id}/approve`, manager)
+  const inv = (await call('POST', `/orders/${o.id}/invoice`, finance)).invoice
+  await call('POST', `/invoices/${inv.id}/payments`, finance, { amount: o.total, method: 'transfer', reference: `PAG-${randomInt(10000, 99999)}` })
+  await call('POST', `/orders/${o.id}/pick`, warehouse)
+  await call('POST', `/orders/${o.id}/deliver`, driver1, { signedByName: 'Besnik', returns: [{ sku: juice.sku, qty: 1, reason: 'damaged' }] })
 }
 
 await app.close()

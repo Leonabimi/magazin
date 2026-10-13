@@ -20,9 +20,9 @@ const when = (iso: string) => `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slic
 export function receiptHtml(fr: FiscalReceipt, qrSvg = ''): string {
   const r = fr.receipt
   const offline = fr.status !== 'fiscalized'
-  const rows = r.items.map(i => `<div class="it"><div>${i.qty} X ${n4(i.unitPrice)}</div><div class="row"><span>${esc(i.name)}</span><span>${n2(i.value)} ${i.vatLetter}</span></div>${i.discountPct ? `<div class="sub">${esc(t('Discount'))} −${i.discountPct}%</div>` : ''}</div>`).join('')
+  const rows = r.items.map(i => `<div class="it"><div>${esc(i.qty)} X ${n4(i.unitPrice)}</div><div class="row"><span>${esc(i.name)}</span><span>${n2(i.value)} ${esc(i.vatLetter)}</span></div>${i.discountPct ? `<div class="sub">${esc(t('Discount'))} −${esc(i.discountPct)}%</div>` : ''}</div>`).join('')
   const pay = r.payments.map(p => `<div class="row"><span>${p.method === 'cash' ? t('CASH') : t('TO PAY LATER')}</span><span>${n2(p.amount)}</span></div>`).join('')
-  const vat = r.vat.map(v => `<div class="row"><span>${t('VAT')} ${v.letter} ${v.rate}%</span><span>${n2(v.amount)}</span></div>`).join('')
+  const vat = r.vat.map(v => `<div class="row"><span>${t('VAT')} ${esc(v.letter)} ${esc(v.rate)}%</span><span>${n2(v.amount)}</span></div>`).join('')
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(fr.code)}</title><style>
     @page{size:80mm auto;margin:4mm}body{font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;color:#000;width:72mm;margin:0 auto}
     .c{text-align:center}.row{display:flex;justify-content:space-between;gap:8px}.it{margin:4px 0}.sub{color:#444}
@@ -40,8 +40,8 @@ export function receiptHtml(fr: FiscalReceipt, qrSvg = ''): string {
     <div class="row"><span>${t('TOTAL EXCLUDING VAT')}</span><span>${n2(r.totalExclVat)}</span></div><hr>
     ${r.references ? `<div>${esc(t('Cancels receipt {code} of {date}: {reason}', { code: `FR-${String(r.references.number).padStart(8, '0')}`, date: when(r.references.issuedAt), reason: r.references.reason }))}</div><hr>` : ''}
     <div class="row"><span>${esc(fr.code)}</span><span>${t('ITEMS')} ${r.items.length}</span></div>
-    <div>${when(r.issuedAt)}</div><div>EFS: ${esc(r.efs)}</div>
-    <div class="c big" style="margin-top:6px">${t('FISCAL RECEIPT NO.')} ${r.dailyNo}</div>
+    <div>${esc(when(r.issuedAt))}</div><div>EFS: ${esc(r.efs)}</div>
+    <div class="c big" style="margin-top:6px">${t('FISCAL RECEIPT NO.')} ${esc(r.dailyNo)}</div>
     ${qrSvg ? `<div class="c qr">${qrSvg}</div>` : ''}
     ${fr.nuikf ? `<div class="c">NUIKF ${esc(fr.nuikf)}</div>` : ''}
     <div class="c">e-receipt · RKS</div>

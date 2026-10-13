@@ -2,20 +2,19 @@
 // (backend/src/statement.ts): opening balance, every invoice, credit note and
 // payment with the running balance, the closing balance and what is unpaid by
 // age; print / PDF, CSV and email. Staff open it from Businesses (and Finance's
-// receivables), a shop from its Account.
+// receivables), a shop from its Account. A balance below zero is the shop's
+// credit (money we owe it), said in words; shop credit used on an invoice is a
+// line for the record that leaves the balance as it was.
 
 import * as React from 'react'
 import api from '../../api.ts'
 import type { Statement } from '../../api.ts'
 import { FormField, Modal } from './shared.tsx'
 import { Icon } from '../ui.tsx'
-import { eur, fmtDate } from '../format.ts'
+import { eur, fmtDate, localDay } from '../format.ts'
 import { toast } from '../runtime.ts'
-import { downloadCsv, printHtml, statementCsv, statementHtml, statementText } from '../invoice-print.ts'
+import { balanceText, closingText, downloadCsv, printHtml, statementCsv, statementHtml, statementText } from '../invoice-print.ts'
 import { t } from '../../i18n.ts'
-
-// A local date (not UTC), as the server's statement reads it.
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 export function StatementDialog({ biz, supplier, email, onClose }: {
   biz: { id: string; name: string }
@@ -27,7 +26,7 @@ export function StatementDialog({ biz, supplier, email, onClose }: {
 }) {
   const now = new Date()
   const [from, setFrom] = React.useState(`${now.getFullYear()}-01-01`)
-  const [to, setTo] = React.useState(iso(now))
+  const [to, setTo] = React.useState(localDay(now))
   const [s, setS] = React.useState<Statement | null>(null)
   const [err, setErr] = React.useState('')
   React.useEffect(() => {
@@ -40,7 +39,7 @@ export function StatementDialog({ biz, supplier, email, onClose }: {
   const file = `kartela-${biz.name.replace(/[^\p{L}\p{N}]+/gu, '-')}-${from}-${to}`
   const print = () => s && printHtml(statementHtml(s, supplier), file).catch((ex) => toast(t(ex?.message || 'Could not print'), { kind: 'danger' }))
   const mail = s && email
-    ? `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(t("Account statement {from} – {to}", { from: fmtDate(from), to: fmtDate(to) }))}&body=${encodeURIComponent(t("Balance on {date}: {amount}", { date: fmtDate(to), amount: eur(s.closing) }))}`
+    ? `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(t("Account statement {from} – {to}", { from: fmtDate(from), to: fmtDate(to) }))}&body=${encodeURIComponent(s.closing < -0.004 ? t("In credit on {date}: {amount}", { date: fmtDate(to), amount: eur(-s.closing) }) : t("Balance on {date}: {amount}", { date: fmtDate(to), amount: eur(s.closing) }))}`
     : null
   const a = s?.aging
 
@@ -60,11 +59,12 @@ export function StatementDialog({ biz, supplier, email, onClose }: {
         {!s && !err && <div className="fmeta">{t("Loading…")}</div>}
         {s && (<>
           <div className="od-kv">
-            <div><div className="lbl">{t("Opening balance")}</div><div className="val tnum">{eur(s.opening)}</div></div>
+            <div><div className="lbl">{t("Opening balance")}</div><div className="val tnum">{balanceText(s.opening)}</div></div>
             <div><div className="lbl">{t("Debit")}</div><div className="val tnum">{eur(s.totals.debit)}</div></div>
             <div><div className="lbl">{t("Credit")}</div><div className="val tnum">{eur(s.totals.credit)}</div></div>
-            <div><div className="lbl">{t("Closing balance")}</div><div className="val tnum"><b>{eur(s.closing)}</b></div></div>
+            <div><div className="lbl">{t("Closing balance")}</div><div className={`val tnum${s.closing < -0.004 ? ' is-credit' : ''}`}><b>{closingText(s.closing)}</b></div></div>
           </div>
+          {s.closing < -0.004 && <div className="hint-box"><Icon name="invoice" size={14} /><div>{t("{name} is in credit: it is used on the next invoice or paid back.", { name: biz.name })}</div></div>}
           <div className="stmt-cards only-phone">
             {s.lines.length === 0 && <div className="fmeta">{t("Nothing in this period.")}</div>}
             {s.lines.map((l, i) => (
@@ -74,8 +74,10 @@ export function StatementDialog({ biz, supplier, email, onClose }: {
                   <small>{fmtDate(l.date, { year: false })}{l.code ? <> · <span className="mono">{l.code}</span></> : null}</small>
                 </div>
                 <div className="stmt-card-amt tnum">
-                  <span className={l.debit ? '' : 'is-credit'}>{l.debit ? `+${eur(l.debit)}` : `−${eur(l.credit)}`}</span>
-                  <small>{eur(l.balance)}</small>
+                  {l.kind === 'credit_applied'
+                    ? <span className="is-info">{eur(l.amount ?? 0)}</span>
+                    : <span className={l.debit ? '' : 'is-credit'}>{l.debit ? `+${eur(l.debit)}` : `−${eur(l.credit)}`}</span>}
+                  <small>{balanceText(l.balance)}</small>
                 </div>
               </div>
             ))}
@@ -91,7 +93,7 @@ export function StatementDialog({ biz, supplier, email, onClose }: {
                   <td>{statementText(l)}</td>
                   <td className="num">{l.debit ? eur(l.debit) : ''}</td>
                   <td className="num">{l.credit ? eur(l.credit) : ''}</td>
-                  <td className="num"><b>{eur(l.balance)}</b></td>
+                  <td className="num"><b>{balanceText(l.balance)}</b></td>
                 </tr>
               ))}
             </tbody>

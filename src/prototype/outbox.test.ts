@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 // outbox.test.ts — deliveries a driver confirms without signal wait on the
-// phone and sync later with their real time.
+// phone and sync later with their real time; one the server refuses is kept,
+// with the reason, until the driver has handed over what it held.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import api, { ApiError } from '../api.ts'
-import { clearOutbox, flushOutbox, onOutboxChange, queueDelivery, queued, withOutbox } from './outbox.ts'
-import { mzApp } from './runtime.ts'
+import { clearOutbox, dismissUnsent, flushOutbox, keepUnsent, onOutboxChange, queueDelivery, queued, unsent, whyUnsent, withOutbox } from './outbox.ts'
+import { mzApp, registerToast } from './runtime.ts'
 
-beforeEach(() => { localStorage.clear(); api.token = 'tok' })
-afterEach(() => { vi.restoreAllMocks(); clearOutbox(); mzApp.current = null })
+const toasts: [string, string | undefined][] = []
+let offToast: () => void
+beforeEach(() => { localStorage.clear(); api.token = 'tok'; toasts.length = 0; offToast = registerToast((m, o) => { toasts.push([m, o?.kind]); return 1 }) })
+afterEach(() => { vi.restoreAllMocks(); clearOutbox(); mzApp.current = null; offToast() })
 
 const d = (apiId: string) => ({ apiId, code: apiId.toUpperCase(), signedByName: 'Besnik', cash: 20, at: '2026-10-08T09:30:00.000Z' })
 
@@ -68,11 +71,13 @@ describe('flushOutbox', () => {
       vi.restoreAllMocks(); clearOutbox()
     }
   })
-  test('a real refusal (the order is gone) is reported and dropped', async () => {
+  test('a real refusal (the order is gone) leaves the queue but is kept, with the reason, never dropped', async () => {
     vi.spyOn(api, 'post').mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'order not found'))
     queueDelivery(d('o1'))
     await flushOutbox()
     expect(queued()).toEqual([])
+    expect(unsent()).toEqual([expect.objectContaining({ apiId: 'o1', cash: 20, error: { status: 404, code: 'NOT_FOUND', message: 'order not found', stage: undefined } })])
+    expect(toasts).toEqual([["O1 couldn't be synced: order not found The €20.00 you collected wasn't recorded: hand it to Finance.", 'danger']])
   })
   test("a delivery waits for the driver who recorded it, not whoever signs in next", async () => {
     const post = vi.spyOn(api, 'post').mockResolvedValue({})
@@ -88,11 +93,44 @@ describe('flushOutbox', () => {
     expect(post).toHaveBeenCalledOnce()
     expect(queued()).toEqual([])
   })
-  test('already delivered (an earlier sync got through) counts as done', async () => {
-    vi.spyOn(api, 'post').mockRejectedValue(new ApiError(422, 'WRONG_STAGE'))
-    queueDelivery(d('o1'))
+  test('delivered by someone else meanwhile: not "synced" — kept with its cash, and the driver is told to hand it over', async () => {
+    vi.spyOn(api, 'post').mockRejectedValue(new ApiError(422, 'WRONG_STAGE', 'order is "delivered", expected "delivery"', { stage: 'delivered', expected: 'delivery' }))
+    mzApp.current = { live: true, reload: vi.fn(), user: null } as never
+    queueDelivery({ ...d('o1'), shop: 'Market Liria', returns: { 'BIR-001': { qty: 2, reason: 'damaged' } }, empties: { crate: 3 } })
     await flushOutbox()
     expect(queued()).toEqual([])
+    const [u] = unsent()
+    expect(u).toMatchObject({ apiId: 'o1', code: 'O1', shop: 'Market Liria', cash: 20, returns: { 'BIR-001': { qty: 2 } }, empties: { crate: 3 }, error: { code: 'WRONG_STAGE', stage: 'delivered' } })
+    expect(toasts).toEqual([['O1 was already delivered by someone else. The €20.00 you collected wasn\'t recorded: hand it to Finance.', 'danger']])
+    expect(toasts.some(([m]) => /synced/.test(m))).toBe(false)
+    expect(mzApp.current!.reload).toHaveBeenCalled()
+  })
+  test('accepted by the server (its own earlier send got through): synced, nothing kept', async () => {
+    vi.spyOn(api, 'post').mockResolvedValue({ order: { stage: 'delivered' } })
+    queueDelivery(d('o1'))
+    await flushOutbox()
+    expect([queued(), unsent()]).toEqual([[], []])
+    expect(toasts).toEqual([['1 offline delivery synced', 'ok']])
+  })
+  test('the reason names what happened to the order', () => {
+    const why = (error: object) => whyUnsent({ code: 'ORD-1', error })
+    expect(why({ code: 'WRONG_STAGE', stage: 'cancelled' })).toBe('ORD-1 was cancelled.')
+    expect(why({ code: 'WRONG_STAGE', stage: 'delivered' })).toBe('ORD-1 was already delivered by someone else.')
+    expect(why({ code: 'WRONG_STAGE' })).toBe('ORD-1 has already moved on.')
+    expect(why({ code: 'BAD_REQUEST', message: 'more Birra returned than delivered' })).toBe("ORD-1 couldn't be synced: more Birra returned than delivered")
+  })
+  test('without cash the message is only the reason; Done takes it off the list; the same one twice is kept once', () => {
+    const heard = vi.fn(); const off = onOutboxChange(heard)
+    const one = { ...d('o2'), cash: 0 }
+    keepUnsent(one, new ApiError(422, 'WRONG_STAGE', 'x', { stage: 'cancelled' }))
+    keepUnsent(one, new ApiError(422, 'WRONG_STAGE', 'x', { stage: 'cancelled' }))
+    keepUnsent({ ...d('o3') }, new ApiError(400, 'BAD_REQUEST', 'bad'))
+    expect(unsent().map((u) => u.apiId)).toEqual(['o2', 'o3'])
+    expect(toasts[0]).toEqual(['O2 was cancelled.', 'danger'])
+    dismissUnsent(one)
+    expect(unsent().map((u) => u.apiId)).toEqual(['o3'])
+    expect(heard).toHaveBeenCalled()
+    off()
   })
   test('signed out: does nothing', async () => {
     api.token = null

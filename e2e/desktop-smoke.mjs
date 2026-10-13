@@ -6,9 +6,12 @@
 // Expects: the web build copied into desktop/web (`cd desktop && npm run web`)
 // and an API with the test fixture at MZ_API (default http://localhost:3001).
 // MZ_DESKTOP_BIN=<packaged executable> tests a built app instead (CI does this
-// with the unpacked installer contents).
+// with the unpacked installer contents). A packaged app has the Node inspector
+// switched off (Electron fuses, docs/DESKTOP.md), so the test drives it through
+// Chromium's DevTools port instead of Playwright's Electron launcher.
 // Linux CI runs it under xvfb-run.
-import { _electron as electron } from '@playwright/test'
+import { _electron as electron, chromium } from '@playwright/test'
+import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -32,18 +35,53 @@ const check = (cond, label) => { console.log(`  ${cond ? '✓' : '✗'} ${label}
 const env = { ...process.env }
 delete env.ELECTRON_RUN_AS_NODE
 const BIN = process.env.MZ_DESKTOP_BIN
-const launch = () => electron.launch({
-  executablePath: BIN || electronPath,
-  args: [...(BIN ? [] : [DESKTOP]), ...(process.env.CI ? ['--no-sandbox'] : [])],
-  env: { ...env, MAGAZIN_USER_DATA: profile, MAGAZIN_TEST: '1' },
-})
+const appEnv = { ...env, MAGAZIN_USER_DATA: profile, MAGAZIN_TEST: '1' }
+// MZ_DESKTOP_ARGS adds switches, e.g. "--ozone-platform=headless" to run without a display (no xvfb).
+const sandboxArgs = [...(process.env.CI ? ['--no-sandbox'] : []), ...(process.env.MZ_DESKTOP_ARGS || '').split(' ').filter(Boolean)]
+const launch = () => BIN ? launchPackaged() : electron.launch({ executablePath: electronPath, args: [DESKTOP, ...sandboxArgs], env: appEnv })
 
+// The packaged app over the DevTools protocol, with the few calls this test
+// makes on Playwright's ElectronApplication.
+async function launchPackaged() {
+  // No session bus, as on CI: the app under test can't reach the notifications
+  // or the keyring of the desktop you are working on.
+  const noBus = { ...appEnv }
+  delete noBus.DBUS_SESSION_BUS_ADDRESS
+  const proc = spawn(BIN, ['--remote-debugging-port=0', ...sandboxArgs], { env: noBus, stdio: ['ignore', 'pipe', 'pipe'] })
+  const exited = new Promise((resolve) => proc.once('exit', resolve))
+  const endpoint = await new Promise((resolve, reject) => {
+    let out = ''
+    const read = (d) => { out += d; const m = /DevTools listening on (ws:\/\/\S+)/.exec(out); if (m) resolve(m[1]) }
+    proc.stdout.on('data', read); proc.stderr.on('data', read)
+    exited.then((code) => reject(new Error(`the app exited (${code}) before opening:\n${out}`)))
+    setTimeout(() => reject(new Error(`the app opened no DevTools port in 30 s:\n${out}`)), 30_000)
+  })
+  const browser = await chromium.connectOverCDP(endpoint)
+  // Playwright takes over downloads when it connects; give them back to the app (its Save handling is under test).
+  await (await browser.newBrowserCDPSession()).send('Browser.setDownloadBehavior', { behavior: 'default' })
+  const context = browser.contexts()[0]
+  return {
+    firstWindow: async () => context.pages()[0] || context.waitForEvent('page'),
+    windows: () => context.pages(),
+    evaluate: async () => { throw new Error('the main process is not reachable in a packaged app') },
+    close: async () => {
+      proc.kill('SIGTERM')   // Electron quits gracefully on SIGTERM, like closing the window
+      await Promise.race([exited, new Promise((r) => setTimeout(r, 10_000))])
+      if (proc.exitCode === null && proc.signalCode === null) proc.kill('SIGKILL')
+    },
+  }
+}
+
+// The page's Content-Security-Policy (src/server-policy.ts) must not block anything the app does.
+const cspErrors = []
+const watchCsp = (p) => p.on('console', (m) => { if (/Content.Security.Policy/i.test(m.text())) cspErrors.push(m.text()) })
 let app = await launch()
 let page = await app.firstWindow()
+watchCsp(page)
 const shot = async (name) => {
   const file = `${OUT}${String(++n).padStart(2, '0')}-${name}.png`
-  await page.screenshot({ path: file })
-  console.log('  shot', file)
+  // A picture to look at, not a check: some headless displays never deliver the frame.
+  await page.screenshot({ path: file, timeout: 15_000 }).then(() => console.log('  shot', file), (e) => console.log(`  (no screenshot: ${String(e.message).split('\n')[0]})`))
 }
 const signIn = async (portal, email) => {
   await page.click(`.portal-card:has-text("${portal}")`)
@@ -131,6 +169,7 @@ try {
   await app.close()
   app = await launch()
   page = await app.firstWindow()
+  watchCsp(page)
   await page.waitForSelector('.main, .login-card', { timeout: 30000 })
   check(await page.locator('.main').count() === 1, 'reopened straight into the workspace')
   await page.waitForTimeout(1500)
@@ -155,6 +194,7 @@ try {
   await page.locator('.cat-card-add[aria-label="Add to cart"]').first().click()
   await page.waitForTimeout(500)
   await shot('client-catalog')
+  check(cspErrors.length === 0, `no Content-Security-Policy violations${cspErrors.length ? `: ${cspErrors.join(' | ')}` : ''}`)
 } catch (e) {
   failures.push(String(e?.message || e).split('\n')[0])
   console.error(e)

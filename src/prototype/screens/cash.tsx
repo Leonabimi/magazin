@@ -8,12 +8,11 @@ import api from '../../api.ts'
 import type { CashDay, CashPayment } from '../../api.ts'
 import { DecimalInput, EmptyState } from './shared.tsx'
 import { Icon, Pill } from '../ui.tsx'
-import { eur, fmtDate, hm } from '../format.ts'
+import { eur, fmtDate, hm, localDay } from '../format.ts'
 import { mzApp, toast } from '../runtime.ts'
 import { t, tn } from '../../i18n.ts'
 
 // Today on this device's clock (the shop's day), not UTC: cash taken at 00:30 belongs to today.
-const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const at = (s: string) => hm(s.replace(' ', 'T') + 'Z')
 
 function Status({ d }: { d: CashDay }) {
@@ -24,7 +23,7 @@ function Status({ d }: { d: CashDay }) {
 }
 
 export function MyCash() {
-  const [day, setDay] = React.useState(todayIso())
+  const [day, setDay] = React.useState(localDay())
   const [data, setData] = React.useState<{ payments: CashPayment[]; total: number; handover: CashDay | null } | null>(null)
   const [busy, setBusy] = React.useState(false)
   const load = React.useCallback(() => api.myCash(day).then(setData).catch(() => setData({ payments: [], total: 0, handover: null })), [day])
@@ -41,7 +40,7 @@ export function MyCash() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <label className="fselect" style={{ width: 'fit-content' }}><span>{t("Day")}</span>
-        <input type="date" value={day} max={todayIso()} onChange={(e) => { setData(null); setDay(e.target.value || todayIso()) }} />
+        <input type="date" value={day} max={localDay()} onChange={(e) => { setData(null); setDay(e.target.value || localDay()) }} />
       </label>
       {!data && <div className="fmeta">{t("Loading…")}</div>}
       {data && data.payments.length === 0 && <EmptyState icon="invoice" title={t("No cash this day")} body={t("Cash you take at the door, entered on a stop's Proof tab, adds up here.")} />}
@@ -74,7 +73,7 @@ const months = (now = new Date()) => Array.from({ length: 13 }, (_, i) => {
 /** `canConfirm`: Finance and the owner (fin.payment) count; a manager only looks. */
 export function DriverCash({ canConfirm }: { canConfirm: boolean }) {
   const [view, setView] = React.useState<'day' | 'month'>('day')
-  const [day, setDay] = React.useState(todayIso())
+  const [day, setDay] = React.useState(localDay())
   const [month, setMonth] = React.useState(months()[0])
   const [rows, setRows] = React.useState<CashDay[] | null>(null)
   const [counts, setCounts] = React.useState<Record<string, string>>({})
@@ -105,7 +104,7 @@ export function DriverCash({ canConfirm }: { canConfirm: boolean }) {
           <button type="button" aria-pressed={view === 'month'} onClick={() => { setRows(null); setView('month') }}>{t("Month")}</button>
         </div>
         {view === 'day'
-          ? <label className="fselect"><span>{t("Day")}</span><input type="date" value={day} max={todayIso()} onChange={(e) => { setRows(null); setDay(e.target.value || todayIso()) }} /></label>
+          ? <label className="fselect"><span>{t("Day")}</span><input type="date" value={day} max={localDay()} onChange={(e) => { setRows(null); setDay(e.target.value || localDay()) }} /></label>
           : <label className="fselect"><span>{t("Month")}</span><select value={month} onChange={(e) => { setRows(null); setMonth(e.target.value) }}>{months().map((m) => <option key={m} value={m}>{fmtDate(`${m}-01`).replace(/^1\s+/, '')}</option>)}</select></label>}
       </div>
       {!rows && <div className="fmeta">{t("Loading…")}</div>}

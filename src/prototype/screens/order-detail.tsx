@@ -1,6 +1,7 @@
 // screens/order-detail.tsx — shared order drawer, used by every role.
 // Everything shown here comes from the order, its customer record, the catalog
-// and (when given) invoices — no placeholder figures.
+// and its invoices (given, or loaded here for the Invoice tab) — no placeholder
+// figures, and never an invoice number the server didn't issue.
 
 import * as React from 'react'
 import { STAGES, computeOrderTotals } from '../data.tsx'
@@ -18,8 +19,10 @@ import { t, tn } from '../../i18n.ts'
 import api from '../../api.ts'
 import type { FiscalReceipt } from '../../api.ts'
 import { mzApp, toast } from '../runtime.ts'
+import { can } from '../session.ts'
+import type { SessionUser } from '../session.ts'
 import { printReceipt } from '../receipt-print.ts'
-import { REASONS, overReturned, returnsValue } from '../returns.ts'
+import { REASONS, cashAtDoor, overReturned, returnsValue } from '../returns.ts'
 
 function OrderDetail(props) {
   return props.order ? <OrderDrawer {...props} /> : null;
@@ -37,11 +40,25 @@ const STATUS_LABEL = { open: "Open", paid: "Paid", void: "Void", draft: "Draft" 
 const when = (iso) => iso ? `${fmtDate(iso)} · ${hm(iso)}` : null;
 
 // Split from OrderDetail so the hooks below always run in the same order.
-function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, onEdit = null, products = [], businesses = [], invoices = null }) {
+function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, onEdit = null, products = [], businesses = [], invoices: given = null, busy = false }) {
   // The order row only carries the customer's name/city; the business record has the rest.
   const biz = businesses.find(b => b.id === (order.clientId || order.client.id)) || {};
   const client = { ...order.client, ...biz, name: order.client.name || biz.name, city: order.client.city || biz.city, tier: biz.tier || order.client.tier };
+  // Screens that don't keep the invoice list (staff, Dispatch) get it here, for the
+  // Invoice tab and the customer's open and overdue invoices.
+  const wantsInvoices = !given && (role === "finance" || role === "manager") && !!order.apiId && !!mzApp.current?.live && can(mzApp.current?.user as SessionUser, "fin.view");
+  const [loaded, setLoaded] = React.useState(null);
+  React.useEffect(() => {
+    if (!wantsInvoices) return;
+    let alive = true;
+    api.invoices().then(r => { if (alive) setLoaded(r); }).catch(() => {});
+    return () => { alive = false; };
+  }, [wantsInvoices, order.apiId]);
+  const invoices = given || loaded;
   const myInvoices = invoices ? invoices.filter(i => i.business_id === client.id && i.status !== "void") : null;
+  // This order's own invoice; a cancelled one still shows, as void.
+  const ownInvoices = invoices ? invoices.filter(i => i.order_id && i.order_id === order.apiId) : [];
+  const orderInvoice = ownInvoices.find(i => i.status !== "void") || ownInvoices[0];
   const overdue = myInvoices ? myInvoices.filter(i => i.overdue) : null;
 
   const shortLines = order.lines.filter(l => {
@@ -112,7 +129,7 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, on
               </button>
             )}
             {canAct && (
-              <button className="btn-accent btn" disabled={order.stage === "delivery" && tooMany} onClick={() => onAdvance(order.id, order.stage === "delivery" ? proof : undefined)}>
+              <button className="btn-accent btn" disabled={busy || (order.stage === "delivery" && tooMany)} onClick={() => onAdvance(order.id, order.stage === "delivery" ? proof : undefined)}>
                 <Icon name="check" size={13} />{actionLabel(role, order.stage)}
               </button>
             )}
@@ -140,7 +157,7 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, on
           {tab === "Lines"    && <LinesTab order={order} products={products} />}
           {tab === "Pick list"&& <PickTab order={order} products={products} />}
           {tab === "Layout"   && <LayoutTab order={order} products={products} />}
-          {tab === "Invoice"  && <InvoiceTab order={order} client={client} products={products} invoice={myInvoices?.find(i => i.order_id === order.apiId)} />}
+          {tab === "Invoice"  && <InvoiceTab order={order} client={client} products={products} invoice={orderInvoice} known={!!invoices} />}
           {tab === "Customer" && <CustomerTab client={client} invoices={myInvoices} overdue={overdue} />}
           {tab === "Route"    && <RouteTab order={order} businesses={businesses} />}
           {tab === "Proof"    && <ProofTab proof={proof} setProof={setProof} order={order} products={products} />}
@@ -321,7 +338,8 @@ function LayoutTab({ order, products }) {
   );
 }
 
-function InvoiceTab({ order, client, products, invoice }) {
+/** `known`: the invoice list is at hand, so no `invoice` means the order has none yet. */
+function InvoiceTab({ order, client, products, invoice, known }) {
   const totals = computeOrderTotals(order, products);
   const terms = client.terms || 30;
   const byRate: Record<string, number> = {};
@@ -338,7 +356,7 @@ function InvoiceTab({ order, client, products, invoice }) {
       <div className="inv-hd">
         <div>
           <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)", letterSpacing: "0.06em", textTransform: "uppercase" }}>{issued ? t("Invoice") : t("Invoice preview")}</div>
-          <div style={{ fontSize: 22, fontWeight: 700 }}>{invoice?.code || `INV-${order.id.replace("ORD-", "")}`}</div>
+          <div style={{ fontSize: 22, fontWeight: 700 }}>{invoice?.code || (known || !issued ? t("No invoice yet") : "…")}</div>
           <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4 }}>{t("For {name}", { name: client.name })} · {t("pay within {n} days", { n: terms })}{invoice ? ` · ${t(STATUS_LABEL[invoice.status] || invoice.status)}` : ""}</div>
         </div>
         <div style={{ textAlign: "right" }}>
@@ -489,8 +507,9 @@ function ReturnsEntry({ order, value, onChange }) {
       {credit > 0 && (
         <div className="od-kv">
           <div><div className="lbl">{t("Invoice")}</div><div className="val tnum">{eur(order.total)}</div></div>
+          {order.amountDue != null && order.amountDue < order.total - 0.004 && <div><div className="lbl">{t("Paid")}</div><div className="val tnum">−{eur(order.total - order.amountDue)}</div></div>}
           <div><div className="lbl">{t("Returns")}</div><div className="val tnum">−{eur(credit)}</div></div>
-          <div><div className="lbl">{t("To pay")}</div><div className="val tnum"><b>{eur(Math.max(0, order.total - credit))}</b></div></div>
+          <div><div className="lbl">{t("To pay")}</div><div className="val tnum"><b>{eur(Math.max(0, (order.amountDue ?? order.total) - credit))}</b></div></div>
         </div>
       )}
     </div>
@@ -498,6 +517,8 @@ function ReturnsEntry({ order, value, onChange }) {
 }
 
 function ProofTab({ proof, setProof, order, products }) {
+  // What is still due after the returns; cash typed above that goes to the shop's credit.
+  const { due, extra } = cashAtDoor(order.lines, order.amountDue ?? order.total, proof.cash, proof.returns);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div className="fmeta">{t("Saved with the delivery when you press")} <b>{t("Confirm delivery")}</b>.</div>
@@ -506,7 +527,8 @@ function ProofTab({ proof, setProof, order, products }) {
         <FormField label={t("Delivery notes")}><input placeholder={t("Optional — missing items, left at back door…")} value={proof.notes} onChange={e => setProof(p => ({ ...p, notes: e.target.value }))} /></FormField>
         <FormField label={t("Cash received (€)")}><DecimalInput value={proof.cash} onChange={v => setProof(p => ({ ...p, cash: v }))} placeholder={t("Only if paid in cash")} /></FormField>
       </div>
-      <div className="fmeta">{t("Cash is recorded as a payment on this order's invoice.")}</div>
+      <div className="fmeta">{order.amountDue != null && <>{t("To collect: {amount}", { amount: eur(due) })} · </>}{t("Cash is recorded as a payment on this order's invoice.")}</div>
+      {extra > 0 && <div className="hint-box cash-extra" role="status"><Icon name="alert" size={14} /><div>{t("{amount} more than due — goes to the shop's credit", { amount: eur(extra) })}</div></div>}
       <ReturnsEntry order={order} value={proof.returns} onChange={v => setProof(p => ({ ...p, returns: v }))} />
       <EmptiesReturned order={order} products={products} value={proof.empties} onChange={v => setProof(p => ({ ...p, empties: v }))} />
     </div>

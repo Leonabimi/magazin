@@ -11,9 +11,12 @@
     "test:coverage": "vitest run --coverage",
     "preview": "vite preview",
     "app:build": "vite build && cap sync",
+    "app:build:dev": "MZ_DEV_HTTP=1 vite build && MZ_DEV_HTTP=1 cap sync",
     "app:android": "npm run app:build && cap open android",
+    "app:android:dev": "npm run app:build:dev && cap open android",
     "app:ios": "npm run app:build && cap open ios",
     "app:apk": "npm run app:build && cd android && ./gradlew assembleDebug",
+    "app:release": "npm run app:build && cd android && ./gradlew assembleRelease bundleRelease",
     "typecheck": "node node_modules/typescript-7/bin/tsc -p tsconfig.json && node node_modules/typescript-7/bin/tsc -p tsconfig.strict.json"
   },
   "dependencies": {

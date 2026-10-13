@@ -8,10 +8,19 @@ import 'leaflet/dist/leaflet.css'
 import { Icon } from '../ui.tsx'
 import { t } from '../../i18n.ts'
 
+// Leaflet puts a string tooltip or icon into the page as HTML, and shop names
+// are typed by people, so labels go in as elements holding plain text.
+function textEl(tag: 'div' | 'span', text: string, className = ''): HTMLElement {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.textContent = text;
+  return el;
+}
+
 function pinIcon(label: string, kind: 'stop' | 'depot') {
   return L.divIcon({
     className: '',
-    html: `<div class="rm-pin rm-pin-${kind}">${label}</div>`,
+    html: textEl('div', label, `rm-pin rm-pin-${kind}`),
     iconSize: [30, 30], iconAnchor: [15, 15],
   });
 }
@@ -41,8 +50,8 @@ export function RouteMap({ route, height = 320 }: { route: PlannedRoute | null; 
     g.clearLayers();
     L.polyline(route.path, { color: '#ffffff', weight: 8, opacity: .9 }).addTo(g);
     L.polyline(route.path, { color: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2F5BF0', weight: 4.5, opacity: .95, dashArray: route.road ? undefined : '6 8' }).addTo(g);
-    L.marker(route.depot, { icon: pinIcon('', 'depot') }).bindTooltip(t('Warehouse')).addTo(g);
-    route.stops.forEach((s, i) => L.marker(s.at, { icon: pinIcon(String(i + 1), 'stop') }).bindTooltip(`${i + 1}. ${s.name}`).addTo(g));
+    L.marker(route.depot, { icon: pinIcon('', 'depot') }).bindTooltip(textEl('span', t('Warehouse'))).addTo(g);
+    route.stops.forEach((s, i) => L.marker(s.at, { icon: pinIcon(String(i + 1), 'stop') }).bindTooltip(textEl('span', `${i + 1}. ${s.name}`)).addTo(g));
     m.fitBounds(L.latLngBounds([route.depot, ...route.stops.map(s => s.at)]).pad(0.25), { maxZoom: 13, animate: false });
     const timer = setTimeout(() => { if (map.current === m) m.invalidateSize(); }, 50);
     return () => clearTimeout(timer);

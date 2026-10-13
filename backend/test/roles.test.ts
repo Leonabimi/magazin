@@ -3,12 +3,15 @@
 // logins are added and removed by the Owner and General Manager; credit limits
 // and payment terms are Finance's. Each edit is checked field by field, and only
 // fields whose value changes count, because the edit form sends the rest back.
+// Team logins: only someone who holds all of a role's rights manages it (routes/team.ts).
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
 import { db } from '../src/db.ts'
+import { permsFor } from '../src/permissions.ts'
+import { mayManage } from '../src/routes/team.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
 const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
@@ -144,5 +147,52 @@ describe('who may do what with money and shops', () => {
     const before = logged()
     expect((await api('PATCH', `/businesses/${id}`, owner, { name: 'Bar Owner II', creditLimit: 9500 })).status).toBe(200)
     expect(logged()).toBe(before)
+  })
+
+  // A General Manager has adm.users, but a login with rights beyond their own
+  // (Finance: payments, refunds, voids) is the Owner's to create or take over.
+  test('a role may be managed only by someone who holds all of its rights; the Owner manages anyone', () => {
+    const asManager = { memberType: 'employee' as const, perms: permsFor('manager') }
+    expect(Object.fromEntries(['manager', 'finance', 'warehouse', 'driver', 'client', 'owner', 'wizard'].map((r) => [r, mayManage(asManager, r)])))
+      .toEqual({ manager: true, finance: false, warehouse: false, driver: true, client: true, owner: false, wizard: false })
+    expect(mayManage({ memberType: 'owner', perms: new Set() }, 'finance')).toBe(true)
+  })
+
+  test("team logins: a manager adds a driver, but can't create, reset, re-role or disable a Finance login", async () => {
+    const members = async () => (await api('GET', '/team', owner)).body.members as Json[]
+    const refused = (r: { status: number; body: Json }) => [r.status, r.body.error?.code]
+    const team = await members()
+    const nuria = team.find((m) => m.email === 'nuria@leon.es')!       // Finance
+    const andreu = team.find((m) => m.email === 'andreu@leon.es')!     // Driver
+    const boss = team.find((m) => m.member_type === 'owner')!
+
+    expect(refused(await api('POST', '/team', manager, { name: 'Fin Two', email: 'fin2@leon.es', roleKey: 'finance' }))).toEqual([403, 'FORBIDDEN'])
+    expect(db.prepare('SELECT COUNT(*) c FROM users WHERE email = ?').get('fin2@leon.es')).toEqual({ c: 0 })
+    expect((await api('POST', '/team', manager, { name: 'Wh Two', email: 'wh2@leon.es', roleKey: 'warehouse' })).status).toBe(403) // adjusts and moves stock
+    const drv = await api('POST', '/team', manager, { name: 'Driver Two', email: 'drv2@leon.es', roleKey: 'driver' })
+    expect(drv.status).toBe(200)
+    expect([drv.body.member.role_key, !!drv.body.tempPassword]).toEqual(['driver', true])
+
+    expect(refused(await api('POST', `/members/${nuria.id}/reset-password`, manager))).toEqual([403, 'FORBIDDEN'])
+    expect((await api('POST', `/members/${boss.id}/reset-password`, manager)).status).toBe(403)
+    expect((await api('POST', `/members/${andreu.id}/reset-password`, manager)).status).toBe(200)
+
+    expect(refused(await api('PATCH', `/team/${nuria.id}`, manager, { roleKey: 'driver' }))).toEqual([403, 'FORBIDDEN'])
+    expect(refused(await api('PATCH', `/team/${nuria.id}`, manager, { status: 'disabled' }))).toEqual([403, 'FORBIDDEN'])
+    expect(refused(await api('PATCH', `/team/${drv.body.member.id}`, manager, { roleKey: 'finance' }))).toEqual([403, 'FORBIDDEN'])
+    expect((await api('PATCH', `/team/${drv.body.member.id}`, manager, { phone: '+34 600 111 222' })).status).toBe(200)
+    expect(refused(await api('DELETE', `/team/${nuria.id}`, manager))).toEqual([403, 'FORBIDDEN'])
+    expect((await members()).find((m) => m.id === nuria.id)).toMatchObject({ role_key: 'finance', status: 'active' })
+    expect((await api('DELETE', `/team/${drv.body.member.id}`, manager)).status).toBe(200)
+
+    // The Owner does all of it; a disabled Finance login stays the Owner's to bring back.
+    const fin = await api('POST', '/team', owner, { name: 'Fin Three', email: 'fin3@leon.es', roleKey: 'finance' })
+    expect(fin.status).toBe(200)
+    expect((await api('POST', `/members/${fin.body.member.id}/reset-password`, owner)).status).toBe(200)
+    expect((await api('DELETE', `/team/${fin.body.member.id}`, owner)).status).toBe(200)
+    expect(refused(await api('POST', '/team', manager, { name: 'Fin Three', email: 'fin3@leon.es', roleKey: 'driver' }))).toEqual([403, 'FORBIDDEN'])
+    expect((await api('POST', '/team', owner, { name: 'Fin Three', email: 'fin3@leon.es', roleKey: 'finance' })).status).toBe(200)
+    // Without adm.users nobody gets this far.
+    expect((await api('POST', '/team', finance, { name: 'X', email: 'x2@leon.es', roleKey: 'driver' })).status).toBe(403)
   })
 })

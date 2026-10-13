@@ -68,7 +68,14 @@ function saveBounds(win) {
   try { writeFileSync(STATE_FILE(), JSON.stringify({ ...win.getNormalBounds(), maximized: win.isMaximized() })) } catch { /* read-only profile */ }
 }
 
-const isAppUrl = (url) => url.startsWith(`${ORIGIN}/`) || (DEV_URL && url.startsWith(DEV_URL))
+const DEV_ORIGIN = DEV_URL ? new URL(DEV_URL).origin : ''
+/** The app's own pages: app://magazin/… (or the Vite dev server with npm run dev). Compared by origin, not by prefix. */
+function isAppUrl(url) {
+  try {
+    const u = new URL(url)
+    return (u.protocol === `${SCHEME}:` && u.host === 'magazin') || (!!DEV_ORIGIN && u.origin === DEV_ORIGIN)
+  } catch { return false }
+}
 
 /** Links to the outside world (map directions, mailto:, tel:, websites) open in the system apps. */
 function openOutside(url) {
@@ -102,11 +109,20 @@ function createWindow() {
   win.on('focus', () => win.flashFrame(false))
   win.on('closed', () => { win = null })
 
-  win.webContents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: 'deny' } })
-  win.webContents.on('will-navigate', (e, url) => { if (!isAppUrl(url)) { e.preventDefault(); openOutside(url) } })
-
   win.loadURL(DEV_URL || `${ORIGIN}/`)
 }
+
+/**
+ * Every page in the app (today one window) stays on the app: a link to anywhere
+ * else opens in the system browser, mail or phone app, and no second window or
+ * <webview> is ever created. Printing doesn't need a window: invoices print
+ * from a hidden frame (src/prototype/invoice-print.ts).
+ */
+app.on('web-contents-created', (_e, contents) => {
+  contents.setWindowOpenHandler(({ url }) => { openOutside(url); return { action: 'deny' } })
+  contents.on('will-navigate', (e, url) => { if (!isAppUrl(url)) { e.preventDefault(); openOutside(url) } })
+  contents.on('will-attach-webview', (e) => e.preventDefault())
+})
 
 /**
  * Downloads (CSV exports, the import template): a Save dialog that starts in
@@ -123,10 +139,23 @@ function handleDownloads() {
   })
 }
 
-/** Only what the app uses: notifications, clipboard, full screen, a webcam for barcodes. */
+/**
+ * Only what the app uses, and only for its own pages: notifications, copying,
+ * full screen, and the camera for barcodes (never the microphone). Everything
+ * else (location, MIDI, USB/serial/HID devices…) is refused.
+ */
+const ALLOWED_PERMISSIONS = new Set(['notifications', 'clipboard-sanitized-write', 'fullscreen', 'media'])
+function allowPermission(perm, url, details = {}) {
+  if (!ALLOWED_PERMISSIONS.has(perm) || !isAppUrl(url)) return false
+  if (perm !== 'media') return true
+  const kinds = details.mediaTypes ?? [details.mediaType]
+  return kinds.length > 0 && kinds.every((k) => k === 'video')
+}
 function lockDownPermissions() {
-  const allowed = new Set(['notifications', 'clipboard-sanitized-write', 'fullscreen', 'media'])
-  session.defaultSession.setPermissionRequestHandler((wc, perm, done) => done(allowed.has(perm) && isAppUrl(wc.getURL())))
+  const ses = session.defaultSession
+  ses.setPermissionRequestHandler((wc, perm, done, details) => done(allowPermission(perm, details?.requestingUrl || wc.getURL(), details)))
+  ses.setPermissionCheckHandler((wc, perm, origin, details) => allowPermission(perm, details?.requestingUrl || origin || wc?.getURL() || '', details))
+  ses.setDevicePermissionHandler(() => false)
 }
 
 function buildMenu() {

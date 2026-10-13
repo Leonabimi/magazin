@@ -1,31 +1,91 @@
 // app-chrome.tsx — device-level UI that sits around every portal: the offline
-// banner and the "install the app" button.
+// banner (with the deliveries the server refused, outbox.ts) and the "install
+// the app" button.
 
 import * as React from 'react'
 import { Icon } from './ui.tsx'
 import { installKind, onInstallChange, promptInstall } from '../pwa.ts'
 import { haptic } from '../native.ts'
-import { mzApp } from './runtime.ts'
-import { onOutboxChange, queued } from './outbox.ts'
+import { current, mzApp } from './runtime.ts'
+import { dismissUnsent, onOutboxChange, queued, unsent, whyUnsent } from './outbox.ts'
+import type { UnsentDelivery } from './outbox.ts'
+import { reasonLabel } from './returns.ts'
+import { Modal } from './screens/shared.tsx'
+import { eur, fmtDate, hm } from './format.ts'
 import { t, tn } from '../i18n.ts'
 
-/** A thin banner while the device has no connection or deliveries wait to sync. */
+/**
+ * A thin banner while the device has no connection or deliveries wait to sync.
+ * Deliveries the server refused turn it into a button: it opens their list.
+ */
 export function OfflineBanner() {
   const [online, setOnline] = React.useState(() => navigator.onLine !== false);
   const [waiting, setWaiting] = React.useState(() => queued().length);
+  const [refused, setRefused] = React.useState(() => unsent().length);
+  const [open, setOpen] = React.useState(false);
   React.useEffect(() => {
     const up = () => setOnline(true), down = () => setOnline(false);
     window.addEventListener('online', up); window.addEventListener('offline', down);
-    const off = onOutboxChange(() => setWaiting(queued().length));
+    const off = onOutboxChange(() => { setWaiting(queued().length); setRefused(unsent().length); });
     return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); off(); };
   }, []);
-  if (online && !waiting) return null;
   const pending = waiting ? tn(waiting, '1 delivery waiting to sync', '{n} deliveries waiting to sync') : '';
-  return (
+  const status = online && !waiting ? '' : online ? `${t('Syncing')} — ${pending}` : `${t('Offline')} — ${pending || t('showing the last synced data')}`;
+  if (!refused) return status ? (
     <div className="offline-banner" role="status">
-      <Icon name={online ? "reorder" : "wifiOff"} size={13} />
-      {online ? `${t('Syncing')} — ${pending}` : `${t('Offline')} — ${pending || t('showing the last synced data')}`}
+      <Icon name={online ? "reorder" : "wifiOff"} size={13} />{status}
     </div>
+  ) : null;
+  // The dialog sits under the banner's layer, so the banner steps aside while it is open.
+  if (open) return <UnsentDeliveries onClose={() => setOpen(false)} />;
+  return (
+    <button type="button" className="offline-banner is-danger" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <Icon name="alert" size={13} />
+      {tn(refused, "1 delivery couldn't be sent", "{n} deliveries couldn't be sent")}{status ? ` · ${status}` : ''}
+    </button>
+  );
+}
+
+/** Product names for a refused delivery's returns and empties: kept with it, else today's lists. */
+function nameOf(u: UnsentDelivery, key: string): string {
+  const order = current.ORDERS.find(o => (o as { apiId?: string }).apiId === u.apiId) as { lines?: { sku: string; name: string }[] } | undefined;
+  return u.names?.[key] || order?.lines?.find(l => l.sku === key)?.name
+    || (current.PRODUCTS.find(p => (p as { id?: string }).id === key) as { name?: string } | undefined)?.name || '';
+}
+const count = (v: unknown) => Math.round(Number(v) || 0);
+
+/** Deliveries the server refused: what each held, why, and Done once handed over. */
+function UnsentDeliveries({ onClose }: { onClose: () => void }) {
+  const [items, setItems] = React.useState(unsent);
+  React.useEffect(() => onOutboxChange(() => setItems(unsent())), []);
+  React.useEffect(() => { if (!items.length) onClose(); }, [items.length, onClose]);
+  return (
+    <Modal onClose={onClose} title={t("Deliveries that couldn't be sent")} sub={t("The server refused these, so nothing in them was recorded. Hand over what each one holds, then mark it done.")}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {items.map(u => {
+          const shop = u.shop || (current.ORDERS.find(o => (o as { apiId?: string }).apiId === u.apiId) as { client?: { name?: string } } | undefined)?.client?.name;
+          const returns = Object.entries(u.returns || {}).filter(([, r]) => count(r?.qty) > 0)
+            .map(([sku, r]) => `${count(r.qty)} × ${nameOf(u, sku) || sku} (${t(reasonLabel(r.reason))})`);
+          const empties = Object.entries(u.empties || {}).filter(([, n]) => count(n) > 0)
+            .map(([id, n]) => nameOf(u, id) ? `${count(n)} × ${nameOf(u, id)}` : String(count(n)));
+          return (
+            <div key={`${u.apiId}|${u.at}`} className="od-section">
+              <div style={{ fontWeight: 600, marginBottom: 4 }}><span className="mono">{u.code}</span>{shop ? ` · ${shop}` : ''}</div>
+              <div className="fmeta">{whyUnsent(u)}</div>
+              <div className="od-kv">
+                {Number(u.cash) > 0 && <div><div className="lbl">{t("Cash")}</div><div className="val tnum">{eur(u.cash)}</div></div>}
+                {returns.length > 0 && <div><div className="lbl">{t("Returns")}</div><div className="val">{returns.join(", ")}</div></div>}
+                {empties.length > 0 && <div><div className="lbl">{t("Empties")}</div><div className="val">{empties.join(", ")}</div></div>}
+                <div><div className="lbl">{t("Recorded")}</div><div className="val">{fmtDate(u.at)} · {hm(u.at)}</div></div>
+              </div>
+              <div className="modal-foot" style={{ marginTop: 10 }}>
+                <button type="button" className="btn" onClick={() => dismissUnsent(u)}><Icon name="check" size={13} />{t("Done")}</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Modal>
   );
 }
 

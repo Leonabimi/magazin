@@ -6,6 +6,7 @@ import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
 import { db } from '../src/db.ts'
+import { money } from '../src/util.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
 const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
@@ -66,6 +67,7 @@ describe("API integration", () => {
 
     me = await api('GET', '/me', { tok: owner })
     eq(me.body.workspace.name, 'Leon Distribució SL', '/me workspace')
+    eq(me.body.workspace.timeZone, 'Europe/Madrid', "/me names the workspace's time zone (the app's 'today')")
     eq(me.body.role, 'owner', '/me role owner')
     ok(me.body.permissions.length === 24, '/me owner has 24 perms')
     cme = await api('GET', '/me', { tok: client })
@@ -412,7 +414,73 @@ describe("API integration", () => {
     const r = await api('POST', `/orders/${o.id}/deliver`, { tok: owner, body: { signedByName: 'Offline sig', deliveredAt: when } })
     eq(r.status, 200, 'queued delivery accepted')
     ok(Math.abs(Date.parse(r.body.order.delivered_at) - Date.parse(when)) < 2000, 'delivered_at is the offline time, not the sync time')
+    // Booked to the order's driver: the owner sending it again is not that driver's replay.
     const again = await api('POST', `/orders/${o.id}/deliver`, { tok: owner, body: { deliveredAt: when } })
-    eq(again.status, 422, 'replaying the same delivery is rejected as WRONG_STAGE (no duplicate)')
+    eq(again.status, 422, "a delivery booked to someone else, sent again, is WRONG_STAGE (no duplicate)")
+  })
+
+  test("the driver's own delivery sent again is done once; another time, or someone else, gets WRONG_STAGE", async () => {
+    const biz = (await api('GET', '/businesses', { tok: owner })).body.businesses[0]
+    const prod = (await api('GET', '/products', { tok: owner })).body.products.sort((x: Json, y: Json) => y.available - x.available)[0]
+    const o = (await api('POST', '/orders', { tok: owner, body: { businessId: biz.id, lines: [{ productId: prod.id, qty: 1 }] } })).body.order
+    eq((await api('POST', `/orders/${o.id}/approve`, { tok: manager })).status, 200, 'approved')
+    const invoice = (await api('POST', `/orders/${o.id}/invoice`, { tok: finance })).body.invoice
+    eq((await api('POST', `/orders/${o.id}/pick`, { tok: wh })).status, 200, 'picked')
+    const driver = await login('marc@leon.es', 'staff')   // Andreu's password was reset above
+    const driverId = (await api('GET', '/me', { tok: driver })).body.user.id
+    eq((await api('POST', `/orders/${o.id}/assign-driver`, { tok: manager, body: { driverUserId: driverId } })).status, 200, 'assigned')
+    const body = { signedByName: 'Offline sig', cashCollected: 5, deliveredAt: new Date(Date.now() - 3600_000).toISOString() }
+    eq((await api('POST', `/orders/${o.id}/deliver`, { tok: driver, body })).status, 200, 'the driver delivers, with cash')
+    const trail = () => db.prepare(`SELECT (SELECT COUNT(*) FROM payments WHERE invoice_id = ? OR order_id = ?) AS pays,
+      (SELECT COUNT(*) FROM order_events WHERE order_id = ?) AS events, (SELECT delivered_at FROM orders WHERE id = ?) AS at`).get(invoice.id, o.id, o.id, o.id)
+    const before = trail()
+    const again = await api('POST', `/orders/${o.id}/deliver`, { tok: driver, body })
+    eq([again.status, again.body.order?.stage, again.body.order?.amount_due], [200, 'delivered', Math.max(0, money(o.total - 5))], 'the same delivery from the same driver: done')
+    eq(trail(), before, 'and nothing changes: no second payment, event or time')
+    const tries: [string, string, Json][] = [
+      ['at another time', driver, { ...body, deliveredAt: new Date(Date.now() - 1800_000).toISOString() }],
+      ['without its time', driver, { signedByName: 'x', cashCollected: 5 }],
+      ['by someone else', owner, body],
+    ]
+    for (const [label, tok, b] of tries) {
+      const r = await api('POST', `/orders/${o.id}/deliver`, { tok, body: b })
+      eq([r.status, r.body.error?.code, r.body.error?.details?.stage], [422, 'WRONG_STAGE', 'delivered'], `sent ${label}: WRONG_STAGE, saying where the order is`)
+    }
+    eq((await api('POST', `/orders/${o.id}/deliver`, { tok: client, body })).status, 403, 'a shop cannot deliver')
+    eq(trail(), before, 'none of them booked anything')
+  })
+
+  test("a payment, shop credit used on an invoice, or a void brings the order back in the delta, with what it still owes", async () => {
+    // A driver's "To collect" is the order's amount_due: it must follow what Finance records.
+    const age = (id: string) => db.prepare("UPDATE order_events SET at = datetime('now', '-1 hour') WHERE order_id = ?").run(id)
+    const stageOf = new Map((await api('GET', '/orders', { tok: owner })).body.orders.map((o: Json) => [o.id, o.stage]))
+    const open = (await api('GET', '/invoices', { tok: finance })).body.invoices
+      .filter((i: Json) => i.order_id && i.status === 'open' && i.amount_paid === 0 && i.balance > 10 && stageOf.get(i.order_id) === 'delivered')
+    const [paidOne, voided] = open
+    ok(paidOne && voided, 'two unpaid invoices of delivered orders')
+    eq((await api('POST', `/invoices/${voided.id}/payments`, { tok: finance, body: { amount: 3, method: 'cash' } })).status, 200, 'part paid before it is cancelled')
+    // A new invoice for the same shop, to use the credit that cancelling the other leaves.
+    const prod = (await api('GET', '/products', { tok: owner })).body.products.sort((x: Json, y: Json) => y.available - x.available)[0]
+    const o3 = (await api('POST', '/orders', { tok: owner, body: { businessId: voided.business_id, lines: [{ productId: prod.id, qty: 1 }] } })).body.order
+    await api('POST', `/orders/${o3.id}/approve`, { tok: manager })
+    const third = (await api('POST', `/orders/${o3.id}/invoice`, { tok: finance })).body.invoice
+    for (const id of [paidOne.order_id, voided.order_id, o3.id]) age(id)
+
+    const driver = await login('marc@leon.es', 'staff')
+    const full = await api('GET', '/orders', { tok: driver })
+    const delta = async () => (await api('GET', `/orders?since=${encodeURIComponent(full.body.cursor)}`, { tok: driver })).body.orders as Json[]
+    const changed = async (id: string) => (await delta()).find((o) => o.id === id)
+    ok(!(await changed(paidOne.order_id)) && !(await changed(voided.order_id)) && !(await changed(o3.id)), 'none of them is in an idle delta')
+
+    eq((await api('POST', `/invoices/${paidOne.id}/payments`, { tok: finance, body: { amount: 4, method: 'transfer' } })).status, 200, 'Finance records a transfer')
+    eq((await changed(paidOne.order_id))?.amount_due, money(paidOne.balance - 4), 'the paid order comes back with what it still owes')
+
+    const v = await api('POST', `/invoices/${voided.id}/void`, { tok: finance, body: { reason: 'wrong shop' } })
+    eq([v.status, v.body.credited], [200, 3], 'cancelled by a credit note; the 3 paid is the shop credit')
+    eq((await changed(voided.order_id))?.amount_due, null, 'the cancelled one comes back owing nothing')
+
+    eq((await api('POST', `/invoices/${third.id}/payments`, { tok: finance, body: { amount: 2, method: 'credit' } })).status, 200, 'shop credit used on the new invoice')
+    eq((await changed(o3.id))?.amount_due, money(o3.total - 2), 'that order comes back too')
+    eq((await api('GET', `/orders?since=${encodeURIComponent(full.body.cursor)}`, { tok: client })).body.orders.every((o: Json) => o.business_id === cme.body.business.id), true, "a shop's delta still holds only its own orders")
   })
 })

@@ -19,8 +19,10 @@ const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum']
 const TERMS = [0, 7, 14, 30, 60, 90]
 const DEFAULT_TERMS = 30
 
+// credit: the shop credit it has now (shop-credit.ts), money we owe it; balance is what it owes.
 const COLS = `id, code, name, city, address, vat_id, vat_number, kind, contact_name, email, phone, tier,
-  credit_limit, balance, payment_terms_days, color, notes, status, created_at, updated_at`
+  credit_limit, balance, payment_terms_days, color, notes, status, created_at, updated_at,
+  ROUND(MAX(0, (SELECT TOTAL(sc.amount) FROM shop_credits sc WHERE sc.workspace_id = businesses.workspace_id AND sc.business_id = businesses.id)), 2) AS credit`
 
 /** Add or remove a shop, and its portal logins. */
 const canManage = requirePerm('adm.users', 'ord.approve')

@@ -10,7 +10,7 @@ import { ResetPasswordButton } from './account.tsx'
 import type { Business } from '../../api.ts'
 import { pickColor } from '../data.tsx'
 import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
-import { eur0, matches } from '../format.ts'
+import { eur, eur0, matches } from '../format.ts'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { activity, mzApp, toast } from '../runtime.ts'
 import { can } from '../session.ts'
@@ -18,6 +18,7 @@ import { taxIdLabel } from '../country.ts'
 import { EmptiesDialog } from './empties.tsx'
 import { ShopPricesDialog } from './shop-prices.tsx'
 import { StatementDialog } from './statement.tsx'
+import { ShopCreditDialog } from './shop-credit.tsx'
 import { emptiesTotal, useEmpties } from '../empties.ts'
 import { t, tn } from '../../i18n.ts'
 
@@ -38,6 +39,7 @@ function BusinessesScreen({ businesses, setBusinesses, products = [], embedded =
   const [emptiesFor, setEmptiesFor] = React.useState<Business | null>(null);
   const [pricesFor, setPricesFor] = React.useState<Business | null>(null);
   const [statementFor, setStatementFor] = React.useState<Business | null>(null);
+  const [creditFor, setCreditFor] = React.useState<Business | null>(null);
   const empties = useEmpties();
   const returnable = products.filter(p => p.returnable);
 
@@ -45,21 +47,22 @@ function BusinessesScreen({ businesses, setBusinesses, products = [], embedded =
     const name = b.name || editing?.name;   // Finance's form sends only the credit fields
     if (mzApp.current?.live) {
       try {
-        if (editing) { await api.updateBusiness(editing.id, b); toast(t("{name} updated", { name }), { kind: "ok" }); }
-        else { await api.createBusiness(b); toast(t("{name} added", { name }), { kind: "ok" }); }
-        await mzApp.current.reload();
-      } catch (ex) { toast(t(ex.message || "Save failed"), { kind: "danger" }); }
+        if (editing) await api.updateBusiness(editing.id, b);
+        else await api.createBusiness(b);
+      } catch (ex) { toast(t(ex.message || "Save failed"), { kind: "danger" }); return; }   // refused: the form stays open with what was typed
+      toast(editing ? t("{name} updated", { name }) : t("{name} added", { name }), { kind: "ok" });
+      await mzApp.current.reload();
       setOpen(false);
       return;
     }
     if (editing) {
       setBusinesses(prev => prev.map(x => x.id === editing.id ? { ...x, ...b, id: editing.id, balance: x.balance, color: x.color } : x));
-      toast(`${name} updated`, { kind: "ok" });
+      toast(t("{name} updated", { name }), { kind: "ok" });
       activity(`Business updated: ${name}`, "info");
     } else {
       const newBiz = { id: `C-${String(1000 + businesses.length + 1)}`, ...b, balance: 0, color: pickColor(businesses.length) };
       setBusinesses(prev => [...prev, newBiz]);
-      toast(`${b.name} added`, { kind: "ok" });
+      toast(t("{name} added", { name: b.name }), { kind: "ok" });
       activity(`New business added: ${b.name}`, "info");
     }
     setOpen(false);
@@ -68,12 +71,12 @@ function BusinessesScreen({ businesses, setBusinesses, products = [], embedded =
   const remove = async (biz, e) => {
     e?.stopPropagation();
     if (mzApp.current?.live) {
-      try { await api.deleteBusiness(biz.id); await mzApp.current.reload(); toast(`${biz.name} removed`, { kind: "warn" }); }
+      try { await api.deleteBusiness(biz.id); await mzApp.current.reload(); toast(t("{name} removed", { name: biz.name }), { kind: "warn" }); }
       catch (ex) { toast(t(ex.message || "Delete failed"), { kind: "danger" }); }
       return;
     }
     setBusinesses(prev => prev.filter(x => x.id !== biz.id));
-    toast(`${biz.name} removed`, {
+    toast(t("{name} removed", { name: biz.name }), {
       kind: "warn",
       undo: () => setBusinesses(prev => [...prev, biz]),
     });
@@ -135,6 +138,11 @@ function BusinessesScreen({ businesses, setBusinesses, products = [], embedded =
                 <div className="credit-row"><span>{t("Credit used")}</span><b className="tnum">{eur0(used(b))} <small>{t("of {amount}", { amount: eur0(b.limit) })}</small></b></div>
                 <div className="credit-bar"><i className={pct(b) >= 90 ? "is-bad" : pct(b) >= 70 ? "is-warn" : ""} style={{ width: `${Math.max(pct(b), used(b) > 0 ? 2 : 0)}%` }} /></div>
                 {(() => { const e = emptiesTotal(empties.balances.filter(x => x.business_id === b.id)); return e.qty ? <div className="credit-row"><span>{t("Empties out")}</span><b className="tnum">{e.qty}{e.value ? <small> · {eur0(e.value)}</small> : null}</b></div> : null; })()}
+                {mzApp.current?.live && Number(b.credit) > 0.004 && (
+                  <button type="button" className="credit-row sc-row-btn" onClick={e => { e.stopPropagation(); setCreditFor(b); }} title={t("Money you owe this shop")}>
+                    <span>{t("Shop credit")}</span><b className="tnum">{eur(b.credit)}</b>
+                  </button>
+                )}
               </div>
               <div className="biz-actions" onClick={e => e.stopPropagation()}>
                 <button className="btn btn-sm" style={{ flex: 1 }} onClick={() => setOpen(b)}><Icon name="edit" size={12} />{t("Edit")}</button>
@@ -159,6 +167,7 @@ function BusinessesScreen({ businesses, setBusinesses, products = [], embedded =
       {form}
       {loginsFor && <PortalLogins biz={loginsFor} onClose={() => setLoginsFor(null)} />}
       {pricesFor && <ShopPricesDialog biz={pricesFor} products={products} onClose={() => setPricesFor(null)} />}
+      {creditFor && <ShopCreditDialog biz={creditFor} onClose={() => setCreditFor(null)} />}
       {statementFor && <StatementDialog biz={statementFor} email={statementFor.email} supplier={mzApp.current?.user?.company || ""} onClose={() => setStatementFor(null)} />}
       {emptiesFor && <EmptiesDialog biz={emptiesFor} returnable={returnable} onClose={() => setEmptiesFor(null)} onChanged={empties.reload} />}
     </>

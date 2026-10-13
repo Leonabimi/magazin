@@ -1,5 +1,5 @@
-// money.test.ts — where orders, invoices and money meet: an order with payments
-// can't be cancelled away, voiding an invoice settles its order, a consumer's
+// money.test.ts — where orders, invoices and money meet: cancelling a paid order
+// leaves what was paid as the shop's credit, voiding an invoice settles its order, a consumer's
 // fiscal receipt covers only what they kept, the KPIs are computed rather than
 // made up, and an owner who has used the app for real can still delete it.
 import { execFileSync } from 'node:child_process'
@@ -45,16 +45,16 @@ describe('cancelling and voiding when money is involved', () => {
   const stage = async (id: string) => (await ok(api('GET', `/orders/${id}`, owner))).order.stage
   const reserved = async () => (await ok(api('GET', `/products/${prod.id}`, owner))).product.reserved
 
-  test('an order paid in full is not cancelled: the payment has to be refunded first', async () => {
+  test('an order paid in full can be cancelled: what was paid becomes the shop\'s credit (shop-credit.test.ts)', async () => {
     const { o, inv } = await invoiced()
     await ok(api('POST', `/invoices/${inv.id}/payments`, finance, { amount: inv.total, method: 'transfer' }))
-    const r = await api('POST', `/orders/${o.id}/cancel`, owner, { reason: 'changed mind' })
-    expect(r.status).toBe(422)
-    expect(r.body.error.code).toBe('INVOICE_HAS_PAYMENTS')
-    expect(await stage(o.id)).toBe('picking')
+    const r = await ok(api('POST', `/orders/${o.id}/cancel`, owner, { reason: 'changed mind' }))
+    expect(r.credited).toBe(inv.total)
+    expect(await stage(o.id)).toBe('cancelled')
     const after = (await ok(api('GET', `/invoices/${inv.id}`, owner))).invoice
-    expect(after.status).toBe('paid')
-    expect(after.credit_note).toBeNull()
+    expect(after.status).toBe('void')
+    expect(after.credit_note.reason).toBe(`order ${o.code} cancelled: changed mind`)
+    expect((await ok(api('GET', `/businesses/${inv.business_id}/credit`, finance))).available).toBeGreaterThanOrEqual(inv.total)
   })
 
   test('an unpaid invoiced order still cancels: credit note, stock released', async () => {
@@ -142,10 +142,11 @@ describe('a Kosovo workspace used for real', () => {
   })
 
   test('the owner can still delete everything: invoices, credit notes, receipts, returns, empties and the rest', async () => {
-    // A cancelled invoiced order (credit note), a promotion, a standing order and a purchase invoice.
+    // A paid, then cancelled invoiced order (credit note, shop credit), a promotion, a standing order and a purchase invoice.
     const o = (await ok(api('POST', '/orders', owner, { businessId: shop.id, lines: [{ productId: beer.id, qty: 1 }] }))).order
     await ok(api('POST', `/orders/${o.id}/approve`, owner))
-    await ok(api('POST', `/orders/${o.id}/invoice`, owner))
+    const inv = (await ok(api('POST', `/orders/${o.id}/invoice`, owner))).invoice
+    await ok(api('POST', `/invoices/${inv.id}/payments`, owner, { amount: 1, method: 'cash' }))
     await ok(api('POST', `/orders/${o.id}/cancel`, owner, { reason: 'test' }))
     await ok(api('POST', '/promotions', owner, { name: '10+', productId: beer.id, minQty: 10, discountPct: 5 }))
     await ok(api('POST', '/standing-orders', owner, { businessId: shop.id, days: [1], lines: [{ productId: beer.id, qty: 2 }] }))
@@ -153,7 +154,7 @@ describe('a Kosovo workspace used for real', () => {
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((t) => t.name)
       .filter((t) => (db.prepare(`PRAGMA table_info("${t}")`).all() as { name: string }[]).some((c) => c.name === 'workspace_id'))
     const left = () => Object.fromEntries(tables.map((t) => [t, (db.prepare(`SELECT COUNT(*) c FROM "${t}" WHERE workspace_id = ?`).get(wsId) as { c: number }).c]).filter(([, c]) => c))
-    for (const t of ['invoices', 'credit_notes', 'fiscal_journal', 'fiscal_receipts', 'order_returns', 'empties_movements']) expect(left()[t], t).toBeGreaterThan(0)
+    for (const t of ['invoices', 'credit_notes', 'fiscal_journal', 'fiscal_receipts', 'order_returns', 'empties_movements', 'shop_credits']) expect(left()[t], t).toBeGreaterThan(0)
 
     const r = await api('POST', '/auth/delete-account', owner, { password: 'owner-pass-1', confirm: company })
     expect(r.status, JSON.stringify(r.body)).toBe(200)

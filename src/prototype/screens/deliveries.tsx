@@ -34,22 +34,27 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
 
   // Dispatch only assigns a driver; stage stays at `delivery`. Stock decrement
   // already happened when the warehouse marked the order picked.
+  // Resolves with the pairs that were assigned and why the others were not.
   const assign = async (pairs) => {
     if (mzApp.current?.live) {
+      const done = [], failed = [];
       for (const [order, drv] of pairs) {
-        if (!drv?.userId) { toast(t("{name} has no login yet", { name: drv?.name || t("Driver") }), { kind: "danger" }); continue; }
-        try { await api.assignDriver(order.apiId, drv.userId); }
-        catch (ex) { toast(t(ex.message || "Assign failed"), { kind: "danger" }); }
+        if (!drv?.userId) { failed.push(t("{name} has no login yet", { name: drv?.name || t("Driver") })); continue; }
+        try { await api.assignDriver(order.apiId, drv.userId); done.push([order, drv]); }
+        catch (ex) { failed.push(ex?.code === "WRONG_STAGE" ? t("This order has already moved on.") : t(ex?.message || "Assign failed")); }
       }
       await mzApp.current.reload();
-      return;
+      return { done, failed };
     }
     const names = new Map(pairs.map(([o, d]) => [o.id, d.name]));
     setOrders(prev => prev.map(o => names.has(o.id) ? { ...o, driver: names.get(o.id) } : o));
+    return { done: pairs, failed: [] };
   };
-  const dispatch = (id, driverName) => {
+  const dispatch = async (id, driverName) => {
     const o = orders.find(x => x.id === id), d = drivers.find(x => x.name === driverName);
-    if (o && d) assign([[o, d]]);
+    if (!o || !d) return;
+    const { failed } = await assign([[o, d]]);
+    if (failed.length) toast(failed[0], { kind: "danger" });
   };
 
   // Auto-assign: keep each city together and hand it to the least-loaded driver.
@@ -66,7 +71,13 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
       load.set(d.name, load.get(d.name) + group.length);
     });
     setBusy(true);
-    try { await assign(pairs); toast(t("{orders} orders assigned to {drivers} drivers", { orders: pairs.length, drivers: new Set(pairs.map(p => p[1].name)).size }), { kind: "ok" }); setTab("active"); }
+    try {
+      // Only what was really assigned is counted; the rest is reported with its reason.
+      const { done, failed } = await assign(pairs);
+      if (done.length) toast(tn(done.length, "1 order assigned to {drivers}", "{n} orders assigned to {drivers}", { drivers: tn(new Set(done.map(p => p[1].name)).size, "1 driver", "{n} drivers") }), { kind: "ok" });
+      if (failed.length) toast(tn(failed.length, "1 order couldn't be assigned: {reason}", "{n} orders couldn't be assigned: {reason}", { reason: failed[0] }), { kind: "danger", ttl: 9000 });
+      if (done.length) setTab("active");
+    }
     finally { setBusy(false); }
   };
 

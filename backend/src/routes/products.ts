@@ -225,7 +225,8 @@ export default async function productRoutes(app: FastifyInstance) {
       if (!(Number(b.salePrice) > 0)) throw badRequest('salePrice must be greater than 0')
       sets.push('sale_price = @sale_price'); vals.sale_price = money(b.salePrice)
     }
-    if (b.costPrice != null && Number(b.costPrice) > 0) { sets.push('cost_price = @cost_price'); vals.cost_price = money(b.costPrice) }
+    // A cost of 0 clears it: unknown, as for a product added without one (the margin then estimates it).
+    if (b.costPrice != null && b.costPrice !== '' && Number(b.costPrice) >= 0) { sets.push('cost_price = @cost_price'); vals.cost_price = Number(b.costPrice) > 0 ? money(b.costPrice) : null }
     // The product's current rate is fine as is (it may predate a country change).
     if (b.vatRate != null && b.vatRate !== '' && Number(b.vatRate) !== cur.vat_rate) {
       const { vatRates } = countryOf(req.auth.workspaceId)

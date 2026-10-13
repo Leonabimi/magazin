@@ -10,6 +10,7 @@ import { locale, t } from './i18n.ts'
 import { fmtDate } from './prototype/format.ts'
 import { returnsOf } from './prototype/returns.ts'
 import type { ReturnDraft, ReturnRecord } from './prototype/returns.ts'
+import { isLocalHost, serverAddressProblem } from './server-policy.ts'
 
 type Json = any
 type Body = Record<string, unknown>
@@ -23,14 +24,18 @@ const SERVER_KEY = 'mz_server'
 // default — localhost in dev, same-origin /api in a production build (the
 // backend serves the web app and the API together).
 const DEFAULT_BASE: string = import.meta.env?.VITE_API_URL || (import.meta.env?.DEV ? 'http://localhost:3001' : '/api')
-function storedServer(): string | null { try { return localStorage.getItem(SERVER_KEY) } catch { return null } }
+// A plain-http address saved before http was limited to local servers
+// (server-policy.ts) is dropped, so the app asks for the server again.
+function storedServer(): string | null {
+  try { const s = localStorage.getItem(SERVER_KEY); return s && !serverAddressProblem(s) ? s : null } catch { return null }
+}
 let BASE: string = storedServer() || DEFAULT_BASE
 
-/** "shop.example.com" → "https://shop.example.com"; trims trailing slashes. */
+/** "shop.example.com" → "https://shop.example.com", "192.168.1.20:3001" → "http://192.168.1.20:3001" (a local address); trims trailing slashes. */
 export function normalizeServer(input: string): string {
   let s = input.trim().replace(/\/+$/, '')
   if (!s) return ''
-  if (!/^https?:\/\//i.test(s) && !s.startsWith('/')) s = (/^(localhost|\d+\.\d+\.\d+\.\d+)(:|$)/.test(s) ? 'http://' : 'https://') + s
+  if (!/^[a-z][a-z\d+.-]*:\/\//i.test(s) && !s.startsWith('/')) s = (isLocalHost(s.split('/')[0].replace(/:\d*$/, '')) ? 'http://' : 'https://') + s
   return s
 }
 
@@ -117,13 +122,26 @@ export interface CashDay {
   confirmedAt: string | null; confirmedBy: string | null; late: number
 }
 export interface CashPayment { id: string; order_code: string | null; business_name: string; amount: number; at: string }
-/** A shop's account statement, kartela (backend/src/statement.ts). */
-export interface StatementLine { date: string; kind: 'invoice' | 'credit_note' | 'payment'; code: string; ref: string | null; method: string | null; debit: number; credit: number; balance: number }
+/** A shop's account statement, kartela (backend/src/statement.ts). A balance below 0 is what the
+ *  distributor owes the shop. `credit_applied`: shop credit used on an invoice (`amount`; it moves no
+ *  balance, no money changed hands); `refund`: shop credit paid back (a debit). */
+export interface StatementLine {
+  date: string; kind: 'invoice' | 'credit_note' | 'payment' | 'credit_applied' | 'refund'; code: string; ref: string | null; method: string | null
+  debit: number; credit: number; amount?: number; balance: number
+}
 export interface Statement {
   business: { id: string; name: string; address: string | null; city: string | null; nui: string | null; paymentTermsDays: number }
   from: string; to: string; opening: number; lines: StatementLine[]; closing: number; totals: { debit: number; credit: number }
   aging: { notDue: number; d1_30: number; d31_60: number; d61_90: number; d90: number }; asOf: string
 }
+/** Money the distributor owes a shop (backend/src/shop-credit.ts): + gained, − used or paid back. */
+export interface ShopCreditMovement {
+  id: string; kind: 'return' | 'cancel' | 'overpaid' | 'applied' | 'refund'; amount: number; on: string; at: string
+  invoice_code: string | null; credit_note_code: string | null; order_code: string | null; method: string | null; reference: string | null
+  /** Staff only. */
+  note?: string | null; by_name?: string | null
+}
+export interface ShopCredit { available: number; movements: ShopCreditMovement[] }
 /** A fiscal receipt as issued (backend/src/fiscal-receipts.ts → Receipt). */
 export interface FiscalReceipt {
   id: string; code: string; number: number; daily_no: number; kind: 'regular' | 'cancellation'; order_id: string | null
@@ -161,15 +179,17 @@ export interface PurchaseInput { supplier: string; supplierNui?: string; supplie
 export interface EmptiesBalance { business_id: string; business_name: string; product_id: string; sku: string; name: string; deposit: number; qty: number; value: number }
 export interface EmptiesMovement { id: string; kind: 'delivered' | 'returned' | 'adjusted'; qty: number; note: string | null; at: string; product_id: string; name: string; order_code: string | null; by_name: string | null }
 /** What the driver records at the door. */
-export interface DeliveryProof { signedByName?: string; notes?: string; cash?: string | number; empties?: Record<string, number | string>; returns?: ReturnDraft }
+/** `at`: when the driver confirmed it (ISO). Sent as deliveredAt, so the same delivery sent again (an answer lost on a bad connection) is accepted as already done. */
+export interface DeliveryProof { signedByName?: string; notes?: string; cash?: string | number; empties?: Record<string, number | string>; returns?: ReturnDraft; at?: string }
 export interface EmployeeInput { name: string; email: string; phone?: string; role?: string }
 
 const api = {
   get base(): string { return BASE },
   defaultBase: DEFAULT_BASE,
-  /** Point the client at another server (empty → back to the default). */
+  /** Point the client at another server (empty → back to the default). Plain http only for a local address (server-policy.ts). */
   setServer(url: string) {
     const v = normalizeServer(url)
+    if (v && serverAddressProblem(v)) throw new Error(`not a usable server address: ${v}`)
     BASE = v || DEFAULT_BASE
     try { if (v && v !== DEFAULT_BASE) localStorage.setItem(SERVER_KEY, v); else localStorage.removeItem(SERVER_KEY) } catch { /* localStorage unavailable */ }
   },
@@ -332,7 +352,14 @@ const api = {
   /** Every driver's cash on a day (YYYY-MM-DD) or in a month (YYYY-MM). */
   async driverCash(q: { day?: string; month?: string }): Promise<CashDay[]> { return (await this.get(`/cash/drivers?${q.month ? `month=${q.month}` : `day=${q.day || ''}`}`)).days },
   async confirmCash(driverId: string, day: string, counted: number, note?: string): Promise<CashDay> { return (await this.post('/cash/drivers/confirm', { driverId, day, counted, note: note || undefined })).day },
-  async statement(businessId: string, from: string, to: string): Promise<Statement> { return (await this.get(`/businesses/${encodeURIComponent(businessId)}/statement?from=${from}&to=${to}`)).statement },
+  async statement(businessId: string, from: string, to: string): Promise<Statement> { return adaptStatement((await this.get(`/businesses/${encodeURIComponent(businessId)}/statement?from=${from}&to=${to}`)).statement) },
+  // ── Shop credit (money we owe a shop) ──
+  /** What the shop can use or be paid back, and its history (Finance, or the shop's own login). */
+  async shopCredit(businessId: string): Promise<ShopCredit> { return adaptCredit(await this.get(`/businesses/${encodeURIComponent(businessId)}/credit`)) },
+  /** Pay the shop's credit back to it (fin.payment). Using it on an invoice is payInvoice(…, 'credit'). */
+  async refundCredit(businessId: string, r: { amount: number; method: 'cash' | 'transfer'; reference?: string; note?: string }): Promise<ShopCredit> {
+    return adaptCredit(await this.post(`/businesses/${encodeURIComponent(businessId)}/credit/refund`, { amount: r.amount, method: r.method, reference: r.reference || undefined, note: r.note || undefined }))
+  },
   // ── Prices per shop ──
   /** Staff: one shop's (or every shop's) prices; a shop: its own. */
   async shopPrices(businessId?: string): Promise<ShopPriceRow[]> { return (await this.get(`/shop-prices${businessId ? `?businessId=${encodeURIComponent(businessId)}` : ''}`)).shopPrices },
@@ -354,8 +381,8 @@ const api = {
   /** cash: money the driver collected at the door, recorded as a cash payment on the invoice.
    *  empties: crates/kegs the shop gave back, by product id.
    *  returns: goods the shop gave back, by SKU; a credit note covers them before the cash is applied. */
-  deliver(id: string, signedByName?: string, notes?: string, cash?: number, empties?: Record<string, number>, returns?: ReturnDraft) {
-    return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery', notes: notes || undefined, cashCollected: cash || undefined, emptiesReturned: emptiesOf(empties), returns: returnsOf(returns) })
+  deliver(id: string, signedByName?: string, notes?: string, cash?: number, empties?: Record<string, number>, returns?: ReturnDraft, deliveredAt?: string) {
+    return this.post(`/orders/${id}/deliver`, { signedByName: signedByName || 'Signed on delivery', notes: notes || undefined, cashCollected: cash || undefined, emptiesReturned: emptiesOf(empties), returns: returnsOf(returns), deliveredAt: deliveredAt || undefined })
   },
   // ── Returns at delivery ──
   /** open: only those the warehouse hasn't checked; month: YYYY-MM. A shop gets only its own. */
@@ -373,7 +400,8 @@ const api = {
   async countEmpties(businessId: string, productId: string, count: number, note?: string): Promise<EmptiesBalance[]> {
     return (await this.post('/empties/adjust', { businessId, productId, count, note: note || undefined })).balances
   },
-  cancel(id: string, reason?: string) { return this.post(`/orders/${id}/cancel`, { reason: reason || 'cancelled' }) },
+  /** `credited`: what had been paid, now the shop's credit. */
+  cancel(id: string, reason?: string): Promise<{ order: Json; credited?: number }> { return this.post(`/orders/${id}/cancel`, { reason: reason || 'cancelled' }) },
   assignDriver(id: string, driverUserId: string) { return this.post(`/orders/${id}/assign-driver`, { driverUserId }) },
 
   // Advance one stage based on current stage. Returns the API response.
@@ -382,7 +410,7 @@ const api = {
       case 'pending':  return this.approve(order.apiId)
       case 'approved': return this.invoiceOrder(order.apiId)
       case 'picking':  return this.pick(order.apiId)
-      case 'delivery': return this.deliver(order.apiId, proof?.signedByName || order.client?.contact, proof?.notes, Number(proof?.cash) || 0, emptiesOf(proof?.empties), proof?.returns)
+      case 'delivery': return this.deliver(order.apiId, proof?.signedByName || order.client?.contact, proof?.notes, Number(proof?.cash) || 0, emptiesOf(proof?.empties), proof?.returns, proof?.at)
       default: return Promise.reject(new ApiError(422, 'WRONG_STAGE', `cannot advance from ${order.stage}`))
     }
   },
@@ -436,9 +464,11 @@ const api = {
     if (p.barcode != null) body.barcode = p.barcode
     if (Number(p.abv) > 0) body.abv = Number(p.abv)
     if (p.image != null) body.imageUrl = p.image
-    if (Number(p.cost) > 0) body.costPrice = Number(p.cost)
+    // 0 clears the cost (unknown; the margin then estimates it). Leave it out to keep the cost as it is.
+    if (p.cost != null) body.costPrice = Math.max(0, Number(p.cost) || 0)
     if (Number(p.unitsPerCase) > 0) body.unitsPerCase = Math.round(Number(p.unitsPerCase))
     if (Number(p.minOrder) > 0) body.minOrderQty = Math.round(Number(p.minOrder))
+    if (p.reorderQty != null && p.reorderQty !== '') body.reorderQty = Math.max(0, Math.round(Number(p.reorderQty) || 0))
     if (typeof p.active === 'boolean') body.active = p.active
     if (typeof p.featured === 'boolean') body.featured = p.featured
     if (typeof p.perishable === 'boolean') body.perishable = p.perishable
@@ -479,15 +509,15 @@ const api = {
     return this.post('/businesses', body)
   },
   updateBusiness(id: string, b: BusinessInput) {
-    // Empty strings mean "left blank" — omit them so optional validators
-    // (email in particular) don't reject the request.
+    // A box left blank clears the optional field (sent as ''); a missing field is left alone.
+    // The city is required, so a blank one is not sent.
     const s = (v: unknown) => { const str = (v == null ? '' : String(v)).trim(); return str || undefined }
     const body: Body = {}
     if (b.name != null) body.name = b.name
     if (s(b.city)) body.city = s(b.city)
     if (b.tier != null) body.tier = b.tier
     if (b.contact != null) body.contactName = s(b.contact) ?? ''
-    if (s(b.email)) body.email = s(b.email)
+    if (b.email != null) body.email = s(b.email) ?? ''
     if (b.phone != null) body.phone = s(b.phone) ?? ''
     if (b.address != null) body.address = s(b.address) ?? ''
     if (b.vatId != null) body.vatId = s(b.vatId) ?? ''
@@ -515,6 +545,7 @@ const api = {
   removeMember(id: string) { return this.del(`/team/${id}`) },
 
   // ── Finance writes ──
+  /** method 'credit' pays from the shop's credit (it must have that much: NOT_ENOUGH_CREDIT). */
   payInvoice(id: string, amount: number | string, method?: string, reference?: string) {
     return this.post(`/invoices/${id}/payments`, {
       amount: Number(amount), method: method || 'transfer',
@@ -522,7 +553,7 @@ const api = {
     })
   },
 
-  adapters: { adaptProduct, adaptBusiness, adaptOrder },
+  adapters: { adaptProduct, adaptBusiness, adaptOrder, adaptStatement, adaptCredit },
 }
 
 /** Whole positive counts only; undefined when there are none (keeps the request as it was). */
@@ -573,6 +604,8 @@ function adaptBusiness(r: Json) {
     notes: r.notes || '',
     limit: Number(r.creditLimit ?? r.credit_limit ?? 0),
     balance: Number(r.balance ?? 0),
+    /** Shop credit: what we owe it (backend/src/shop-credit.ts); balance is what it owes. */
+    credit: Number(r.credit ?? 0) || 0,
     color: r.color || colorFor(r.id),
   }
 }
@@ -589,6 +622,8 @@ function adaptOrder(r: Json) {
     clientId: r.business_id,
     client: { id: r.business_id, name: r.business_name, city: r.city, tier: r.tier || '', color: r.color || colorFor(r.business_id) },
     total: Number(r.total),
+    /** Still to pay on its invoice (null before invoicing): what the driver collects. */
+    amountDue: r.amount_due == null ? null : Number(r.amount_due),
     items: Number(r.item_count) || lines.reduce((s, l) => s + l.qty, 0),
     placed: fmtTime(r.placed_at),
     placedAt: r.placed_at || null,
@@ -605,6 +640,18 @@ function adaptOrder(r: Json) {
     driver: r.driver_name || null,
     lines,
   }
+}
+
+const num = (v: unknown) => Number(v) || 0
+function adaptStatement(s: Json): Statement {
+  return {
+    ...s, opening: num(s.opening), closing: num(s.closing),
+    totals: { debit: num(s.totals?.debit), credit: num(s.totals?.credit) },
+    lines: (s.lines || []).map((l: Json) => ({ ...l, debit: num(l.debit), credit: num(l.credit), balance: num(l.balance), ...(l.amount != null ? { amount: num(l.amount) } : {}) })),
+  }
+}
+function adaptCredit(c: Json): ShopCredit {
+  return { available: Math.max(0, num(c?.available)), movements: (c?.movements || []).map((m: Json) => ({ ...m, amount: num(m.amount) })) }
 }
 
 /** Frontend domain shapes — exactly what the adapters produce. */

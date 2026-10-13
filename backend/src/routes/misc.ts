@@ -20,7 +20,8 @@ const ACTIVITY_AREAS: [string, Perm][] = [
 
 // Version stamps for GET /pulse. activity_log and order_events are append-only,
 // so their counts move on every write; products/businesses carry updated_at and
-// invoices change through amount_paid/amount_credited/status.
+// invoices change through amount_paid/amount_credited/status. A shop's credit
+// (shop_credits) is append-only too; staff see it move through the activity log.
 const staffPulse = db.prepare<[string, string, string, string, string], Record<string, unknown>>(`
   SELECT
     (SELECT COUNT(*) FROM activity_log WHERE workspace_id = ?) AS a,
@@ -29,12 +30,13 @@ const staffPulse = db.prepare<[string, string, string, string, string], Record<s
     (SELECT MAX(updated_at) || COUNT(*) FROM businesses WHERE workspace_id = ?) AS b,
     (SELECT COUNT(*) || ':' || TOTAL(amount_paid) || ':' || TOTAL(amount_credited) || ':' || SUM(status = 'paid') || ':' || SUM(status = 'void') FROM invoices WHERE workspace_id = ?) AS i
 `)
-const clientPulse = db.prepare<[string, string, string, string, string, string], Record<string, unknown>>(`
+const clientPulse = db.prepare<[string, string, string, string, string, string, string, string], Record<string, unknown>>(`
   SELECT
     (SELECT COUNT(*) FROM order_events e JOIN orders o ON o.id = e.order_id WHERE o.workspace_id = ? AND o.business_id = ?) AS e,
     (SELECT MAX(updated_at) || COUNT(*) FROM products WHERE workspace_id = ?) AS p,
     (SELECT updated_at FROM businesses WHERE id = ?) AS b,
-    (SELECT COUNT(*) || ':' || TOTAL(amount_paid) || ':' || TOTAL(amount_credited) || ':' || SUM(status = 'paid') || ':' || SUM(status = 'void') FROM invoices WHERE workspace_id = ? AND business_id = ?) AS i
+    (SELECT COUNT(*) || ':' || TOTAL(amount_paid) || ':' || TOTAL(amount_credited) || ':' || SUM(status = 'paid') || ':' || SUM(status = 'void') FROM invoices WHERE workspace_id = ? AND business_id = ?) AS i,
+    (SELECT COUNT(*) FROM shop_credits WHERE workspace_id = ? AND business_id = ?) AS c
 `)
 
 export default async function miscRoutes(app: FastifyInstance) {
@@ -44,7 +46,7 @@ export default async function miscRoutes(app: FastifyInstance) {
   app.get('/pulse', { preHandler: requireAuth }, async (req) => {
     const ws = req.auth.workspaceId
     const row = req.auth.memberType === 'client_user'
-      ? clientPulse.get(ws, req.auth.businessId!, ws, req.auth.businessId!, ws, req.auth.businessId!)
+      ? clientPulse.get(ws, req.auth.businessId!, ws, req.auth.businessId!, ws, req.auth.businessId!, ws, req.auth.businessId!)
       : staffPulse.get(ws, ws, ws, ws, ws)
     return { v: createHash('sha256').update(JSON.stringify(row)).digest('base64url').slice(0, 16) }
   })

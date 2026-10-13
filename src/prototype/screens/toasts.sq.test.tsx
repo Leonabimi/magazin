@@ -1,0 +1,55 @@
+// @vitest-environment jsdom
+// toasts.sq.test.tsx — in Albanian the messages after saving or removing a product or a shop are
+// Albanian too (they were English sentences built by hand). The language is fixed when the
+// modules load, so it is chosen before importing them.
+import { afterEach, beforeAll, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+
+let api: typeof import('../../api.ts').default
+let runtime: typeof import('../runtime.ts')
+let ProductsScreen: typeof import('./products.tsx').ProductsScreen
+let BusinessesScreen: typeof import('./businesses.tsx').BusinessesScreen
+let stageLabel: typeof import('../data.tsx').stageLabel
+const toasts: string[] = []
+
+beforeAll(async () => {
+  localStorage.setItem('mz_lang', 'sq')
+  api = (await import('../../api.ts')).default
+  runtime = await import('../runtime.ts')
+  ;({ ProductsScreen } = await import('./products.tsx'))
+  ;({ BusinessesScreen } = await import('./businesses.tsx'))
+  ;({ stageLabel } = await import('../data.tsx'))
+  runtime.registerToast((msg: string) => { toasts.push(msg) })
+})
+afterEach(() => { cleanup(); vi.restoreAllMocks(); toasts.length = 0 })
+
+const prod = { id: 'p1', sku: 'PIJ-001', name: 'Coca-Cola', cat: 'Soft drinks', unit: 'case', price: 14.4, cost: 10, vat: 18, stock: 5, reserved: 0, par: 2, reorderQty: 3, minOrder: 1, unitsPerCase: 24 }
+const shop = { id: 'b1', code: 'C-1', name: 'Market Liria', city: 'Prishtinë', tier: 'Gold', contact: '', email: '', phone: '', address: '', vatId: '', vatNumber: '', kind: 'business', notes: '', terms: 30, limit: 1000, balance: 0, color: '#A8552B' }
+const live = () => { runtime.mzApp.current = { live: true, reload: vi.fn(async () => {}), user: { type: 'owner', permissions: [] } } as never }
+
+test('a stage that is not a pipeline step is named in Albanian', () => {
+  expect(stageLabel('cancelled')).toBe('Anuluar')
+})
+
+test('product saved and removed', async () => {
+  live()
+  vi.spyOn(api, 'updateProduct').mockResolvedValue({} as never)
+  vi.spyOn(api, 'deleteProduct').mockResolvedValue({} as never)
+  const { rerender } = render(<ProductsScreen products={[prod]} setProducts={() => {}} open={prod} setOpen={() => {}} />)
+  fireEvent.click(screen.getAllByRole('button').find(b => /Ruaj/.test(b.textContent || ''))!)
+  await waitFor(() => expect(toasts).toContain('Coca-Cola u përditësua'))
+  rerender(<ProductsScreen products={[prod]} setProducts={() => {}} open={false} setOpen={() => {}} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Hiq Coca-Cola' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Hiq' }))
+  await waitFor(() => expect(toasts).toContain('Coca-Cola u hoq'))
+})
+
+test('shop removed', async () => {
+  live()
+  vi.spyOn(api, 'deleteBusiness').mockResolvedValue({} as never)
+  vi.spyOn(api, 'empties').mockResolvedValue({ balances: [] } as never)
+  render(<BusinessesScreen businesses={[shop] as never} setBusinesses={() => {}} products={[]} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Hiq Market Liria' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Hiq' }))
+  await waitFor(() => expect(toasts).toContain('Market Liria u hoq'))
+})
