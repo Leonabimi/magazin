@@ -263,11 +263,11 @@ function BusinessForm({ initial, onSubmit, onClose, canDetails = true, canCredit
       {!canDetails && <div className="hint-box" style={{ marginBottom: 12 }}><Icon name="lock" size={14} /><div style={{ fontSize: 13 }}>{t("You set the credit limit and payment terms. The Owner or General Manager changes the shop's details.")}</div></div>}
       <fieldset disabled={!canDetails} style={bare}>
       <FormField label={t("Business name *")}><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={t("e.g. Kafe Dardania")} /></FormField>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div className="biz-form-row">
         <FormField label={t("City *")}><input value={city} onChange={e => setCity(e.target.value)} placeholder={t("Prishtinë")} /></FormField>
         <FormField label={t("Contact person")}><input value={contact} onChange={e => setContact(e.target.value)} placeholder={t("Arben Gashi")} /></FormField>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div className="biz-form-row">
         <FormField label={t("Contact email")}><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={t("orders@kafedardania.com")} /></FormField>
         <FormField label={t("Phone")}><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+383 44 123 456" /></FormField>
       </div>
@@ -281,14 +281,14 @@ function BusinessForm({ initial, onSubmit, onClose, canDetails = true, canCredit
         </select>
       </FormField>
       <FormField label={t("Tier")}>
-        <div className="seg" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(4,1fr)" }}>
+        <div className="seg biz-tier">
           {["Bronze","Silver","Gold","Platinum"].map(tt => (
             <button key={tt} type="button" aria-pressed={tier === tt} onClick={() => setTier(tt)}>{t(tt)}</button>
           ))}
         </div>
       </FormField>
       </fieldset>
-      <fieldset disabled={!canCredit} style={{ ...bare, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <fieldset disabled={!canCredit} className="biz-form-row" style={bare}>
         <FormField label={<>{t("Credit limit")} · {eur0(limit)}{!canCredit && <small className="form-hint"> · {t("Set by Finance")}</small>}</>}>
           <input type="range" min="0" max="50000" step="500" value={limit} onChange={e => setLimit(+e.target.value)} className="range" />
         </FormField>
