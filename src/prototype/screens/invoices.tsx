@@ -358,7 +358,22 @@ function MockInvoices({ orders, setOrders }) {
         <button aria-pressed={tab==="paid"} onClick={()=>setTab("paid")}>Paid ({invoices.filter(i=>i.status==="paid").length})</button>
       </div>
 
-      <div className="tbl-scroll"><table className="emp-table">
+      {/* Phones: one card per invoice, as on the live screen. */}
+      <div className="ocards only-phone">
+        {filtered.map(inv => (
+          <div key={inv.id} className="ocard" role="button" tabIndex={0} onClick={() => setOpenInv(inv)} onKeyDown={e => { if (e.key === "Enter") setOpenInv(inv); }}>
+            <div className="ocard-top">
+              <div className="ocard-who"><b>{inv.order.client.name}</b><small><span className="mono">{inv.id}</span> · {inv.order.id}</small></div>
+              <div className="ocard-total tnum">{eur(inv.order.total)}</div>
+            </div>
+            <div className="ocard-meta">
+              <span>{t("due {date}", { date: inv.due })}</span>
+              {inv.status === "paid" ? <Pill kind="ok" dot>{t("Paid")}</Pill> : inv.status === "open" ? <Pill kind="warn" dot>{t("Open")}</Pill> : <Pill kind="accent" dot>{t("Draft")}</Pill>}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="tbl-scroll only-wide"><table className="emp-table">
         <thead><tr><th>{t("Invoice")}</th><th>{t("Customer")}</th><th>{t("Order")}</th><th>{t("Issued")}</th><th>{t("Due")}</th><th>{t("Subtotal")}</th><th>{t("VAT")}</th><th>{t("Total")}</th><th>{t("Status")}</th><th></th></tr></thead>
         <tbody>{filtered.map(inv => {
           const totals = computeOrderTotals(inv.order, current.PRODUCTS);

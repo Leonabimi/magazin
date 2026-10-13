@@ -520,9 +520,20 @@ img, svg, video { max-width: 100%; }
    cut their label rather than overflow. */
 .pipe { max-width: 100%; min-width: 0; }
 .pipe-step { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Wider screens have room for every label: steps size to their text. */
+@media (min-width: 481px) { .pipe-step { flex: 1 0 auto; } }
 @media (max-width: 480px) {
-  .pipe-step { padding: 5px 7px !important; font-size: 10.5px !important; flex: 1 1 auto; text-align: center; }
-  .pipe-step.active { flex: 0 0 auto; }
+  /* Five labels at ~10px were unreadable: only the current step keeps its
+     name; the others become short bars (filled = done). Screen readers
+     still get every label. */
+  .pipe { align-items: center; gap: 4px; padding: 6px 8px !important; }
+  .pipe-step:not(.active) {
+    flex: 1 1 0; min-width: 10px; height: 6px; padding: 0 !important; margin: 0 !important;
+    font-size: 0 !important; color: transparent !important; border-radius: 999px !important; clip-path: none !important;
+    background: var(--surface-3) !important; box-shadow: none !important;
+  }
+  .pipe-step.done { background: color-mix(in srgb, var(--accent) 45%, var(--surface-3)) !important; }
+  .pipe-step.active { flex: 0 0 auto; margin: 0 !important; padding: 5px 12px !important; font-size: 12px !important; clip-path: none !important; border-radius: 999px !important; }
 }
 /* Changing an order opens over its detail drawer (both are .modal-bg). */
 .modal-bg:has(.nord) { z-index: 210; }
