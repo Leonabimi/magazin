@@ -1794,4 +1794,6 @@ export const SQ: Record<string, string> = {
   "say why the amount was wrong": "shkruani pse shuma ishte gabim",
   "that is more than is left of this cash": "kjo është më shumë se sa ka mbetur nga këto para",
   "credit not found": "kredia nuk u gjet",
+  "This file has purchase prices. Only the Owner, the General Manager or Finance can import them: empty that column or remove it.": "Ky skedar ka çmime blerjeje. Vetëm Pronari, Menaxheri i përgjithshëm ose Financa mund t’i importojnë: zbrazeni atë kolonë ose hiqeni.",
+  "only the Owner, the General Manager or Finance can set purchase prices": "Vetëm Pronari, Menaxheri i përgjithshëm ose Financa mund të caktojnë çmimet e blerjes.",
 }

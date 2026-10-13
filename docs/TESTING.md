@@ -36,6 +36,7 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 |---|---|
 | `api.test.ts` | every endpoint; the full pipeline place → approve → invoice → pick → assign → deliver, cancel; stock, idempotency, CRUD, payments |
 | `tenancy.test.ts` | workspace A can't see or touch B (404); token forgery; shops can't see each other |
+| `staff-scope.test.ts` | Warehouse and Drivers: no purchase price or shop credit terms in any reply they can read; no setting a cost (create, edit even unchanged, import); Owner, Manager and Finance keep both |
 | `delivery.test.ts` | delivery days, cut-off in the workspace time zone, shop vs staff dates, minimum order, settings validation |
 | `edit.test.ts` | changing an order: reservation deltas, kept prices, who may edit when; no cancel once out for delivery |
 | `standing.test.ts` | standing orders: once per delivery day, short stock, shop on hold, paused, validation, isolation |
@@ -93,6 +94,7 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/sales-book.test.ts` | the sales and purchase book CSV columns and rows |
 | `prototype/screens/promotions.test.tsx` | the Owner's Promotions screen: list, pause, create (exact payload, price example) |
 | `prototype/screens/products.test.tsx` | the product form: cost without VAT, sale price with VAT, the margin preview |
+| `prototype/screens/product-import.test.tsx` | catalog export and template without the cost column for Warehouse; a file with costs stopped before it is sent |
 | `prototype/screens/delivery-ui.test.tsx` | Workspace settings → Deliveries, the Late badge, standing orders list |
 | `prototype/screens/shop-credit.test.tsx` | Record payment offering the shop's credit, the credit dialog (use on an invoice, refund), the shop's Account panel, a statement in credit; correcting door cash entered by mistake |
 

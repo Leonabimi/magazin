@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // products.test.tsx — the product form: the cost is entered without VAT and
 // the sale price with it, so the margin preview takes the VAT out of the price.
+// Purchase price, margin and stock value at cost are for fin.view (Owner,
+// General Manager, Finance); Warehouse edits products without them.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import api from '../../api.ts'
@@ -14,6 +16,7 @@ const preview = (label: string) => screen.getByText(label).nextElementSibling!.t
 
 describe('product form', () => {
   test('labels say which price has VAT; the margin preview works without VAT', () => {
+    signedIn()
     const onSubmit = vi.fn()
     render(<ProductForm initial={null} onSubmit={onSubmit} onClose={() => {}} />)
     fireEvent.change(screen.getByLabelText('Product name *'), { target: { value: 'Birra Peja 0.5L × 20' } })
@@ -34,6 +37,7 @@ describe('product form', () => {
   })
 
   test('a cost above the net price shows a negative margin', () => {
+    signedIn()
     render(<ProductForm initial={{ name: 'Ujë', sku: 'UJE-1', price: 3.6, cost: 3.2, vat: 18, cat: 'Water' }} onSubmit={() => {}} onClose={() => {}} />)
     expect(preview('Margin')).toBe('-4.9%')                 // 3.60 / 1.18 = 3.05 < 3.20
   })
@@ -112,5 +116,21 @@ describe('a refused save', () => {
     render(<ProductsScreen products={[water]} setProducts={() => {}} open={true} setOpen={setOpen} />)
     fill()
     await waitFor(() => expect(setOpen).toHaveBeenCalledWith(false))
+  })
+
+  test('Warehouse (no fin.view): no cost, margin or stock value, and saving sends no cost', async () => {
+    mzApp.current = { live: true, reload: vi.fn(async () => {}), user: { type: 'employee', permissions: ['inv.view', 'inv.edit', 'inv.receive'] } } as never
+    const onSubmit = vi.fn()
+    render(<ProductForm initial={{ name: 'Ujë', sku: 'UJE-1', price: 3.6, cost: 0, vat: 18, cat: 'Water' }} onSubmit={onSubmit} onClose={() => {}} />)
+    expect(screen.queryByLabelText('Cost price excl. VAT (€)')).toBeNull()
+    expect(screen.queryByText('Margin')).toBeNull()
+    expect(screen.queryByText('Stock value')).toBeNull()
+    expect(preview('Price excl. VAT')).toBe('€3.05')                    // the sale price is theirs to see
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(onSubmit.mock.calls[0][0].cost).toBeUndefined()
+    // …so the request carries no costPrice at all (the server refuses one from them).
+    const patch = vi.spyOn(api, 'patch').mockResolvedValue({})
+    await api.updateProduct('p1', onSubmit.mock.calls[0][0])
+    expect(patch.mock.calls[0][1]).not.toHaveProperty('costPrice')
   })
 })

@@ -127,10 +127,10 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /push/devices` · `/push/devices/forget` | signed in | phone push tokens |
 | `GET /workspace` | signed in | company details, delivery schedule, next delivery dates |
 | `PATCH /workspace` | `adm.billing` | IBAN checked; `deliveryDays`, `orderCutoff`, `minOrder`; `vatNumber`, `exemptNote`; `fiscalMode` (off/test; atk refused), `fiscalUnit`, `fiscalPos` |
-| `GET /products` · `GET /products/:id` | `inv.view` | |
-| `POST /products` · `PATCH/DELETE /products/:id` · `POST /products/import` | `inv.edit` | import is checked first, all-or-nothing (`dryRun`) |
+| `GET /products` · `GET /products/:id` | `inv.view` | `cost_price` only for `fin.view` (a shop gets no `supplier` either) |
+| `POST /products` · `PATCH/DELETE /products/:id` · `POST /products/import` | `inv.edit` | import is checked first, all-or-nothing (`dryRun`); a cost (`costPrice`) needs `fin.view`, else 403, even unchanged |
 | `POST /products/:id/receive` | `inv.receive` | adds stock |
-| `GET /businesses` · `GET /businesses/:id` | `ord.view` | `credit`: the shop credit it has now (money we owe it) |
+| `GET /businesses` · `GET /businesses/:id` | `ord.view` | `credit`: the shop credit it has now (money we owe it); `credit_limit`, `balance`, `payment_terms_days`, `credit` and `notes` only for `fin.view` (a shop's own login: all but `notes`) |
 | `POST /businesses` · `DELETE /businesses/:id` · `GET/POST /businesses/:id/contacts` | `adm.users` or `ord.approve` | contacts = the shop's portal logins; a new shop keeps credit 0 and 30 days unless the caller has `fin.credit` (else 403); a contact email that has a login outside this workspace → 409 `EMAIL_IN_USE` |
 | `PATCH /businesses/:id` | `adm.users`, `ord.approve` or `fin.credit` | checked per field: `creditLimit` / `paymentTermsDays` need `fin.credit`, the rest `adm.users` or `ord.approve`; unchanged values pass; a refused change → 403 and nothing is saved |
 | `GET /orders` | `ord.view` | `?since=<cursor>` delta; shops see their own |

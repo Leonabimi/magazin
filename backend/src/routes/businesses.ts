@@ -6,12 +6,15 @@
 // field: the credit limit and payment terms need fin.credit (Owner, Finance),
 // every other field adm.users or ord.approve. Only fields whose value changes
 // are checked, because the edit form sends the unchanged ones back.
+// Reading: staff without fin.view (Warehouse, Drivers) get a shop's details but
+// not its money (credit limit, balance, payment terms, shop credit) or the
+// supplier's notes about it (auth.ts → seesMoney).
 import type { FastifyInstance } from 'fastify'
 import type { Auth, IdParams, JsonBody } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
   uid, money, businessCode, nowIso, badRequest, forbidden, notFound, oneOf } from '../util.ts'
-import { requirePerm, hashPassword, tempPassword, existingLogin, MIN_PASSWORD } from '../auth.ts'
+import { requirePerm, hashPassword, tempPassword, existingLogin, MIN_PASSWORD, seesMoney } from '../auth.ts'
 import { logActivity } from '../events.ts'
 
 const PALETTE = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
@@ -43,6 +46,14 @@ const forShop = <T extends Record<string, unknown> | undefined>(row: T): T => {
   if (row) delete row.notes
   return row
 }
+/** What staff who don't see money never get: what the shop owes and may owe, its terms, its credit, our notes on it. */
+const MONEY_COLS = ['credit_limit', 'balance', 'payment_terms_days', 'credit', 'notes']
+const withoutMoney = <T extends Record<string, unknown> | undefined>(row: T): T => {
+  if (row) for (const k of MONEY_COLS) delete row[k]
+  return row
+}
+/** A business row as this staff member may read it. */
+const forStaff = <T extends Record<string, unknown> | undefined>(auth: Auth, row: T): T => seesMoney(auth) ? row : withoutMoney(row)
 
 export default async function businessRoutes(app: FastifyInstance) {
   // ── GET /businesses ──
@@ -53,7 +64,7 @@ export default async function businessRoutes(app: FastifyInstance) {
         .all(req.auth.workspaceId, req.auth.businessId).map(forShop)
     } else {
       rows = db.prepare(`SELECT ${COLS} FROM businesses WHERE workspace_id = ? AND deleted_at IS NULL ORDER BY name`)
-        .all(req.auth.workspaceId)
+        .all(req.auth.workspaceId).map((r) => forStaff(req.auth, r))
     }
     return { businesses: rows }
   })
@@ -67,7 +78,7 @@ export default async function businessRoutes(app: FastifyInstance) {
       if (row.id !== req.auth.businessId) throw notFound('business not found')
       return { business: forShop(row) }
     }
-    return { business: row }
+    return { business: forStaff(req.auth, row) }
   })
 
   // ── POST /businesses ──
@@ -112,7 +123,7 @@ export default async function businessRoutes(app: FastifyInstance) {
       })
       return db.prepare(`SELECT ${COLS} FROM businesses WHERE id = ?`).get(id)
     })
-    return { business: row }
+    return { business: forStaff(req.auth, row) }
   })
 
   // ── PATCH /businesses/:id ── each changed field is checked against who may change it
@@ -149,7 +160,7 @@ export default async function businessRoutes(app: FastifyInstance) {
       })
     }
     const row = db.prepare(`SELECT ${COLS} FROM businesses WHERE id = ?`).get(cur.id)
-    return { business: row }
+    return { business: forStaff(req.auth, row) }
   })
 
   // ── DELETE /businesses/:id ── soft delete
