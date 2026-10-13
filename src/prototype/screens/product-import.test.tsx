@@ -1,0 +1,62 @@
+// @vitest-environment jsdom
+// product-import.test.tsx — the catalog export and import as each role gets
+// them: purchase prices only for fin.view (Owner, General Manager, Finance).
+// Warehouse exports and gets the template without the cost column, and a file
+// of theirs that carries costs is stopped before anything is sent.
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import api from '../../api.ts'
+import type { Product } from '../../api.ts'
+import { mzApp } from '../runtime.ts'
+
+const csv = vi.hoisted(() => ({ rows: [] as unknown[][] }))
+vi.mock('../invoice-print.ts', async (orig) => ({ ...(await orig<object>()), downloadCsv: (_: string, rows: unknown[][]) => { csv.rows = rows } }))
+const { ExportProductsButton, ImportProductsModal } = await import('./product-import.tsx')
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); mzApp.current = null; csv.rows = [] })
+const as = (user: Record<string, unknown>) => { mzApp.current = { live: true, reload: vi.fn(async () => {}), user } as never }
+const owner = { type: 'owner' }
+const warehouse = { type: 'employee', permissions: ['inv.view', 'inv.edit', 'inv.receive'] }
+const product = { sku: 'BEV-1', name: 'Birra Peja', cat: 'Beer', price: 16.8, vat: 18, cost: 11.2, stock: 48, par: 12, unit: 'case', unitsPerCase: 24, brand: 'Peja', volume: '33cl' } as unknown as Product
+
+const upload = (text: string) => {
+  const input = document.querySelector('input[type=file]') as HTMLInputElement
+  fireEvent.change(input, { target: { files: [new File([text], 'catalog.csv', { type: 'text/csv' })] } })
+}
+
+describe('catalog export and import, by role', () => {
+  test('the owner exports the purchase price; the warehouse gets the same file without that column', () => {
+    as(owner)
+    render(<ExportProductsButton products={[product]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    expect(csv.rows[0]).toContain('cost excl. vat')
+    expect(csv.rows[1]).toContain(11.2)
+    cleanup()
+    as(warehouse)
+    render(<ExportProductsButton products={[product]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Export' }))
+    expect(csv.rows[0]).not.toContain('cost excl. vat')
+    expect(csv.rows[1]).not.toContain(11.2)
+    expect(csv.rows[0]).toHaveLength(12)
+    expect(csv.rows[1]).toHaveLength(12)
+  })
+
+  test('the warehouse template has no cost column', () => {
+    as(warehouse)
+    render(<ImportProductsModal onClose={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Download the template' }))
+    expect(csv.rows[0]).not.toContain('cost excl. vat')
+    expect(csv.rows.every((r) => r.length === 12)).toBe(true)
+  })
+
+  test('a warehouse file with purchase prices is stopped before it is sent; without them it is checked as usual', async () => {
+    as(warehouse)
+    const check = vi.spyOn(api, 'importProducts').mockResolvedValue({ applied: false, created: 0, updated: 1, errors: [] })
+    render(<ImportProductsModal onClose={() => {}} />)
+    upload('sku,name,cost excl. vat\nBEV-1,Birra Peja,11.20\n')
+    expect(await screen.findByText(/This file has purchase prices/)).toBeTruthy()
+    expect(check).not.toHaveBeenCalled()
+    upload('sku,name,cost excl. vat\nBEV-1,Birra Peja,\n')
+    await waitFor(() => expect(check).toHaveBeenCalledWith([expect.objectContaining({ sku: 'BEV-1' })], true))
+  })
+})

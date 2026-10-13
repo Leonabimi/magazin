@@ -89,6 +89,14 @@ in the same change.
   margin, receivables) needs `fin.view`. The few routes guarded only by
   `requireStaff` / `requireAuth` return nothing beyond what every staff role's
   grants already cover (the list is in `backend/README.md`).
+- Staff without `fin.view` (Warehouse, Drivers; `auth.ts → seesMoney`) get a
+  shop's details but not its `credit_limit`, `balance`, `payment_terms_days`,
+  `credit` or the supplier's `notes` (`routes/businesses.ts`), and no product's
+  `cost_price`, in any reply, the write routes' included (`routes/products.ts`).
+  They can't set a purchase price either (create, edit, import → 403, even an
+  unchanged value, so the hidden one can't be guessed by trying values).
+  `backend/test/staff-scope.test.ts` walks every endpoint they can read and
+  fails on any of those keys.
 - Shops (`routes/businesses.ts`): adding or removing one, and its portal logins,
   needs `adm.users` or `ord.approve` (Owner, General Manager). An edit is checked
   per field: the credit limit and payment terms need `fin.credit` (Owner,

@@ -68,7 +68,8 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
           onLogin({ type: "client", email, biz });
         } else if (portal === "staff") {
           const emp = employees.find(e => e.email === email.toLowerCase()) || employees[0];
-          onLogin({ type: "staff", email, emp });
+          // Offline demo: the manager and Finance see money (fin.view), as on a server.
+          onLogin({ type: "staff", email, emp, permissions: ["manager", "finance"].includes(emp?.role) ? ["fin.view"] : [] });
         } else {
           onLogin({
             type: "owner", email,

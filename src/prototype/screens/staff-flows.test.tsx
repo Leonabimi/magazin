@@ -113,6 +113,33 @@ describe("the order's Invoice tab", () => {
   })
 })
 
+describe("the order drawer shows a shop's money only to fin.view", () => {
+  const shop = { id: 'b1', name: 'Market Liria', city: 'Prishtinë', color: '#345', limit: 900, balance: 420, terms: 14 }
+  const open = (role: string) => render(<OrderDetail order={order({ client: shop })} role={role} products={[]} businesses={[]} onClose={() => {}} />)
+  test('the manager sees the credit limit, the credit check and the Account', () => {
+    staff('manager', ['ord.view', 'fin.view'])
+    vi.spyOn(api, 'invoices').mockResolvedValue([])
+    open('manager')
+    expect(screen.getByText('Credit limit')).toBeTruthy()
+    expect(screen.getByText(/Within credit/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Customer' }))
+    expect(screen.getByText('Account')).toBeTruthy()
+    expect(screen.getByText('Balance')).toBeTruthy()
+  })
+  for (const [role, perms] of [['driver', ['ord.view', 'log.view', 'log.assign']], ['warehouse', ['inv.view', 'inv.adjust', 'ord.view', 'log.view']]] as const) {
+    test(`the ${role} sees the shop, but no credit limit, balance, terms or credit check`, () => {
+      staff(role, [...perms])
+      // The server leaves these out for them; even if a stale copy had them, nothing shows.
+      open(role)
+      for (const tab of ['Customer', ...(role === 'driver' ? ['Overview'] : [])]) {
+        fireEvent.click(screen.getByRole('button', { name: tab }))
+        expect(document.body.textContent).toContain('Market Liria')
+        for (const text of ['Credit limit', 'Balance', 'Payment terms', 'Within credit', 'No credit limit set', 'Account']) expect(document.body.textContent, `${tab}: ${text}`).not.toContain(text)
+      }
+    })
+  }
+})
+
 describe('Dispatch: auto-assign', () => {
   test('counts only the orders that were assigned, and reports the rest', async () => {
     mzApp.current = { live: true, reload, user: { type: 'owner' } } as never

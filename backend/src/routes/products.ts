@@ -1,10 +1,10 @@
 // routes/products.ts — catalog + single-warehouse stock.
 import type { FastifyInstance } from 'fastify'
-import type { IdParams, JsonBody, Row } from '../types.ts'
+import type { Auth, IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
-  uid, money, bool, jsonBools, badRequest, notFound } from '../util.ts'
-import { requirePerm } from '../auth.ts'
+  uid, money, bool, jsonBools, badRequest, forbidden, notFound } from '../util.ts'
+import { requirePerm, seesMoney } from '../auth.ts'
 import { logActivity } from '../events.ts'
 import { countryOf } from '../countries.ts'
 
@@ -20,11 +20,17 @@ const SELECT_COLS = `
 const BOOL_KEYS = ['active', 'featured', 'perishable', 'age_restricted', 'returnable']
 // What the distributor pays and who it buys from are its business, not the shop's.
 const SHOP_HIDDEN = ['cost_price', 'supplier']
+// Staff who don't see money (Warehouse; auth.ts → seesMoney) don't get what it pays either.
+const STAFF_HIDDEN = ['cost_price']
 
-function outProduct(row: Row | undefined, forShop = false) {
-  if (row && forShop) for (const k of SHOP_HIDDEN) delete row[k]
+/** A product as this person may read it: a shop without cost and supplier, staff without fin.view without cost. */
+function outProduct(row: Row | undefined, auth: Auth) {
+  const hidden = auth.memberType === 'client_user' ? SHOP_HIDDEN : seesMoney(auth) ? [] : STAFF_HIDDEN
+  if (row) for (const k of hidden) delete row[k]
   return jsonBools(row, BOOL_KEYS)
 }
+/** Setting a purchase price is for those who may see it. */
+const costRefused = () => forbidden('only the Owner, the General Manager or Finance can set purchase prices', { required_perm: ['fin.view'] })
 
 /**
  * Inserts one product (plus its opening-stock movement). Shared by POST
@@ -80,7 +86,7 @@ export default async function productRoutes(app: FastifyInstance) {
       ${clientView ? 'AND active = 1' : ''}
       ORDER BY category, name
     `).all(req.auth.workspaceId)
-    return { products: rows.map((r) => outProduct(r, clientView)) }
+    return { products: rows.map((r) => outProduct(r, req.auth)) }
   })
 
   // ── GET /products/:id ──
@@ -88,7 +94,7 @@ export default async function productRoutes(app: FastifyInstance) {
     const row = db.prepare(`SELECT ${SELECT_COLS} FROM products WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`)
       .get(req.params.id, req.auth.workspaceId)
     if (!row) throw notFound('product not found')
-    return { product: outProduct(row, req.auth.memberType === 'client_user') }
+    return { product: outProduct(row, req.auth) }
   })
 
   // ── POST /products ──
@@ -106,6 +112,7 @@ export default async function productRoutes(app: FastifyInstance) {
     if (b.vatRate != null && b.vatRate !== '' && !vatRates.includes(Number(b.vatRate))) throw badRequest(`VAT must be one of ${vatRates.join(', ')}%`)
     const vat = b.vatRate != null && b.vatRate !== '' ? Number(b.vatRate) : standardVat
     const opening = Math.max(0, Math.round(Number(b.openingStock) || 0))
+    if (b.costPrice != null && b.costPrice !== '' && !seesMoney(req.auth)) throw costRefused()
     const id = uid()
 
     tx(() => {
@@ -117,7 +124,7 @@ export default async function productRoutes(app: FastifyInstance) {
     })
 
     const row = db.prepare(`SELECT ${SELECT_COLS} FROM products WHERE id = ?`).get(id)
-    return { product: outProduct(row) }
+    return { product: outProduct(row, req.auth) }
   })
 
   // ── POST /products/import ── a whole catalog at once (from a spreadsheet).
@@ -169,6 +176,8 @@ export default async function productRoutes(app: FastifyInstance) {
       }
       plan.push({ existing, sku, b, price, vat, stock: stock ?? 0 })
     })
+    // A purchase price in the file is refused, not dropped, for those who may not set one.
+    if (!seesMoney(req.auth) && plan.some((p) => p.b.costPrice != null)) throw costRefused()
     const created = plan.filter((p) => !p.existing).length
     const updated = plan.length - created
     if (errors.length || req.body?.dryRun) return { applied: false, created, updated, errors: errors.slice(0, 200) }
@@ -225,6 +234,9 @@ export default async function productRoutes(app: FastifyInstance) {
       if (!(Number(b.salePrice) > 0)) throw badRequest('salePrice must be greater than 0')
       sets.push('sale_price = @sale_price'); vals.sale_price = money(b.salePrice)
     }
+    // Any cost from someone who can't see it is refused, even an unchanged one: answering
+    // "unchanged" differently from "changed" would let them guess the hidden price.
+    if (b.costPrice != null && b.costPrice !== '' && !seesMoney(req.auth)) throw costRefused()
     // A cost of 0 clears it: unknown, as for a product added without one (the margin then estimates it).
     if (b.costPrice != null && b.costPrice !== '' && Number(b.costPrice) >= 0) { sets.push('cost_price = @cost_price'); vals.cost_price = Number(b.costPrice) > 0 ? money(b.costPrice) : null }
     // The product's current rate is fine as is (it may predate a country change).
@@ -253,7 +265,7 @@ export default async function productRoutes(app: FastifyInstance) {
       })
     }
     const row = db.prepare(`SELECT ${SELECT_COLS} FROM products WHERE id = ?`).get(cur.id)
-    return { product: outProduct(row) }
+    return { product: outProduct(row, req.auth) }
   })
 
   // ── DELETE /products/:id ── soft delete
@@ -291,6 +303,6 @@ export default async function productRoutes(app: FastifyInstance) {
       })
     })
     const row = db.prepare(`SELECT ${SELECT_COLS} FROM products WHERE id = ?`).get(cur.id)
-    return { ok: true, product: outProduct(row) }
+    return { ok: true, product: outProduct(row, req.auth) }
   })
 }

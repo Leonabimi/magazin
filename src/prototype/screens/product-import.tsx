@@ -9,6 +9,7 @@ import type { Product } from '../../api.ts'
 import { Modal } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
+import { can } from '../session.ts'
 import { parseCsv, rowsByHeader } from '../csv.ts'
 import { downloadCsv } from '../invoice-print.ts'
 import { lang, t, tn } from '../../i18n.ts'
@@ -37,12 +38,17 @@ const TEMPLATE_HEAD = {
   en: ['sku', 'name', 'category', 'price incl. vat', 'vat', 'cost excl. vat', 'stock', 'par', 'unit', 'units per case', 'brand', 'barcode', 'volume'],
 }[lang]
 
+const COST = 5   // the cost column; only those who see purchase prices (fin.view) get it
+/** Purchase prices are for the Owner, the General Manager and Finance (the server refuses them from others). */
+const seesCost = () => can(mzApp.current?.user, 'fin.view')
+const withoutCost = <T,>(row: T[]): T[] => seesCost() ? row : row.filter((_, i) => i !== COST)
+
 type Check = { applied: boolean; created: number; updated: number; errors: { row: number; message: string }[] }
 
 export function ExportProductsButton({ products }: { products: Product[] }) {
   const run = () => downloadCsv(`products-${new Date().toISOString().slice(0, 10)}.csv`, [
-    TEMPLATE_HEAD,
-    ...products.map(p => [p.sku, p.name, p.cat, p.price, p.vat, p.cost || "", p.stock, p.par, p.unit, p.unitsPerCase, p.brand, (p as { barcode?: string }).barcode ?? "", p.volume]),
+    withoutCost(TEMPLATE_HEAD),
+    ...products.map(p => withoutCost([p.sku, p.name, p.cat, p.price, p.vat, p.cost || "", p.stock, p.par, p.unit, p.unitsPerCase, p.brand, (p as { barcode?: string }).barcode ?? "", p.volume])),
   ]);
   return <button className="btn" onClick={run} disabled={!products.length}><Icon name="download" size={14} />{t("Export")}</button>;
 }
@@ -55,9 +61,9 @@ export function ImportProductsModal({ onClose }: { onClose: () => void }) {
   const [err, setErr] = React.useState<string | null>(null);
 
   const template = () => downloadCsv("magazin-products-template.csv", [
-    TEMPLATE_HEAD,
-    ["BEV-1001", "Birra Peja 33cl × 24", "Beer", "16.80", "18", "11.20", "48", "12", "case", "24", "Birra Peja", "3870000000017", "33cl"],
-    ["WAT-2001", "Ujë Rugove 50cl × 24", "Water", "5.40", "8", "", "100", "20", "case", "24", "Rugove", "", "50cl"],
+    withoutCost(TEMPLATE_HEAD),
+    withoutCost(["BEV-1001", "Birra Peja 33cl × 24", "Beer", "16.80", "18", "11.20", "48", "12", "case", "24", "Birra Peja", "3870000000017", "33cl"]),
+    withoutCost(["WAT-2001", "Ujë Rugove 50cl × 24", "Water", "5.40", "8", "", "100", "20", "case", "24", "Rugove", "", "50cl"]),
   ]);
 
   const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -69,6 +75,7 @@ export function ImportProductsModal({ onClose }: { onClose: () => void }) {
     const { records, found } = rowsByHeader(parseCsv(await f.text()), COLUMNS);
     if (!found.includes("sku")) { setErr(t("No product code (SKU) column found. The first row must hold the column names — download the template to see them.")); return; }
     if (!records.length) { setErr(t("The file has a header row but no products.")); return; }
+    if (!seesCost() && records.some(r => String(r.costPrice ?? "").trim() !== "")) { setErr(t("This file has purchase prices. Only the Owner, the General Manager or Finance can import them: empty that column or remove it.")); return; }
     setRows(records);
     setBusy(true);
     try { setCheck(await api.importProducts(records, true)); }
@@ -96,7 +103,7 @@ export function ImportProductsModal({ onClose }: { onClose: () => void }) {
         <div className="hint-box">
           <Icon name="book" size={14} />
           <div style={{ fontSize: 13, lineHeight: 1.5 }}>
-            {t("One product per row, column names in the first row. New products need {required}; the other columns are optional ({optional}). Products whose code already exists are updated, and their stock is left as it is.", { required: TEMPLATE_HEAD.slice(0, 2).concat(TEMPLATE_HEAD[3]).join(", "), optional: TEMPLATE_HEAD.filter((_, i) => i !== 0 && i !== 1 && i !== 3).join(", ") })}{" "}
+            {t("One product per row, column names in the first row. New products need {required}; the other columns are optional ({optional}). Products whose code already exists are updated, and their stock is left as it is.", { required: TEMPLATE_HEAD.slice(0, 2).concat(TEMPLATE_HEAD[3]).join(", "), optional: withoutCost(TEMPLATE_HEAD).filter((h) => h !== TEMPLATE_HEAD[0] && h !== TEMPLATE_HEAD[1] && h !== TEMPLATE_HEAD[3]).join(", ") })}{" "}
             <button type="button" className="login-link" style={{ padding: 0 }} onClick={template}>{t("Download the template")}</button>
           </div>
         </div>

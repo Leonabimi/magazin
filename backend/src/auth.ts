@@ -204,6 +204,15 @@ export async function requireStaff(req: FastifyRequest) {
   }
 }
 
+/**
+ * May this login see the business's money: purchase prices, a shop's credit
+ * limit, balance, payment terms, shop credit and the supplier's notes about it?
+ * The Owner, and staff with fin.view (General Manager, Finance). Not Warehouse or
+ * Drivers, and never a shop's login (which has its own, narrower rules).
+ */
+export const seesMoney = (auth: { memberType: string; perms: ReadonlySet<string> }) =>
+  auth.memberType === 'owner' || (auth.memberType !== 'client_user' && auth.perms.has('fin.view'))
+
 // Route guard factory: requires the caller to hold at least one of `perms`.
 // Owner bypasses every check.
 export function requirePerm(...perms: Perm[]) {

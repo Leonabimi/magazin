@@ -433,6 +433,11 @@ picker walks the warehouse once.
 **Inventory** — stock against par levels, lowest first, and **Receive stock**
 for deliveries from suppliers (`inv.receive`). Stock only goes down through
 picking: there is one warehouse, and no count or write-off screen yet.
+Warehouse staff add and edit products without purchase prices: the cost, the
+margin and the stock value at cost are the Owner's, the General Manager's and
+Finance's. Their export and import template have no cost column, and a file of
+theirs with costs in it is refused. In an order, they (and drivers) see the
+shop's name, address and phone, but not its credit limit, balance or terms.
 
 **Returns** — goods drivers brought back: count them, and refused goods go
 back into stock (see Owner → Returns). The General Manager has it too.
