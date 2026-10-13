@@ -524,9 +524,20 @@ button.offline-banner { border: 0; font-family: inherit; text-align: left; curso
    cut their label rather than overflow. */
 .pipe { max-width: 100%; min-width: 0; }
 .pipe-step { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Wider screens have room for every label: steps size to their text. */
+@media (min-width: 481px) { .pipe-step { flex: 1 0 auto; } }
 @media (max-width: 480px) {
-  .pipe-step { padding: 5px 7px !important; font-size: 10.5px !important; flex: 1 1 auto; text-align: center; }
-  .pipe-step.active { flex: 0 0 auto; }
+  /* Five labels at ~10px were unreadable: only the current step keeps its
+     name; the others become short bars (filled = done). Screen readers
+     still get every label. */
+  .pipe { align-items: center; gap: 4px; padding: 6px 8px !important; }
+  .pipe-step:not(.active) {
+    flex: 1 1 0; min-width: 10px; height: 6px; padding: 0 !important; margin: 0 !important;
+    font-size: 0 !important; color: transparent !important; border-radius: 999px !important; clip-path: none !important;
+    background: var(--surface-3) !important; box-shadow: none !important;
+  }
+  .pipe-step.done { background: color-mix(in srgb, var(--accent) 45%, var(--surface-3)) !important; }
+  .pipe-step.active { flex: 0 0 auto; margin: 0 !important; padding: 5px 12px !important; font-size: 12px !important; clip-path: none !important; border-radius: 999px !important; }
 }
 /* Changing an order opens over its detail drawer (both are .modal-bg). */
 .modal-bg:has(.nord) { z-index: 210; }
@@ -787,3 +798,29 @@ a.btn, a.btn:hover { text-decoration: none; }
 }
 .form-field input.range:focus-visible { box-shadow: 0 0 0 4px var(--accent-ring) !important; }
 @media (pointer: coarse) { .form-field input.range::-webkit-slider-thumb { width: 24px; height: 24px; } }
+
+/* Touch screens, continued: fields and filters the block above misses.
+   Form fields were 38px, filter bars 36px, and a search box's text input
+   only ~22px of its box, so a tap just above or below the text missed it. */
+@media (pointer: coarse) {
+  .form-field > input:not(.range):not([type=checkbox]):not([type=radio]), .form-field > select { height: 44px !important; }
+  .fsearch, .fselect, .cat-search, .search { min-height: 40px; height: auto !important; }
+  .search { padding-top: 0; padding-bottom: 0; }
+  .fsearch input, .cat-search input, .search input { align-self: stretch; min-height: 38px; }
+  .fselect select { height: 38px; }
+  .cat-chip, .cat-sort select { min-height: 40px; }
+  .port-foot-btn { height: 44px !important; }
+}
+
+/* Phones */
+@media (max-width: 640px) {
+  /* The cart count was a grey dot sitting on the cart icon; make it a
+     visible accent badge on the button's corner. */
+  .mbar-cart .port-badge {
+    top: -5px; right: -5px;
+    background: var(--accent) !important; color: #fff !important;
+    box-shadow: 0 0 0 2px var(--surface) !important;
+  }
+  /* Empty states: 32px italic titles took three lines on a phone. */
+  .empty-hero h3 { font-size: 22px !important; font-style: normal; line-height: 1.25; text-wrap: balance; }
+}
