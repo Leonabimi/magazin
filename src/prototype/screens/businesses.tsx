@@ -241,11 +241,11 @@ function BusinessForm({ initial, onSubmit, onClose }) {
   return (
     <Modal onClose={onClose} title={isEdit ? t("Edit {name}", { name: initial.name }) : t("Add business")} sub={isEdit ? `${initial.id} · ${t("changes apply immediately")}` : t("A bar, restaurant, hotel or any client you supply.")}>
       <FormField label={t("Business name *")}><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={t("e.g. Kafe Dardania")} /></FormField>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div className="biz-form-row">
         <FormField label={t("City *")}><input value={city} onChange={e => setCity(e.target.value)} placeholder={t("Prishtinë")} /></FormField>
         <FormField label={t("Contact person")}><input value={contact} onChange={e => setContact(e.target.value)} placeholder={t("Arben Gashi")} /></FormField>
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div className="biz-form-row">
         <FormField label={t("Contact email")}><input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={t("orders@kafedardania.com")} /></FormField>
         <FormField label={t("Phone")}><input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+383 44 123 456" /></FormField>
       </div>
@@ -259,13 +259,13 @@ function BusinessForm({ initial, onSubmit, onClose }) {
         </select>
       </FormField>
       <FormField label={t("Tier")}>
-        <div className="seg" style={{ width: "100%", display: "grid", gridTemplateColumns: "repeat(4,1fr)" }}>
+        <div className="seg biz-tier">
           {["Bronze","Silver","Gold","Platinum"].map(tt => (
             <button key={tt} type="button" aria-pressed={tier === tt} onClick={() => setTier(tt)}>{t(tt)}</button>
           ))}
         </div>
       </FormField>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div className="biz-form-row">
         <FormField label={`${t("Credit limit")} · ${eur0(limit)}`}>
           <input type="range" min="0" max="50000" step="500" value={limit} onChange={e => setLimit(+e.target.value)} className="range" />
         </FormField>
