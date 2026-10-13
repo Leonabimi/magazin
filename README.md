@@ -19,6 +19,7 @@ the Playwright builder in `e2e/`.
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | how it is built: request flow, tenancy, data model, order pipeline, invariants, recipes |
 | [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) | every screen, per role, with screenshots |
 | [`docs/TESTING.md`](docs/TESTING.md) | the four test layers, coverage gates, how to add a test |
+| [`docs/TESTERS.md`](docs/TESTERS.md) | demo logins and what to try, for the people testing the app |
 | [`src/README.md`](src/README.md), [`backend/README.md`](backend/README.md) | file-by-file maps; endpoints and environment |
 | [`docs/DEPLOY.md`](docs/DEPLOY.md), [`docs/MOBILE.md`](docs/MOBILE.md), [`docs/DESKTOP.md`](docs/DESKTOP.md) | production, phone apps, desktop apps |
 

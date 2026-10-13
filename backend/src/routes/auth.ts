@@ -96,6 +96,17 @@ function removeLogin(userId: string) {
   catch { anonymiseLogin(userId) }
 }
 
+/** Deletes a workspace with everything in it, and the logins that belonged
+ *  only to it (the owner's "delete my account", and `demo:kosovo --reset`). Call inside tx(). */
+export function deleteWorkspaceAndLogins(wsId: string) {
+  const members = db.prepare<[string], { user_id: string }>('SELECT user_id FROM workspace_members WHERE workspace_id = ?').all(wsId)
+  deleteWorkspace(wsId)
+  for (const { user_id } of members) {
+    const elsewhere = db.prepare<[string], { c: number }>('SELECT COUNT(*) c FROM workspace_members WHERE user_id = ?').get(user_id)!.c
+    if (elsewhere === 0) removeLogin(user_id)
+  }
+}
+
 /** An owner login and their new, empty workspace (sign-up and `npm run create-owner`). */
 export function createOwnerWorkspace(email: string, password: string, name: string, company: string) {
   return tx(() => {
@@ -222,13 +233,7 @@ export default async function authRoutes(app: FastifyInstance) {
         throw badRequest('type the workspace name exactly to confirm')
       }
       tx(() => {
-        const members = db.prepare<[string], { user_id: string }>('SELECT user_id FROM workspace_members WHERE workspace_id = ?').all(ws.id)
-        deleteWorkspace(ws.id)
-        // Logins that belonged only to this workspace go too.
-        for (const { user_id } of members) {
-          const elsewhere = db.prepare<[string], { c: number }>('SELECT COUNT(*) c FROM workspace_members WHERE user_id = ?').get(user_id)!.c
-          if (elsewhere === 0) removeLogin(user_id)
-        }
+        deleteWorkspaceAndLogins(ws.id)
         if (user.id && db.prepare('SELECT 1 FROM users WHERE id = ?').get(user.id)) anonymiseLogin(user.id)
       })
       req.log.warn({ workspace: ws.id }, 'workspace deleted by its owner')

@@ -21,7 +21,8 @@ The app's dev server proxies `/api` here.
 | Script | Does |
 | --- | --- |
 | `npm run dev` / `npm start` | start with / without restart-on-change |
-| `npm run demo:kosovo` | add the Kosovo demo (5 staff, 10 shops, ~60 orders, a standing order, one shop that stopped ordering); safe to re-run; on a closed-sign-up server prefix `SIGNUP=open` |
+| `npm run demo:kosovo` | add the Kosovo demo (5 staff, 14 shops, 35 products, ~200 orders over 4 months, work waiting at every step; [`docs/TESTERS.md`](../docs/TESTERS.md)); safe to re-run; on a closed-sign-up server prefix `SIGNUP=open` |
+| `npm run demo:kosovo:reset` | delete the Kosovo demo and every demo login, then build it again: same emails and password, fresh data |
 | `npm run create-owner -- email "Name" "Company"` | new distributor on a production server (sign-up closed); prints a temporary password |
 | `npm run reset-password -- email` | new temporary password for a locked-out login |
 | `npm run migrate` / `npm run seed` | create the schema (also happens on start); `seed:reset` / `db:reset` drop everything |

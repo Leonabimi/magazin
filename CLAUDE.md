@@ -16,6 +16,7 @@ Capacitor, desktop through Electron) on one Fastify + SQLite server.
 | find a frontend file | [`src/README.md`](src/README.md) |
 | find a backend file or endpoint | [`backend/README.md`](backend/README.md) |
 | write or run tests | [`docs/TESTING.md`](docs/TESTING.md) |
+| hand the demo to testers | [`docs/TESTERS.md`](docs/TESTERS.md) |
 | deploy / phones / desktop | [`docs/DEPLOY.md`](docs/DEPLOY.md), [`docs/MOBILE.md`](docs/MOBILE.md), [`docs/DESKTOP.md`](docs/DESKTOP.md) |
 | Kosovo tax invoices, credit notes, ATK fiscal receipts | [`docs/FISCAL.md`](docs/FISCAL.md) |
 | run it locally | [`README.md`](README.md) |

@@ -14,6 +14,7 @@
     "seed": "node src/seed.ts",
     "seed:reset": "node src/seed.ts --reset",
     "demo:kosovo": "node src/demo-kosovo.ts",
+    "demo:kosovo:reset": "node src/demo-kosovo.ts --reset",
     "db:reset": "node src/seed.ts --reset",
     "db:tables": "node src/db-view.ts tables",
     "db:dump": "node src/db-view.ts dump",

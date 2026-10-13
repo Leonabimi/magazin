@@ -88,6 +88,9 @@ forgets theirs: `docker compose exec app npm run reset-password -- owner@distrib
 **Demo data for testers:** `docker compose exec -e SIGNUP=open app npm run demo:kosovo` adds the Kosovo
 demo workspace (`SIGNUP=open` applies to that command only; the server stays closed). All of its logins use one published password, so run it on a separate test server, not on
 the server real distributors use.
+To wipe it and start over with the same logins and fresh data:
+`docker compose exec -e SIGNUP=open app npm run demo:kosovo:reset`. The logins and what each finds
+waiting are in [TESTERS.md](TESTERS.md), the page to send to testers.
 
 ## 5. Phone and desktop apps
 
@@ -170,6 +173,8 @@ mkdir -p ~/.config/magazin && printf 'JWT_SECRET=%s\nTRUST_PROXY=1\n' "$(openssl
 docker volume create magazin-friends
 # the Kosovo demo; sign-up is opened for this one run only
 docker run --rm --env-file ~/.config/magazin/friends.env -e SIGNUP=open -v magazin-friends:/data magazin:friends node src/demo-kosovo.ts
+# later, to wipe the demo and rebuild it (same logins, fresh data): add --reset
+# docker run --rm --env-file ~/.config/magazin/friends.env -e SIGNUP=open -v magazin-friends:/data magazin:friends node src/demo-kosovo.ts --reset
 docker run -d --name magazin-friends --restart unless-stopped --env-file ~/.config/magazin/friends.env \
   -p 127.0.0.1:3002:3001 -v magazin-friends:/data magazin:friends
 docker run -d --name magazin-tunnel --restart unless-stopped --network host \
