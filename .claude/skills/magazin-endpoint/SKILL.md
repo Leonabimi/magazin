@@ -47,6 +47,9 @@ app.post<{ Params: IdParams; Body: JsonBody }>('/things/:id/do', { preHandler: r
   or pin them: `business_id = req.auth.businessId`. By id, do it in a `load(req)` helper that
   404s another workspace's **and** another shop's row, like `loadOrder` (`routes/orders.ts`)
   or `load` (`routes/standing.ts`).
+- Money is for `fin.view` (`seesMoney` in `auth.ts`): Warehouse and Drivers get no `cost_price` and no
+  shop `credit_limit`/`balance`/`payment_terms_days`/`credit`/`notes`; a new endpoint returning them
+  fails `staff-scope.test.ts` — add it to that test's URL list.
 - Shops never get `cost_price`, `supplier` or the supplier's notes: shape rows with the
   existing `outProduct(row, forShop)` (`routes/products.ts`), `outInvoice`, `outMember`.
 - Soft-deleted tables: `products`, `businesses`, `purchase_invoices` → add `deleted_at IS NULL`.
