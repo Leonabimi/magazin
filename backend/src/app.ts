@@ -30,6 +30,16 @@ import shopPriceRoutes from './routes/shop-prices.ts'
 import cashRoutes from './routes/cash.ts'
 import shopCreditRoutes from './routes/shop-credit.ts'
 
+/**
+ * TRUST_PROXY → which proxies to believe: "1" or "true" is one hop (Caddy), "2" two; unset
+ * none (the socket's address). A hop count is "trust the first n addresses from the socket
+ * back", as proxy-addr does for a number (hop 0 is the socket itself).
+ */
+export function trustProxyFor(v: string | undefined): false | ((address: string, hop: number) => boolean) {
+  const n = v === 'true' ? 1 : Number(v)
+  return Number.isInteger(n) && n > 0 && n < 10 ? (_address, hop) => hop < n : false
+}
+
 export async function buildApp({
   logger = { level: process.env.LOG_LEVEL || 'info' },
 }: { logger?: FastifyServerOptions['logger'] } = {}) {
@@ -39,7 +49,10 @@ export async function buildApp({
     logger,
     // Behind a reverse proxy (Caddy, nginx, a PaaS) set TRUST_PROXY=1 so
     // req.ip — used by the login rate limit — is the real client address.
-    trustProxy: process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true',
+    // How many proxies sit in front (Caddy: 1). Only the address the nearest proxy
+    // added is believed: trusting every X-Forwarded-For hop would let a client
+    // name any IP it likes and slip past the sign-in lockout (ratelimit.ts).
+    trustProxy: trustProxyFor(process.env.TRUST_PROXY),
     rewriteUrl: (req) => {
       const url = req.url || '/'
       return url === '/api' || url.startsWith('/api/') || url.startsWith('/api?') ? url.slice(4) || '/' : url

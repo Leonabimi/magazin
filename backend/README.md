@@ -29,6 +29,7 @@ The app's dev server proxies `/api` here.
 | `npm test` / `npm run test:coverage` | the API tests (no server needed) / with coverage gates |
 | `npm run typecheck` | `tsc`, strict, no emit |
 | `npm run db:tables` · `db:dump <table> [n]` · `db:query "SELECT …"` · `db:watch [table] [sec]` | inspect the database from the terminal |
+| `npm run db:check [workspaceId]` | check that the stored numbers agree (stock, orders, invoices, balances, shop credit, tenancy, fiscal register); exit 1 on any problem; read-only |
 
 ## Environment
 
@@ -40,7 +41,7 @@ The app's dev server proxies `/api` here.
 | `JWT_TTL` | `30d` | session length |
 | `SIGNUP` | `open` in dev, `closed` in production | whether the sign-in screen can create workspaces |
 | `CORS_ORIGIN` | dev origins | allowed web origins, comma-separated (the desktop app's `app://magazin` is always allowed) |
-| `TRUST_PROXY` | off | `1` behind Caddy, so the sign-in rate limit sees real IPs |
+| `TRUST_PROXY` | off | how many proxies sit in front (`1` behind Caddy): only the address the nearest one added is believed, so a client can't forge its IP past the sign-in lockout |
 | `BACKUP_DIR`, `BACKUP_KEEP` | off, 14 | daily backups and how many to keep |
 | `SERVE_WEB`, `WEB_DIST` | on if `../dist` exists | serve the built app at `/` (from `WEB_DIST`) |
 | `NODE_ENV` | — | `production`: closed sign-up, strict `JWT_SECRET`, no `/_db` |
@@ -77,9 +78,10 @@ src/
   purchase-book.ts supplier invoices for the purchase book: checks (rate, VAT, duplicates), totals per rate
   push.ts          FCM / APNs: who to notify for each order event, in their language
   ratelimit.ts     sign-in failure counting and lockout
+  integrity.ts     checkIntegrity(): the stored numbers read back against the invariants (ARCHITECTURE.md §4)
   backup.ts        online SQLite backups
   types.ts         Auth, row and request types
-  create-owner.ts · reset-password.ts · demo-kosovo.ts · seed.ts · migrate.ts · db-view.ts   hand-run scripts
+  create-owner.ts · reset-password.ts · demo-kosovo.ts · seed.ts · migrate.ts · db-view.ts · db-check.ts   hand-run scripts
   routes/
     auth.ts        sign-up, login, logout, /me, password change, delete account
     orders.ts      the pipeline; insertOrder() shared with standing orders; PATCH (change order)

@@ -20,7 +20,7 @@ export default defineConfig({
     // run by hand, not by the API, so they don't count. CI fails below these.
     coverage: {
       include: ['src/**/*.ts'],
-      exclude: ['src/server.ts', 'src/migrate.ts', 'src/seed.ts', 'src/demo-kosovo.ts', 'src/create-owner.ts', 'src/reset-password.ts', 'src/db-view.ts', 'src/routes/db-viewer.ts'],
+      exclude: ['src/server.ts', 'src/migrate.ts', 'src/seed.ts', 'src/demo-kosovo.ts', 'src/create-owner.ts', 'src/reset-password.ts', 'src/db-view.ts', 'src/db-check.ts', 'src/routes/db-viewer.ts'],
       thresholds: { lines: 85, statements: 80, functions: 82, branches: 70 },
     },
   },

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Backend API for Magazin — Distribution OS",
+  "description": "Backend API for Magazin \u2014 Distribution OS",
   "engines": {
     "node": ">=24"
   },
@@ -19,6 +19,7 @@
     "db:dump": "node src/db-view.ts dump",
     "db:query": "node src/db-view.ts query",
     "db:watch": "node src/db-view.ts watch",
+    "db:check": "node src/db-check.ts",
     "backup": "node src/backup.ts",
     "reset-password": "node src/reset-password.ts",
     "create-owner": "node src/create-owner.ts",

@@ -37,6 +37,8 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `api.test.ts` | every endpoint; the full pipeline place → approve → invoice → pick → assign → deliver, cancel; stock, idempotency, CRUD, payments |
 | `tenancy.test.ts` | workspace A can't see or touch B (404); token forgery; shops can't see each other |
 | `staff-scope.test.ts` | Warehouse and Drivers: no purchase price or shop credit terms in any reply they can read; no setting a cost (create, edit even unchanged, import); Owner, Manager and Finance keep both |
+| `security.test.ts` | attacks as real logins: a shop on another shop's orders, lists, statement or Idempotency-Key; client-sent prices; bad quantities; forged tokens; staff above their role; the sign-in lockout with a forged X-Forwarded-For; SQL-ish ids; `__proto__`; security headers |
+| `integrity.test.ts` | a workspace built through the API runs every money and stock flow, then `integrity.ts` finds stock, balances, payments, tenancy and the fiscal register consistent; the checker catches broken data |
 | `delivery.test.ts` | delivery days, cut-off in the workspace time zone, shop vs staff dates, minimum order, settings validation |
 | `edit.test.ts` | changing an order: reservation deltas, kept prices, who may edit when; no cancel once out for delivery |
 | `standing.test.ts` | standing orders: once per delivery day, short stock, shop on hold, paused, validation, isolation |

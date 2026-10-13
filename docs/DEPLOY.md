@@ -134,6 +134,10 @@ themselves on start. To pin a version, tag a release (`v1.2.0`) and set
   every 5 minutes, emailing you when it fails.
 - **Logs:** `docker compose logs --since 1h app`. They are kept to about 50 MB per container.
 - **Server load:** the Hetzner console graphs CPU, disk and traffic.
+- **Data check:** `docker compose exec app node src/db-check.ts` reads the database and
+  reports anything that doesn't add up (stock against its movements and open orders,
+  balances against open invoices, payments, shop credit, rows crossing workspaces, the
+  fiscal register). It changes nothing; run it after an update or when a number looks wrong.
 
 ## 9. Security in place
 
@@ -141,8 +145,8 @@ themselves on start. To pin a version, tag a release (`v1.2.0`) and set
 |---|---|
 | Transport | HTTPS only (HTTP redirects), HSTS for a year, TLS 1.2/1.3, certificates renewed automatically |
 | Browser | Strict Content-Security-Policy, `nosniff`, no framing (`frame-ancestors 'none'`), `strict-origin-when-cross-origin` referrers |
-| Accounts | Argon2id password hashing, login rate limit and lockout, sessions end on password change, closed sign-up |
-| Data | Every query is scoped to the signed-in workspace (tested in `backend/test/tenancy.test.ts`); shops see only their own business |
+| Accounts | Argon2id password hashing, login rate limit and lockout (by the client's real IP: `TRUST_PROXY=1` believes only the address Caddy adds), sessions end on password change, closed sign-up |
+| Data | Every query is scoped to the signed-in workspace (tested in `backend/test/tenancy.test.ts`); shops see only their own business; Warehouse and Drivers see no purchase prices or shops' money (`staff-scope.test.ts`); attacks tried as real logins stay refused (`security.test.ts`); `db-check.ts` verifies the stored numbers |
 | Server | The app container runs as a non-root user; only ports 22/80/443 open; Ubuntu security updates install automatically |
 | Code | CI runs the tests and fails on known high-severity vulnerabilities (`npm audit`); Dependabot opens weekly update PRs |
 | Apps | Every build carries a Content-Security-Policy (no inline or foreign scripts). Phone and desktop apps accept plain http only for a server on the local network. Android release builds are signed, not debuggable, refuse plain http and keep the sign-in out of backups. The desktop app runs with Electron's fuses set (`docs/DESKTOP.md`) |
