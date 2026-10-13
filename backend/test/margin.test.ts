@@ -1,0 +1,87 @@
+// margin.test.ts — the dashboard's gross margin (GET /analytics/dashboard).
+// Cost prices are entered without VAT and sale prices include it, so the
+// margin compares sales without their VAT with cost: Birra Peja at €14.40
+// with 18% VAT and a cost of €10.20 is 16.4%, not the 29% the VAT-inclusive
+// price would suggest. Shops can't read it; other workspaces don't count.
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { describe, test, expect, beforeAll, afterAll } from 'vitest'
+import type { FastifyInstance, InjectOptions } from 'fastify'
+import { buildApp } from '../src/app.ts'
+
+const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
+const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Json = any
+let app: FastifyInstance
+async function api(method: NonNullable<InjectOptions['method']>, url: string, tok?: string, body?: unknown): Promise<{ status: number; body: Json }> {
+  const headers: Record<string, string> = {}
+  if (body !== undefined) headers['content-type'] = 'application/json'
+  if (tok) headers.authorization = `Bearer ${tok}`
+  const res = await app.inject({ method, url, headers, payload: body !== undefined ? JSON.stringify(body) : undefined })
+  return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : {} }
+}
+const login = async (email: string, portal: string) => (await api('POST', '/auth/login', undefined, { email, password: 'demo1234', portal })).body.token as string
+const ok = async (p: Promise<{ status: number; body: Json }>) => { const r = await p; expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body }
+
+beforeAll(async () => { reseed(); app = await buildApp({ logger: false }) })
+afterAll(async () => { await app?.close(); reseed() })
+
+describe('gross margin on prices without VAT', () => {
+  let owner: string, shop: Json, beer: Json, bread: Json, water: Json, noCost: Json, otherOwner: string, otherBefore: Json
+  const dashboard = () => ok(api('GET', '/analytics/dashboard', owner))
+  const order = async (lines: [Json, number][]) =>
+    (await ok(api('POST', '/orders', owner, { businessId: shop.id, lines: lines.map(([p, qty]) => ({ productId: p.id, qty })) }))).order
+  const product = async (body: Json) => (await ok(api('POST', '/products', owner, { openingStock: 100, ...body }))).product
+
+  beforeAll(async () => {
+    otherOwner = await login('owner@leon.es', 'owner')
+    otherBefore = await ok(api('GET', '/analytics/dashboard', otherOwner))
+    owner = (await ok(api('POST', '/auth/signup', undefined, { email: `margin-${Date.now()}@t.test`, password: 'owner-pass-1', name: 'Agron', company: `Margin ${Date.now()}` }))).token
+    shop = (await ok(api('POST', '/businesses', owner, { name: 'Market Liria' }))).business
+    beer = await product({ name: 'Birra Peja 0.5L × 20', sku: 'BIR-001', salePrice: 14.4, vatRate: 18, costPrice: 10.2 })
+    bread = await product({ name: 'Bukë', sku: 'BUK-001', salePrice: 10, vatRate: 0, costPrice: 8 })
+    water = await product({ name: 'Ujë 1L × 6', sku: 'UJE-001', salePrice: 10.8, vatRate: 8, costPrice: 9 })
+    noCost = await product({ name: 'Lëng 1L × 12', sku: 'LEN-001', salePrice: 11.8, vatRate: 18 })
+  })
+
+  test('a new workspace has no margin yet, and does not see the other workspace\'s sales', async () => {
+    expect(otherBefore.revenue).toBeGreaterThan(0)
+    expect(await dashboard()).toMatchObject({ revenue: 0, revenue_net: 0, gross_margin: 0 })
+  })
+
+  test('Birra Peja: €14.40 with 18% VAT, cost €10.20 without → 16.4% (not 29.2%)', async () => {
+    await order([[beer, 1]])
+    expect(await dashboard()).toMatchObject({ revenue: 14.4, revenue_net: 12.2, gross_margin: 16.4 })
+  })
+
+  test('lines at 0% and 8% VAT come out of their own rate', async () => {
+    await order([[bread, 2], [water, 3]])
+    // net 12.2034 + 20 + 30 = 62.2034, cost 10.20 + 16 + 27 = 53.20 → 14.47%
+    expect(await dashboard()).toMatchObject({ revenue: 66.8, revenue_net: 62.2, gross_margin: 14.5 })
+  })
+
+  test('a line keeps the rate it was sold at when the product\'s VAT changes later', async () => {
+    await ok(api('PATCH', `/products/${water.id}`, owner, { vatRate: 18 }))
+    expect(await dashboard()).toMatchObject({ revenue_net: 62.2, gross_margin: 14.5 })
+  })
+
+  test('a product without a cost counts at 60% of its net price', async () => {
+    await order([[noCost, 1]])
+    // net 62.2034 + 10 = 72.2034, cost 53.20 + 6 = 59.20 → 18.0%
+    expect(await dashboard()).toMatchObject({ revenue: 78.6, revenue_net: 72.2, gross_margin: 18 })
+  })
+
+  test('cancelled orders do not count', async () => {
+    const o = await order([[beer, 5]])
+    await ok(api('POST', `/orders/${o.id}/cancel`, owner, { reason: 'test' }))
+    expect(await dashboard()).toMatchObject({ revenue: 78.6, revenue_net: 72.2, gross_margin: 18 })
+  })
+
+  test('a shop is refused; the other workspace\'s figures are unchanged', async () => {
+    const client = await login('orders@barcremat.com', 'client')
+    expect((await api('GET', '/analytics/dashboard', client)).status).toBe(403)
+    const other = await ok(api('GET', '/analytics/dashboard', otherOwner))
+    expect(other).toMatchObject({ revenue: otherBefore.revenue, revenue_net: otherBefore.revenue_net, gross_margin: otherBefore.gross_margin })
+  })
+})

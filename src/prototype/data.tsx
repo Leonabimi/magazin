@@ -53,29 +53,31 @@ const SEED_CLIENTS = [
 ];
 
 // ── PRODUCTS (catalog) ──────────────────────────────────────
+// price includes VAT (the 18% standard rate here); cost doesn't: it is what the
+// distributor pays its supplier before VAT (margin.ts).
 const SEED_PRODUCTS = [
-  { sku: "BEV-1001", name: "Estrella Damm 33cl × 24",     cat: "Beer",      price: 18.40, stock: 480, reserved: 64, par: 200 },
-  { sku: "BEV-1002", name: "Moritz Epidor 33cl × 24",     cat: "Beer",      price: 22.10, stock: 312, reserved: 48, par: 180 },
-  { sku: "BEV-1003", name: "Inedit Damm 75cl × 6",        cat: "Beer",      price: 28.90, stock: 96,  reserved: 12, par: 60  },
-  { sku: "BEV-1004", name: "Voll Damm 33cl × 24",         cat: "Beer",      price: 24.60, stock: 220, reserved: 24, par: 120 },
-  { sku: "WIN-2001", name: "Cava Recaredo Brut Nature",   cat: "Wine",      price: 16.50, stock: 144, reserved: 18, par: 80  },
-  { sku: "WIN-2002", name: "Vi Negre Penedès 75cl",       cat: "Wine",      price: 11.20, stock: 210, reserved: 30, par: 100 },
-  { sku: "WIN-2003", name: "Albariño Rías Baixas 75cl",   cat: "Wine",      price: 13.80, stock: 168, reserved: 12, par: 80  },
-  { sku: "WIN-2004", name: "Rioja Crianza 75cl",          cat: "Wine",      price: 10.90, stock: 252, reserved: 36, par: 120 },
-  { sku: "SPR-3001", name: "Aperol 70cl",                 cat: "Spirits",   price: 14.20, stock: 84,  reserved: 6,  par: 40  },
-  { sku: "SPR-3002", name: "Campari 70cl",                cat: "Spirits",   price: 16.80, stock: 72,  reserved: 6,  par: 40  },
-  { sku: "SPR-3003", name: "Vermut Negre Yzaguirre 1L",   cat: "Spirits",   price: 9.40,  stock: 156, reserved: 24, par: 80  },
-  { sku: "SPR-3004", name: "Ginebra Beefeater 1L",        cat: "Spirits",   price: 19.80, stock: 92,  reserved: 8,  par: 50  },
-  { sku: "WAT-4001", name: "Aigua Vichy Catalan 1L × 12", cat: "Water",     price: 8.70,  stock: 540, reserved: 80, par: 240 },
-  { sku: "WAT-4002", name: "Aigua Veri 50cl × 24",        cat: "Water",     price: 6.20,  stock: 720, reserved: 96, par: 300 },
-  { sku: "WAT-4003", name: "Tònica Schweppes 20cl × 24",  cat: "Water",     price: 12.40, stock: 432, reserved: 72, par: 240 },
-  { sku: "SFT-5001", name: "Coca-Cola 33cl × 24",         cat: "Soft drinks", price: 14.80, stock: 612, reserved: 96, par: 320 },
-  { sku: "SFT-5002", name: "Cacaolat 200ml × 24",         cat: "Soft drinks", price: 11.40, stock: 288, reserved: 48, par: 160 },
-  { sku: "SFT-5003", name: "Fanta Llimona 33cl × 24",     cat: "Soft drinks", price: 13.20, stock: 360, reserved: 60, par: 200 },
-  { sku: "COF-6001", name: "Cafè Saula molt 250g",        cat: "Coffee",    price: 5.60,  stock: 180, reserved: 12, par: 100 },
-  { sku: "COF-6002", name: "Cafè Saula gra 1kg",          cat: "Coffee",    price: 18.90, stock: 96,  reserved: 8,  par: 60  },
-  { sku: "SNK-7001", name: "Patates Vicente Vidal 130g × 20", cat: "Snacks", price: 14.20, stock: 240, reserved: 32, par: 120 },
-  { sku: "SNK-7002", name: "Olives Gordal Caixa 2.5kg",   cat: "Snacks",    price: 16.40, stock: 48,  reserved: 6,  par: 30  },
+  { sku: "BEV-1001", name: "Estrella Damm 33cl × 24",     cat: "Beer",      price: 18.40, cost: 13.10, stock: 480, reserved: 64, par: 200 },
+  { sku: "BEV-1002", name: "Moritz Epidor 33cl × 24",     cat: "Beer",      price: 22.10, cost: 15.55, stock: 312, reserved: 48, par: 180 },
+  { sku: "BEV-1003", name: "Inedit Damm 75cl × 6",        cat: "Beer",      price: 28.90, cost: 19.60, stock: 96,  reserved: 12, par: 60  },
+  { sku: "BEV-1004", name: "Voll Damm 33cl × 24",         cat: "Beer",      price: 24.60, cost: 17.30, stock: 220, reserved: 24, par: 120 },
+  { sku: "WIN-2001", name: "Cava Recaredo Brut Nature",   cat: "Wine",      price: 16.50, cost: 10.60, stock: 144, reserved: 18, par: 80  },
+  { sku: "WIN-2002", name: "Vi Negre Penedès 75cl",       cat: "Wine",      price: 11.20, cost: 7.30, stock: 210, reserved: 30, par: 100 },
+  { sku: "WIN-2003", name: "Albariño Rías Baixas 75cl",   cat: "Wine",      price: 13.80, cost: 9.10, stock: 168, reserved: 12, par: 80  },
+  { sku: "WIN-2004", name: "Rioja Crianza 75cl",          cat: "Wine",      price: 10.90, cost: 7.20, stock: 252, reserved: 36, par: 120 },
+  { sku: "SPR-3001", name: "Aperol 70cl",                 cat: "Spirits",   price: 14.20, cost: 9.85, stock: 84,  reserved: 6,  par: 40  },
+  { sku: "SPR-3002", name: "Campari 70cl",                cat: "Spirits",   price: 16.80, cost: 11.65, stock: 72,  reserved: 6,  par: 40  },
+  { sku: "SPR-3003", name: "Vermut Negre Yzaguirre 1L",   cat: "Spirits",   price: 9.40, cost: 6.20,  stock: 156, reserved: 24, par: 80  },
+  { sku: "SPR-3004", name: "Ginebra Beefeater 1L",        cat: "Spirits",   price: 19.80, cost: 13.90, stock: 92,  reserved: 8,  par: 50  },
+  { sku: "WAT-4001", name: "Aigua Vichy Catalan 1L × 12", cat: "Water",     price: 8.70, cost: 5.75,  stock: 540, reserved: 80, par: 240 },
+  { sku: "WAT-4002", name: "Aigua Veri 50cl × 24",        cat: "Water",     price: 6.20, cost: 4.10,  stock: 720, reserved: 96, par: 300 },
+  { sku: "WAT-4003", name: "Tònica Schweppes 20cl × 24",  cat: "Water",     price: 12.40, cost: 8.40, stock: 432, reserved: 72, par: 240 },
+  { sku: "SFT-5001", name: "Coca-Cola 33cl × 24",         cat: "Soft drinks", price: 14.80, cost: 10.65, stock: 612, reserved: 96, par: 320 },
+  { sku: "SFT-5002", name: "Cacaolat 200ml × 24",         cat: "Soft drinks", price: 11.40, cost: 7.90, stock: 288, reserved: 48, par: 160 },
+  { sku: "SFT-5003", name: "Fanta Llimona 33cl × 24",     cat: "Soft drinks", price: 13.20, cost: 9.50, stock: 360, reserved: 60, par: 200 },
+  { sku: "COF-6001", name: "Cafè Saula molt 250g",        cat: "Coffee",    price: 5.60, cost: 3.55,  stock: 180, reserved: 12, par: 100 },
+  { sku: "COF-6002", name: "Cafè Saula gra 1kg",          cat: "Coffee",    price: 18.90, cost: 12.00, stock: 96,  reserved: 8,  par: 60  },
+  { sku: "SNK-7001", name: "Patates Vicente Vidal 130g × 20", cat: "Snacks", price: 14.20, cost: 9.00, stock: 240, reserved: 32, par: 120 },
+  { sku: "SNK-7002", name: "Olives Gordal Caixa 2.5kg",   cat: "Snacks",    price: 16.40, cost: 10.55, stock: 48,  reserved: 6,  par: 30  },
 ];
 
 // ── ORDERS — varied stages, times, priorities ───────────────

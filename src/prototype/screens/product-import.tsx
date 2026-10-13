@@ -14,14 +14,15 @@ import { downloadCsv } from '../invoice-print.ts'
 import { lang, t, tn } from '../../i18n.ts'
 
 // Field → accepted column headings (English, Albanian and Spanish; compared
-// without case, accents or spaces).
+// without case, accents, spaces or punctuation). The price includes VAT and the
+// cost doesn't; the plain names ("price", "cost"…) of older files still work.
 const COLUMNS = {
   sku: ['sku', 'code', 'ref', 'reference', 'kodi', 'kod', 'shifra', 'referencia', 'codigo'],
   name: ['name', 'product', 'description', 'emri', 'produkti', 'artikulli', 'pershkrimi', 'nombre', 'producto', 'descripcion'],
   category: ['category', 'kategoria', 'grupi', 'categoria', 'familia'],
-  salePrice: ['price', 'sale price', 'çmimi', 'cmimi i shitjes', 'precio', 'pvp', 'precio venta'],
+  salePrice: ['price', 'sale price', 'price incl. vat', 'sale price incl. vat', 'çmimi', 'cmimi i shitjes', 'çmimi me tvsh', 'cmimi i shitjes me tvsh', 'precio', 'pvp', 'precio venta', 'precio con iva'],
   vatRate: ['vat', 'vat rate', 'tax', 'tvsh', 'iva'],
-  costPrice: ['cost', 'cost price', 'kosto', 'cmimi i blerjes', 'coste', 'precio coste'],
+  costPrice: ['cost', 'cost price', 'cost excl. vat', 'cost price excl. vat', 'kosto', 'kostoja', 'kosto pa tvsh', 'kostoja pa tvsh', 'cmimi i blerjes', 'cmimi i blerjes pa tvsh', 'coste', 'precio coste', 'coste sin iva'],
   openingStock: ['stock', 'opening stock', 'qty', 'quantity', 'stoku', 'sasia', 'gjendja', 'cantidad', 'existencias'],
   parLevel: ['par', 'par level', 'minimumi', 'stoku minimal', 'minimo', 'stock minimo'],
   unit: ['unit', 'njësia', 'unidad'],
@@ -32,8 +33,8 @@ const COLUMNS = {
 }
 // The template and the export use the column names of the current language.
 const TEMPLATE_HEAD = {
-  sq: ['kodi', 'emri', 'kategoria', 'çmimi', 'tvsh', 'kosto', 'stoku', 'minimumi', 'njësia', 'njësi për arkë', 'marka', 'barkodi', 'vëllimi'],
-  en: ['sku', 'name', 'category', 'price', 'vat', 'cost', 'stock', 'par', 'unit', 'units per case', 'brand', 'barcode', 'volume'],
+  sq: ['kodi', 'emri', 'kategoria', 'çmimi me tvsh', 'tvsh', 'kosto pa tvsh', 'stoku', 'minimumi', 'njësia', 'njësi për arkë', 'marka', 'barkodi', 'vëllimi'],
+  en: ['sku', 'name', 'category', 'price incl. vat', 'vat', 'cost excl. vat', 'stock', 'par', 'unit', 'units per case', 'brand', 'barcode', 'volume'],
 }[lang]
 
 type Check = { applied: boolean; created: number; updated: number; errors: { row: number; message: string }[] }
@@ -41,7 +42,7 @@ type Check = { applied: boolean; created: number; updated: number; errors: { row
 export function ExportProductsButton({ products }: { products: Product[] }) {
   const run = () => downloadCsv(`products-${new Date().toISOString().slice(0, 10)}.csv`, [
     TEMPLATE_HEAD,
-    ...products.map(p => [p.sku, p.name, p.cat, p.price, p.vat, p.cost ?? "", p.stock, p.par, p.unit, p.unitsPerCase, p.brand, (p as { barcode?: string }).barcode ?? "", p.volume]),
+    ...products.map(p => [p.sku, p.name, p.cat, p.price, p.vat, p.cost || "", p.stock, p.par, p.unit, p.unitsPerCase, p.brand, (p as { barcode?: string }).barcode ?? "", p.volume]),
   ]);
   return <button className="btn" onClick={run} disabled={!products.length}><Icon name="download" size={14} />{t("Export")}</button>;
 }
