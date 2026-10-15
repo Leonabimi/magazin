@@ -182,6 +182,12 @@ function CommandPaletteDialog({ onClose, businesses = [], products = [], orders 
       { type: t("Go to"), label: t("Employees"), route: "employees", icon: "users" },
       { type: t("Go to"), label: t("Invoices"), route: "invoices", icon: "invoice" },
       { type: t("Go to"), label: t("Analytics"), route: "analytics", icon: "chart" },
+      { type: t("Go to"), label: t("Alerts"), route: "alerts", icon: "alert" },
+      { type: t("Go to"), label: t("Team load"), route: "teamload", icon: "users" },
+      { type: t("Go to"), label: t("Stock levels"), route: "stock", icon: "boxes" },
+      { type: t("Go to"), label: t("Shop prices"), route: "prices", icon: "tag" },
+      { type: t("Go to"), label: t("Receivables"), route: "receivables", icon: "invoice" },
+      { type: t("Go to"), label: t("Driver cash"), route: "drivercash", icon: "truck" },
       { type: t("Go to"), label: t("Roles & permissions"), route: "permissions", icon: "lock" },
       { type: t("Go to"), label: t("Workspace settings"), route: "settings", icon: "settings" },
     ];

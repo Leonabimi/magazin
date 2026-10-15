@@ -1,6 +1,6 @@
 // screens/cash.tsx — the cash drivers take at the door (backend/src/cash.ts).
 // MyCash (Driver → My cash): today's cash payments, the total, Hand over.
-// DriverCash (Finance → Driver cash; Owner → Invoices → Driver cash): each
+// DriverCash (Finance → Driver cash; Owner → Driver cash, or Invoices → Driver cash): each
 // driver's day, what was expected, the count, the difference; a month's view.
 
 import * as React from 'react'

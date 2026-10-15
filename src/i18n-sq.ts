@@ -529,6 +529,7 @@ export const SQ: Record<string, string> = {
   "No products match these filters.": "Asnjë produkt nuk përputhet me këto filtra.",
   "Stock vs par": "Stoku kundrejt minimumit",
   "Stock": "Stoku",
+  "Stock levels": "Nivelet e stokut",
   "Par": "Minimumi",
   "Reserved": "Rezervuar",
   "Receivables need the server": "Arkëtimet kërkojnë serverin",

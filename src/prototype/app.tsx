@@ -45,7 +45,10 @@ const PromotionsScreen = lazyScreen(() => import('./screens/promotions.tsx'), 'P
 const ReturnsScreen = lazyScreen(() => import('./screens/returns.tsx'), 'ReturnsScreen')
 const AuditLogScreen = lazyScreen(() => import('./screens/audit.tsx'), 'AuditLogScreen')
 const WorkspaceSettingsScreen = lazyScreen(() => import('./screens/settings.tsx'), 'WorkspaceSettingsScreen')
-const OWNER_SCREENS = [AnalyticsScreen, BusinessesScreen, DeliveriesScreen, EmployeesScreen, InvoicesScreen, PermissionsScreen, ProductsScreen, AuditLogScreen, WorkspaceSettingsScreen]
+const OwnerToolScreen = lazyScreen(() => import('./screens/owner-tools.tsx'), 'OwnerToolScreen')
+// Staff tools the owner also gets as pages (screens/owner-tools.tsx).
+const OWNER_TOOLS = ["alerts", "teamload", "stock", "prices", "receivables", "drivercash"]
+const OWNER_SCREENS = [AnalyticsScreen, BusinessesScreen, DeliveriesScreen, EmployeesScreen, InvoicesScreen, PermissionsScreen, ProductsScreen, AuditLogScreen, WorkspaceSettingsScreen, OwnerToolScreen]
 
 const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
   "dark": false,
@@ -326,14 +329,20 @@ function App() {
 
   const NAV = [
     { id: "dashboard", label: tr("Dashboard"),  icon: "grid" },
+    { id: "alerts",    label: tr("Alerts"),     icon: "alert" },
     { id: "businesses",label: tr("Businesses"), icon: "company", badge: businesses.length || null },
+    { id: "prices",    label: tr("Shop prices"), icon: "tag" },
     { id: "employees", label: tr("Team"),       icon: "users", badge: employees.length || null },
+    { id: "teamload",  label: tr("Team load"),  icon: "chart" },
     { id: "inventory", label: tr("Products"),   icon: "boxes", badge: products.length || null },
+    { id: "stock",     label: tr("Stock levels"), icon: "boxes" },
     { id: "orders",    label: tr("Orders"),     icon: "cart", badge: orders.length || null },
     { id: "promotions", label: tr("Promotions"), icon: "tag" },
     { id: "deliveries",label: tr("Dispatch"),   icon: "truck" },
     { id: "returns",   label: tr("Returns"),    icon: "return" },
     { id: "invoices",  label: tr("Invoices"),   icon: "invoice" },
+    { id: "receivables", label: tr("Receivables"), icon: "invoice" },
+    { id: "drivercash", label: tr("Driver cash"), icon: "truck" },
     { id: "analytics", label: tr("Analytics"),  icon: "chart" },
   ];
   const NAV2 = [
@@ -423,6 +432,7 @@ function App() {
           {route === "analytics"  && <AnalyticsScreen orders={orders} products={products} businesses={businesses} />}
           {route === "permissions" && <PermissionsScreen onNav={setRoute} />}
           {route === "audit" && <AuditLogScreen />}
+          {OWNER_TOOLS.includes(route) && <OwnerToolScreen tool={route} orders={orders} products={products} businesses={businesses} />}
           {route === "settings" && <WorkspaceSettingsScreen live={live} onSaved={w => setUser({ ...user, company: w.name, companyAddress: w.address || "", country: w.country, vatRates: w.vatRates, standardVat: w.standardVat, taxIdLabel: w.taxIdLabel })} />}
           </React.Suspense>
         </div>

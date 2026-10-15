@@ -34,7 +34,13 @@ Every role above sees a different slice of that one pipeline.
 ## 1. Owner — running the distribution business
 
 Signed in as `owner@northwind.test`. The Owner is the only role with the full
-sidebar: 10 day-to-day screens, plus 3 admin-only screens under "Owner".
+sidebar: 16 day-to-day screens, plus 3 admin-only screens under "Owner".
+The Owner sees everything the staff see: each staff tool has its own page in
+the Owner's sidebar too (**Alerts** and **Team load** from the General
+Manager, **Stock levels** from the Warehouse, **Shop prices**, and
+**Receivables** and **Driver cash** from Finance), shown exactly as the staff
+see them (`src/prototype/screens/owner-tools.tsx`). A test checks that every
+staff sidebar item has an Owner page (`screens.smoke.test.tsx`).
 
 ### Dashboard
 ![Owner dashboard](screenshots/01-owner-dashboard.png)
@@ -173,8 +179,8 @@ Below the list, **Special prices this month** shows the discount each shop got
 through its own prices (see below).
 
 ### Prices per shop
-**Businesses → Prices** on a shop's card (the General Manager: **Shop prices**
-in the staff portal, with a shop picker) holds the prices agreed with that shop:
+**Businesses → Prices** on a shop's card (or **Shop prices** in the sidebar,
+with a shop picker, for the Owner and the General Manager) holds the prices agreed with that shop:
 a **fixed price** (below the catalog price) or a **% off** for one product, or a
 **% off the whole catalog**, each optionally **until** a date. Saving a product
 again replaces its price. A product's own price counts while it is below the
@@ -205,7 +211,8 @@ is added to invoices (`backend/src/empties.ts`).
 ### Driver cash and the account statement
 Cash a driver takes at the door adds up per driver and day. The driver's
 **My cash** shows each payment and the total; back at the depot they press
-**Hand over**. **Invoices → Driver cash** (Owner) and **Driver cash** (Finance)
+**Hand over**. **Driver cash** in the sidebar (Owner and Finance; the Owner
+also has it under **Invoices → Driver cash**)
 list every driver's day: what they took, what they handed over, and a box to
 enter what was **counted**, with a note, then **Confirm**. A count below the
 total is recorded as a shortfall (red) and kept in the month's view; nothing

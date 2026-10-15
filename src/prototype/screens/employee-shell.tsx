@@ -385,7 +385,7 @@ function ManagerAttention({ orders, products, businesses, onJump }) {
   );
 }
 
-function ManagerTeamLoad({ orders }) {
+export function ManagerTeamLoad({ orders }) {
   const byStage = STAGES.map(s => ({ ...s, count: orders.filter(o => o.stage === s.id).length, value: orders.filter(o => o.stage === s.id).reduce((a,o)=>a+o.total,0) }));
   return (
     <div className="emp-load-grid">
@@ -418,7 +418,7 @@ function managerAlerts(orders, products, businesses) {
   if (!alerts.length) alerts.push({ kind: "ok", title: t("All clear"), body: t("Nothing needs your attention right now.") });
   return alerts;
 }
-function ManagerAlerts({ orders, products, businesses }) {
+export function ManagerAlerts({ orders, products, businesses }) {
   const alerts = managerAlerts(orders, products, businesses);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -431,7 +431,7 @@ function ManagerAlerts({ orders, products, businesses }) {
     </div>
   );
 }
-function WarehouseInventory({ products }) {
+export function WarehouseInventory({ products }) {
   const [receiveOpen, setReceiveOpen] = React.useState(false);
   const [q, setQ] = React.useState("");
   const [cat, setCat] = React.useState("All");
@@ -481,7 +481,7 @@ function WarehouseInventory({ products }) {
 }
 // Receivables from real invoices (finance has fin.view). Buckets by days past due.
 // Below them, the shops we owe money to (shop credit).
-function FinanceAR({ q = "", businesses = [] }) {
+export function FinanceAR({ q = "", businesses = [] }) {
   const [rows, setRows] = React.useState(null);
   const [err, setErr] = React.useState(null);
   const [now] = React.useState(() => Date.now());

@@ -65,7 +65,8 @@ one-line header saying what it is; this list mirrors those headers.
 | `new-order.tsx` | Owner, Manager, Shop | New order (paste a message) and Change order |
 | `standing.tsx` | Owner, Shop | standing orders: `RepeatPicker`, `StandingOrdersList` |
 | `promotions.tsx` | Owner | volume discounts: list, pause, the promotion form |
-| `shop-prices.tsx` | Owner, Manager | prices per shop: `ShopPricesDialog` (Businesses → Prices), `ShopPricesPanel` (staff portal → Shop prices), `ShopPriceReport` (on Promotions) |
+| `shop-prices.tsx` | Owner, Manager | prices per shop: `ShopPricesDialog` (Businesses → Prices), `ShopPricesPanel` (staff portal and Owner → Shop prices), `ShopPriceReport` (on Promotions) |
+| `owner-tools.tsx` | Owner | the staff tools as Owner pages: Alerts, Team load, Stock levels, Shop prices, Receivables, Driver cash |
 | `cash.tsx` | Driver, Finance, Owner | drivers' door cash: `MyCash` (Hand over), `DriverCash` (count per driver and day, month view) |
 | `statement.tsx` | Owner, Finance, Shop | the account statement (kartela): `StatementDialog` with print / PDF, CSV, email |
 | `shop-credit.tsx` | Owner, Finance, Shop | money we owe a shop: `ShopCreditDialog` (history, Use on an invoice, Refund), `ShopsInCredit` (Finance → Receivables), `ShopCreditPanel` (the shop's Account) |

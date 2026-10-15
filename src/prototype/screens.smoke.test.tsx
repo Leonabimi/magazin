@@ -79,11 +79,24 @@ const goTo = async (label: string) => {
 
 // Each case opens a whole portal; on a busy machine that takes more than the
 // default 30 s, so these get 120 s.
+// The owner sees everything: each staff sidebar item, and where the owner finds it.
+// "My cash" is the driver's own hand-over, so it has no owner page.
+const OWNER_HAS = {
+  'My tasks': 'Orders', 'Completed': 'Orders', 'Team load': 'Team load', 'Product catalog': 'Products',
+  'Shop prices': 'Shop prices', 'Alerts': 'Alerts', 'Inventory': 'Stock levels', 'Returns': 'Returns',
+  'Receivables': 'Receivables', "Today's route": 'Dispatch', 'Driver cash': 'Driver cash',
+  'Businesses': 'Businesses', 'Activity': 'Audit log',
+}
+const staffSeen = new Set<string>()
+let ownerSeen: string[] = []
+
 describe('every screen opens', { timeout: 120_000 }, () => {
   test('Owner', async () => {
     await signIn('Owner')
     const seen = await visitEverything()
-    expect(seen).toEqual(expect.arrayContaining(['Dashboard', 'Businesses', 'Products', 'Orders', 'Dispatch', 'Invoices', 'Analytics', 'Workspace settings']))
+    ownerSeen = seen
+    expect(seen).toEqual(expect.arrayContaining(['Dashboard', 'Businesses', 'Products', 'Orders', 'Dispatch', 'Invoices', 'Analytics', 'Workspace settings',
+      'Alerts', 'Team load', 'Stock levels', 'Shop prices', 'Receivables', 'Driver cash']))
     await goTo('Orders')
     expect(await openOrderTabs()).toEqual(expect.arrayContaining(['Overview', 'Lines', 'Customer', 'Timeline']))
   }, 120_000)
@@ -126,11 +139,18 @@ describe('every screen opens', { timeout: 120_000 }, () => {
       const emp = SEED_EMPLOYEES.find((e) => e.role === role)!
       await signIn('Staff', emp.email)
       const seen = await visitEverything()
+      seen.forEach((l) => staffSeen.add(l))
       expect(seen.length).toBeGreaterThanOrEqual(3)
       await goTo('My tasks')
       await openOrderTabs()
     }, 120_000)
   }
+
+  test('the owner has a page for every staff sidebar item', () => {
+    const missing = [...staffSeen].filter((l) => l !== 'My cash' && !ownerSeen.includes(OWNER_HAS[l as keyof typeof OWNER_HAS]))
+    expect(staffSeen.size).toBeGreaterThan(5)
+    expect(missing).toEqual([])
+  })
 
   test('Client (shop)', async () => {
     await signIn('Client')
