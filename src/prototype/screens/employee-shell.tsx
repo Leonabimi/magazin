@@ -136,6 +136,9 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
     ...(me.role === "warehouse" || me.role === "manager" ? [{ id: "returns", label: t("Returns"), icon: "return" }] : []),
     ...(me.role === "finance"   ? [{ id: "ar",        label: t("Receivables"),   short: t("Receivables"), icon: "invoice" }] : []),
     ...(me.role === "driver"    ? [{ id: "route",     label: t("Today's route"), short: t("Route"), icon: "truck" }, { id: "cash", label: t("My cash"), short: t("Cash"), icon: "invoice" }] : []),
+    // Van sales (screens/van.tsx): the driver sells from the van; the warehouse loads it and counts it back.
+    ...(me.role === "driver" && can(user, "log.van") ? [{ id: "van", label: t("My van"), short: t("Van"), icon: "boxes" }] : []),
+    ...(me.role !== "driver" && can(user, "inv.adjust", "inv.receive") ? [{ id: "vans", label: t("Vans"), icon: "truck" }] : []),
     ...(me.role === "finance"   ? [{ id: "drivercash", label: t("Driver cash"), short: t("Cash"), icon: "truck" }] : []),
     // Shops: the General Manager adds them and their logins, Finance sets credit (backend/src/routes/businesses.ts).
     ...(can(user, "adm.users", "ord.approve", "fin.credit") ? [{ id: "shops", label: t("Businesses"), icon: "company" }] : []),
@@ -282,6 +285,8 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "returns" && (me.role === "warehouse" || me.role === "manager") && <React.Suspense fallback={null}><ReturnsScreen canCheck embedded /></React.Suspense>}
         {route === "prices" && me.role === "manager" && <React.Suspense fallback={null}><ShopPricesPanel businesses={businesses} products={products} /></React.Suspense>}
         {route === "cash" && me.role === "driver" && <React.Suspense fallback={null}><MyCash /></React.Suspense>}
+        {route === "van" && me.role === "driver" && <React.Suspense fallback={null}><MyVan businesses={businesses} orders={rawOrders} driverName={me.name} /></React.Suspense>}
+        {route === "vans" && me.role !== "driver" && <React.Suspense fallback={null}><VansScreen embedded products={products} canLoad={can(user, "inv.adjust")} canCheck={can(user, "inv.receive")} /></React.Suspense>}
         {route === "drivercash" && me.role === "finance" && <React.Suspense fallback={null}><DriverCash canConfirm /></React.Suspense>}
         {route === "shops" && <React.Suspense fallback={null}><BusinessesScreen embedded businesses={businesses} setBusinesses={() => {}} products={products} /></React.Suspense>}
         {route === "history" && <AuditLogScreen embedded />}
@@ -296,6 +301,8 @@ const ReturnsScreen = lazyScreen(() => import('./returns.tsx'), 'ReturnsScreen')
 const ShopPricesPanel = lazyScreen(() => import('./shop-prices.tsx'), 'ShopPricesPanel');
 const MyCash = lazyScreen(() => import('./cash.tsx'), 'MyCash');
 const DriverCash = lazyScreen(() => import('./cash.tsx'), 'DriverCash');
+const MyVan = lazyScreen(() => import('./van.tsx'), 'MyVan');
+const VansScreen = lazyScreen(() => import('./van.tsx'), 'VansScreen');
 const StatementDialog = lazyScreen(() => import('./statement.tsx'), 'StatementDialog');
 const ShopsInCredit = lazyScreen(() => import('./shop-credit.tsx'), 'ShopsInCredit');
 const ShopCreditDialog = lazyScreen(() => import('./shop-credit.tsx'), 'ShopCreditDialog');
@@ -311,6 +318,8 @@ function routeSub(r, role, q, d) {
   if (r === "inventory") return t("Stock against par levels, lowest first");
   if (r === "ar") return t("Unpaid invoices by days past due");
   if (r === "cash") return t("Cash you took at the door, to hand over at the end of the day");
+  if (r === "van") return t("What is in your van, and selling from it at the shop");
+  if (r === "vans") return t("Load drivers' vans in the morning, count what comes back in the evening");
   if (r === "drivercash") return t("Count each driver's cash against what they took at the door");
   if (r === "shops") return role === "finance" ? t("Credit limits and payment terms of the shops you supply") : t("The shops you supply, and their portal logins");
   if (r === "returns") return t("Goods shops gave back: count them, and refused goods go back into stock");

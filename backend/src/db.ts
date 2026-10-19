@@ -39,6 +39,9 @@ export function migrate() {
   addColumn('workspaces', 'min_order', 'REAL NOT NULL DEFAULT 0')
   addColumn('orders', 'delivery_date', 'TEXT')
   addColumn('orders', 'standing_order_id', 'TEXT')
+  // Van sales (van.ts): the load an order was sold from.
+  addColumn('orders', 'van_load_id', 'TEXT')
+  db.exec('CREATE INDEX IF NOT EXISTS idx_ord_van ON orders (van_load_id)')
   addColumn('order_lines', 'list_price', 'REAL')
   addColumn('order_lines', 'discount_pct', 'REAL NOT NULL DEFAULT 0')
   addColumn('order_lines', 'promotion_id', 'TEXT')

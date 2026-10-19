@@ -3,7 +3,7 @@
 // they are never edited; "void" issues a credit note that cancels one. A
 // payment booked by mistake is undone (POST /payments/:id/undo), never deleted.
 import type { FastifyInstance } from 'fastify'
-import type { IdParams, JsonBody, Row } from '../types.ts'
+import type { Auth, IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
   money, badRequest, notFound, unprocessable, oneOf } from '../util.ts'
@@ -95,6 +95,46 @@ async function finViewOrOwn(req: FastifyRequest) {
   return finView(req)
 }
 
+/**
+ * One invoice with its lines, payments and the parties it was issued between:
+ * what its page shows and what is printed (GET /invoices/:id; a driver's van
+ * sale, routes/van.ts). null when it isn't this workspace's. The caller checks
+ * who may read it.
+ */
+export function invoiceDetail(auth: Auth, invoiceId: string) {
+  const row = db.prepare(`${JOINED} AND i.id = ?`).get(auth.workspaceId, invoiceId)
+  if (!row) return null
+  const lines = db.prepare(`
+    SELECT sku, name_at_purchase AS description, qty, unit_price, vat_rate, line_total, discount_pct
+    FROM order_lines WHERE order_id = ?
+  `).all(row.order_id || '')
+  // Undone payments stay in the list, marked. Staff who record payments also
+  // get why they can't undo one (undo_blocked, payments.ts → undoBlock); a
+  // shop's login doesn't get Finance's reason.
+  const own = auth.memberType === 'client_user'
+  const canPay = !own && (auth.memberType === 'owner' || auth.perms.has('fin.payment'))
+  const payments = db.prepare(`
+    SELECT p.*, i.status AS invoice_status, i.code AS invoice_code, u.name AS undone_by_name FROM payments p
+    JOIN invoices i ON i.id = p.invoice_id LEFT JOIN users u ON u.id = p.undone_by
+    WHERE p.invoice_id = ? ORDER BY p.created_at
+  `).all(row.id).map((p) => ({
+    id: p.id, method: p.method, amount: p.amount, received_on: p.received_on, reference: p.reference,
+    undone_on: p.undone_on ?? null,
+    ...(own ? {} : { undo_reason: p.undo_reason ?? null, undone_by: p.undone_by_name ?? null }),
+    ...(canPay ? { undo_blocked: undoBlock(auth, p as PaymentRow) } : {}),
+  }))
+  // Who issued it and to whom: the parties frozen when it was issued (an
+  // invoice issued before that existed falls back to today's details).
+  const ws = db.prepare('SELECT name, vat_id, vat_number, address, phone, email, iban, invoice_note, exempt_note FROM workspaces WHERE id = ?')
+    .get(auth.workspaceId)!
+  const frozen = row.seller_json ? JSON.parse(row.seller_json) : null
+  const supplier = frozen
+    ? { name: frozen.name, vat_id: frozen.nui, vat_number: frozen.vatNumber, address: frozen.address, phone: frozen.phone, email: frozen.email, iban: frozen.iban, invoice_note: ws.invoice_note, exempt_note: ws.exempt_note }
+    : ws
+  const customer = row.buyer_json ? JSON.parse(row.buyer_json) : null
+  return { invoice: outInvoice(row, todayIn(auth.workspaceId)), lines, payments, supplier, customer }
+}
+
 export default async function invoiceRoutes(app: FastifyInstance) {
   // ── GET /invoices ──
   app.get('/invoices', { preHandler: finViewOrOwn }, async (req) => {
@@ -111,38 +151,9 @@ export default async function invoiceRoutes(app: FastifyInstance) {
 
   // ── GET /invoices/:id ──
   app.get<{ Params: IdParams }>('/invoices/:id', { preHandler: finViewOrOwn }, async (req) => {
-    const row = db.prepare(`${JOINED} AND i.id = ?`).get(req.auth.workspaceId, req.params.id)
-    if (!row) throw notFound('invoice not found')
-    if (req.auth.memberType === 'client_user' && row.business_id !== req.auth.businessId) throw notFound('invoice not found')
-    const lines = db.prepare(`
-      SELECT sku, name_at_purchase AS description, qty, unit_price, vat_rate, line_total, discount_pct
-      FROM order_lines WHERE order_id = ?
-    `).all(row.order_id || '')
-    // Undone payments stay in the list, marked. Staff who record payments also
-    // get why they can't undo one (undo_blocked, payments.ts → undoBlock); a
-    // shop's login doesn't get Finance's reason.
-    const own = req.auth.memberType === 'client_user'
-    const canPay = !own && (req.auth.memberType === 'owner' || req.auth.perms.has('fin.payment'))
-    const payments = db.prepare(`
-      SELECT p.*, i.status AS invoice_status, i.code AS invoice_code, u.name AS undone_by_name FROM payments p
-      JOIN invoices i ON i.id = p.invoice_id LEFT JOIN users u ON u.id = p.undone_by
-      WHERE p.invoice_id = ? ORDER BY p.created_at
-    `).all(row.id).map((p) => ({
-      id: p.id, method: p.method, amount: p.amount, received_on: p.received_on, reference: p.reference,
-      undone_on: p.undone_on ?? null,
-      ...(own ? {} : { undo_reason: p.undo_reason ?? null, undone_by: p.undone_by_name ?? null }),
-      ...(canPay ? { undo_blocked: undoBlock(req.auth, p as PaymentRow) } : {}),
-    }))
-    // Who issued it and to whom: the parties frozen when it was issued (an
-    // invoice issued before that existed falls back to today's details).
-    const ws = db.prepare('SELECT name, vat_id, vat_number, address, phone, email, iban, invoice_note, exempt_note FROM workspaces WHERE id = ?')
-      .get(req.auth.workspaceId)!
-    const frozen = row.seller_json ? JSON.parse(row.seller_json) : null
-    const supplier = frozen
-      ? { name: frozen.name, vat_id: frozen.nui, vat_number: frozen.vatNumber, address: frozen.address, phone: frozen.phone, email: frozen.email, iban: frozen.iban, invoice_note: ws.invoice_note, exempt_note: ws.exempt_note }
-      : ws
-    const customer = row.buyer_json ? JSON.parse(row.buyer_json) : null
-    return { invoice: outInvoice(row, todayIn(req.auth.workspaceId)), lines, payments, supplier, customer }
+    const out = invoiceDetail(req.auth, req.params.id)
+    if (!out || (req.auth.memberType === 'client_user' && out.invoice.business_id !== req.auth.businessId)) throw notFound('invoice not found')
+    return out
   })
 
   // ── POST /invoices/:id/payments ──

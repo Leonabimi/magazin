@@ -276,6 +276,10 @@ export default async function productRoutes(app: FastifyInstance) {
     if (cur.reserved > 0) {
       throw badRequest('product has reserved stock on open orders — cancel those orders first')
     }
+    // Loaded in a van that the warehouse hasn't counted yet: it is still out there (van.ts).
+    if (db.prepare("SELECT 1 FROM van_load_lines l JOIN van_loads v ON v.id = l.load_id WHERE l.product_id = ? AND v.status != 'checked'").get(cur.id)) {
+      throw badRequest('this product is in a van — count the van at the warehouse first')
+    }
     db.prepare("UPDATE products SET deleted_at = datetime('now'), active = 0 WHERE id = ?").run(cur.id)
     logActivity(req.auth, {
       kind: 'product.deleted', message: `Product removed: ${cur.name}`,

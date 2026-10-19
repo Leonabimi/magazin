@@ -82,9 +82,10 @@ in the same change.
   proves these.
 - A cross-tenant id returns **404** (not 403), so ids can't be probed.
   `backend/test/tenancy.test.ts` proves this.
-- Permissions: 24 ids in 5 groups (`permissions.ts → PERMISSIONS`), granted per
+- Permissions: 25 ids in 5 groups (`permissions.ts → PERMISSIONS`), granted per
   role by `ROLE_GRANTS`. The Owner has all of them. Drivers have only
-  `ord.view`, `log.view` and `log.assign`.
+  `ord.view`, `log.view`, `log.assign` and `log.van` (sell from the van; the General
+  Manager holds it too, so they can still add drivers).
 - Money follows the grants, not "is staff": the analytics dashboard (revenue,
   margin, receivables) needs `fin.view`. The few routes guarded only by
   `requireStaff` / `requireAuth` return nothing beyond what every staff role's
@@ -137,7 +138,7 @@ in place.
 | `businesses` | shops the distributor supplies | tier, `credit_limit`, `balance` (open AR), `payment_terms_days`, `status` active/on_hold/archived |
 | `products` | catalog + stock | `on_hand`, `reserved` (held by open orders), `sale_price` **VAT-inclusive**, `cost_price` **without VAT**, `vat_rate`, `par_level` |
 | `inventory_movements` | every stock change | kinds: receive, reserve, release, pick, adjust, writeoff, return |
-| `orders` | the pipeline row | `stage`, `channel`, totals, per-stage actor + time, `delivery_date`, `standing_order_id` |
+| `orders` | the pipeline row | `stage`, `channel`, totals, per-stage actor + time, `delivery_date`, `standing_order_id`, `van_load_id` (sold from a van, §2.8d) |
 | `order_lines` | what was ordered | `unit_price` and `vat_rate` frozen at order time |
 | `order_events` | an order's timeline | append-only; `kind` placed/approved/invoiced/picked/delivered/cancelled/edited/returned/paid/invoice_cancelled/… |
 | `invoices` / `payments` | receivables | one invoice per order, created at the Finance step (`fiscal-docs.ts`: `INV-<year>-NNNNN`, parties frozen in `seller_json`/`buyer_json`, `supply_date`, `hash`); payments update `amount_paid` and the shop's `balance` (`payments.ts`); cash a driver takes at the door also records `payments.order_id` and the day it was taken; returns credited at delivery add to `amount_credited`, and what is due is `total − amount_paid − amount_credited` (never below 0); a payment booked by mistake is undone, never deleted (`undone_at`/`undone_on`/`undone_by`/`undo_reason`, see §2.8c); a payment with method `credit` is paid from shop credit (not money received); cash taken above what was due is a cash payment without an invoice |
@@ -149,7 +150,8 @@ in place.
 | `deliveries` | proof of delivery | who signed, notes; cash at the door becomes a payment |
 | `activity_log` | the workspace feed / audit log | append-only, English text (the app translates it, `tMsg`) |
 | `counters` | per-workspace sequences | `ORD-30101…`, `C-001…` |
-| `idempotency_keys` | replay of `POST /orders` | scoped to the workspace |
+| `idempotency_keys` | replay of `POST /orders` and `POST /van/sales` | scoped to the workspace and the login |
+| `van_loads` / `van_load_lines` | van sales (`van.ts`, §2.8d) | a driver's load: `status` open/back/checked; per product `qty` loaded (top-ups add) and `counted` back; sold = the load's orders; in the van = qty − sold − counted |
 | `push_devices` | phone push tokens | per user, with language |
 | `standing_orders` / `standing_order_runs` | repeat orders | runs: one row per delivery day handled |
 | `promotions` | volume discounts | product / category / all; `min_qty`, `discount_pct`, `tiers`, dates; order lines record `list_price`, `discount_pct`, `promotion_id` |
@@ -330,6 +332,37 @@ Every transition writes an `order_events` row and an `activity_log` row.
   (`INVOICE_VOID`: it is shop credit already), cash above what was due
   (`NOT_ON_INVOICE`: corrected in the shop credit instead), twice (`409 ALREADY_UNDONE`).
 
+### 2.8d Van sales (`van.ts`, `routes/van.ts`)
+
+- **Morning:** the warehouse loads a driver's van (`POST /van/loads`, `inv.adjust`).
+  The goods leave the warehouse's stock (`on_hand`, a `pick` movement with
+  `ref_type 'van'`), so normal orders can't take them. Loading again before the
+  count adds to the same load; a van that is back waits for its count first
+  (`VAN_NOT_COUNTED`).
+- **At the shop:** the driver sells from their own load (`POST /van/sales`,
+  `log.van`). One transaction makes a delivered order (`van_load_id`, channel
+  Manual, every stage time = the sale), issues the tax invoice in the one
+  series, books the cash (above what is due: shop credit, as at a delivery),
+  counts empties and, for a consumer, issues the fiscal receipt. Prices are the
+  shop's own and the promotions of the sale's day (`linePriceFor`). No stock
+  moves: it left the warehouse at loading.
+- **Without signal** (decision 1A): the phone prices the sale the same way
+  (`prototype/van.ts` with the promotions and agreed prices from `GET /van/mine`),
+  keeps it (`van-queue.ts`), and prints a delivery note, not a tax invoice. The
+  sale syncs later with its moment (`at`, up to 7 days): the invoice is issued
+  then, with that day as the date of supply and the driver's cash day. The
+  sale's own id is the `Idempotency-Key`, so a resend is the same sale.
+- **Evening** (decision 2A): the driver presses Back at the warehouse; the
+  warehouse counts what came back (`POST /van/loads/:id/check`, `inv.receive`).
+  It goes back into stock (a `return` movement); what is short is missing,
+  reported in the activity feed; the driver is not charged. A sale made offline
+  before the count still syncs and takes from what was missing; a sale after
+  it is refused (`VAN_CLOSED`).
+- Drivers don't see shops' money: `GET /van/mine` lists the shops at or over
+  their credit limit by id only, so "pay later" can warn. The cached van on the
+  phone is under the `mz_cache:` prefix, so signing out forgets its prices.
+- A product in a van that isn't counted yet can't be deleted.
+
 ### 2.9 Keeping apps current
 
 - **Live polling:** `GET /pulse` returns a short version stamp built from row counts
@@ -404,6 +437,10 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
   error page), 429 or a signed-out session keep it for the next try, and only the
   person who recorded it sends it. An online delivery sends its time too, so an
   answer lost on the way replays as the same delivery.
+- `van-queue.ts`: van sales without signal (§2.8d) work the same way: the van is
+  cached on the phone, a sale is kept with its moment and sent later under its
+  own `Idempotency-Key`; a definite refusal moves it to the "couldn't be sent"
+  list (`mz_van_unsent`) with the reason and the cash to hand over.
 - **Demo mode** (`VITE_DEMO` not `0`, `session.ts → DEMO_MODE`): when the API
   can't be reached, sign-in falls back to the seed data in `data.tsx`. The app
   tests use this to render every screen without a server. The product tour
@@ -444,6 +481,7 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
 | `prototype/order-parse.ts` | WhatsApp/Viber/email text → order lines (quantities, Albanian number words, typos, sizes) |
 | `prototype/insights.ts` | shops that stopped ordering (silent for twice their usual gap between orders); shops near their credit limit |
 | `prototype/margin.ts` | gross margin with VAT left out of both sides, on what was sold (returns and cancelled invoices left out): the dashboard tile and the product form's preview |
+| `prototype/van.ts` | a van sale priced on the phone as the server prices it, what is left in the van with sales not yet sent, the delivery note |
 | `screens/route-plan.ts` | delivery route: city table + nearest-neighbour + OSRM road time + Google Maps links |
 | `screens/warehouse-layout.ts` | aisles from categories, bays from SKUs, serpentine pick walk |
 | `prototype/barcode.ts` | barcode reading: hardware scanners, camera (native `BarcodeDetector` or lazy zxing WebAssembly, needs CSP `'wasm-unsafe-eval'`), product lookup |
@@ -519,6 +557,8 @@ What protects the app itself, on each platform. The server's side is §2.2 and
 11. **"Today" is the workspace's day** (`countries.ts → timeZone`, `localToday()`),
    never the UTC day: from midnight to 01:00/02:00 in Kosovo UTC is still
    yesterday. Overdue invoices, aging, cash days and on-time delivery all use it.
+12. **Van stock:** for every van load line, sold + counted back ≤ loaded; what is in
+   a van is never sold twice (`integrity.ts → van.stock`).
 
 ---
 

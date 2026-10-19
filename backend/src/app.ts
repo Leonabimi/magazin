@@ -29,6 +29,7 @@ import returnRoutes from './routes/returns.ts'
 import shopPriceRoutes from './routes/shop-prices.ts'
 import cashRoutes from './routes/cash.ts'
 import shopCreditRoutes from './routes/shop-credit.ts'
+import vanRoutes from './routes/van.ts'
 
 /**
  * TRUST_PROXY → which proxies to believe: "1" or "true" is one hop (Caddy), "2" two; unset
@@ -199,6 +200,7 @@ export async function buildApp({
   await app.register(cashRoutes)
   await app.register(shopCreditRoutes)
   await app.register(purchaseRoutes)
+  await app.register(vanRoutes)
 
   return app
 }

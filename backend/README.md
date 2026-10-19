@@ -59,7 +59,7 @@ src/
   db.ts            SQLite connection, tx(), migrate(): schema.sql + addColumn() for later columns
   schema.sql       every table (see ARCHITECTURE.md §2.3)
   auth.ts          Argon2id passwords (bcrypt upgraded), JWT, authenticate / requireAuth / requirePerm / requireStaff, existingLogin (EMAIL_IN_USE)
-  permissions.ts   the 24 permissions and the grants per role (source of truth)
+  permissions.ts   the 25 permissions and the grants per role (source of truth)
   events.ts        logActivity() (activity feed) and orderEvent() (order timeline → push)
   util.ts          ids, money(), order/business codes, ApiError helpers, oneOf()
   countries.ts     per-country VAT rates, tax-id label, time zone (Kosovo, Spain)
@@ -72,6 +72,7 @@ src/
   shop-credit.ts   money owed to a shop (shop_credits): from returns, cancelled paid invoices, cash above what was due; used on an invoice, paid back, or corrected when door cash was entered by mistake
   empties.ts       returnable crates and kegs: the movements ledger and each shop's balance
   returns.ts       goods given back at delivery: the credit note, the warehouse check, restocking
+  van.ts           van sales: load a driver's van, sell from it (order + invoice + cash at once, offline sales sync later), the evening count; missing goods
   fiscal-docs.ts   tax invoices and credit notes: sequential numbers, frozen parties, the sealed register
   fiscal-receipts.ts  receipts for final consumers: content per ATK's spec, test signing, queue, cancellation
   sales-book.ts    the monthly sales book: invoices and credit notes, buyer NUI, taxable amount and VAT per rate; periodOf()
@@ -93,6 +94,7 @@ src/
     fiscal.ts      fiscal receipts: list, read, cancel
     empties.ts     empties balances, history, counted corrections
     returns.ts     returns at delivery: the list and the warehouse check
+    van.ts         van sales: the driver's van, a sale, back at the warehouse; loading and counting vans
     purchases.ts   the purchase book and the month's VAT to pay
     products.ts    catalog, stock receive, CSV import
     businesses.ts  shops, their portal logins
@@ -165,6 +167,13 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /empties/adjust` | `inv.receive` | `{ businessId, productId, count }` (the counted balance) or `qty` (a change), optional `note` |
 | `GET /returns` | `ord.view` | `?open=1` (not yet checked) or `?month=` / `from`/`to`; a shop sees only its own |
 | `POST /returns/:id/receive` | `inv.receive` | `{ qty }` counted on the truck; refused/wrong goods go back into stock; `ALREADY_CHECKED` |
+| `GET /van/mine` | `log.van` | the driver's van not counted yet (`load`: lines with `loaded`, `sold`, `in_van`, `list_price`, `vat_rate`) and `pricing` (`promotions`, every shop's `shopPrices` for what is in it, `overLimit`: shop ids at or over their credit limit, no amounts); `{ load: null }` when empty |
+| `POST /van/mine/back` | `log.van` | the driver is back: the load waits for the count (`status: 'back'`) |
+| `POST /van/sales` | `log.van` | `{ loadId, businessId, lines, cash?, emptiesReturned?, signedByName?, notes?, at? }` from the driver's own load: a delivered order (`van_load_id`) with its invoice, cash and empties at once → `{ order, invoice }` (the printable invoice). `Idempotency-Key` replays a resend. `at` (within 7 days): a sale made offline, with that day as the date of supply and the cash day. `VAN_SHORTAGE` (`details.shortages`), `VAN_CLOSED` (counted, and the sale isn't from before the count) |
+| `GET /van/sales/:id/invoice` | `log.van` | the printable invoice of one of the driver's own van sales (the Owner: any) |
+| `GET /van/loads` | `inv.adjust` or `inv.receive` | loads not counted yet and those counted in the last 14 days, without prices |
+| `POST /van/loads` | `inv.adjust` | `{ driverUserId, lines }`: the goods leave warehouse stock; again before the count adds to the open load; `STOCK_SHORTAGE`, `VAN_NOT_COUNTED` (the van is back and waits for its count) |
+| `POST /van/loads/:id/check` | `inv.receive` | `{ counts: { productId: n } }` (left out = all there): back into stock; what is short is missing; `ALREADY_CHECKED` |
 | `GET /invoices` · `GET /invoices/:id` | `fin.view` or the shop's own | |
 | `POST /invoices/:id/payments` | `fin.payment` | `method: 'credit'` pays from the shop's credit (`NOT_ENOUGH_CREDIT`); invoices carry `credit_used`; the order gets a `paid` event, so the delta sync brings back its new `amount_due` |
 | `POST /payments/:id/undo` | `fin.payment` | `{ reason }` (required): the payment is marked undone, never deleted; the invoice owes it again, a `credit` payment's credit comes back, the order gets a `payment_undone` event; Finance on the day it was recorded, then only the Owner (`UNDO_TOO_LATE`); door cash until the driver's day is counted (`CASH_COUNTED`); `RECEIPT_PRINTED`, `INVOICE_VOID`, `NOT_ON_INVOICE`, `409 ALREADY_UNDONE`. `GET /invoices/:id` payments carry `undone_on` (staff: `undo_reason`, `undone_by`; with `fin.payment`: `undo_blocked`, null when it may be undone) |

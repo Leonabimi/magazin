@@ -65,6 +65,7 @@ function shapeOrder(o: Row, rawLines: Row[]) {
     placed_at: iso(o.placed_at),
     delivery_date: o.delivery_date || null,
     standing_order_id: o.standing_order_id || null,
+    van_load_id: o.van_load_id || null,
     approved_at: iso(o.approved_at),
     invoiced_at: iso(o.invoiced_at),
     picked_at: iso(o.picked_at),

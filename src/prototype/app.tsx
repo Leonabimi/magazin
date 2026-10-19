@@ -43,6 +43,7 @@ const ProductsScreen = lazyScreen(() => import('./screens/products.tsx'), 'Produ
 const NewOrderModal = lazyScreen(() => import('./screens/new-order.tsx'), 'NewOrderModal')
 const PromotionsScreen = lazyScreen(() => import('./screens/promotions.tsx'), 'PromotionsScreen')
 const ReturnsScreen = lazyScreen(() => import('./screens/returns.tsx'), 'ReturnsScreen')
+const VansScreen = lazyScreen(() => import('./screens/van.tsx'), 'VansScreen')
 const AuditLogScreen = lazyScreen(() => import('./screens/audit.tsx'), 'AuditLogScreen')
 const WorkspaceSettingsScreen = lazyScreen(() => import('./screens/settings.tsx'), 'WorkspaceSettingsScreen')
 const OWNER_SCREENS = [AnalyticsScreen, BusinessesScreen, DeliveriesScreen, EmployeesScreen, InvoicesScreen, PermissionsScreen, ProductsScreen, AuditLogScreen, WorkspaceSettingsScreen]
@@ -333,6 +334,7 @@ function App() {
     { id: "promotions", label: tr("Promotions"), icon: "tag" },
     { id: "deliveries",label: tr("Dispatch"),   icon: "truck" },
     { id: "returns",   label: tr("Returns"),    icon: "return" },
+    { id: "vans",      label: tr("Vans"),       icon: "truck" },
     { id: "invoices",  label: tr("Invoices"),   icon: "invoice" },
     { id: "analytics", label: tr("Analytics"),  icon: "chart" },
   ];
@@ -418,6 +420,7 @@ function App() {
           {route === "inventory"  && <ProductsScreen products={products} setProducts={setProducts} open={addProdOpen} setOpen={setAddProdOpen} />}
           {route === "orders"     && <SupplierOrdersScreen orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} invoices={invoices} />}
           {route === "returns"    && <ReturnsScreen canCheck />}
+          {route === "vans"       && <VansScreen products={products} canLoad canCheck />}
           {route === "deliveries" && <DeliveriesScreen orders={orders} setOrders={setOrders} employees={employees} businesses={businesses} />}
           {route === "invoices"   && <InvoicesScreen orders={orders} setOrders={setOrders} invoices={invoices} live={live} onRefresh={reload} />}
           {route === "analytics"  && <AnalyticsScreen orders={orders} products={products} businesses={businesses} />}

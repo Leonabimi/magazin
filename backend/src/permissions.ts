@@ -1,5 +1,5 @@
 // permissions.ts — the permission catalog + default grants per role.
-// Mirrors src/prototype/screens/permissions.tsx (24 permissions, 5 groups).
+// 25 permissions in 5 groups; the app reads them from GET /roles (screens/permissions.tsx shows them).
 
 export const PERMISSIONS = [
   { id: 'inv.view', group: 'Inventory', name: 'View inventory & catalog' },
@@ -24,6 +24,7 @@ export const PERMISSIONS = [
   { id: 'log.assign', group: 'Logistics', name: 'Assign drivers' },
   { id: 'log.route', group: 'Logistics', name: 'Plan & edit routes' },
   { id: 'log.fleet', group: 'Logistics', name: 'Manage vehicles' },
+  { id: 'log.van', group: 'Logistics', name: 'Sell from the van' },
 
   { id: 'adm.users', group: 'People & Admin', name: 'Manage team & contacts' },
   { id: 'adm.roles', group: 'People & Admin', name: 'Manage roles & permissions' },
@@ -43,7 +44,7 @@ export const ROLE_GRANTS: Record<RoleKey, readonly Perm[]> = {
     'inv.view', 'inv.edit', 'inv.receive',
     'ord.view', 'ord.create', 'ord.approve', 'ord.discount',
     'fin.view',
-    'log.view', 'log.assign', 'log.route',
+    'log.view', 'log.assign', 'log.route', 'log.van',
     'adm.users', 'adm.audit',
   ],
   finance: [
@@ -59,7 +60,7 @@ export const ROLE_GRANTS: Record<RoleKey, readonly Perm[]> = {
   ],
   driver: [
     'ord.view',
-    'log.view', 'log.assign',
+    'log.view', 'log.assign', 'log.van',
   ],
   client: [
     'inv.view',

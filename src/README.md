@@ -44,6 +44,8 @@ one-line header saying what it is; this list mirrors those headers.
 | `shop-prices.ts` | prices agreed with one shop (`linePriceFor`: the best promotion, the shop's rule, the cheaper of the two); identical copy of `backend/src/shop-prices.ts` |
 | `empties.ts` | `useEmpties`: crates and kegs each shop holds, `emptiesTotal` |
 | `returns.ts` | returns at delivery: the driver's entry (`returnsOf`, `returnsValue`, `overReturned`), what is left to collect at the door (`cashAtDoor`), reasons, the month's `summarize` |
+| `van.ts` | van sales on the phone: `priceSale` (as the server prices it), `inVanNow` (sales not sent yet included), `deliveryNoteHtml`, `whyRefused` |
+| `van-queue.ts` | the van kept on the phone (`cacheVan`), `sell` (now, or kept without signal), `flushVanQueue` / `startVanQueue`, the "couldn't be sent" list |
 | `sales-book.ts` | the sales and purchase books as CSV rows (`salesBookCsv`, `purchaseBookCsv`) |
 | `invoice-print.ts` | printable tax invoice, credit note and account statement (`invoiceHtml`, `creditNoteHtml`, `statementHtml`, `statementCsv`); `printHtml` (iframe on web/desktop, native plugin on phones) |
 | `receipt-print.ts` | fiscal receipt on 58–80 mm paper, laid out like ATK's examples, with the QR drawn by zxing's writer |
@@ -71,6 +73,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `shop-credit.tsx` | Owner, Finance, Shop | money we owe a shop: `ShopCreditDialog` (history, Use on an invoice, Refund), `ShopsInCredit` (Finance → Receivables), `ShopCreditPanel` (the shop's Account) |
 | `empties.tsx` | Owner, Manager, Shop | empties per shop: `EmptiesList`, `EmptiesDialog` (count, history) |
 | `returns.tsx` | Owner, Manager, Warehouse | returns at delivery: To check (count the truck), Report (the month by reason, product, shop, driver) |
+| `van.tsx` | Driver, Owner, Manager, Warehouse | van sales: `MyVan` and `VanSaleDialog` (the driver sells, prints the invoice or the delivery note), `VansScreen` (load a van, count it back) |
 | `sales-book.tsx` | Owner, Finance | VAT books: VAT to pay, the sales book, the purchase book (add supplier invoices), CSVs |
 | `scanner.tsx` | Owner, Manager, Warehouse, Shop | the scan dialog (camera + code field); `ReceiveStockDialog` |
 | `products.tsx`, `product-import.tsx` | Owner, Manager | catalog and product form; CSV import/export |

@@ -160,6 +160,7 @@ CREATE TABLE IF NOT EXISTS orders (
   cancel_reason  TEXT,
   delivery_date  TEXT,          -- YYYY-MM-DD the shop expects it (delivery.ts)
   standing_order_id TEXT,       -- set when a standing order created it (routes/standing.ts)
+  van_load_id    TEXT,          -- a sale from this van load (van.ts): delivered and invoiced at once
   UNIQUE (workspace_id, code)
 );
 CREATE INDEX IF NOT EXISTS idx_ord_ws ON orders (workspace_id, stage, placed_at);
@@ -537,6 +538,33 @@ CREATE TRIGGER IF NOT EXISTS shop_credits_no_update BEFORE UPDATE ON shop_credit
 CREATE TRIGGER IF NOT EXISTS shop_credits_no_delete BEFORE DELETE ON shop_credits
   WHEN (SELECT COUNT(*) FROM workspaces WHERE id = OLD.workspace_id) > 0
   BEGIN SELECT RAISE(ABORT, 'shop credit is append-only'); END;
+
+-- Van sales (van.ts): stock the warehouse loads into a driver's van, not for any
+-- order. Loading takes it out of the warehouse (on_hand, a 'pick' movement with
+-- ref_type 'van'); the driver sells from it (orders.van_load_id); in the evening
+-- the warehouse counts what came back (`counted`, a 'return' movement). In the
+-- van now = qty − sold − counted; after the count that is what is missing.
+-- One load per driver is open (or back, waiting for the count) at a time.
+CREATE TABLE IF NOT EXISTS van_loads (
+  id             TEXT PRIMARY KEY,
+  workspace_id   TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  driver_user_id TEXT NOT NULL REFERENCES users(id),
+  status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','back','checked')),
+  loaded_by      TEXT REFERENCES users(id),
+  loaded_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  back_at        TEXT,                        -- the driver pressed "Back at the warehouse"
+  checked_by     TEXT REFERENCES users(id),
+  checked_at     TEXT                         -- the warehouse counted what came back
+);
+CREATE INDEX IF NOT EXISTS idx_van_loads_ws ON van_loads (workspace_id, driver_user_id, status);
+CREATE TABLE IF NOT EXISTS van_load_lines (
+  id         TEXT PRIMARY KEY,
+  load_id    TEXT NOT NULL REFERENCES van_loads(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  qty        INTEGER NOT NULL CHECK (qty > 0),   -- loaded (top-ups add to it)
+  counted    INTEGER CHECK (counted >= 0),       -- came back, counted by the warehouse
+  UNIQUE (load_id, product_id)
+);
 
 -- An order has one invoice: the delivery, a cancel and the order list find it
 -- by order; an invoice's payments are read for its page and the shop credit used.
