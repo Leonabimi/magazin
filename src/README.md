@@ -36,7 +36,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `format.ts` | money, numbers, dates, the day in a time zone or on the device (`localDay`), the local calendar day (`dayStart`, `lastDays`), delivery days, initials, accent-free search (`matches`) |
 | `csv.ts` | spreadsheet (CSV) parsing for catalog import |
 | `order-parse.ts` | WhatsApp/Viber/email text → order lines; shop named in the message |
-| `insights.ts` | shops that stopped ordering (`atRiskShops`) |
+| `insights.ts` | shops that stopped ordering (`atRiskShops`); shops near their credit limit (`nearCreditLimit`) |
 | `margin.ts` | gross margin with VAT left out of both sides (`grossMargin`, `unitMargin`, `netOfVat`), revenue without VAT (`orderNet`, `lineNet`) and the dashboard's healthy / amber cut-offs (`marginHealth`) |
 | `stock.ts` | what a shop can order of a product: on hand less reserved (`availableOf`) |
 | `barcode.ts` | barcodes: hardware scanners (`useScannerWedge`), camera (`startCameraScan`), `findByCode`, `validEan` |

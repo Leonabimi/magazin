@@ -1,6 +1,6 @@
 // margin.test.ts — gross margin on sales without VAT against costs without VAT.
 import { describe, expect, test } from 'vitest'
-import { EST_COST_SHARE, grossMargin, lineNet, marginHealth, netOfVat, orderNet, unitMargin } from './margin.ts'
+import { EST_COST_SHARE, grossMargin, lineNet, marginHealth, netOfVat, orderNet, soldLines, unitMargin } from './margin.ts'
 
 describe('netOfVat', () => {
   test('takes the VAT out of a price that includes it', () => {
@@ -111,4 +111,28 @@ test('marginHealth: healthy from 15%, amber below 8%', () => {
   expect(marginHealth(8)).toBe('review')
   expect(marginHealth(7.9)).toBe('low')
   expect(marginHealth(-3)).toBe('low')
+})
+
+describe('only what was sold counts', () => {
+  const beer = { sku: 'BIR', qty: 5, price: 14.4, vat: 18 }
+  test('soldLines takes off what the shop gave back and drops lines given back in full', () => {
+    expect(soldLines({ lines: [{ ...beer, returned: 2 }, { sku: 'UJE', qty: 3, price: 10.8, vat: 8, returned: 3 }] }))
+      .toEqual([{ ...beer, qty: 3, returned: 2 }])
+    const line = { ...beer }
+    expect(soldLines({ lines: [line] })[0]).toBe(line)      // nothing returned: the line as it is
+  })
+  test('an order whose invoice was cancelled sold nothing', () => {
+    expect(soldLines({ lines: [beer], invoiceCancelled: true })).toEqual([])
+    expect(orderNet({ lines: [beer], invoiceCancelled: true }, 18)).toBe(0)
+  })
+  test('orderNet and grossMargin count only the kept units', () => {
+    expect(orderNet({ lines: [{ ...beer, returned: 2 }] }, 18)).toBeCloseTo(3 * 12.2034, 3)
+    const r = grossMargin([
+      { stage: 'delivered', lines: [{ ...beer, returned: 2 }] },
+      { stage: 'delivered', lines: [{ sku: 'BIR', qty: 9, price: 100, vat: 18 }], invoiceCancelled: true },
+    ], [{ sku: 'BIR', cost: 10.2, vat: 18 }], 18)
+    expect(r.net).toBeCloseTo(3 * 12.2034, 3)
+    expect(r.cost).toBeCloseTo(3 * 10.2, 10)
+    expect(r.pct).toBeCloseTo(16.42, 2)
+  })
 })

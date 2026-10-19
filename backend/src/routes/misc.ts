@@ -6,6 +6,10 @@ import { db } from '../db.ts'
 import { requireAuth, requirePerm, requireStaff } from '../auth.ts'
 import { rolesCatalog, PERMISSIONS, type Perm } from '../permissions.ts'
 import { money } from '../util.ts'
+import { countryOf } from '../countries.ts'
+import { localToday } from '../delivery.ts'
+import { invoiceCancelledSql } from '../fiscal-docs.ts'
+import { returnedQtySql } from '../returns.ts'
 import { dsoDays } from './invoices.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
@@ -116,7 +120,6 @@ export default async function miscRoutes(app: FastifyInstance) {
   app.get('/analytics/dashboard', { preHandler: requirePerm('fin.view') }, async (req) => {
     const ws = req.auth.workspaceId
     const g = (sql: string, ...p: unknown[]) => db.prepare(sql).get(ws, ...p)!
-    const revenue = g("SELECT COALESCE(SUM(total),0) v FROM orders WHERE workspace_id = ? AND stage != 'cancelled'").v
     const orderCount = g("SELECT COUNT(*) v FROM orders WHERE workspace_id = ? AND stage != 'cancelled'").v
     const pending = g("SELECT COUNT(*) v FROM orders WHERE workspace_id = ? AND stage = 'pending'").v
     const delivered = g("SELECT COUNT(*) v FROM orders WHERE workspace_id = ? AND stage = 'delivered'").v
@@ -128,18 +131,27 @@ export default async function miscRoutes(app: FastifyInstance) {
     // include VAT, cost prices don't. Each line comes out of the rate it was sold
     // at; a product without a cost counts at 60% of its net unit price. The app's
     // dashboard works it out the same way (src/prototype/margin.ts).
-    const sales = db.prepare<[string], { net: number; cogs: number }>(`
-      SELECT COALESCE(SUM(ol.line_total / (1 + ol.vat_rate / 100.0)), 0) AS net,
-             COALESCE(SUM(ol.qty * COALESCE(NULLIF(p.cost_price, 0), ol.unit_price / (1 + ol.vat_rate / 100.0) * 0.6)), 0) AS cogs
-      FROM order_lines ol JOIN orders o ON o.id = ol.order_id LEFT JOIN products p ON p.id = ol.product_id
-      WHERE o.workspace_id = ? AND o.stage != 'cancelled'
+    // Only what was sold counts: goods the shop gave back at delivery (returns.ts)
+    // and orders whose invoice a credit note cancelled after delivery are left out.
+    const sales = db.prepare<[string], { gross: number; net: number; cogs: number }>(`
+      SELECT COALESCE(SUM(s.line_total * s.sold / s.qty), 0) AS gross,
+             COALESCE(SUM(s.line_total * s.sold / s.qty / (1 + s.vat_rate / 100.0)), 0) AS net,
+             COALESCE(SUM(s.sold * COALESCE(NULLIF(s.cost_price, 0), s.unit_price / (1 + s.vat_rate / 100.0) * 0.6)), 0) AS cogs
+      FROM (
+        SELECT ol.line_total, ol.qty, ol.unit_price, ol.vat_rate, p.cost_price, MAX(0, ol.qty - ${returnedQtySql('ol')}) AS sold
+        FROM order_lines ol JOIN orders o ON o.id = ol.order_id LEFT JOIN products p ON p.id = ol.product_id
+        WHERE o.workspace_id = ? AND o.stage != 'cancelled' AND ol.qty > 0 AND NOT ${invoiceCancelledSql('o')}
+      ) s
     `).get(ws)!
     const margin = sales.net > 0 ? ((sales.net - sales.cogs) / sales.net) * 100 : 0
     // Delivered on or before the day it was promised, of the delivered orders that had one.
-    const onTime = g(`SELECT COUNT(*) AS n, COALESCE(SUM(date(delivered_at) <= delivery_date), 0) AS v FROM orders
-      WHERE workspace_id = ? AND stage = 'delivered' AND delivery_date IS NOT NULL AND delivered_at IS NOT NULL`)
+    // delivered_at is UTC; the promised day is the workspace's own, so compare its day.
+    const tz = countryOf(ws).timeZone
+    const deliveredRows = db.prepare<[string], { delivered_at: string; delivery_date: string }>(`SELECT delivered_at, delivery_date FROM orders
+      WHERE workspace_id = ? AND stage = 'delivered' AND delivery_date IS NOT NULL AND delivered_at IS NOT NULL`).all(ws)
+    const onTime = deliveredRows.filter((r) => localToday(new Date(`${r.delivered_at.replace(' ', 'T')}Z`), tz) <= r.delivery_date).length
     return {
-      revenue: money(revenue),
+      revenue: money(sales.gross),
       revenue_net: money(sales.net),
       orders: orderCount,
       pending,
@@ -149,7 +161,7 @@ export default async function miscRoutes(app: FastifyInstance) {
       low_stock: lowStock,
       ar_outstanding: money(outstanding),
       gross_margin: Math.round(margin * 10) / 10,
-      on_time_delivery: onTime.n ? Math.round((onTime.v / onTime.n) * 100) : null,
+      on_time_delivery: deliveredRows.length ? Math.round((onTime / deliveredRows.length) * 100) : null,
       dso: dsoDays(ws),
     }
   })

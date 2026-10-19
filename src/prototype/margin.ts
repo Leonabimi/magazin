@@ -5,6 +5,9 @@
 // A product without a cost price counts at 60% of its net price, and the
 // result says it is an estimate. GET /analytics/dashboard
 // (backend/src/routes/misc.ts) works it out the same way (`revenue_net`).
+// Only what was sold counts (soldLines): goods the shop gave back at delivery
+// (a line's `returned`) and orders whose invoice a credit note cancelled after
+// delivery (`invoiceCancelled`) are left out.
 
 /** Share of the net price that a product without a cost price is assumed to cost. */
 export const EST_COST_SHARE = 0.6
@@ -13,8 +16,8 @@ export const HEALTHY_MARGIN = 15
 /** Below this margin (%), the dashboard tile turns amber. */
 export const LOW_MARGIN = 8
 
-export interface MarginLine { sku: string; qty: number; price: number; vat?: number }
-export interface MarginOrder { stage: string; lines: MarginLine[] }
+export interface MarginLine { sku: string; qty: number; price: number; vat?: number; returned?: number }
+export interface MarginOrder { stage: string; lines: MarginLine[]; invoiceCancelled?: boolean }
 export interface MarginProduct { sku: string; cost?: number; vat?: number }
 export interface GrossMargin {
   /** Sales without VAT. */
@@ -37,6 +40,19 @@ export function netOfVat(gross: number, vatRate: number): number {
 export interface NetLine { qty: number; price: number; vat?: number }
 
 /**
+ * The lines of an order as sold: each quantity less what the shop gave back at
+ * delivery (`returned`), lines given back in full dropped, and none at all when a
+ * credit note cancelled the order's invoice (`invoiceCancelled`).
+ */
+export function soldLines<O extends { lines: readonly { qty: number; returned?: number }[]; invoiceCancelled?: boolean }>(order: O): O['lines'][number][] {
+  if (order.invoiceCancelled) return []
+  return order.lines.flatMap((l: O['lines'][number]) => {
+    const qty = l.qty - (known(l.returned) ? l.returned : 0)
+    return qty > 0 ? [qty === l.qty ? l : { ...l, qty }] : []
+  })
+}
+
+/**
  * What an order line sold for without VAT: its total (price with VAT × quantity) less the VAT at
  * the rate it was sold at, else `defaultVat`. Revenue is shown this way; what is owed or paid
  * (invoices, order totals) keeps its VAT.
@@ -45,9 +61,9 @@ export function lineNet(line: NetLine, defaultVat: number): number {
   return netOfVat(line.price * line.qty, known(line.vat) ? line.vat : defaultVat)
 }
 
-/** What an order sold for without VAT: its lines added up (see `lineNet`). */
-export function orderNet(order: { lines: NetLine[] }, defaultVat: number): number {
-  return order.lines.reduce((sum, l) => sum + lineNet(l, defaultVat), 0)
+/** What an order sold for without VAT: its sold lines added up (see `soldLines`, `lineNet`). */
+export function orderNet(order: { lines: (NetLine & { returned?: number })[]; invoiceCancelled?: boolean }, defaultVat: number): number {
+  return soldLines(order).reduce((sum, l) => sum + lineNet(l, defaultVat), 0)
 }
 
 /** Margin (%) of one product: its sale price with VAT against its cost without. null when either is missing. */
@@ -57,7 +73,7 @@ export function unitMargin(price: number, cost: number, vatRate: number): number
 }
 
 /**
- * The gross margin of these orders; cancelled ones are left out. Each line
+ * The gross margin of what these orders sold (soldLines); cancelled ones are left out. Each line
  * uses the VAT rate it was sold at, else its product's, else `defaultVat`.
  */
 export function grossMargin(orders: MarginOrder[], products: MarginProduct[], defaultVat: number): GrossMargin {
@@ -65,7 +81,7 @@ export function grossMargin(orders: MarginOrder[], products: MarginProduct[], de
   let net = 0, cost = 0, estimated = false
   for (const o of orders) {
     if (o.stage === 'cancelled') continue
-    for (const l of o.lines) {
+    for (const l of soldLines(o)) {
       const p = bySku.get(l.sku)
       const productVat = p?.vat, productCost = p?.cost
       const unitNet = netOfVat(l.price, known(l.vat) ? l.vat : known(productVat) ? productVat : defaultVat)

@@ -22,7 +22,7 @@ import { DEMO_ACCOUNTS, DEMO_MODE, DEMO_PASSWORD, cacheGet, cachePut, clearSessi
 import type { SessionUser } from './session.ts'
 import { modKey } from '../platform.ts'
 import { setCountryFrom, standardVat } from './country.ts'
-import { grossMargin, lineNet, marginHealth, orderNet } from './margin.ts'
+import { grossMargin, lineNet, marginHealth, orderNet, soldLines } from './margin.ts'
 import { monthYear } from './format.ts'
 import { t as tr, tActor, tChannel, tMsg, tn } from '../i18n.ts'
 import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
@@ -696,7 +696,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   live.forEach(o => custTotals.set(o.client.name, { name: o.client.name, color: o.client.color, city: o.client.city, v: (custTotals.get(o.client.name)?.v || 0) + net(o), n: (custTotals.get(o.client.name)?.n || 0) + 1 }));
   const topCust = [...custTotals.values()].sort((a, b) => b.v - a.v).slice(0, 5);
   const prodTotals = new Map();
-  live.forEach(o => o.lines.forEach(l => prodTotals.set(l.sku, { sku: l.sku, name: l.name, units: (prodTotals.get(l.sku)?.units || 0) + l.qty, v: (prodTotals.get(l.sku)?.v || 0) + lineNet(l, vat) })));
+  live.forEach(o => soldLines(o).forEach(l => prodTotals.set(l.sku, { sku: l.sku, name: l.name, units: (prodTotals.get(l.sku)?.units || 0) + l.qty, v: (prodTotals.get(l.sku)?.v || 0) + lineNet(l, vat) })));
   const topProd = [...prodTotals.values()].sort((a, b) => b.v - a.v).slice(0, 5);
   const topMax = Math.max(1, ...topProd.map(p => p.v));
 

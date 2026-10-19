@@ -128,3 +128,55 @@ describe('clearing a product\'s cost price', () => {
     expect((await ok(api('GET', `/products/${beer.id}`, owner))).product.cost_price).toBe(10.2)
   })
 })
+
+describe('only what was sold counts: returns at the door and invoices cancelled after delivery', () => {
+  let owner: string, shop: Json, beer: Json, otherOwner: string, otherBefore: Json
+  const dashboard = () => ok(api('GET', '/analytics/dashboard', owner))
+  /** An order of `qty` beers taken through to delivered, with the delivery body `proof`. */
+  const delivered = async (qty: number, proof: Json = {}) => {
+    const o = (await ok(api('POST', '/orders', owner, { businessId: shop.id, lines: [{ productId: beer.id, qty }] }))).order
+    await ok(api('POST', `/orders/${o.id}/approve`, owner))
+    const inv = (await ok(api('POST', `/orders/${o.id}/invoice`, owner))).invoice
+    await ok(api('POST', `/orders/${o.id}/pick`, owner))
+    await ok(api('POST', `/orders/${o.id}/deliver`, owner, { signedByName: 'Arta', ...proof }))
+    return { o, inv }
+  }
+  const wire = async (id: string) => (await ok(api('GET', `/orders/${id}`, owner))).order
+
+  beforeAll(async () => {
+    otherOwner = await login('owner@leon.es', 'owner')
+    otherBefore = await ok(api('GET', '/analytics/dashboard', otherOwner))
+    owner = (await ok(api('POST', '/auth/signup', undefined, { email: `sold-${Date.now()}@t.test`, password: 'owner-pass-1', name: 'Agron', company: `Sold ${Date.now()}` }))).token
+    shop = (await ok(api('POST', '/businesses', owner, { name: 'Market Liria' }))).business
+    beer = (await ok(api('POST', '/products', owner, { name: 'Birra Peja 0.5L × 20', sku: 'BIR-001', salePrice: 14.4, vatRate: 18, costPrice: 10.2, openingStock: 100 }))).product
+  })
+
+  test('goods given back at delivery are not revenue, and the order says how many came back', async () => {
+    const { o } = await delivered(5, { returns: [{ sku: 'BIR-001', qty: 2, reason: 'refused' }] })
+    // 3 kept × €14.40 = €43.20, €36.61 without VAT; the margin per unit is unchanged.
+    expect(await dashboard()).toMatchObject({ revenue: 43.2, revenue_net: 36.61, gross_margin: 16.4 })
+    expect(await wire(o.id)).toMatchObject({ invoice_cancelled: false, lines: [expect.objectContaining({ sku: 'BIR-001', qty: 5, returned: 2 })] })
+  })
+
+  test('an order refused in full adds nothing', async () => {
+    await delivered(2, { returns: [{ sku: 'BIR-001', qty: 2, reason: 'refused' }] })
+    expect(await dashboard()).toMatchObject({ revenue: 43.2, revenue_net: 36.61 })
+  })
+
+  test('an invoice cancelled after delivery takes its order out of revenue', async () => {
+    const { o, inv } = await delivered(1)
+    expect(await dashboard()).toMatchObject({ revenue: 57.6 })
+    await ok(api('POST', `/invoices/${inv.id}/void`, owner, { reason: 'wrong shop' }))
+    expect(await dashboard()).toMatchObject({ revenue: 43.2, revenue_net: 36.61, gross_margin: 16.4 })
+    expect(await wire(o.id)).toMatchObject({ stage: 'delivered', invoice_cancelled: true, lines: [expect.objectContaining({ returned: 0 })] })
+    // The delta sync brings the change back: the void writes an order event.
+    const list = (await ok(api('GET', '/orders', owner))).orders
+    expect(list.find((x: Json) => x.id === o.id)).toMatchObject({ invoice_cancelled: true })
+  })
+
+  test('another workspace cannot read these orders (404) and its figures are unchanged', async () => {
+    const { o } = await delivered(1)
+    expect((await api('GET', `/orders/${o.id}`, otherOwner)).status).toBe(404)
+    expect(await ok(api('GET', '/analytics/dashboard', otherOwner))).toMatchObject({ revenue: otherBefore.revenue, revenue_net: otherBefore.revenue_net })
+  })
+})
