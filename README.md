@@ -138,6 +138,11 @@ exploring". Their sign-in screen also lists the Kosovo demo logins, one click
 each (`DEMO_ACCOUNTS` in `session.ts`, password `Dardania-2026`); the server
 needs `npm run demo:kosovo` for them to work.
 
+The built-in sample (`src/prototype/data.tsx`) is the same Kosovo company, with two
+months of orders dated back from today, so the tour shows the same thing with or
+without the server. `DEMO_RESET=1 npm run demo:kosovo` deletes the demo workspace
+on a server (and anything testers added to it) and builds it again.
+
 ## Reset / rebuild data
 
 ```sh
@@ -154,7 +159,7 @@ src/
   styles/              CSS sheets, imported in order by main.tsx
   prototype/
     runtime.ts         shared runtime state: toast(), activity(), live data lists, app handle
-    data.tsx           offline seed data (used only when the API is unreachable)
+    data.tsx           the offline Kosovo sample (the tour without a server; the smoke test)
     format.ts          money / date / initials formatting
     ui.tsx             Icon set, Avatar, Pill, Pipeline, StockBar
     improvements.tsx   Toast, CommandPalette, ActivityFeed (live), WeeklyRecap

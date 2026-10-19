@@ -1,7 +1,9 @@
 // data.test.ts — the offline demo's order pipeline: VAT split per line and the
 // stage transitions (stock leaves the shelf at picking → delivery).
 import { afterEach, describe, expect, test } from 'vitest'
-import { applyOrderTransition, computeOrderTotals, SEED_ORDERS, SEED_PRODUCTS, STAGES, stageLabel } from './data.tsx'
+import { applyOrderTransition, computeOrderTotals, SEED_CLIENTS, SEED_EMPLOYEES, SEED_ORDERS, SEED_PRODUCTS, STAGES, stageLabel } from './data.tsx'
+import { DEMO_ACCOUNTS } from './session.ts'
+import { orderNet } from './margin.ts'
 import { setCountryFrom, vatChoices } from './country.ts'
 
 afterEach(() => setCountryFrom(null))
@@ -55,5 +57,29 @@ describe('vatChoices', () => {
     expect(vatChoices().map((c) => c.label)).toEqual(['0% — Exempt', '8% — Reduced', '18% — Standard'])
     expect(vatChoices(21).map((c) => c.v)).toEqual([0, 8, 18, 21])
     expect(vatChoices(21).at(-1)?.label).toBe('21% — previous rate')
+  })
+})
+
+// The offline sample is the live demo workspace (backend/src/demo-kosovo.ts), so
+// the 60-second tour shows the same company whether or not the server answers.
+describe('the sample workspace', () => {
+  test('is the Kosovo demo: the same staff and shops as the one-click demo logins', () => {
+    expect(SEED_EMPLOYEES.map((e) => e.email)).toEqual(DEMO_ACCOUNTS.staff.map((a) => a.email))
+    const shops = new Map(SEED_CLIENTS.map((c) => [c.email, c]))
+    for (const a of DEMO_ACCOUNTS.client) expect(shops.get(a.email)).toMatchObject({ name: a.name, city: a.place, tier: a.role })
+    expect(SEED_PRODUCTS.every((p) => p.vat === 18 || p.vat === 8)).toBe(true)
+  })
+  test('every step of the pipeline has orders today, and the last 30 days have sales for the dashboard', () => {
+    for (const s of STAGES) expect(SEED_ORDERS.some((o) => o.stage === s.id)).toBe(true)
+    const month = SEED_ORDERS.filter((o) => Date.now() - Date.parse(o.placedAt) < 30 * 86400_000 && o.stage !== 'cancelled')
+    expect(month.length).toBeGreaterThan(20)
+    expect(month.reduce((s, o) => s + orderNet(o, 18), 0)).toBeGreaterThan(1000)
+    expect(SEED_ORDERS.every((o) => Date.parse(o.placedAt) <= Date.now())).toBe(true)
+  })
+  test('stock held and money owed agree with the orders', () => {
+    const open = SEED_ORDERS.filter((o) => ['pending', 'approved', 'picking'].includes(o.stage))
+    for (const p of SEED_PRODUCTS) expect(p.reserved).toBe(open.reduce((s, o) => s + (o.lines.find((l) => l.sku === p.sku)?.qty || 0), 0))
+    expect(SEED_CLIENTS.some((c) => c.balance > 0)).toBe(true)
+    expect(new Set(SEED_ORDERS.map((o) => o.id)).size).toBe(SEED_ORDERS.length)
   })
 })

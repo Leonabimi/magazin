@@ -31,7 +31,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `live.ts` | `/pulse` polling, "new work for you" toasts, notifications, app badge (`needsMe`) |
 | `outbox.ts` | driver deliveries recorded offline and synced later; refused ones kept with the reason (`unsent`) |
 | `lazy.ts` | `lazyScreen()`: load screens on first use; reload once after a release |
-| `data.tsx` | the offline demo dataset and its pipeline (`applyOrderTransition`, `computeOrderTotals`), the pipeline steps (`STAGES`) and `stageLabel` (names Cancelled too) |
+| `data.tsx` | the offline sample: the Kosovo demo company with two months of dated orders and their invoices (`SEED_INVOICES`, `sampleInvoiceOf`), and the order pipeline (`applyOrderTransition`, `computeOrderTotals`), the pipeline steps (`STAGES`) and `stageLabel` (names Cancelled too) |
 | `country.ts` | the workspace's VAT rates, tax-id label and time zone |
 | `format.ts` | money, numbers, dates, the day in a time zone or on the device (`localDay`), the local calendar day (`dayStart`, `lastDays`), delivery days, initials, accent-free search (`matches`) |
 | `csv.ts` | spreadsheet (CSV) parsing for catalog import |
