@@ -57,7 +57,7 @@ describe('the data agrees with itself after every flow', () => {
     const issued = (await api('POST', `/orders/${o.id}/invoice`, finance, {})).invoice
     const inv = (await api('GET', `/invoices/${issued.id}`, finance)).invoice
     await api('POST', `/orders/${o.id}/pick`, wh, {})
-    await api('POST', `/orders/${o.id}/assign-driver`, manager, { driverUserId: driverId })
+    await api('POST', `/orders/${o.id}/assign-driver`, owner, { driverUserId: driverId })
     return inv
   }
   const clean = () => expect(checkIntegrity(ws)).toEqual([])

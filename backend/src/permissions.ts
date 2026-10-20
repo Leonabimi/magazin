@@ -44,7 +44,7 @@ export const ROLE_GRANTS: Record<RoleKey, readonly Perm[]> = {
     'inv.view', 'inv.edit', 'inv.receive',
     'ord.view', 'ord.create', 'ord.approve', 'ord.discount',
     'fin.view',
-    'log.view', 'log.assign', 'log.route', 'log.van',
+    'log.view', 'log.route', 'log.van',
     'adm.users', 'adm.audit',
   ],
   finance: [
@@ -60,7 +60,7 @@ export const ROLE_GRANTS: Record<RoleKey, readonly Perm[]> = {
   ],
   driver: [
     'ord.view',
-    'log.view', 'log.assign', 'log.van',
+    'log.view', 'log.van',
   ],
   client: [
     'inv.view',

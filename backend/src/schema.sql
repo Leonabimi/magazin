@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS workspace_members (
   business_id  TEXT REFERENCES businesses(id) ON DELETE SET NULL,
   status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('invited','active','disabled')),
   phone        TEXT,
+  zones        TEXT,                         -- a driver's delivery zones: JSON list of shop cities (dispatch.ts)
   invited_at   TEXT NOT NULL DEFAULT (datetime('now')),
   joined_at    TEXT,
   UNIQUE (workspace_id, user_id)

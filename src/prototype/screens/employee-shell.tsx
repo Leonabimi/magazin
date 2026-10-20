@@ -418,7 +418,7 @@ function managerAlerts(orders, products, businesses) {
   const pending = orders.filter(o => o.stage === "pending").length;
   if (pending) alerts.push({ kind: pending > 3 ? "warn" : "info", title: t("Orders awaiting approval"), body: tn(pending, "1 order is waiting for approval.", "{n} orders are waiting for approval.") });
   const unassigned = orders.filter(o => o.stage === "delivery" && !o.driver).length;
-  if (unassigned) alerts.push({ kind: "warn", title: t("Deliveries without a driver"), body: tn(unassigned, "1 picked order has no driver yet — assign one in Dispatch.", "{n} picked orders have no driver yet — assign them in Dispatch.") });
+  if (unassigned) alerts.push({ kind: "warn", title: t("Deliveries without a driver"), body: tn(unassigned, "1 picked order has no driver yet — the owner assigns one in Dispatch.", "{n} picked orders have no driver yet — the owner assigns them in Dispatch.") });
   const out = products.filter(p => p.stock <= 0);
   if (out.length) alerts.push({ kind: "warn", title: t("Out of stock"), body: names(out) });
   const low = products.filter(p => p.stock > 0 && p.par && p.stock <= p.par);

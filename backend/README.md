@@ -71,6 +71,7 @@ src/
   util.ts          ids, money(), order/business codes, ApiError helpers, oneOf()
   countries.ts     per-country VAT rates, tax-id label, time zone (Kosovo, Spain)
   delivery.ts      delivery days, cut-off and the next delivery dates (pure)
+  dispatch.ts      which driver a picked order goes to: the zone's driver, else the least busy
   promotions.ts    volume discount rules (pure; the app has an identical copy)
   shop-prices.ts   prices agreed with one shop; the cheaper of those and a promotion (pure; the app has an identical copy)
   cash.ts          drivers' door cash per day: Hand over, Finance's count, the difference
@@ -159,8 +160,8 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `PATCH /orders/:id` | `ord.create` | change lines / day / note before invoicing (shops: while pending) |
 | `POST /orders/:id/approve` · `/cancel` | `ord.approve` | cancel only before delivery; a paid invoice is cancelled too and what was paid becomes shop credit (`credited`) |
 | `POST /orders/:id/invoice` | `fin.invoice` | creates the invoice |
-| `POST /orders/:id/pick` | `inv.adjust` | stock leaves |
-| `POST /orders/:id/assign-driver` | `log.assign` | |
+| `POST /orders/:id/pick` | `inv.adjust` | stock leaves; the driver is chosen (`dispatch.ts`) |
+| `POST /orders/:id/assign-driver` | `log.assign` (Owner only) | `{ driverUserId }`: sets or changes the driver of an order at "delivery"; `/pick` already chose one (`dispatch.ts`) |
 | `POST /orders/:id/deliver` | `log.view` | proof, `cashCollected` (above what is due: a cash payment without an invoice and shop credit), `deliveredAt` (offline), `returns: [{ sku, qty, reason }]` (credited before the cash; above what was due when prepaid: shop credit). Sent again by the person it is booked to with the same `deliveredAt` (a lost answer, the outbox): 200 with the order, nothing changes; otherwise `WRONG_STAGE` |
 | `GET /standing-orders` | `ord.view` | shops see their own; staff `?businessId=` |
 | `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days; lines must be this workspace's products (POST 400, PATCH 404) |
@@ -212,7 +213,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /auth/forgot` | — | `{ email }`: emails a 30-minute link when that email has a login; the same `{ ok: true }` either way; `MAIL_OFF` when the server sends no email; counted by the sign-in lockout |
 | `GET /auth/link/:token` · `POST /auth/link/:token` | — (the link) | GET: `{ purpose: 'reset' \| 'invite', name, email, workspace }`; POST `{ password }` sets it, accepts waiting invites and signs in (like `/auth/login`); `LINK_INVALID` when expired or used |
 | `POST /members/:id/invite` | `adm.users` or `ord.approve` | sends a staff or shop login's invite again (a new link, the old one ends); staff only for a role you may give (403); `ALREADY_JOINED`, `MAIL_OFF` |
-| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | `POST /team` (and `POST /businesses/:id/contacts`) answer `invited` / `emailed`: with email on and no password typed, an invite email instead of `tempPassword`; an email that has a login outside this workspace → 409 `EMAIL_IN_USE`; a disabled member is re-enabled. Not the Owner: only a member (and a role to give) whose grants the caller all holds, else 403 (a General Manager can't create, reset, re-role or disable a Finance login) |
+| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | `POST /team` (and `POST /businesses/:id/contacts`) answer `invited` / `emailed`: with email on and no password typed, an invite email instead of `tempPassword`; an email that has a login outside this workspace → 409 `EMAIL_IN_USE`; a disabled member is re-enabled. Not the Owner: only a member (and a role to give) whose grants the caller all holds, else 403 (a General Manager can't create, reset, re-role or disable a Finance login). `PATCH` `{ zones: [city…] }` sets a driver's delivery zones: Owner only (403), drivers only (400); `GET /team` returns `zones` |
 | `GET /analytics/dashboard` | `fin.view` | revenue, margin, receivables |
 | `GET /activity` · `/deliveries` | staff | activity: staff without `adm.audit` get only their areas; deliveries: order totals and shop names, which every staff role's `ord.view` covers (drivers collect cash) |
 | `GET /roles` | signed in | the permission catalog |

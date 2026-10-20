@@ -107,6 +107,12 @@ invite again** for a new link. Without email, or when you type a password, you
 get a temporary password to pass on, as before. **Businesses → Portal logins**
 works the same way for shop logins.
 
+A driver's card shows their **Delivery zones**: the shop cities whose picked
+orders go to them (see Dispatch). **Edit** lists every city a shop is in;
+accents and capitals don't matter ("Fushë Kosovë" = "fushe kosove"). A driver
+with no zone gets the orders of cities no driver covers. Only the Owner sets
+zones.
+
 Only the Owner manages every login. Someone else with the team right (the
 General Manager) may create, reset, change or disable only a login whose role's
 rights they all hold themselves, and give only such a role: today that is
@@ -314,6 +320,19 @@ Roles & permissions doesn't list "Sell from the van".
 Logistics view: orders ready to dispatch, active routes, completed
 deliveries, and "Auto-assign routes" to batch-assign drivers. It counts only
 the orders that were really assigned, and says how many couldn't be, and why.
+
+Drivers are assigned **by themselves**. When the warehouse marks an order
+picked, it goes to the driver whose **delivery zones** (Team) include the
+shop's city. With two such drivers, the one with fewer open deliveries gets it.
+With none, it goes to the driver with the fewest open deliveries, a tie by name.
+Disabled drivers and invited ones who haven't joined are skipped. An order
+waits in **Awaiting dispatch** only when no driver is active; "Auto-assign
+routes" then uses the same rule.
+
+**Only the Owner** changes a delivery's driver: on an active route card, each
+stop has a driver menu. The change is on the order's history ("moved from … to
+…"). General Managers and drivers can no longer assign drivers (`log.assign` is
+the Owner's).
 
 ### Invoices
 ![Owner invoices](screenshots/07-owner-invoices.png)
@@ -544,8 +563,9 @@ done.
 ![Driver route](screenshots/51-driver-route.png)
 **Today's route** — the shortest loop from the warehouse through today's stops,
 on a map with the total distance and time, and a Call and a Directions button per
-stop. Drivers are the narrowest role in the system (`ord.view`, `log.view`,
-`log.assign` and `log.van` only: no finance or inventory at all). On each stop's **Proof** tab
+stop. Drivers are the narrowest role in the system (`ord.view`, `log.view`
+and `log.van` only: no finance or inventory at all). Their stops are given to
+them by zone (Owner → Dispatch); they can't take or pass on a delivery. On each stop's **Proof** tab
 the driver records the signature, cash received, goods the shop gives back
 (see Owner → Returns) and the empty crates it returns. It shows what is still
 to collect (after any payment in advance and the returns); cash typed above

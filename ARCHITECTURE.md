@@ -84,8 +84,15 @@ in the same change.
   `backend/test/tenancy.test.ts` proves this.
 - Permissions: 25 ids in 5 groups (`permissions.ts → PERMISSIONS`), granted per
   role by `ROLE_GRANTS`. The Owner has all of them. Drivers have only
-  `ord.view`, `log.view`, `log.assign` and `log.van` (sell from the van; the General
-  Manager holds it too, so they can still add drivers).
+  `ord.view`, `log.view` and `log.van` (sell from the van; the General
+  Manager holds it too, so they can still add drivers). `log.assign` (change a
+  delivery's driver) is the Owner's alone.
+- A picked order gets its driver inside the `/pick` transaction
+  (`backend/src/dispatch.ts`): the active driver whose `workspace_members.zones`
+  (JSON list of shop cities, compared without accents or case) include the
+  shop's city, else every active driver; the fewest open deliveries wins, a tie
+  by name. It writes a `driver_assigned` order event with `auto: true` and the
+  reason. Only the Owner sets zones (`PATCH /team/:id`).
 - Money follows the grants, not "is staff": the analytics dashboard (revenue,
   margin, receivables) needs `fin.view`. The few routes guarded only by
   `requireStaff` / `requireAuth` return nothing beyond what every staff role's

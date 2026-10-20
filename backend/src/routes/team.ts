@@ -12,6 +12,7 @@ import { requirePerm, setPassword, tempPassword, existingLogin, refuseOperatorEm
 import { newLoginPassword, sendInvite } from '../auth-links.ts'
 import { logActivity } from '../events.ts'
 import { ROLE_GRANTS, isRoleKey } from '../permissions.ts'
+import { cleanZones, parseZones } from '../dispatch.ts'
 
 const EMP_ROLES = ['manager', 'finance', 'warehouse', 'driver']
 const ROLE_COLOR = {
@@ -32,7 +33,7 @@ const beyondYou = () => forbidden('that role has rights you do not have — ask 
 const roleOf = (m: { role_key?: string | null; member_type?: string }) => m.role_key || (m.member_type === 'owner' ? 'owner' : null)
 
 const MEMBER_COLS = `
-  SELECT wm.id, wm.user_id, wm.member_type, wm.role_key, wm.status,
+  SELECT wm.id, wm.user_id, wm.member_type, wm.role_key, wm.status, wm.zones,
          wm.phone AS member_phone, wm.invited_at, wm.joined_at,
          u.name, u.email, u.phone AS user_phone, u.avatar_color
   FROM workspace_members wm JOIN users u ON u.id = wm.user_id
@@ -53,6 +54,8 @@ function outMember(m: Row) {
     invited_at: m.invited_at,
     joined_at: m.joined_at,
     color: ROLE_COLOR[m.role_key as keyof typeof ROLE_COLOR] || null,
+    // A driver's delivery zones (shop cities): picked orders there go to them (dispatch.ts).
+    zones: m.role_key === 'driver' ? parseZones(m.zones) : [],
   }
 }
 
@@ -179,7 +182,13 @@ export default async function teamRoutes(app: FastifyInstance) {
     if (b.name && db.prepare('SELECT COUNT(*) c FROM workspace_members WHERE user_id = ? AND workspace_id != ?').get(m.user_id, req.auth.workspaceId)!.c > 0) {
       throw forbidden('this login also belongs to another workspace — they change their own name')
     }
+    // Zones decide who drives an order, and that is the Owner's call (dispatch.ts).
+    if (b.zones !== undefined) {
+      if (req.auth.memberType !== 'owner') throw forbidden('only the owner sets delivery zones')
+      if ((roleKey || m.role_key) !== 'driver') throw badRequest('delivery zones are for drivers')
+    }
     if (roleKey) db.prepare('UPDATE workspace_members SET role_key = ? WHERE id = ?').run(roleKey, m.id)
+    if (b.zones !== undefined) db.prepare('UPDATE workspace_members SET zones = ? WHERE id = ?').run(JSON.stringify(cleanZones(b.zones)), m.id)
     if (b.status && oneOf(['active', 'invited', 'disabled'], b.status)) {
       db.prepare('UPDATE workspace_members SET status = ? WHERE id = ?').run(b.status, m.id)
     }

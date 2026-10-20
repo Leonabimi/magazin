@@ -9,6 +9,7 @@ import { current, mzApp, toast } from '../runtime.ts'
 import { RouteMap } from './route-map.tsx'
 import { depotCity, fmtDuration, googleMapsUrl, orderStop, usePlannedRoute } from './route-plan.ts'
 import { eur, fmtDate, initials, km } from '../format.ts'
+import { planDispatch } from '../dispatch.ts'
 import { t, tn } from '../../i18n.ts'
 
 // Average minutes between two timestamps across orders that have both.
@@ -57,19 +58,13 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
     if (failed.length) toast(failed[0], { kind: "danger" });
   };
 
-  // Auto-assign: keep each city together and hand it to the least-loaded driver.
+  // Auto-assign what is still waiting (picked before any driver was active): the
+  // same rule as the server applies at picking — the zone's driver, else the least busy.
   const autoAssign = async () => {
     if (!drivers.length) { toast(t("Invite a driver first (Team → Invite employee)"), { kind: "warn" }); return; }
     if (!readyToDispatch.length) { toast(t("Nothing waiting for a driver")); return; }
-    const load = new Map<string, number>(drivers.map(d => [d.name, inTransit.filter(o => o.driver === d.name).length]));
-    const byCity = new Map();
-    readyToDispatch.forEach(o => byCity.set(o.client.city, [...(byCity.get(o.client.city) || []), o]));
-    const pairs = [];
-    [...byCity.values()].sort((a, b) => b.length - a.length).forEach(group => {
-      const d = drivers.slice().sort((a, b) => load.get(a.name) - load.get(b.name))[0];
-      group.forEach(o => pairs.push([o, d]));
-      load.set(d.name, load.get(d.name) + group.length);
-    });
+    // As on the server: a driver who hasn't joined yet can't take a delivery.
+    const pairs = planDispatch(readyToDispatch, drivers.filter(d => d.status !== "invited"), d => inTransit.filter(o => o.driver === d.name).length);
     setBusy(true);
     try {
       // Only what was really assigned is counted; the rest is reported with its reason.
@@ -82,6 +77,14 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
   };
 
   const routes = drivers.map(d => ({ driver: d, stops: inTransit.filter(o => o.driver === d.name) })).filter(r => r.stops.length);
+  // Only the Owner sees Dispatch, and only the Owner may give a delivery to another driver.
+  const move = async (id, driverName) => {
+    const o = orders.find(x => x.id === id), d = drivers.find(x => x.name === driverName);
+    if (!o || !d || o.driver === driverName) return;
+    const { done, failed } = await assign([[o, d]]);
+    if (done.length) toast(t("{code} moved to {name}", { code: o.id, name: d.name }), { kind: "ok" });
+    if (failed.length) toast(failed[0], { kind: "danger" });
+  };
 
   return (<>
     <PageHead title={t("Dispatch & routes")} sub={`${t("{n} in transit", { n: inTransit.length })} · ${t("{n} ready to dispatch", { n: readyToDispatch.length })} · ${tn(drivers.length, "1 driver", "{n} drivers")}`} actions={
@@ -104,11 +107,11 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
       {tab === "active" && (
         routes.length === 0
           ? <EmptyState icon="truck" title={t("No active routes")} body={readyToDispatch.length ? tn(readyToDispatch.length, "1 picked order is waiting — use Auto-assign routes or pick a driver in the Awaiting tab.", "{n} picked orders are waiting — use Auto-assign routes or pick a driver in the Awaiting tab.") : t("Orders appear here once the warehouse has picked them and a driver is assigned.")} />
-          : <div className="dsp-routes">{routes.map(r => <DriverRouteCard key={r.driver.id} driver={r.driver} stops={r.stops} depot={depot} businesses={businesses} onOpen={setOpenOrder} />)}</div>
+          : <div className="dsp-routes">{routes.map(r => <DriverRouteCard key={r.driver.id} driver={r.driver} drivers={drivers} stops={r.stops} depot={depot} businesses={businesses} onOpen={setOpenOrder} onMove={move} />)}</div>
       )}
 
       {tab === "dispatch" && (
-        readyToDispatch.length === 0 ? <EmptyState icon="pkg" title={t("No orders awaiting")} body={t("Warehouse-picked orders will appear here ready for driver assignment.")} /> :
+        readyToDispatch.length === 0 ? <EmptyState icon="pkg" title={t("No orders awaiting")} body={t("Picked orders get a driver by themselves: the driver of the shop's zone, or the one with the fewest deliveries. They wait here only when no driver is active.")} /> :
         <div className="tbl-scroll"><table className="emp-table">
           <thead><tr><th>{t("Order")}</th><th>{t("Business")}</th><th>{t("Items")}</th><th>{t("Total")}</th><th>{t("Priority")}</th><th>{t("Assign driver")}</th></tr></thead>
           <tbody>
@@ -153,7 +156,7 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
   </>);
 }
 
-function DriverRouteCard({ driver, stops, depot, businesses, onOpen }) {
+function DriverRouteCard({ driver, drivers, stops, depot, businesses, onOpen, onMove }) {
   const route = usePlannedRoute(stops.map(o => orderStop(o, businesses)), depot);
   // Route order; a shop with several orders is one stop, its orders listed together.
   const ordered = route ? route.stops.flatMap(s => (s.ids || [s.id]).map(id => stops.find(o => o.id === id))).filter(Boolean) : stops;
@@ -176,7 +179,11 @@ function DriverRouteCard({ driver, stops, depot, businesses, onOpen }) {
           <div key={o.id} className="route-stop" onClick={() => onOpen(o)} style={{ cursor: "pointer" }}>
             <div className="route-stop-n">{i + 1}</div>
             <div style={{ flex: 1 }}><div style={{ fontWeight: 500, fontSize: 13 }}>{o.client.name}</div><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{o.client.city} · <span className="mono">{o.id}</span> · {eur(o.total)}</div></div>
-            <Pill kind="accent" dot>{t("On route")}</Pill>
+            {drivers.length > 1
+              ? <select className="mini-select dsp-move" aria-label={t("Driver for {code}", { code: o.id })} value={driver.name} onClick={e => e.stopPropagation()} onChange={e => onMove(o.id, e.target.value)}>
+                  {drivers.map(d => <option key={d.id} value={d.name}>{d.name}</option>)}
+                </select>
+              : <Pill kind="accent" dot>{t("On route")}</Pill>}
           </div>
         ))}
       </div>

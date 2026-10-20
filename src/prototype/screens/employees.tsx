@@ -10,9 +10,11 @@ import { mzApp, toast } from '../runtime.ts'
 import { ResendInviteButton, ResetPasswordButton, TempPasswordModal } from './account.tsx'
 import { t, tn } from '../../i18n.ts'
 import { initials } from '../format.ts'
+import { zoneKey } from '../dispatch.ts'
 
-function EmployeesScreen({ employees, setEmployees }) {
+function EmployeesScreen({ employees, setEmployees, businesses = [] }) {
   const [open, setOpen] = React.useState(false);
+  const [zonesFor, setZonesFor] = React.useState(null);
   const [issued, setIssued] = React.useState<{ name: string; email: string; password: string } | null>(null);
   const [confirmRemove, setConfirmRemove] = React.useState<string | null>(null);
 
@@ -104,6 +106,17 @@ function EmployeesScreen({ employees, setEmployees }) {
                     ? <Pill kind="warn">{t("Invite sent")}</Pill>
                     : <span className="mono" style={{ fontSize: 10.5, color: "var(--ink-3)" }}>{e.joined}</span>}
                 </div>
+                {e.role === "driver" && (
+                  <div className="emp-zones">
+                    <div className="emp-zones-hd">
+                      <span>{t("Delivery zones")}</span>
+                      <button type="button" className="btn btn-sm" onClick={() => setZonesFor(e)}>{t("Edit")}</button>
+                    </div>
+                    {e.zones?.length
+                      ? <div className="emp-zones-list">{e.zones.map(z => <Pill key={z}>{z}</Pill>)}</div>
+                      : <div className="emp-zones-none">{t("No zone: gets orders when no zone driver is free")}</div>}
+                  </div>
+                )}
                 {mzApp.current?.live && <div className="emp-card-actions">
                   {e.status === "invited" && <ResendInviteButton memberId={e.id} email={e.email} />}
                   <ResetPasswordButton memberId={e.id} name={e.name} />
@@ -119,9 +132,48 @@ function EmployeesScreen({ employees, setEmployees }) {
         </div>
       </div>
       {open && <EmployeeForm onSubmit={addEmp} onClose={() => setOpen(false)} />}
+      {zonesFor && <ZonesModal driver={zonesFor} businesses={businesses} setEmployees={setEmployees} onClose={() => setZonesFor(null)} />}
         {issued && <TempPasswordModal name={issued.name} email={issued.email} password={issued.password} onClose={() => setIssued(null)}
           intro={t("Send these to them privately — they sign in through the Staff door and can change the password from their menu.")} />}
     </>
+  );
+}
+
+// A driver's delivery zones: the shop cities whose picked orders go to them first
+// (backend/src/dispatch.ts). Any city a shop is in can be picked.
+function ZonesModal({ driver, businesses, setEmployees, onClose }) {
+  const cities = React.useMemo(() => {
+    const byKey = new Map<string, string>();
+    for (const c of [...(driver.zones || []), ...businesses.map(b => b.city)]) if (zoneKey(c) && !byKey.has(zoneKey(c))) byKey.set(zoneKey(c), String(c).trim());
+    return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+  }, [driver, businesses]);
+  const [picked, setPicked] = React.useState(() => new Set((driver.zones || []).map(zoneKey)));
+  const [busy, setBusy] = React.useState(false);
+  const toggle = (c) => setPicked(prev => { const n = new Set(prev); if (n.has(zoneKey(c))) n.delete(zoneKey(c)); else n.add(zoneKey(c)); return n; });
+  const save = async () => {
+    const zones = cities.filter(c => picked.has(zoneKey(c)));
+    if (mzApp.current?.live) {
+      setBusy(true);
+      try { await api.updateMember(driver.id, { zones }); await mzApp.current.reload(); toast(t("Zones saved for {name}", { name: driver.name }), { kind: "ok" }); onClose(); }
+      catch (ex) { toast(ex?.code === "FORBIDDEN" ? t("Only the owner sets delivery zones") : t(ex?.message || "Could not save"), { kind: "danger" }); }
+      finally { setBusy(false); }
+      return;
+    }
+    setEmployees(prev => prev.map(e => e.id === driver.id ? { ...e, zones } : e));
+    onClose();
+  };
+  return (
+    <Modal title={t("Delivery zones · {name}", { name: driver.name })} sub={t("Picked orders for shops in these cities go to {name}. Orders elsewhere go to the driver with the fewest deliveries.", { name: driver.name.split(" ")[0] })} onClose={onClose}>
+      {cities.length
+        ? <div className="fchips emp-zones-pick" role="group" aria-label={t("Delivery zones")}>
+            {cities.map(c => <button key={c} type="button" className="fchip" aria-pressed={picked.has(zoneKey(c))} onClick={() => toggle(c)}>{c}</button>)}
+          </div>
+        : <EmptyState icon="pin" title={t("No cities yet")} body={t("Add shops with their city in Businesses first.")} />}
+      <div className="modal-foot">
+        <button className="btn" onClick={onClose}>{t("Cancel")}</button>
+        <button className="btn-accent btn" disabled={busy || !cities.length} onClick={save}><Icon name="check" size={13} />{busy ? t("Saving…") : t("Save zones")}</button>
+      </div>
+    </Modal>
   );
 }
 
