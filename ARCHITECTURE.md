@@ -140,9 +140,10 @@ in place.
 
 | Table | Holds | Notes |
 |---|---|---|
-| `workspaces` | a distributor | legal details for invoices; `country`; delivery schedule (`delivery_days`, `order_cutoff`, `min_order`); `terms_version` / `terms_accepted_at` / `terms_accepted_by` (the Owner's acceptance, `routes/legal.ts`) |
+| `workspaces` | a distributor | legal details for invoices; `country`; delivery schedule (`delivery_days`, `order_cutoff`, `min_order`); `terms_version` / `terms_accepted_at` / `terms_accepted_by` (the Owner's acceptance, `routes/legal.ts`); the subscription plan `plan_price` (0 = free), `trial_ends_on`, `paid_until`, `billing_note` (`billing.ts`) |
 | `users` | a login (email + password) | `token_version` for sign-out-everywhere |
 | `workspace_members` | user ↔ workspace | `member_type` owner/employee/client_user, `role_key`, `business_id` for shops, `status` (`invited` until the invite link is opened) |
+| `platform_invoices` | Magazin's monthly invoices to each distributor (`billing.ts`) | `MZ-<year>-NNNN`, `buyer_json` frozen, period, `amount` (VAT incl.), `due_on`, `status` open/paid/void (+ `void_reason`), `reminded_on`; no foreign key: the operator's records outlive a deleted workspace |
 | `error_reports` | server and app crashes (`errors.ts`) | one row per `fingerprint` (message without numbers or ids + first stack frame + route), `count`, `first_at`/`last_at`, `emailed_at` (hourly alert), `resolved_at`; deleted after 90 days unseen |
 | `auth_links` | one-time links in emails (`auth-links.ts`) | `purpose` reset/invite, SHA-256 `token_hash`, `expires_at`, `used_at`; an invite's `member_id` |
 | `businesses` | shops the distributor supplies | tier, `credit_limit`, `balance` (open AR), `payment_terms_days`, `status` active/on_hold/archived |
@@ -393,6 +394,16 @@ Every transition writes an `order_events` row and an `activity_log` row.
 
 - `backup.ts`: an online SQLite backup at start-up and every 24 h, keeping `BACKUP_KEEP` copies.
 - `create-owner.ts`, `reset-password.ts`, `demo-kosovo.ts`: run by hand (`npm run …`).
+- `billing.ts` / `routes/billing.ts`: what each distributor pays for Magazin.
+  The paid period ends on the later of `trial_ends_on` and `paid_until`. An
+  invoice for the next month is issued (and emailed to the Owner) 7 days
+  before it ends and is due the day after; one more email goes out on the first
+  late day. 14 days after an unpaid due date the workspace is read-only:
+  `authenticate()` answers every write with 402 `SUBSCRIPTION_LOCKED`, except
+  the person's own login, push registration, error reports, the terms and the
+  operator's routes. Nothing is deleted. `plan_price = 0` is free: never
+  invoiced or locked. The operator sets plans and marks invoices paid on
+  Platform → Clients; the Owner sees it in Workspace settings → Magazin subscription.
 - `legal.ts` / `routes/legal.ts`: the Privacy Policy and Terms at `/privacy` and
   `/terms` (public, Albanian then English, operator details from `OPERATOR_*`).
   The Owner accepts the current `LEGAL_VERSION` once per workspace (sign-up

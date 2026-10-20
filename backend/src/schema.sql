@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS workspaces (
   terms_version     TEXT,    -- the Terms + Privacy Policy version the Owner accepted (legal.ts)
   terms_accepted_at TEXT,
   terms_accepted_by TEXT,
+  plan_price    REAL NOT NULL DEFAULT 0,  -- Magazin's monthly price for this distributor, VAT incl.; 0 = free (billing.ts)
+  trial_ends_on TEXT,                     -- last day of the free trial
+  paid_until    TEXT,                     -- last day already paid for
+  billing_note  TEXT,                     -- the operator's own note
   owner_user_id TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
@@ -72,6 +76,28 @@ CREATE TABLE IF NOT EXISTS auth_links (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_auth_links_user ON auth_links (user_id, purpose);
+
+-- Magazin's own monthly invoices to each distributor (billing.ts). The
+-- operator's records: no foreign key, so deleting a workspace keeps them, with
+-- the buyer frozen in buyer_json. Never deleted; a mistake is voided with a reason.
+CREATE TABLE IF NOT EXISTS platform_invoices (
+  id          TEXT PRIMARY KEY,
+  number      TEXT NOT NULL UNIQUE,        -- MZ-<year>-NNNN
+  workspace_id TEXT NOT NULL,
+  buyer_json  TEXT NOT NULL,
+  period_from TEXT NOT NULL,
+  period_to   TEXT NOT NULL,
+  amount      REAL NOT NULL,               -- VAT included
+  vat_rate    REAL NOT NULL DEFAULT 0,
+  issued_on   TEXT NOT NULL,
+  due_on      TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','paid','void')),
+  paid_on     TEXT,
+  void_reason TEXT,
+  reminded_on TEXT,                        -- the "overdue" email went out
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_platform_inv_ws ON platform_invoices (workspace_id, status);
 
 -- Crashes on the server and in the apps (errors.ts), for whoever runs this
 -- server. One row per distinct error (fingerprint), with a count. Kept 90 days.

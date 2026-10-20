@@ -10,7 +10,7 @@ import { isNative } from '../platform.ts'
 import { eur, fmtDate, groupIban } from './format.ts'
 import { t } from '../i18n.ts'
 import { taxIdLabel } from './country.ts'
-import type { Statement } from '../api.ts'
+import type { PayTo, Statement, SubscriptionInvoice } from '../api.ts'
 
 const NativePrint = registerPlugin<{ printHtml(o: { html: string; name: string }): Promise<void> }>('MagazinPrint')
 // Phone app: files go to the system share sheet (the web view ignores downloads).
@@ -199,4 +199,44 @@ export function downloadCsv(filename: string, rows: (string | number | null | un
   a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }))
   a.download = filename; a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+
+/** Magazin's own monthly invoice to a distributor (backend/src/billing.ts), with the bank details to pay it. */
+export function subscriptionInvoiceHtml(inv: SubscriptionInvoice, payTo: PayTo): string {
+  const rate = Number(inv.vat_rate) || 0
+  const net = rate ? inv.amount / (1 + rate / 100) : inv.amount
+  const b = inv.buyer
+  const party = (...rows: (string | null | undefined)[]) => rows.filter(Boolean).map(r => `<div class="muted">${esc(r)}</div>`).join('')
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(inv.number)}</title><style>${STYLE}</style></head><body>
+  <header>
+    <div><h1>${esc(t('Invoice'))}</h1><div class="muted">${esc(inv.number)}</div></div>
+    <div style="text-align:right"><b>${esc(payTo.name || 'Magazin')}</b>${party(payTo.address, payTo.nui && `${taxIdLabel()}: ${payTo.nui}`, payTo.email)}</div>
+  </header>
+  ${inv.status === 'void' ? `<p class="void">${esc(t('Void'))}${inv.void_reason ? ` · ${esc(inv.void_reason)}` : ''}</p>` : ''}
+  <table><tr>
+    <td style="border:0;padding-left:0"><h3>${esc(t('Bill to'))}</h3><b>${esc(b.name)}</b>${party(b.address, b.nui && `${taxIdLabel()}: ${b.nui}`, b.email)}</td>
+    <td style="border:0" class="n"><h3>&nbsp;</h3>
+      <div>${esc(t('Issued'))}: ${day(inv.issued_on)}</div>
+      <div>${esc(t('Due'))}: <b>${day(inv.due_on)}</b></div>
+      <div><span class="badge">${esc(t(STATUS[inv.status] || inv.status))}</span></div>
+    </td>
+  </tr></table>
+  <h3>${esc(t('Items'))}</h3>
+  <table>
+    <tr><th>${esc(t('Description'))}</th><th class="n">${esc(t('Period'))}</th><th class="n">${esc(t('Total'))}</th></tr>
+    <tr><td>${esc(t('Magazin subscription, one month'))}</td><td class="n">${day(inv.period_from)} – ${day(inv.period_to)}</td><td class="n">${money(inv.amount)}</td></tr>
+  </table>
+  <table class="tot">
+    ${rate ? `<tr><td>${esc(t('Taxable amount'))}</td><td class="n">${money(net)}</td></tr><tr><td>${esc(t('VAT {rate}%', { rate }))}</td><td class="n">${money(inv.amount - net)}</td></tr>` : ''}
+    <tr class="grand"><td>${esc(t('Total'))}</td><td class="n">${money(inv.amount)}</td></tr>
+  </table>
+  <h3>${esc(t('Payment'))}</h3>
+  <div>${esc(t('Bank transfer by {date}. Write {code} in the description.', { date: fmtDate(inv.due_on), code: inv.number }))}</div>
+  ${payTo.iban ? `<div class="muted">IBAN ${esc(groupIban(payTo.iban))}${payTo.bank ? ` · ${esc(payTo.bank)}` : ''}</div>` : ''}
+  ${inv.paid_on ? `<p><b>${esc(t('Paid {date}', { date: fmtDate(inv.paid_on) }))}</b></p>` : ''}
+</body></html>`
+}
+
+export function printSubscriptionInvoice(inv: SubscriptionInvoice, payTo: PayTo) {
+  return printHtml(subscriptionInvoiceHtml(inv, payTo), `${t('Invoice')} ${inv.number}`)
 }

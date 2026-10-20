@@ -30,6 +30,9 @@ services:
       OPERATOR_ADDRESS: ${OPERATOR_ADDRESS:-}
       OPERATOR_EMAIL: ${OPERATOR_EMAIL:-}
       OPERATOR_NUI: ${OPERATOR_NUI:-}
+      OPERATOR_IBAN: ${OPERATOR_IBAN:-}
+      OPERATOR_BANK: ${OPERATOR_BANK:-}
+      OPERATOR_VAT_RATE: ${OPERATOR_VAT_RATE:-0}
       ALERT_EMAIL: ${ALERT_EMAIL:-}
     volumes:
       - magazin-data:/data

@@ -59,7 +59,7 @@ const privacy = (o: Operator): Doc => ({
         'Llogaritë dhe të dhënat ruhen sa kohë që hapësira e punës është aktive.',
         'Faturat, notat e kreditit dhe regjistri fiskal ruhen aq sa kërkon ligji tatimor dhe i kontabilitetit, edhe pas mbylljes së një llogarie të vetme.',
         'Raportet e gabimeve fshihen pas 90 ditësh. Kopjet rezervë mbahen 30 ditë.',
-        'Kur Pronari fshin hapësirën e punës, fshihet gjithçka e saj; kopjet rezervë skadojnë brenda 30 ditëve.',
+        'Kur Pronari fshin hapësirën e punës, fshihet gjithçka e saj; kopjet rezervë skadojnë brenda 30 ditëve. Faturat tona të abonimit për kompaninë mbeten në kontabilitetin tonë, siç e kërkon ligji.',
       ] },
       { h: '6. Të drejtat tuaja', p: [
         'Keni të drejtë të kërkoni qasje, korrigjim, fshirje, kufizim të përpunimit, kundërshtim dhe bartje të të dhënave.',
@@ -105,7 +105,7 @@ const privacy = (o: Operator): Doc => ({
         'Logins and data are kept while the workspace is active.',
         'Invoices, credit notes and the fiscal register are kept as long as tax and accounting law requires, even after one login is closed.',
         'Error reports are deleted after 90 days. Backups are kept for 30 days.',
-        'When the Owner deletes the workspace, everything in it is deleted; backups expire within 30 days.',
+        'When the Owner deletes the workspace, everything in it is deleted; backups expire within 30 days. Our own subscription invoices to the company stay in our accounts, as the law requires.',
       ] },
       { h: '6. Your rights', p: [
         'You may ask for access, correction, deletion, restriction, objection and portability of your data.',

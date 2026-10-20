@@ -33,6 +33,7 @@ import shopCreditRoutes from './routes/shop-credit.ts'
 import vanRoutes from './routes/van.ts'
 import opsRoutes from './routes/ops.ts'
 import legalRoutes from './routes/legal.ts'
+import billingRoutes from './routes/billing.ts'
 import { recordError } from './errors.ts'
 
 /**
@@ -219,6 +220,7 @@ export async function buildApp({
   await app.register(vanRoutes)
   await app.register(opsRoutes)
   await app.register(legalRoutes)
+  await app.register(billingRoutes)
 
   return app
 }

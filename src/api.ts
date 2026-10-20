@@ -214,6 +214,25 @@ export interface EmptiesMovement { id: string; kind: 'delivered' | 'returned' | 
 /** What the driver records at the door. */
 /** `at`: when the driver confirmed it (ISO). Sent as deliveredAt, so the same delivery sent again (an answer lost on a bad connection) is accepted as already done. */
 export interface DeliveryProof { signedByName?: string; notes?: string; cash?: string | number; empties?: Record<string, number | string>; returns?: ReturnDraft; at?: string }
+/** Magazin's monthly invoice to a distributor (backend/src/billing.ts). */
+export interface SubscriptionInvoice {
+  id: string; number: string; workspace_id: string; buyer: { name: string; address: string; nui: string; email: string }
+  period_from: string; period_to: string; amount: number; vat_rate: number; issued_on: string; due_on: string
+  status: 'open' | 'paid' | 'void'; paid_on: string | null; void_reason: string | null
+}
+export type BillingState = 'free' | 'trial' | 'active' | 'due_soon' | 'overdue' | 'locked'
+export interface PayTo { name: string; address: string; nui: string; email: string; bank: string; iban: string; vatRate: number }
+/** The Owner's subscription (GET /billing). */
+export interface Subscription {
+  state: BillingState; dueOn: string | null; lockOn: string | null; price: number; trialEndsOn: string | null; paidUntil: string | null
+  coveredUntil: string | null; openInvoice: SubscriptionInvoice | null; payTo: PayTo
+}
+/** One company on the operator's Clients page (GET /ops/clients). */
+export interface PlatformClient {
+  id: string; name: string; created_at: string; plan_price: number; trial_ends_on: string | null; paid_until: string | null; billing_note: string | null
+  owner_email: string | null; owner_name: string | null; staff: number; shops: number; orders30: number; last_order: string | null
+  state: BillingState; dueOn: string | null; lockOn: string | null; coveredUntil: string | null; openInvoice: SubscriptionInvoice | null
+}
 /** One distinct error the server or an app reported (backend/src/errors.ts), for the operator. */
 export interface ErrorReport {
   id: string; source: 'server' | 'app'; message: string; stack: string | null; path: string | null
@@ -346,6 +365,13 @@ const api = {
   /** Operator only (OPERATOR_EMAILS): errors reported by the server and the apps. */
   async opsErrors(all = false): Promise<ErrorReport[]> { return (await this.get(`/ops/errors${all ? '?all=1' : ''}`)).errors },
   resolveError(id: string) { return this.post(`/ops/errors/${id}/resolve`) },
+  /** The Owner's Magazin subscription and its invoices. */
+  billing(): Promise<{ subscription: Subscription; invoices: SubscriptionInvoice[] }> { return this.get('/billing') },
+  /** Operator: every company with its plan, and the bank details printed on invoices. */
+  async opsClients(): Promise<{ clients: PlatformClient[]; payTo: PayTo }> { return this.get('/ops/clients') },
+  updateClientPlan(id: string, plan: { price?: number; trialEndsOn?: string | null; paidUntil?: string | null; note?: string }) { return this.patch(`/ops/clients/${id}`, plan) },
+  markInvoicePaid(id: string, paidOn?: string) { return this.post(`/ops/invoices/${id}/paid`, paidOn ? { paidOn } : {}) },
+  voidSubscriptionInvoice(id: string, reason: string) { return this.post(`/ops/invoices/${id}/void`, { reason }) },
   /** Owner: deletes the workspace (confirm = its name). Others: closes their own login. */
   deleteAccount(password: string, confirm?: string) { return this.post('/auth/delete-account', { password, confirm }) },
   logout() { this.token = null; orderSync.cursor = null },

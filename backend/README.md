@@ -53,6 +53,7 @@ The app's dev server proxies `/api` here.
 | `MAIL_TRANSPORT` | — | `memory`: keep emails in `outbox` instead of sending (tests) |
 <<<<<<< HEAD
 | `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL`, `OPERATOR_NUI` | placeholders | the company that runs the service, in the Privacy Policy and Terms (`legal.ts`) |
+| `OPERATOR_IBAN`, `OPERATOR_BANK`, `OPERATOR_VAT_RATE` | empty, 0 | printed on the monthly invoice to each company (`billing.ts`); the VAT rate splits the price on it |
 | `OPERATOR_EMAILS` | none | logins (comma-separated) that run this server: they get Platform (`routes/ops.ts`); anyone else gets 404 there |
 =======
 | `OPERATOR_EMAILS` | none | Owner logins (comma-separated) that run this server: they get Platform (`routes/ops.ts`); anyone else gets 404 there. Sign-up and invites refuse these emails, so create that login with `npm run create-owner` |
@@ -91,6 +92,7 @@ src/
   mail.ts          email out through SMTP (off until set); buttonMail(): one-button emails in Albanian + English
   auth-links.ts    one-time links in emails: "Forgot password?" (30 min) and invites (7 days); only token hashes stored
   legal.ts         the Privacy Policy and Terms (Albanian + English), LEGAL_VERSION, legalPage(): the HTML served at /privacy and /terms
+  billing.ts       Magazin's own subscription: billingState() (free/trial/active/due_soon/overdue/locked), monthly invoices (runBilling, hourly), markPaid, isLocked
   errors.ts        server and app crashes: one row per distinct error (fingerprint) with a count, hourly alert email, 90-day prune, process watch
   integrity.ts     checkIntegrity(): the stored numbers read back against the invariants (ARCHITECTURE.md §4)
   backup.ts        online SQLite backups
@@ -112,6 +114,7 @@ src/
     products.ts    catalog, stock receive, CSV import
     businesses.ts  shops, their portal logins
     legal.ts       /privacy and /terms, and the Owner's POST /legal/accept
+    billing.ts     the operator's Clients (GET/PATCH /ops/clients, /ops/invoices…) and the Owner's GET /billing
     ops.ts         for the operator (OPERATOR_EMAILS): the error list; POST /errors where apps report their crashes
     team.ts        staff members, password reset
     invoices.ts    invoices, payments, voids, receivables aging
@@ -201,6 +204,11 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /team` | `adm.users`, `ord.view` or `log.view` | |
 | `GET /privacy` · `GET /terms` | — | public HTML pages, Albanian first (`?lang=en`: English first), naming `OPERATOR_*` |
 | `POST /legal/accept` | the Owner | `{ version }` must be `LEGAL_VERSION` (else 400); records it on the workspace; staff and shops 403. `/me` carries `terms: { version, accepted, acceptedAt }` for the Owner; `POST /auth/signup` takes `acceptTerms: true` |
+| `GET /ops/clients` | operator, else 404 | every company: plan, `state`, `coveredUntil`, `openInvoice`, staff/shops/orders in 30 days; `payTo` (bank details); runs the billing pass first |
+| `PATCH /ops/clients/:id` | operator | `{ price?, trialEndsOn?, paidUntil?, note? }` (dates `YYYY-MM-DD`); a first price with no trial and nothing paid starts today; issues the invoice when it is due within 7 days |
+| `GET /ops/invoices` · `POST /ops/invoices/:id/paid` · `POST /ops/invoices/:id/void` | operator | `?workspaceId=`; paid `{ paidOn? }` covers the workspace to the invoice's period end; void `{ reason }` (required); not open → 409 `NOT_OPEN` |
+| `GET /billing` | the Owner (staff 403) | `{ subscription, invoices }` (voided left out). `/me` carries `billing` for everyone in a paying workspace (the invoice only for the Owner) |
+| any write in a workspace whose invoice is 14+ days late | — | 402 `SUBSCRIPTION_LOCKED`, except `/auth/*`, `/push/*`, `/errors`, `/legal/*`, `/ops/*` (`auth.ts → authenticate`) |
 | `POST /errors` | — | the app reports a crash: `{ message, stack?, path?, version? }` → 202; the signed-in login is attached when the token is valid; 30 per IP per 10 min (`TOO_MANY_REPORTS`) |
 | `GET /ops/errors` · `POST /ops/errors/:id/resolve` | operator (`OPERATOR_EMAILS`), else 404 | open errors newest first (`?all=1`: fixed too), with company and login; resolve = "Mark fixed", reopened when it happens again |
 | `POST /auth/forgot` | — | `{ email }`: emails a 30-minute link when that email has a login; the same `{ ok: true }` either way; `MAIL_OFF` when the server sends no email; counted by the sign-in lockout |
