@@ -70,6 +70,27 @@ CREATE TABLE IF NOT EXISTS auth_links (
 );
 CREATE INDEX IF NOT EXISTS idx_auth_links_user ON auth_links (user_id, purpose);
 
+-- Crashes on the server and in the apps (errors.ts), for whoever runs this
+-- server. One row per distinct error (fingerprint), with a count. Kept 90 days.
+CREATE TABLE IF NOT EXISTS error_reports (
+  id           TEXT PRIMARY KEY,
+  fingerprint  TEXT NOT NULL UNIQUE,
+  source       TEXT NOT NULL CHECK (source IN ('server','app')),
+  message      TEXT NOT NULL,
+  stack        TEXT,
+  path         TEXT,                     -- server: method + route; app: the screen
+  workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL,
+  user_id      TEXT REFERENCES users(id) ON DELETE SET NULL,
+  user_agent   TEXT,
+  version      TEXT,                     -- the app build (its bundle hash)
+  count        INTEGER NOT NULL DEFAULT 1,
+  first_at     TEXT NOT NULL,
+  last_at      TEXT NOT NULL,
+  emailed_at   TEXT,                     -- last alert to ALERT_EMAIL (at most hourly)
+  resolved_at  TEXT                      -- "Mark fixed"; cleared when it happens again
+);
+CREATE INDEX IF NOT EXISTS idx_errors_last ON error_reports (resolved_at, last_at);
+
 CREATE TABLE IF NOT EXISTS businesses (
   id                 TEXT PRIMARY KEY,
   workspace_id       TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,

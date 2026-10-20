@@ -26,7 +26,9 @@ import { registerPWA } from './pwa.ts'
 import { setupNative } from './native.ts'
 import { startOutbox } from './prototype/outbox.ts'
 import { startVanQueue } from './prototype/van-queue.ts'
+import { startErrorReporting } from './prototype/error-report.ts'
 
+startErrorReporting()
 registerPWA()
 setupNative()
 startOutbox()

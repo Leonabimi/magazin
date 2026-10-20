@@ -92,3 +92,17 @@
   border-radius: 6px;
   text-align: center;
 }
+
+/* ── Platform (screens/platform.tsx): the operator's errors, clients and billing ── */
+.plat-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin-bottom: 16px; min-width: 0; }
+.plat-hd { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+.plat-hd h3 { margin: 0; font-size: 15px; }
+.plat-list { display: grid; gap: 10px; margin-top: 12px; }
+.plat-err { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.plat-err.fixed { opacity: .65; }
+.plat-err-top { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
+.plat-err-msg { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; font-weight: 550; font-size: 13.5px; }
+.plat-meta { margin-top: 4px; font-size: 12.5px; color: var(--ink-3); overflow-wrap: anywhere; }
+.plat-note { font-size: 13px; color: var(--ink-3); margin: 0 0 4px; }
+.plat-err details { margin-top: 6px; font-size: 12.5px; }
+.plat-stack { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; font-size: 11.5px; background: var(--bg-2, rgba(0,0,0,.04)); padding: 8px; border-radius: 8px; margin: 6px 0 0; }

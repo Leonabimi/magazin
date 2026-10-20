@@ -46,6 +46,7 @@ const ReturnsScreen = lazyScreen(() => import('./screens/returns.tsx'), 'Returns
 const VansScreen = lazyScreen(() => import('./screens/van.tsx'), 'VansScreen')
 const AuditLogScreen = lazyScreen(() => import('./screens/audit.tsx'), 'AuditLogScreen')
 const SetPasswordScreen = lazyScreen(() => import('./screens/set-password.tsx'), 'SetPasswordScreen')
+const PlatformScreen = lazyScreen(() => import('./screens/platform.tsx'), 'PlatformScreen')
 const WorkspaceSettingsScreen = lazyScreen(() => import('./screens/settings.tsx'), 'WorkspaceSettingsScreen')
 const OWNER_SCREENS = [AnalyticsScreen, BusinessesScreen, DeliveriesScreen, EmployeesScreen, InvoicesScreen, PermissionsScreen, ProductsScreen, AuditLogScreen, WorkspaceSettingsScreen]
 
@@ -354,6 +355,8 @@ function App() {
     { id: "permissions", label: tr("Roles & permissions"), icon: "lock" },
     { id: "audit",       label: tr("Audit log"),           icon: "history" },
     { id: "settings",    label: tr("Workspace settings"),  icon: "settings" },
+    // Whoever runs this server (OPERATOR_EMAILS): errors, clients and billing.
+    ...(user.operator ? [{ id: "platform", label: tr("Platform"), icon: "layers" }] : []),
   ];
   const routeLabel = ([...NAV, ...NAV2].find(n => n.id === route))?.label || "Dashboard";
 
@@ -438,6 +441,7 @@ function App() {
           {route === "analytics"  && <AnalyticsScreen orders={orders} products={products} businesses={businesses} />}
           {route === "permissions" && <PermissionsScreen onNav={setRoute} />}
           {route === "audit" && <AuditLogScreen />}
+          {route === "platform" && user.operator && <PlatformScreen />}
           {route === "settings" && <WorkspaceSettingsScreen live={live} onSaved={w => setUser({ ...user, company: w.name, companyAddress: w.address || "", country: w.country, vatRates: w.vatRates, standardVat: w.standardVat, taxIdLabel: w.taxIdLabel })} />}
           </React.Suspense>
         </div>

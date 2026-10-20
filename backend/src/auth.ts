@@ -7,7 +7,7 @@ import { db } from './db.ts'
 import type { Perm } from './permissions.ts'
 import type { MemberRow, UserRow } from './types.ts'
 import { permsFor } from './permissions.ts'
-import { unauthorized, forbidden, conflict } from './util.ts'
+import { unauthorized, forbidden, conflict, ApiError } from './util.ts'
 import { forgetUserDevices } from './push.ts'
 
 const DEFAULT_SECRET = 'magazin-dev-secret-change-me'
@@ -202,6 +202,21 @@ export async function requireStaff(req: FastifyRequest) {
   if (req.auth.memberType === 'client_user') {
     throw forbidden('this resource is not available to client accounts')
   }
+}
+
+/** Whoever runs this server: the logins named in OPERATOR_EMAILS (comma-separated).
+ *  They see Platform (errors, clients and billing) in the app, whatever their workspace. */
+export function isOperator(email: string | null | undefined): boolean {
+  if (!email) return false
+  const list = String(process.env.OPERATOR_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+  return list.includes(email.toLowerCase())
+}
+
+// Guard for the operator's routes (routes/ops.ts). Anyone else gets 404, so
+// the routes don't show they exist.
+export async function requireOperator(req: FastifyRequest) {
+  authenticate(req)
+  if (!isOperator(req.auth.email)) throw new ApiError(404, 'NOT_FOUND', 'not found')
 }
 
 /**

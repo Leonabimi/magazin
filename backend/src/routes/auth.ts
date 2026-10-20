@@ -5,7 +5,7 @@ import {
   uid, nowIso, badRequest, unauthorized, unprocessable, ApiError,
 } from '../util.ts'
 import {
-  hashPassword, verifyPassword, verifyLoginPassword, needsRehash, signToken, requireAuth, setPassword, MIN_PASSWORD, SIGNUP_OPEN,
+  hashPassword, verifyPassword, verifyLoginPassword, needsRehash, signToken, requireAuth, setPassword, MIN_PASSWORD, SIGNUP_OPEN, isOperator,
 } from '../auth.ts'
 import { permsFor, ROLE_NAMES, isRoleKey } from '../permissions.ts'
 import type { MemberRow, UserRow } from '../types.ts'
@@ -58,6 +58,7 @@ function meBundle(member: MemberRow) {
     permissions: perms,
     perms,
     push: pushPlatforms(),   // phone platforms this server can notify (push.ts)
+    operator: isOperator(user.email),   // runs this server: sees Platform (routes/ops.ts)
   }
 }
 

@@ -25,6 +25,8 @@ services:
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-}
       PUBLIC_URL: https://${DOMAIN}
+      OPERATOR_EMAILS: ${OPERATOR_EMAILS:-}
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
     volumes:
       - magazin-data:/data
     expose: ["3001"]
