@@ -140,7 +140,7 @@ in place.
 
 | Table | Holds | Notes |
 |---|---|---|
-| `workspaces` | a distributor | legal details for invoices; `country`; delivery schedule (`delivery_days`, `order_cutoff`, `min_order`) |
+| `workspaces` | a distributor | legal details for invoices; `country`; delivery schedule (`delivery_days`, `order_cutoff`, `min_order`); `terms_version` / `terms_accepted_at` / `terms_accepted_by` (the Owner's acceptance, `routes/legal.ts`) |
 | `users` | a login (email + password) | `token_version` for sign-out-everywhere |
 | `workspace_members` | user ↔ workspace | `member_type` owner/employee/client_user, `role_key`, `business_id` for shops, `status` (`invited` until the invite link is opened) |
 | `error_reports` | server and app crashes (`errors.ts`) | one row per `fingerprint` (message without numbers or ids + first stack frame + route), `count`, `first_at`/`last_at`, `emailed_at` (hourly alert), `resolved_at`; deleted after 90 days unseen |
@@ -393,6 +393,10 @@ Every transition writes an `order_events` row and an `activity_log` row.
 
 - `backup.ts`: an online SQLite backup at start-up and every 24 h, keeping `BACKUP_KEEP` copies.
 - `create-owner.ts`, `reset-password.ts`, `demo-kosovo.ts`: run by hand (`npm run …`).
+- `legal.ts` / `routes/legal.ts`: the Privacy Policy and Terms at `/privacy` and
+  `/terms` (public, Albanian then English, operator details from `OPERATOR_*`).
+  The Owner accepts the current `LEGAL_VERSION` once per workspace (sign-up
+  checkbox, or a dialog that can't be closed in the app); a new version asks again.
 - `errors.ts`: a 500 (`app.ts` error handler), an unhandled rejection or an
   uncaught exception (`watchProcess`), or an app crash (`POST /errors`, from
   `src/prototype/error-report.ts`) becomes one `error_reports` row per distinct

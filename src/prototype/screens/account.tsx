@@ -4,7 +4,7 @@
 
 import * as React from 'react'
 import api from '../../api.ts'
-import { FormField, Modal } from './shared.tsx'
+import { FormField, LegalLinks, Modal } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
 import { t } from '../../i18n.ts'
@@ -42,6 +42,7 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
           <button type="button" className="btn" onClick={onClose}>{t("Cancel")}</button>
           <button type="submit" className="btn-accent btn" disabled={busy || mismatch || next.length < 8 || !current}><Icon name="check" size={13} />{busy ? t("Saving…") : t("Change password")}</button>
         </div>
+        <div className="fmeta" style={{ marginBottom: 0 }}><LegalLinks /></div>
       </form>
     </Modal>
   );

@@ -4,7 +4,7 @@ import * as React from 'react'
 import api, { normalizeServer } from '../../api.ts'
 import { serverAddressProblem } from '../../server-policy.ts'
 import { Icon } from '../ui.tsx'
-import { BrandMark } from './shared.tsx'
+import { BrandMark, LegalLinks } from './shared.tsx'
 import { DEMO_ACCOUNTS, DEMO_MODE, DEMO_PASSWORD, sessionUser } from '../session.ts'
 import { isApp, nativePlatform } from '../../platform.ts'
 import { InstallButton } from '../app-chrome.tsx'
@@ -27,6 +27,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   React.useEffect(() => { checkSignup(); }, [checkSignup]);
   const [name, setName] = React.useState("");
   const [company, setCompany] = React.useState("");
+  const [terms, setTerms] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState(null);
   const [offline, setOffline] = React.useState(false);
@@ -44,8 +45,8 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   // Build the prototype user object from a live /auth/login + /me response.
   async function liveUser(email, password) {
     if (portal === "owner" && mode === "signup") {
-      const r = await api.signup(email, password, name || "Owner", company || "My Distribution Co.");
-      return { type: "owner", live: true, email, name: r.user.name, company: r.workspace.name, role: "owner", permissions: [] };
+      const r = await api.signup(email, password, name || "Owner", company || "My Distribution Co.", terms);
+      return { type: "owner", live: true, email, name: r.user.name, company: r.workspace.name, role: "owner", permissions: [], terms: r.terms };
     }
     await api.login(email, password, portal);
     return sessionUser();
@@ -149,7 +150,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
         </div>
 
         <div className="login-foot">
-          <span>© 2026 Magazin</span>
+          <span>© 2026 Magazin · <LegalLinks /></span>
           <LangSwitch />
         </div>
       </div>
@@ -221,6 +222,13 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
                       </div>
                     )}
                   </div>
+                )}
+
+                {portal === "owner" && mode === "signup" && (
+                  <label className="terms-check">
+                    <input type="checkbox" checked={terms} onChange={e => setTerms(e.target.checked)} required />
+                    <span>{t("I accept the Terms of service and the Privacy policy.")} <LegalLinks /></span>
+                  </label>
                 )}
 
                 {err && (

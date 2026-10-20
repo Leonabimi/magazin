@@ -307,8 +307,8 @@ const api = {
     this.token = r.token
     return r
   },
-  async signup(email: string, password: string, name: string, company: string) {
-    const r = await this.post('/auth/signup', { email, password, name, company })
+  async signup(email: string, password: string, name: string, company: string, acceptTerms = false) {
+    const r = await this.post('/auth/signup', { email, password, name, company, acceptTerms })
     this.token = r.token
     return r
   },
@@ -335,6 +335,10 @@ const api = {
   },
   /** Sends a staff or shop login's invite email again (a new 7-day link). */
   resendInvite(memberId: string) { return this.post(`/members/${memberId}/invite`) },
+  /** The server's public Privacy Policy or Terms page (backend/src/legal.ts), Albanian first. */
+  legalUrl(kind: 'privacy' | 'terms'): string { return `${BASE}/${kind}` },
+  /** The Owner accepts the Terms and Privacy Policy for the workspace. */
+  async acceptTerms(version: string): Promise<{ version: string; accepted: boolean; acceptedAt: string | null }> { return this.post('/legal/accept', { version }) },
   /** The app hit an error (prototype/error-report.ts). Never throws: there is nobody to tell. */
   async reportError(r: { message: string; stack?: string; path?: string; version?: string }): Promise<void> {
     try { await this.post('/errors', r) } catch { /* offline, or too many */ }

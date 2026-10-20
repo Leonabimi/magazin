@@ -256,6 +256,6 @@ privacy policy, or a way for the reviewer to sign in.
 |---|---|
 | **Delete account in the app** (Apple 5.1.1(v), Google Play user-data policy) | Every role: **Change password → Delete my account…**. Clients also have **Account → Delete account**. The owner deletes the whole workspace and must type its name. Staff and clients have their login anonymised, while orders and invoices stay with the supplier. API: `POST /auth/delete-account`. |
 | **Delete account on the web** (Google Play asks for a URL) | The same screens in the web app at your server's address. Point the Play Console field to it. |
-| **Privacy policy URL** | Not in this repo. It must name what is stored (name, email and phone of each login, the business's orders and invoices, and the name of whoever signed for a delivery), where (your server), and how to delete it (above). |
+| **Privacy policy URL** | `https://<your server>/privacy` (Albanian, then English; `backend/src/legal.ts`). It names what is stored, where, the outside services, how long, and how to delete it. Set `OPERATOR_NAME`, `OPERATOR_ADDRESS` and `OPERATOR_EMAIL` on the server first, and have a lawyer read it. |
 | **Reviewer sign-in** | Give the reviewer a client and a driver login on a server they can reach, with the server address in the review notes. The app asks for it on first launch. |
 | **Data safety / App privacy forms** | Collected: contact info (name, email, phone) and user content (orders, invoices). No location, no tracking, nothing sold or used for ads. |

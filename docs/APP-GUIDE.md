@@ -390,6 +390,14 @@ checkout, staff may promise any day from today, and a shop's cart can't go
 below the minimum (staff orders can). Open orders past their day show **Late**. *(The screenshot predates
 the real screen.)*
 
+### Terms and privacy
+The first time the Owner signs in (or when the texts change), a dialog asks
+them to read the **Terms of service** and the **Privacy policy** and tick
+**I accept** for the company; it can't be closed without accepting. Signing up
+has the same tick box. Both pages are public at `/privacy` and `/terms`
+(Albanian, then English), linked from the sign-in screen and from **Change
+password** for every role.
+
 ### Platform (only for whoever runs the server)
 Logins named in `OPERATOR_EMAILS` see **Platform** at the bottom of the
 sidebar. **Errors** lists every crash on the server and in the apps (web,

@@ -82,6 +82,14 @@ The command prints a temporary password. The owner signs in, changes it, and the
 3. **Businesses:** add the shops, then **Portal logins** for each shop.
 4. **Team:** invite the manager, finance, warehouse and drivers.
 
+**Your company and the legal pages:** set `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL`
+(questions and data requests) and `OPERATOR_NUI` in `.env`. They appear in the Privacy Policy and
+the Terms of Service at `https://app.yourcompany.com/privacy` and `/terms` (Albanian, then English;
+`?lang=en` puts English first). Give the privacy address to Google Play and the App Store. Each
+owner accepts both once in the app, and again when `LEGAL_VERSION` changes. The texts follow
+Kosovo Law No. 06/L-082 on personal data and assume the server is in the EU (Hetzner, Germany).
+**Have a lawyer read them before the first paying client.**
+
 **Email (recommended):** set `SMTP_URL` and `MAIL_FROM` in `.env` (any SMTP account, e.g. a free
 [Brevo](https://www.brevo.com) account: `SMTP_URL=smtps://<login>:<SMTP key>@smtp-relay.brevo.com:465`,
 `MAIL_FROM=Magazin <no-reply@yourcompany.com>` on a domain you verified there), then
