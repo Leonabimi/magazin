@@ -8,7 +8,7 @@ import type { FastifyInstance } from 'fastify'
 import type { Auth, IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import { uid, nowIso, badRequest, notFound, forbidden, oneOf, conflict, unprocessable } from '../util.ts'
-import { requirePerm, setPassword, tempPassword, existingLogin, MIN_PASSWORD } from '../auth.ts'
+import { requirePerm, setPassword, tempPassword, existingLogin, refuseOperatorEmail, MIN_PASSWORD } from '../auth.ts'
 import { newLoginPassword, sendInvite } from '../auth-links.ts'
 import { logActivity } from '../events.ts'
 import { ROLE_GRANTS, isRoleKey } from '../permissions.ts'
@@ -75,6 +75,7 @@ export default async function teamRoutes(app: FastifyInstance) {
     if (!email.includes('@')) throw badRequest('a valid email is required')
     if (!oneOf(EMP_ROLES, roleKey)) throw badRequest(`role must be one of ${EMP_ROLES.join(', ')}`)
     if (!mayManage(req.auth, roleKey)) throw beyondYou()
+    refuseOperatorEmail(email)
     if (b.password && String(b.password).length < MIN_PASSWORD) throw badRequest(`the password must be at least ${MIN_PASSWORD} characters`)
 
     const out = tx(() => {

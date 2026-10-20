@@ -5,7 +5,7 @@ import {
   uid, nowIso, badRequest, unauthorized, unprocessable, ApiError,
 } from '../util.ts'
 import {
-  hashPassword, verifyPassword, verifyLoginPassword, needsRehash, signToken, requireAuth, setPassword, MIN_PASSWORD, SIGNUP_OPEN, isOperator,
+  hashPassword, verifyPassword, verifyLoginPassword, needsRehash, signToken, requireAuth, setPassword, MIN_PASSWORD, SIGNUP_OPEN, isOperator, refuseOperatorEmail,
 } from '../auth.ts'
 import { permsFor, ROLE_NAMES, isRoleKey } from '../permissions.ts'
 import type { MemberRow, UserRow } from '../types.ts'
@@ -60,7 +60,7 @@ function meBundle(member: MemberRow) {
     permissions: perms,
     perms,
     push: pushPlatforms(),   // phone platforms this server can notify (push.ts)
-    operator: isOperator(user.email),   // runs this server: sees Platform (routes/ops.ts)
+    operator: member.member_type === 'owner' && isOperator(user.email),   // runs this server: sees Platform (routes/ops.ts)
     // The Owner accepts the Terms and Privacy Policy for the workspace (routes/legal.ts).
     terms: member.member_type === 'owner' ? termsOf(workspace.id) : undefined,
     billing: billingNotice(workspace.id, member.member_type === 'owner'),
@@ -130,6 +130,7 @@ export default async function authRoutes(app: FastifyInstance) {
     if (!SIGNUP_OPEN) throw new ApiError(403, 'SIGNUP_CLOSED', 'new workspaces are created by whoever runs this server')
     if (!email || !password) throw badRequest('email and password are required')
     if (String(password).length < MIN_PASSWORD) throw badRequest(`password must be at least ${MIN_PASSWORD} characters`)
+    refuseOperatorEmail(String(email))
     if (userByEmail.get(String(email).toLowerCase())) {
       throw badRequest('an account with this email already exists')
     }

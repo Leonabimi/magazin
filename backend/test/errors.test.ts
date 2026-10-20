@@ -111,6 +111,20 @@ describe('error reports', () => {
     expect((await api('GET', '/ops/errors')).status).toBe(401)
   })
 
+  test('nobody can sign up or be invited as an operator, and a staff login with that email is no operator', async () => {
+    const su = await api('POST', '/auth/signup', { body: { email: 'Someone@Else.test', password: 'grab-it-123', name: 'X', company: 'X' } })
+    expect(su.status).toBe(403)
+    expect((await api('POST', '/team', { tok: owner, body: { name: 'X', email: 'someone@else.test', roleKey: 'driver', password: 'grab-it-123' } })).status).toBe(403)
+    const biz = (await api('GET', '/businesses', { tok: owner })).body.businesses[0]
+    expect((await api('POST', `/businesses/${biz.id}/contacts`, { tok: owner, body: { email: 'someone@else.test', password: 'grab-it-123' } })).status).toBe(403)
+
+    process.env.OPERATOR_EMAILS = 'owner@leon.es,marta@leon.es'
+    const manager = await login('marta@leon.es', 'staff')
+    expect((await api('GET', '/me', { tok: manager })).body.operator).toBe(false)
+    expect((await api('GET', '/ops/errors', { tok: manager })).status).toBe(404)
+    process.env.OPERATOR_EMAILS = ' Owner@Leon.es , someone@else.test'
+  })
+
   test('"Mark fixed" hides it until it happens again', async () => {
     const id = errors().find((e) => e.source === 'server').id
     expect((await api('POST', `/ops/errors/${id}/resolve`, { tok: owner })).status).toBe(200)

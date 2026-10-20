@@ -214,8 +214,10 @@ export async function requireStaff(req: FastifyRequest) {
   }
 }
 
-/** Whoever runs this server: the logins named in OPERATOR_EMAILS (comma-separated).
- *  They see Platform (errors, clients and billing) in the app, whatever their workspace. */
+/** Whoever runs this server: the logins named in OPERATOR_EMAILS (comma-separated),
+ *  signed in as an Owner. They see Platform (errors, clients and billing). Nobody can
+ *  sign up or be invited with such an email (refuseOperatorEmail), so the only way to
+ *  have that login is `npm run create-owner` on the server: an email alone proves nothing. */
 export function isOperator(email: string | null | undefined): boolean {
   if (!email) return false
   const list = String(process.env.OPERATOR_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
@@ -226,7 +228,12 @@ export function isOperator(email: string | null | undefined): boolean {
 // the routes don't show they exist.
 export async function requireOperator(req: FastifyRequest) {
   authenticate(req)
-  if (!isOperator(req.auth.email)) throw new ApiError(404, 'NOT_FOUND', 'not found')
+  if (req.auth.memberType !== 'owner' || !isOperator(req.auth.email)) throw new ApiError(404, 'NOT_FOUND', 'not found')
+}
+
+/** Sign-up and invites (POST /auth/signup, /team, /businesses/:id/contacts) refuse the operators' emails. */
+export function refuseOperatorEmail(email: string) {
+  if (isOperator(email)) throw forbidden('this email is reserved for whoever runs this server')
 }
 
 /**
