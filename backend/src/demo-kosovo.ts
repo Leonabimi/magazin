@@ -113,7 +113,7 @@ if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(OWNER.email)) {
 }
 
 console.log(`Building "${COMPANY}"…`)
-const owner = (await call('POST', '/auth/signup', undefined, { ...OWNER, password: PW, company: COMPANY })).token as string
+const owner = (await call('POST', '/auth/signup', undefined, { ...OWNER, password: PW, company: COMPANY, acceptTerms: true })).token as string
 await call('PATCH', '/workspace', owner, {
   country: 'XK', name: COMPANY, vatId: '811234567', address: 'Rr. Lidhja e Prizrenit 12, 10000 Prishtinë',
   phone: '+383 38 555 120', email: `info@${DOMAIN}`, iban: kosovoIban('1212012345678906'),
