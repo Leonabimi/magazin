@@ -10,6 +10,7 @@ import { db } from '../src/db.ts'
 import { outbox } from '../src/mail.ts'
 import { addDays } from '../src/util.ts'
 import { billingState, kosovoToday, monthEnd, runBilling } from '../src/billing.ts'
+import { createOwnerWorkspace } from '../src/routes/auth.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
 const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
@@ -64,7 +65,10 @@ describe('billing through the API', () => {
     process.env.OPERATOR_BANK = 'Banka Test'
     process.env.OPERATOR_NAME = 'Magazin Test sh.p.k.'
     app = await buildApp({ logger: false })
-    op = (await api('POST', '/auth/signup', { body: { email: 'boss@platform.test', password: 'operator-pass-1', name: 'Operator', company: 'Magazin Platform' } })).body.token
+    // As `npm run create-owner` does on the server: sign-up refuses operator emails.
+    expect((await api('POST', '/auth/signup', { body: { email: 'boss@platform.test', password: 'operator-pass-1', name: 'Operator', company: 'Magazin Platform' } })).status).toBe(403)
+    createOwnerWorkspace('boss@platform.test', 'operator-pass-1', 'Operator', 'Magazin Platform')
+    op = (await api('POST', '/auth/login', { body: { email: 'boss@platform.test', password: 'operator-pass-1', portal: 'owner' } })).body.token
     owner = await login('owner@leon.es', 'owner')
     wsId = (await api('GET', '/me', { tok: owner })).body.workspace.id
   })
