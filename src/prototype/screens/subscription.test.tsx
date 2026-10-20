@@ -30,6 +30,8 @@ describe('the Owner', () => {
     expect(screen.getByText('Due soon')).toBeTruthy()
     expect(screen.getByText(/IBAN XK05 1212 0123 4567 8906/)).toBeTruthy()
     expect(screen.getByText(/becomes read-only until it is paid/)).toBeTruthy()
+    // Its last trial week: still "free trial", not "paid".
+    expect(screen.getByText(/free trial until/)).toBeTruthy()
   })
 
   test('the banner: a reminder before it is due, a warning when read-only, nothing while paid', () => {

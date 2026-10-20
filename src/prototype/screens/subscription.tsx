@@ -25,12 +25,14 @@ export function SubscriptionPanel() {
   if (!data) return <div className="fmeta">{t("Loading…")}</div>;
   const s = data.subscription;
   const inv = s.openInvoice;
+  // Still on the free trial (also in its last week, when the first invoice is already out).
+  const onTrial = !!s.trialEndsOn && s.coveredUntil === s.trialEndsOn && (!s.paidUntil || s.paidUntil <= s.trialEndsOn);
   return (
     <div className="sub-panel">
       <div className="sub-row">
         <BillingPill state={s.state} />
         <span>{s.price > 0 ? t("{amount} a month", { amount: eur(s.price) }) : t("No subscription to pay")}</span>
-        {s.coveredUntil && <span className="sub-muted">{s.state === "trial" ? t("free trial until {date}", { date: fmtDate(s.coveredUntil) }) : t("paid until {date}", { date: fmtDate(s.coveredUntil) })}</span>}
+        {s.coveredUntil && <span className="sub-muted">{onTrial ? t("free trial until {date}", { date: fmtDate(s.coveredUntil) }) : t("paid until {date}", { date: fmtDate(s.coveredUntil) })}</span>}
       </div>
       {inv && (
         <div className={`sub-due ${s.state === "overdue" || s.state === "locked" ? "late" : ""}`}>
