@@ -85,6 +85,7 @@ export function migrate() {
   addColumn('workspaces', 'trial_ends_on', 'TEXT')
   addColumn('workspaces', 'paid_until', 'TEXT')
   addColumn('workspaces', 'billing_note', 'TEXT')
+  addColumn('workspace_members', 'zones', 'TEXT')
   // Shop credit (shop-credit.ts) is a new table, shop_credits: schema.sql creates it on old databases too.
   // Corrections of door cash typed by mistake added the kind 'correction'. A CHECK can't
   // be altered in SQLite, so a ledger made before then is rebuilt with every row kept.

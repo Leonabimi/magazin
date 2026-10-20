@@ -182,8 +182,9 @@ describe("API integration", () => {
     eq(onHandAfter, onHandBefore - 3, 'picking decrements physical stock')
 
     drv = (await api('GET', '/team', { tok: manager })).body.members.find((m: Json) => m.role_key === 'driver')
-    eq((await api('POST', `/orders/${oid}/assign-driver`, { tok: manager, body: { driverUserId: 'nope' } })).status, 400, 'bad driver -> 400')
-    eq((await api('POST', `/orders/${oid}/assign-driver`, { tok: manager, body: { driverUserId: drv.user_id } })).body.order.driver_name, drv.name, 'assign driver')
+    eq((await api('POST', `/orders/${oid}/assign-driver`, { tok: manager, body: { driverUserId: drv.user_id } })).status, 403, 'only the owner changes the driver')
+    eq((await api('POST', `/orders/${oid}/assign-driver`, { tok: owner, body: { driverUserId: 'nope' } })).status, 400, 'bad driver -> 400')
+    eq((await api('POST', `/orders/${oid}/assign-driver`, { tok: owner, body: { driverUserId: drv.user_id } })).body.order.driver_name, drv.name, 'assign driver')
 
     eq((await api('POST', `/orders/${oid}/deliver`, { tok: driver, body: { signedByName: 'Aleix' } })).body.order.stage, 'delivered', 'driver delivers -> delivered')
 
@@ -428,7 +429,7 @@ describe("API integration", () => {
     eq((await api('POST', `/orders/${o.id}/pick`, { tok: wh })).status, 200, 'picked')
     const driver = await login('marc@leon.es', 'staff')   // Andreu's password was reset above
     const driverId = (await api('GET', '/me', { tok: driver })).body.user.id
-    eq((await api('POST', `/orders/${o.id}/assign-driver`, { tok: manager, body: { driverUserId: driverId } })).status, 200, 'assigned')
+    eq((await api('POST', `/orders/${o.id}/assign-driver`, { tok: owner, body: { driverUserId: driverId } })).status, 200, 'assigned')
     const body = { signedByName: 'Offline sig', cashCollected: 5, deliveredAt: new Date(Date.now() - 3600_000).toISOString() }
     eq((await api('POST', `/orders/${o.id}/deliver`, { tok: driver, body })).status, 200, 'the driver delivers, with cash')
     const trail = () => db.prepare(`SELECT (SELECT COUNT(*) FROM payments WHERE invoice_id = ? OR order_id = ?) AS pays,

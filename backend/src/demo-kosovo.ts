@@ -149,6 +149,11 @@ for (const [i, s] of SHOPS.entries()) {
 
 const [manager, finance, warehouse, driver1, driver2] = await Promise.all(STAFF.map((s) => login(s.email, 'staff')))
 const driverIds = STAFF.filter((s) => s.role === 'driver').map((s) => (db.prepare('SELECT id FROM users WHERE email = ?').get(s.email) as { id: string }).id)
+// Delivery zones (dispatch.ts): Valon drives the Prishtinë area, Fatos the west.
+// Ferizaj and Gjilan have no driver, so their orders go to whoever is less busy.
+const team = (await call('GET', '/team', owner)).members as { id: string; email: string }[]
+const ZONES: Record<string, string[]> = { [`shoferi@${DOMAIN}`]: ['Prishtinë', 'Fushë Kosovë', 'Mitrovicë'], [`shoferi2@${DOMAIN}`]: ['Prizren', 'Pejë', 'Gjakovë'] }
+for (const m of team) if (ZONES[m.email]) await call('PATCH', `/team/${m.id}`, owner, { zones: ZONES[m.email] })
 const products = (await call('GET', '/products', owner)).products as { id: string; sku: string; category: string }[]
 // Glass-bottle beer comes in crates the shops give back (empties.ts). The value is a demo figure.
 for (const p of products) if (['BIR-001', 'BIR-003'].includes(p.sku)) await call('PATCH', `/products/${p.id}`, owner, { returnable: true, deposit: 3 })
@@ -182,10 +187,8 @@ for (const [daysAgo, upTo] of plan) {
   const steps: [Stop, () => Promise<unknown>][] = [
     ['approved', () => call('POST', `/orders/${id}/approve`, manager)],
     ['picking', () => call('POST', `/orders/${id}/invoice`, finance)],
-    ['delivery', async () => {
-      await call('POST', `/orders/${id}/pick`, warehouse)
-      if (upTo !== 'delivery' || randomInt(3) > 0) await call('POST', `/orders/${id}/assign-driver`, owner, { driverUserId: pick(driverIds) })
-    }],
+    // Picking gives the order its driver: the shop's zone, else the less busy one.
+    ['delivery', () => call('POST', `/orders/${id}/pick`, warehouse)],
     ['delivered', () => call('POST', `/orders/${id}/deliver`, randomInt(2) ? driver1 : driver2, { signedByName: pick(['Besnik', 'Edona', 'Ilir', 'Shpresa', 'Gent', 'Arta']), emptiesReturned: emptiesBack(shop.id) })],
   ]
   const order: Stop[] = ['pending', 'approved', 'picking', 'delivery', 'delivered']

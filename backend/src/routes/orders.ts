@@ -10,6 +10,7 @@ import {
   badRequest, notFound, conflict, unprocessable, oneOf } from '../util.ts'
 import { requirePerm } from '../auth.ts'
 import { logActivity, orderEvent } from '../events.ts'
+import { autoAssignDriver } from '../dispatch.ts'
 import { applyPayment } from '../payments.ts'
 import { countryOf } from '../countries.ts'
 import { deliveryDates, localToday } from '../delivery.ts'
@@ -441,7 +442,7 @@ export default async function orderRoutes(app: FastifyInstance) {
     return { order: buildOrder(o.id), invoice }
   })
 
-  // ── POST /orders/:id/pick ── picking → delivery (decrements physical stock)
+  // ── POST /orders/:id/pick ── picking → delivery (decrements physical stock, assigns a driver)
   app.post<{ Params: IdParams }>('/orders/:id/pick', { preHandler: requirePerm('inv.adjust') }, async (req) => {
     const o = loadOrder(req)
     assertStage(o, 'picking')
@@ -463,11 +464,14 @@ export default async function orderRoutes(app: FastifyInstance) {
         kind: 'order.picked', message: `Order ${o.code} picked & packed`,
         ref: { type: 'order', id: o.id, code: o.code },
       })
+      // The zone's driver, else the least busy one (dispatch.ts); the Owner can change it.
+      if (!o.driver_user_id) autoAssignDriver(req.auth, o)
     })
     return { order: buildOrder(o.id) }
   })
 
-  // ── POST /orders/:id/assign-driver ── stays at "delivery", sets the driver
+  // ── POST /orders/:id/assign-driver ── stays at "delivery", sets or changes the driver.
+  // log.assign is the Owner's alone: drivers are given automatically at /pick.
   app.post<{ Params: IdParams; Body: JsonBody }>('/orders/:id/assign-driver', { preHandler: requirePerm('log.assign') }, async (req) => {
     const o = loadOrder(req)
     if (!oneOf(['delivery'], o.stage)) {
@@ -479,11 +483,12 @@ export default async function orderRoutes(app: FastifyInstance) {
       WHERE wm.workspace_id = ? AND wm.user_id = ? AND wm.role_key = 'driver' AND wm.status != 'disabled'
     `).get(req.auth.workspaceId, driverUserId)
     if (!drv) throw badRequest('unknown driver')
+    const before = o.driver_user_id ? db.prepare('SELECT name FROM users WHERE id = ?').get(o.driver_user_id)?.name : null
     tx(() => {
       db.prepare('UPDATE orders SET driver_user_id = ? WHERE id = ?').run(drv.id, o.id)
-      orderEvent(o.id, req.auth, { kind: 'driver_assigned', payload: { driver: drv.name } })
+      orderEvent(o.id, req.auth, { kind: 'driver_assigned', payload: before ? { driver: drv.name, from: before } : { driver: drv.name } })
       logActivity(req.auth, {
-        kind: 'order.dispatched', message: `Order ${o.code} assigned to ${drv.name}`,
+        kind: 'order.dispatched', message: before ? `Order ${o.code} moved from ${before} to ${drv.name}` : `Order ${o.code} assigned to ${drv.name}`,
         ref: { type: 'order', id: o.id, code: o.code },
       })
     })

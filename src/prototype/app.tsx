@@ -160,7 +160,7 @@ function App() {
         api.team().then(rows => keep("employees", setEmployees)(
           rows.filter(m => m.member_type === "employee" && m.status !== "disabled").map(m => ({
             id: m.id, userId: m.user_id, name: m.name, email: m.email, role: m.role_key, status: m.status,
-            phone: m.phone || "", joined: fmtJoined(m.joined_at || m.invited_at),
+            phone: m.phone || "", joined: fmtJoined(m.joined_at || m.invited_at), zones: m.zones || [],
             color: ROLE_COLOR[m.role_key] || ROLE_OPTIONS?.[0]?.color,
           }))
         )).catch(() => {})),
@@ -438,7 +438,7 @@ function App() {
           <React.Suspense fallback={<div className="page-loading" aria-busy="true" />}>
           {route === "dashboard"  && <OwnerDashboard isLive={live} user={user} businesses={businesses} employees={employees} products={products} orders={orders} invoices={invoices} onNav={setRoute} />}
           {route === "businesses" && <BusinessesScreen businesses={businesses} setBusinesses={setBusinesses} products={products} />}
-          {route === "employees"  && <EmployeesScreen employees={employees} setEmployees={setEmployees} />}
+          {route === "employees"  && <EmployeesScreen employees={employees} setEmployees={setEmployees} businesses={businesses} />}
           {route === "promotions" && <PromotionsScreen products={products} live={live} />}
           {route === "inventory"  && <ProductsScreen products={products} setProducts={setProducts} open={addProdOpen} setOpen={setAddProdOpen} />}
           {route === "orders"     && <SupplierOrdersScreen orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} invoices={invoices} />}

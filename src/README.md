@@ -34,6 +34,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `lazy.ts` | `lazyScreen()`: load screens on first use; reload once after a release |
 | `data.tsx` | the offline sample: the Kosovo demo company with two months of dated orders and their invoices (`SEED_INVOICES`, `sampleInvoiceOf`), and the order pipeline (`applyOrderTransition`, `computeOrderTotals`), the pipeline steps (`STAGES`) and `stageLabel` (names Cancelled too) |
 | `country.ts` | the workspace's VAT rates, tax-id label and time zone |
+| `dispatch.ts` | the driver for a picked order (`chooseDriver`, `planDispatch`), as the server's `dispatch.ts`: the zone's driver, else the least busy |
 | `format.ts` | money, numbers, dates, the day in a time zone or on the device (`localDay`), the local calendar day (`dayStart`, `lastDays`), delivery days, initials, accent-free search (`matches`) |
 | `csv.ts` | spreadsheet (CSV) parsing for catalog import |
 | `order-parse.ts` | WhatsApp/Viber/email text → order lines; shop named in the message |
