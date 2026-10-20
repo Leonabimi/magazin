@@ -99,6 +99,7 @@ export const SQ: Record<string, string> = {
   'Distribution OS': 'Sistemi i shpërndarjes',
   'One platform.': 'Një platformë.',
   'Three doors.': 'Tri dyer.',
+  'Operations · live': 'Operacionet · drejtpërdrejt',
   'Owners run the distribution business, staff handle approvals, invoicing, picking and delivery, and clients order from their own portal. Everyone works on the same live orders.':
     'Pronarët drejtojnë biznesin e shpërndarjes, stafi merret me miratimet, faturimin, përgatitjen dhe dorëzimin, ndërsa klientët porosisin nga portali i tyre. Të gjithë punojnë mbi të njëjtat porosi, në kohë reale.',
   'Owner': 'Pronari',
