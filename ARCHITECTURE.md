@@ -255,6 +255,10 @@ Every transition writes an `order_events` row and an `activity_log` row.
   the shop owes.
 - A consumer's fiscal receipt (`issueReceipt`, after the returns) lists only what
   they kept. When everything was given back nothing was sold, so there is no receipt.
+- Revenue and margin count only what was sold: `GET /orders` gives each line's
+  `returned` units and each order's `invoice_cancelled` (a `cancel` credit note
+  after delivery), and both the dashboard API and `prototype/margin.ts →
+  soldLines` leave those out.
 
 ### 2.8b Driver cash and the account statement (`cash.ts`, `statement.ts`, `routes/cash.ts`)
 
@@ -438,8 +442,8 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
 | Module | Does |
 |---|---|
 | `prototype/order-parse.ts` | WhatsApp/Viber/email text → order lines (quantities, Albanian number words, typos, sizes) |
-| `prototype/insights.ts` | shops that stopped ordering (silent for twice their usual gap between orders) |
-| `prototype/margin.ts` | gross margin with VAT left out of both sides: the dashboard tile and the product form's preview |
+| `prototype/insights.ts` | shops that stopped ordering (silent for twice their usual gap between orders); shops near their credit limit |
+| `prototype/margin.ts` | gross margin with VAT left out of both sides, on what was sold (returns and cancelled invoices left out): the dashboard tile and the product form's preview |
 | `screens/route-plan.ts` | delivery route: city table + nearest-neighbour + OSRM road time + Google Maps links |
 | `screens/warehouse-layout.ts` | aisles from categories, bays from SKUs, serpentine pick walk |
 | `prototype/barcode.ts` | barcode reading: hardware scanners, camera (native `BarcodeDetector` or lazy zxing WebAssembly, needs CSP `'wasm-unsafe-eval'`), product lookup |
@@ -510,8 +514,11 @@ What protects the app itself, on each platform. The server's side is §2.2 and
    `WRONG_STAGE` is a real refusal, which the delivery outbox keeps on the phone.
 9. **Every visible text** goes through `t()` and has Albanian
    (`node scripts/i18n-check.mjs` fails CI otherwise).
-9. **Data never becomes markup or script.** HTML built as strings escapes every
+10. **Data never becomes markup or script.** HTML built as strings escapes every
    value, and there is no inline script, which the Content-Security-Policy would block (§3.7).
+11. **"Today" is the workspace's day** (`countries.ts → timeZone`, `localToday()`),
+   never the UTC day: from midnight to 01:00/02:00 in Kosovo UTC is still
+   yesterday. Overdue invoices, aging, cash days and on-time delivery all use it.
 
 ---
 

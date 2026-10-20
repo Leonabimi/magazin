@@ -213,6 +213,12 @@ describe('adapters', () => {
     const o = adaptOrder({ id: 'u', code: 'ORD-2', lines: [{ sku: 'A', name: 'a', qty: 1, price: '14.4', vat_rate: 18 }, { sku: 'B', name: 'b', qty: 1, price: '2', vat_rate: 0 }] })
     expect(o.lines.map((l) => l.vat)).toEqual([18, 0])
   })
+  test('order: units given back at delivery, and an invoice cancelled after it (what revenue leaves out)', () => {
+    const o = adaptOrder({ id: 'u', code: 'ORD-3', invoice_cancelled: 1, lines: [{ sku: 'A', name: 'a', qty: 5, price: '2', returned: '2' }, { sku: 'B', name: 'b', qty: 1, price: '2', returned: 0 }] })
+    expect(o.invoiceCancelled).toBe(true)
+    expect(o.lines.map((l) => l.returned)).toEqual([2, undefined])
+    expect(adaptOrder({ id: 'u', code: 'ORD-4', lines: [] }).invoiceCancelled).toBe(false)
+  })
 })
 
 describe('shop credit', () => {

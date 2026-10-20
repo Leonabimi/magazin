@@ -631,6 +631,7 @@ function adaptOrder(r: Json) {
     sku: l.sku, name: l.name, qty: Number(l.qty), price: Number(l.price),
     ...(l.vat_rate != null && l.vat_rate !== '' ? { vat: Number(l.vat_rate) } : {}),
     ...(Number(l.discount_pct) > 0 ? { listPrice: Number(l.list_price), discountPct: Number(l.discount_pct) } : {}),
+    ...(Number(l.returned) > 0 ? { returned: Number(l.returned) } : {}),
   }))
   return {
     id: r.code,            // human code for display + matching in the UI
@@ -640,6 +641,8 @@ function adaptOrder(r: Json) {
     total: Number(r.total),
     /** Still to pay on its invoice (null before invoicing): what the driver collects. */
     amountDue: r.amount_due == null ? null : Number(r.amount_due),
+    /** A credit note cancelled its invoice (after delivery): nothing of it counts as sold (margin.ts). */
+    invoiceCancelled: !!r.invoice_cancelled,
     items: Number(r.item_count) || lines.reduce((s, l) => s + l.qty, 0),
     placed: fmtTime(r.placed_at),
     placedAt: r.placed_at || null,
@@ -676,8 +679,9 @@ function adaptCredit(c: Json): ShopCredit {
 /** Frontend domain shapes — exactly what the adapters produce. */
 export type Product = ReturnType<typeof adaptProduct>
 export type Business = ReturnType<typeof adaptBusiness>
-/** price is what the shop pays per unit, VAT included; vat is the rate it was sold at (%); listPrice + discountPct only when a promotion applied. */
-export interface OrderLine { sku: string; name: string; qty: number; price: number; vat?: number; listPrice?: number; discountPct?: number }
+/** price is what the shop pays per unit, VAT included; vat is the rate it was sold at (%); listPrice + discountPct only when a promotion applied;
+ *  returned: units the shop gave back at delivery (only when some were). */
+export interface OrderLine { sku: string; name: string; qty: number; price: number; vat?: number; listPrice?: number; discountPct?: number; returned?: number }
 export type Order = ReturnType<typeof adaptOrder>
 export type Stage = 'pending' | 'approved' | 'picking' | 'delivery' | 'delivered' | 'cancelled'
 

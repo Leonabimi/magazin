@@ -186,7 +186,14 @@ The order pipeline, stock and money rules for these endpoints:
 `GET /analytics/dashboard` gives `revenue` with VAT and `revenue_net` without
 it. `gross_margin` is (net sales − cost) / net sales in %: cost prices are
 entered without VAT, and each order line comes out of the VAT rate it was
-sold at. A product without a cost counts at 60% of its net price.
+sold at. A product without a cost counts at 60% of its net price. Both count
+only what was sold: units given back at delivery (`order_returns`) and orders
+whose invoice a credit note cancelled are left out. `on_time_delivery` compares
+the delivery's day in the workspace's time zone with the promised day.
+
+`GET /orders` gives each line's `returned` (units given back at delivery) and
+each order's `invoice_cancelled`, so the app's revenue matches. An invoice's
+`overdue` and the receivables aging use the workspace's day, not UTC.
 
 ## Inspect the database
 

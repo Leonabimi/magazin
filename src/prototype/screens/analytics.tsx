@@ -5,7 +5,7 @@ import { PageHead } from './shared.tsx'
 import { Avatar, Icon } from '../ui.tsx'
 import { delta, eur0, fmtDate, num1 } from '../format.ts'
 import { standardVat } from '../country.ts'
-import { lineNet, orderNet } from '../margin.ts'
+import { lineNet, orderNet, soldLines } from '../margin.ts'
 import { t, tn } from '../../i18n.ts'
 
 const PERIODS = [{ id: "14", label: "14d", days: 14 }, { id: "30", label: "30d", days: 30 }, { id: "90", label: "90d", days: 90 }, { id: "ytd", label: t("YTD") }];
@@ -58,7 +58,7 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
   const tickIdx = [0, Math.floor((nB - 1) / 2), nB - 1].filter((v, i, arr) => arr.indexOf(v) === i);
   // top products
   const skuTotals: Record<string, number> = {};
-  orders.forEach(o => o.lines.forEach(l => { skuTotals[l.sku] = (skuTotals[l.sku] || 0) + lineNet(l, vat); }));
+  orders.forEach(o => soldLines(o).forEach(l => { skuTotals[l.sku] = (skuTotals[l.sku] || 0) + lineNet(l, vat); }));
   const topSkus = Object.entries(skuTotals).sort((a,b)=>b[1]-a[1]).slice(0, 6).map(([sku, val]) => ({ sku, val, p: products.find(p=>p.sku===sku) }));
   const topVal = topSkus[0]?.val || 1;
 
@@ -69,7 +69,7 @@ function AnalyticsScreen({ orders: allOrders, products, businesses }) {
 
   // category mix
   const catTotals: Record<string, number> = {};
-  orders.forEach(o => o.lines.forEach(l => { const p = products.find(p=>p.sku===l.sku); const cat = p?.cat || "Other"; catTotals[cat] = (catTotals[cat] || 0) + lineNet(l, vat); }));
+  orders.forEach(o => soldLines(o).forEach(l => { const p = products.find(p=>p.sku===l.sku); const cat = p?.cat || "Other"; catTotals[cat] = (catTotals[cat] || 0) + lineNet(l, vat); }));
   const catEntries = Object.entries(catTotals).sort((a,b)=>b[1]-a[1]);
   const catTotal = catEntries.reduce((s,[,v])=>s+v,0);
   const catColors = ["var(--accent)", "#10B981", "#A855F7", "#F59E0B", "#EF4444", "#06B6D4", "#EC4899"];

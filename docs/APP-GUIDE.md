@@ -54,6 +54,11 @@ same as `revenue_net`), and the labels say "excl. VAT". What is owed or paid kee
 invoices, balances, open-order values and cart and order totals. The 30-day chart has one bar per
 local calendar day, also on the days the clocks change.
 
+**Only what was sold counts** in revenue and margin: goods the shop gave back at
+delivery are left out (10 delivered, 4 returned counts 6), and so is an order
+whose invoice was cancelled by a credit note after delivery (`soldLines` in
+`src/prototype/margin.ts`; the dashboard API does the same).
+
 **Gross margin** leaves VAT out of both sides. Cost prices are entered
 without VAT (what you pay the brewery or supplier), while sale prices and
 order lines include it, so each line's sales count without the VAT it was
@@ -297,7 +302,8 @@ Tracks outstanding / overdue / collected totals (**Collected** is money
 received, not shop credit used) and lets the Owner (or Finance staff) record a
 payment against each invoice; an invoice lists its payments, and credit used
 shows as **Shop credit**. **Overdue** is the server's rule, the same as on the
-dashboard: past its due date with a balance, so a part-paid invoice that is late
+dashboard: past its due date with a balance (by the day in Kosovo, so just after
+midnight an invoice due yesterday is already late), so a part-paid invoice that is late
 counts, sorts with the late ones and reads **Overdue · part-paid**. Record
 payment and Cancel with credit note wait while they save, so a double click
 books once.
@@ -329,7 +335,8 @@ the declaration in ATK's EDI. See [FISCAL.md](FISCAL.md) §2a.
 Revenue, orders, average basket and active customers; the revenue trend,
 category mix, top products, top customers, and operations (share delivered,
 share cancelled, items per order, share of customers who ordered) over a
-selectable window (14d/30d/90d/YTD), all without VAT. Cancelled orders are left out. Year to date
+selectable window (14d/30d/90d/YTD), all without VAT. Cancelled orders are left out, and so
+are goods returned at delivery and orders whose invoice was cancelled after it. Year to date
 starts at midnight on 1 January on the device's clock.
 
 ### Roles & permissions *(Owner-only)*
@@ -389,7 +396,8 @@ Signed in as `marc@northwind.test`.
 ![Manager tasks](screenshots/20-manager-tasks.png)
 **My tasks** — orders awaiting approval, plus a "Needs your attention" strip
 (pending approvals, low stock, out-for-delivery, near credit limit) unique
-to this role.
+to this role. **Near credit limit** is a shop that owes more than 80% of its credit
+limit; a shop without a limit is never near it (the same rule as under Alerts).
 
 ![Manager team load](screenshots/21-manager-team-load.png)
 **Team load** — live order count and value per pipeline stage, so a manager

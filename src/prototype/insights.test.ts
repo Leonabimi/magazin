@@ -1,7 +1,7 @@
 // insights.test.ts — spotting shops that stopped ordering.
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { atRiskShops } from './insights.ts'
+import { atRiskShops, nearCreditLimit } from './insights.ts'
 
 const NOW = Date.parse('2026-10-08T12:00:00Z')
 const daysAgo = (n: number) => new Date(NOW - n * 86_400_000).toISOString()
@@ -28,4 +28,16 @@ test('fewer than three orders is no rhythm yet; cancelled orders do not count', 
 test('the biggest missed value comes first', () => {
   const r = atRiskShops([...shop('small', [20, 27, 34], 50), ...shop('big', [20, 27, 34], 900)], NOW)
   assert.deepEqual(r.map((x) => x.clientId), ['big', 'small'])
+})
+
+test('near the credit limit: owing more than 80% of it; a shop without a limit never is', () => {
+  const shops = [
+    { name: 'over', limit: 1000, balance: 801 },
+    { name: 'at 80%', limit: 1000, balance: 800 },
+    { name: 'no limit, owes a lot', limit: 0, balance: 90_000 },
+    { name: 'no limit given', balance: 120_000 },
+    { name: 'from the form', limit: '500', balance: '450' },
+  ]
+  assert.deepEqual(nearCreditLimit(shops).map((b) => b.name), ['over', 'from the form'])
+  assert.deepEqual(nearCreditLimit([]), [])
 })
