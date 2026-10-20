@@ -535,6 +535,7 @@ html, body {
 .emp-zones-none { font-size: 12px; color: var(--ink-3); }
 .emp-zones-pick { flex-wrap: wrap; margin-bottom: 12px; }
 .dsp-move { margin-left: auto; max-width: 150px; }
+@media (pointer: coarse) { .dsp-move, .emp-zones-hd .btn { min-height: 40px; } }
 .rank-item .reset-confirm, .rank-item .btn-sm { flex-shrink: 0; }
 
 /* A screen that is still loading (lazy.ts): keep the page from collapsing. */

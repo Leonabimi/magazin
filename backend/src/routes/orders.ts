@@ -483,6 +483,7 @@ export default async function orderRoutes(app: FastifyInstance) {
       WHERE wm.workspace_id = ? AND wm.user_id = ? AND wm.role_key = 'driver' AND wm.status != 'disabled'
     `).get(req.auth.workspaceId, driverUserId)
     if (!drv) throw badRequest('unknown driver')
+    if (drv.id === o.driver_user_id) return { order: buildOrder(o.id) }   // already theirs: nothing to record
     const before = o.driver_user_id ? db.prepare('SELECT name FROM users WHERE id = ?').get(o.driver_user_id)?.name : null
     tx(() => {
       db.prepare('UPDATE orders SET driver_user_id = ? WHERE id = ?').run(drv.id, o.id)

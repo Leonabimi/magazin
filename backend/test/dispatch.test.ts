@@ -120,6 +120,9 @@ describe('a picked order gets a driver', () => {
     expect(moved.body.order.driver_name).toBe(other.name)
     const evs = db.prepare("SELECT payload FROM order_events WHERE order_id = ? AND kind = 'driver_assigned' ORDER BY rowid").all(o.id) as { payload: string }[]
     expect(JSON.parse(evs[evs.length - 1].payload)).toEqual({ driver: other.name, from: o.driver_name })
+    // The same driver again changes nothing and adds nothing to the history.
+    expect((await api('POST', `/orders/${o.id}/assign-driver`, owner, { driverUserId: other.user_id })).status).toBe(200)
+    expect((db.prepare("SELECT COUNT(*) c FROM order_events WHERE order_id = ? AND kind = 'driver_assigned'").get(o.id) as { c: number }).c).toBe(evs.length)
   })
 
   test("another workspace's Owner can't touch the order or the driver (404)", async () => {
