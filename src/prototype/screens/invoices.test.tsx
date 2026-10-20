@@ -9,7 +9,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import api from '../../api.ts'
 import { mzApp, registerToast } from '../runtime.ts'
-import { SEED_ORDERS } from '../data.tsx'
+import { SEED_ORDERS, sampleInvoiceOf } from '../data.tsx'
 import { InvoicesScreen } from './invoices.tsx'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); mzApp.current = null })
@@ -63,6 +63,8 @@ describe('Invoices: cancel with a credit note', () => {
 })
 
 const invoiced = SEED_ORDERS.filter((o) => ['approved', 'picking', 'delivery', 'delivered'].includes(o.stage))
+// The sample's invoice number; an approved order has none yet (a draft).
+const codeOf = (o: { id: string }) => sampleInvoiceOf(o.id)?.code ?? `INV-${o.id.replace('ORD-', '')}`
 
 describe('offline Invoices on a phone', () => {
   test('one card per invoice, with its customer, codes and total', () => {
@@ -72,7 +74,7 @@ describe('offline Invoices on a phone', () => {
     const first = within(cards[0] as HTMLElement)
     const o = invoiced[0]
     expect(first.getByText(o.client.name)).toBeTruthy()
-    expect(cards[0].textContent).toContain(`INV-${o.id.replace('ORD-', '')}`)
+    expect(cards[0].textContent).toContain(codeOf(o))
     expect(cards[0].textContent).toContain(o.id)
     // The table is still there for wider screens.
     expect(container.querySelector('.tbl-scroll.only-wide table')).toBeTruthy()
@@ -81,7 +83,7 @@ describe('offline Invoices on a phone', () => {
   test('tapping a card opens that invoice', () => {
     const { container } = render(<InvoicesScreen orders={SEED_ORDERS} setOrders={() => {}} />)
     fireEvent.click(container.querySelector('.ocards .ocard')!)
-    expect(screen.getAllByText(`INV-${invoiced[0].id.replace('ORD-', '')}`).length).toBeGreaterThan(1)
+    expect(screen.getAllByText(codeOf(invoiced[0])).length).toBeGreaterThan(1)
   })
 })
 

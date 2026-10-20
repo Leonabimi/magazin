@@ -120,6 +120,7 @@ finance step.
 
 ### Forgotten passwords
 
+- **With email set up on the server** (`SMTP_URL`, see [`docs/DEPLOY.md`](docs/DEPLOY.md)): **Forgot password?** on the sign-in screen emails a 30-minute link to anyone, the owner included.
 - **Staff / client logins:** the owner opens **Team** (or **Businesses → Portal logins**) → **Reset password**, and sends the temporary password privately.
 - **The owner:** whoever runs the server issues one: `cd backend && npm run reset-password -- owner@company.com`
   (Docker: `docker exec <container> npm run reset-password -- owner@company.com`).
@@ -138,6 +139,11 @@ exploring". Their sign-in screen also lists the Kosovo demo logins, one click
 each (`DEMO_ACCOUNTS` in `session.ts`, password `Dardania-2026`); the server
 needs `npm run demo:kosovo` for them to work.
 
+The built-in sample (`src/prototype/data.tsx`) is the same Kosovo company, with two
+months of orders dated back from today, so the tour shows the same thing with or
+without the server. `DEMO_RESET=1 npm run demo:kosovo` deletes the demo workspace
+on a server (and anything testers added to it) and builds it again.
+
 ## Reset / rebuild data
 
 ```sh
@@ -154,7 +160,7 @@ src/
   styles/              CSS sheets, imported in order by main.tsx
   prototype/
     runtime.ts         shared runtime state: toast(), activity(), live data lists, app handle
-    data.tsx           offline seed data (used only when the API is unreachable)
+    data.tsx           the offline Kosovo sample (the tour without a server; the smoke test)
     format.ts          money / date / initials formatting
     ui.tsx             Icon set, Avatar, Pill, Pipeline, StockBar
     improvements.tsx   Toast, CommandPalette, ActivityFeed (live), WeeklyRecap

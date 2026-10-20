@@ -22,6 +22,18 @@ services:
       APNS_KEY_ID: ${APNS_KEY_ID:-}
       APNS_TEAM_ID: ${APNS_TEAM_ID:-}
       APNS_TOPIC: ${APNS_TOPIC:-app.magazin.distribution}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      PUBLIC_URL: https://${DOMAIN}
+      OPERATOR_EMAILS: ${OPERATOR_EMAILS:-}
+      OPERATOR_NAME: ${OPERATOR_NAME:-}
+      OPERATOR_ADDRESS: ${OPERATOR_ADDRESS:-}
+      OPERATOR_EMAIL: ${OPERATOR_EMAIL:-}
+      OPERATOR_NUI: ${OPERATOR_NUI:-}
+      OPERATOR_IBAN: ${OPERATOR_IBAN:-}
+      OPERATOR_BANK: ${OPERATOR_BANK:-}
+      OPERATOR_VAT_RATE: ${OPERATOR_VAT_RATE:-0}
+      ALERT_EMAIL: ${ALERT_EMAIL:-}
     volumes:
       - magazin-data:/data
     expose: ["3001"]

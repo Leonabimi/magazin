@@ -12,6 +12,7 @@ import { ApiError } from './util.ts'
 
 import authRoutes from './routes/auth.ts'
 import { SIGNUP_OPEN } from './auth.ts'
+import { mailEnabled } from './mail.ts'
 import productRoutes from './routes/products.ts'
 import businessRoutes from './routes/businesses.ts'
 import orderRoutes from './routes/orders.ts'
@@ -29,6 +30,11 @@ import returnRoutes from './routes/returns.ts'
 import shopPriceRoutes from './routes/shop-prices.ts'
 import cashRoutes from './routes/cash.ts'
 import shopCreditRoutes from './routes/shop-credit.ts'
+import vanRoutes from './routes/van.ts'
+import opsRoutes from './routes/ops.ts'
+import legalRoutes from './routes/legal.ts'
+import billingRoutes from './routes/billing.ts'
+import { recordError } from './errors.ts'
 
 /**
  * TRUST_PROXY → which proxies to believe: "1" or "true" is one hop (Caddy), "2" two; unset
@@ -142,6 +148,17 @@ export async function buildApp({
       })
     }
     req.log.error(err)
+    // Kept for the operator, who gets an email (errors.ts). The route pattern, not
+    // the URL, so /orders/1 and /orders/2 are the same place.
+    recordError({
+      source: 'server',
+      message: err.message || String(err),
+      stack: err.stack,
+      path: `${req.method} ${req.routeOptions?.url || req.url.split('?')[0]}`,
+      workspaceId: req.auth?.workspaceId,
+      userId: req.auth?.userId,
+      userAgent: String(req.headers['user-agent'] || ''),
+    }, req.log)
     return reply.code(500).send({
       error: { code: 'INTERNAL', message: 'internal server error' },
     })
@@ -178,8 +195,9 @@ export async function buildApp({
     }
     return { name: 'magazin-api', status: 'ok' }
   })
-  // signup: whether the sign-in screen offers "Create workspace" (SIGNUP_OPEN).
-  app.get('/health', async () => ({ ok: true, name: 'magazin-api', signup: SIGNUP_OPEN, ts: new Date().toISOString() }))
+  // signup: whether the sign-in screen offers "Create workspace" (SIGNUP_OPEN);
+  // mail: whether "Forgot password?" can email a link (mail.ts).
+  app.get('/health', async () => ({ ok: true, name: 'magazin-api', signup: SIGNUP_OPEN, mail: mailEnabled(), ts: new Date().toISOString() }))
 
   await app.register(authRoutes)
   await app.register(productRoutes)
@@ -199,6 +217,10 @@ export async function buildApp({
   await app.register(cashRoutes)
   await app.register(shopCreditRoutes)
   await app.register(purchaseRoutes)
+  await app.register(vanRoutes)
+  await app.register(opsRoutes)
+  await app.register(legalRoutes)
+  await app.register(billingRoutes)
 
   return app
 }

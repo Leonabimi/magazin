@@ -1,0 +1,146 @@
+// @vitest-environment jsdom
+// van.test.tsx — van sales as people use them: the driver sells from the van at
+// the shop's price and prints the invoice; without signal the sale is kept and
+// the shop gets a delivery note; the warehouse loads a van and counts it back.
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import api, { ApiError } from '../../api.ts'
+import type { Business, Order, Product, VanLoad, VanPricing } from '../../api.ts'
+import { mzApp, registerToast } from '../runtime.ts'
+import { clearVanQueue, queuedSales } from '../van-queue.ts'
+import { MyVan, VansScreen } from './van.tsx'
+
+const printed: string[] = []
+vi.mock('../invoice-print.ts', async (orig) => ({ ...(await orig<object>()), printHtml: async (html: string) => { printed.push(html) } }))
+
+let offToast: () => void
+beforeEach(() => {
+  localStorage.clear(); printed.length = 0; api.token = 'tok'
+  mzApp.current = { live: true, reload: vi.fn(), user: { email: 'valon@d.test', company: 'Dardania Pije' } } as never
+  offToast = registerToast(() => 1)
+})
+afterEach(() => { cleanup(); vi.restoreAllMocks(); clearVanQueue(); mzApp.current = null; offToast() })
+
+const line = (product_id: string, name: string, o: Partial<VanLoad['lines'][number]> = {}): VanLoad['lines'][number] => ({
+  product_id, sku: product_id.toUpperCase(), name, category: 'Beer', unit: 'case', returnable: false,
+  loaded: 10, sold: 0, counted: null, in_van: 10, missing: 0, list_price: 14.4, vat_rate: 18, ...o,
+})
+const load = (o: Partial<VanLoad> = {}): VanLoad => ({
+  id: 'L1', driver_user_id: 'd1', driver_name: 'Valon Berisha', status: 'open', loaded_at: '2026-10-19 05:40:00', loaded_by_name: 'Sergi',
+  back_at: null, checked_at: null, checked_by_name: null,
+  lines: [line('a', 'Birra Peja'), line('b', 'Ujë Rugove', { list_price: 3.6, vat_rate: 8, returnable: true, category: 'Water' })], in_van: 20, missing: 0, ...o,
+})
+const pricing: VanPricing = { promotions: [], shopPrices: [{ id: 's1', businessId: 'shop1', productId: 'a', kind: 'pct', value: 10, endsOn: null }], overLimit: ['shop1'] }
+const shops = [{ id: 'shop1', name: 'Market Liria', city: 'Prishtinë', tier: 'Gold', contact: 'Arta' }, { id: 'shop2', name: 'Kafe Diamond', city: 'Pejë', tier: 'Silver', contact: '' }] as unknown as Business[]
+
+const sellTo = async (shop: string, qty: Record<string, string>) => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Sell' }))
+  fireEvent.change(screen.getAllByLabelText('Shop').find((e) => e.tagName === 'SELECT')!, { target: { value: shop } })
+  for (const [name, n] of Object.entries(qty)) fireEvent.change(screen.getByLabelText(`Quantity: ${name}`), { target: { value: n } })
+}
+
+describe('My van (driver)', () => {
+  test('an empty van says so', async () => {
+    vi.spyOn(api, 'myVan').mockResolvedValue({ load: null, pricing: null })
+    render(<MyVan businesses={shops} orders={[]} driverName="Valon Berisha" />)
+    expect(await screen.findByText('Your van is empty')).toBeTruthy()
+  })
+
+  test('sells at the shop\'s price, warns on pay later over the credit limit, and prints the invoice', async () => {
+    vi.spyOn(api, 'myVan').mockResolvedValue({ load: load(), pricing })
+    const send = vi.spyOn(api, 'sellFromVan').mockResolvedValue({ order: { id: 'ORD-7', apiId: 'o7' } as Order, invoice: { invoice: { code: 'INV-2026-00042', status: 'open' }, lines: [], payments: [], supplier: { name: 'Dardania Pije' } } })
+    render(<MyVan businesses={shops} orders={[]} driverName="Valon Berisha" />)
+    expect(await screen.findAllByText('10 in the van', { selector: 'b' })).toHaveLength(2)
+    await sellTo('shop1', { 'Birra Peja': '3', 'Ujë Rugove': '2' })
+    // Birra at −10% (12.96 × 3 = 38.88) + water 3.60 × 2 = 46.08
+    expect(screen.getByText('Total').parentElement!.textContent).toMatch(/46[.,]08/)
+    expect(screen.getByText(/is over its credit limit/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Paid in full' }))
+    expect(screen.queryByText(/is over its credit limit/)).toBeNull()
+    fireEvent.change(screen.getByLabelText('Empties given back: Ujë Rugove'), { target: { value: '4' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm sale' }))
+    await screen.findByText('Order ORD-7, invoice INV-2026-00042.')
+    const [body, key] = send.mock.calls[0]
+    expect(body).toMatchObject({ loadId: 'L1', businessId: 'shop1', lines: [{ productId: 'a', qty: 3 }, { productId: 'b', qty: 2 }], cash: 46.08, emptiesReturned: { b: 4 } })
+    expect(typeof key).toBe('string')
+    fireEvent.click(screen.getByRole('button', { name: 'Print invoice' }))
+    await waitFor(() => expect(printed[0]).toContain('INV-2026-00042'))
+  })
+
+  test('without signal the sale is kept on the phone and the shop gets a delivery note', async () => {
+    vi.spyOn(api, 'myVan').mockResolvedValue({ load: load(), pricing })
+    vi.spyOn(api, 'sellFromVan').mockRejectedValue(new ApiError(0, 'NETWORK'))
+    render(<MyVan businesses={shops} orders={[]} driverName="Valon Berisha" />)
+    await sellTo('shop2', { 'Birra Peja': '2' })
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm sale' }))
+    expect(await screen.findByText(/No signal: the sale is kept on this phone/)).toBeTruthy()
+    expect(queuedSales()).toEqual([expect.objectContaining({ businessId: 'shop2', total: 28.8, cash: 0 })])
+    fireEvent.click(screen.getByRole('button', { name: 'Print delivery note' }))
+    await waitFor(() => expect(printed[0]).toContain('This is not a tax invoice.'))
+    expect(printed[0]).toContain('Kafe Diamond')
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    // What is left in the van counts the sale that waits; it is listed with its note.
+    expect(await screen.findByText('1 sale waiting for signal')).toBeTruthy()
+    expect(screen.getByText('8 in the van', { selector: 'b' })).toBeTruthy()
+  })
+
+  test('more than is in the van can\'t be confirmed', async () => {
+    vi.spyOn(api, 'myVan').mockResolvedValue({ load: load(), pricing })
+    render(<MyVan businesses={shops} orders={[]} driverName="Valon Berisha" />)
+    await sellTo('shop1', { 'Birra Peja': '11' })
+    expect((screen.getByRole('button', { name: 'Confirm sale' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  test('back at the warehouse: the van then waits for the count and selling stops', async () => {
+    vi.spyOn(api, 'myVan').mockResolvedValueOnce({ load: load(), pricing }).mockResolvedValue({ load: load({ status: 'back', back_at: '2026-10-19 16:00:00' }), pricing })
+    const back = vi.spyOn(api, 'vanBack').mockResolvedValue(load({ status: 'back' }))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<MyVan businesses={shops} orders={[]} driverName="Valon Berisha" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Back at the warehouse' }))
+    await waitFor(() => expect(back).toHaveBeenCalled())
+    expect(await screen.findByText('Waiting for the count')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Sell' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+describe('Vans (warehouse)', () => {
+  const products = [{ id: 'a', sku: 'A', name: 'Birra Peja', active: true, available: 40 }, { id: 'b', sku: 'B', name: 'Ujë Rugove', active: true, available: 0 }] as unknown as Product[]
+
+  test('loads a driver\'s van from the stock that is available', async () => {
+    vi.spyOn(api, 'vanLoads').mockResolvedValue([])
+    vi.spyOn(api, 'team').mockResolvedValue([{ user_id: 'd1', name: 'Valon Berisha', role_key: 'driver', status: 'active' }, { user_id: 'w1', name: 'Sergi', role_key: 'warehouse', status: 'active' }])
+    const loadVan = vi.spyOn(api, 'loadVan').mockResolvedValue(load())
+    render(<VansScreen products={products} canLoad canCheck embedded />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Load a van' }))
+    await screen.findByRole('option', { name: 'Valon Berisha' })
+    expect(screen.queryByRole('option', { name: 'Sergi' })).toBeNull()
+    expect(screen.queryByText('Ujë Rugove')).toBeNull()               // nothing available to load
+    fireEvent.change(screen.getByLabelText('Driver'), { target: { value: 'd1' } })
+    fireEvent.change(screen.getByLabelText('Quantity: Birra Peja'), { target: { value: '41' } })
+    expect((screen.getByRole('button', { name: 'Load the van' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Quantity: Birra Peja'), { target: { value: '12' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Load the van' }))
+    await waitFor(() => expect(loadVan).toHaveBeenCalledWith('d1', [{ productId: 'a', qty: 12 }]))
+  })
+
+  test('counts a van back: what is short is sent as counted, the rest as all there', async () => {
+    const back = load({ status: 'back', lines: [line('a', 'Birra Peja', { sold: 3, in_van: 7 }), line('b', 'Ujë Rugove', { in_van: 10 })], in_van: 17 })
+    vi.spyOn(api, 'vanLoads').mockResolvedValueOnce([back]).mockResolvedValue([{ ...back, status: 'checked', missing: 2, in_van: 0, lines: back.lines.map((l) => ({ ...l, in_van: 0, missing: l.product_id === 'a' ? 2 : 0, counted: l.product_id === 'a' ? 5 : 10 })) }])
+    const check = vi.spyOn(api, 'checkVan').mockResolvedValue({ ...back, status: 'checked', missing: 2 })
+    render(<VansScreen products={products} canLoad={false} canCheck embedded />)
+    expect(await screen.findByText('Waiting for the count')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Load a van' })).toBeNull()
+    fireEvent.change(screen.getByLabelText('Counted: Birra Peja'), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save the count' }))
+    await waitFor(() => expect(check).toHaveBeenCalledWith('L1', { a: 5, b: 10 }))
+    expect(await screen.findByText('2 missing')).toBeTruthy()
+    expect(screen.getByText('2 × Birra Peja')).toBeTruthy()
+  })
+
+  test('a manager who may only count sees no count field over what is in the van', async () => {
+    vi.spyOn(api, 'vanLoads').mockResolvedValue([load()])
+    render(<VansScreen products={products} canLoad={false} canCheck={false} embedded />)
+    expect(await screen.findByText('On the road')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Save the count' })).toBeNull()
+  })
+})

@@ -95,6 +95,10 @@ export function recordReturns(auth: Actor, order: Row, raw: unknown): number {
   return total
 }
 
+/** SQL for the units of an order line (table or alias `line`) the shop gave back at delivery. */
+export const returnedQtySql = (line: string) =>
+  `COALESCE((SELECT SUM(r.qty) FROM order_returns r WHERE r.order_id = ${line}.order_id AND r.product_id = ${line}.product_id), 0)`
+
 /** Returned units per product on one order (for the empties count). */
 export function returnedByProduct(orderId: string): Map<string, number> {
   const rows = db.prepare<[string], { product_id: string; qty: number }>('SELECT product_id, SUM(qty) AS qty FROM order_returns WHERE order_id = ? GROUP BY product_id').all(orderId)

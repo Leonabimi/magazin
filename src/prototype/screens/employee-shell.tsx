@@ -10,7 +10,7 @@ import { OrderDetail } from './order-detail.tsx'
 import { DeliveryDay, OrderCards } from './order-cards.tsx'
 import { NewOrderModal } from './new-order.tsx'
 import { ReceiveStockDialog } from './scanner.tsx'
-import { atRiskShops } from '../insights.ts'
+import { atRiskShops, nearCreditLimit } from '../insights.ts'
 import { ChangePasswordModal } from './account.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
@@ -136,6 +136,9 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
     ...(me.role === "warehouse" || me.role === "manager" ? [{ id: "returns", label: t("Returns"), icon: "return" }] : []),
     ...(me.role === "finance"   ? [{ id: "ar",        label: t("Receivables"),   short: t("Receivables"), icon: "invoice" }] : []),
     ...(me.role === "driver"    ? [{ id: "route",     label: t("Today's route"), short: t("Route"), icon: "truck" }, { id: "cash", label: t("My cash"), short: t("Cash"), icon: "invoice" }] : []),
+    // Van sales (screens/van.tsx): the driver sells from the van; the warehouse loads it and counts it back.
+    ...(me.role === "driver" && can(user, "log.van") ? [{ id: "van", label: t("My van"), short: t("Van"), icon: "boxes" }] : []),
+    ...(me.role !== "driver" && can(user, "inv.adjust", "inv.receive") ? [{ id: "vans", label: t("Vans"), icon: "truck" }] : []),
     ...(me.role === "finance"   ? [{ id: "drivercash", label: t("Driver cash"), short: t("Cash"), icon: "truck" }] : []),
     // Shops: the General Manager adds them and their logins, Finance sets credit (backend/src/routes/businesses.ts).
     ...(can(user, "adm.users", "ord.approve", "fin.credit") ? [{ id: "shops", label: t("Businesses"), icon: "company" }] : []),
@@ -282,6 +285,8 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "returns" && (me.role === "warehouse" || me.role === "manager") && <React.Suspense fallback={null}><ReturnsScreen canCheck embedded /></React.Suspense>}
         {route === "prices" && me.role === "manager" && <React.Suspense fallback={null}><ShopPricesPanel businesses={businesses} products={products} /></React.Suspense>}
         {route === "cash" && me.role === "driver" && <React.Suspense fallback={null}><MyCash /></React.Suspense>}
+        {route === "van" && me.role === "driver" && <React.Suspense fallback={null}><MyVan businesses={businesses} orders={rawOrders} driverName={me.name} /></React.Suspense>}
+        {route === "vans" && me.role !== "driver" && <React.Suspense fallback={null}><VansScreen embedded products={products} canLoad={can(user, "inv.adjust")} canCheck={can(user, "inv.receive")} /></React.Suspense>}
         {route === "drivercash" && me.role === "finance" && <React.Suspense fallback={null}><DriverCash canConfirm /></React.Suspense>}
         {route === "shops" && <React.Suspense fallback={null}><BusinessesScreen embedded businesses={businesses} setBusinesses={() => {}} products={products} /></React.Suspense>}
         {route === "history" && <AuditLogScreen embedded />}
@@ -296,6 +301,8 @@ const ReturnsScreen = lazyScreen(() => import('./returns.tsx'), 'ReturnsScreen')
 const ShopPricesPanel = lazyScreen(() => import('./shop-prices.tsx'), 'ShopPricesPanel');
 const MyCash = lazyScreen(() => import('./cash.tsx'), 'MyCash');
 const DriverCash = lazyScreen(() => import('./cash.tsx'), 'DriverCash');
+const MyVan = lazyScreen(() => import('./van.tsx'), 'MyVan');
+const VansScreen = lazyScreen(() => import('./van.tsx'), 'VansScreen');
 const StatementDialog = lazyScreen(() => import('./statement.tsx'), 'StatementDialog');
 const ShopsInCredit = lazyScreen(() => import('./shop-credit.tsx'), 'ShopsInCredit');
 const ShopCreditDialog = lazyScreen(() => import('./shop-credit.tsx'), 'ShopCreditDialog');
@@ -311,6 +318,8 @@ function routeSub(r, role, q, d) {
   if (r === "inventory") return t("Stock against par levels, lowest first");
   if (r === "ar") return t("Unpaid invoices by days past due");
   if (r === "cash") return t("Cash you took at the door, to hand over at the end of the day");
+  if (r === "van") return t("What is in your van, and selling from it at the shop");
+  if (r === "vans") return t("Load drivers' vans in the morning, count what comes back in the evening");
   if (r === "drivercash") return t("Count each driver's cash against what they took at the door");
   if (r === "shops") return role === "finance" ? t("Credit limits and payment terms of the shops you supply") : t("The shops you supply, and their portal logins");
   if (r === "returns") return t("Goods shops gave back: count them, and refused goods go back into stock");
@@ -356,13 +365,13 @@ function ManagerAttention({ orders, products, businesses, onJump }) {
   const pending = orders.filter(o => o.stage === "pending");
   const inFlight = orders.filter(o => o.stage === "delivery");
   const lowStock = products.filter(p => p.par && p.stock <= p.par);
-  const overdueBalance = businesses.filter(b => (b.balance || 0) > (b.limit || 99999) * 0.8);
+  const nearLimit = nearCreditLimit(businesses);
 
   const tiles = [
     { kind: pending.length > 3 ? "danger" : pending.length > 0 ? "warn" : "", icon: "cart", label: t("Awaiting approval"), val: pending.length, sub: pending.length ? t("Next: {name} · {amount}", { name: displayName(pending[0].client?.name || "—"), amount: eur0(pending[0].total || 0) }) : t("All clear"), onClick: () => pending[0] && onJump(pending[0]) },
     { kind: lowStock.length ? "warn" : "", icon: "alert", label: t("Low stock products"), val: lowStock.length, sub: lowStock.length ? lowStock.slice(0, 2).map(p => displayName(p.name)).join(", ") : t("all at or above par") },
     { kind: "", icon: "truck", label: t("Out for delivery"), val: inFlight.length, sub: inFlight.length ? tn(inFlight.length, "1 active stop", "{n} active stops") : t("No active routes") },
-    { kind: overdueBalance.length ? "warn" : "", icon: "invoice", label: t("Near credit limit"), val: overdueBalance.length, sub: overdueBalance.length ? overdueBalance[0].name : t("All clients in good standing") },
+    { kind: nearLimit.length ? "warn" : "", icon: "invoice", label: t("Near credit limit"), val: nearLimit.length, sub: nearLimit.length ? displayName(nearLimit[0].name) : t("All clients in good standing") },
   ];
 
   if (tiles.every(tile => !tile.val)) return null;
@@ -411,7 +420,7 @@ function managerAlerts(orders, products, businesses) {
   if (out.length) alerts.push({ kind: "warn", title: t("Out of stock"), body: names(out) });
   const low = products.filter(p => p.stock > 0 && p.par && p.stock <= p.par);
   if (low.length) alerts.push({ kind: "info", title: t("Low stock — reorder soon"), body: names(low) });
-  const nearLimit = (businesses || []).filter(b => b.limit > 0 && (b.balance || 0) > b.limit * 0.8);
+  const nearLimit = nearCreditLimit(businesses || []);
   if (nearLimit.length) alerts.push({ kind: "warn", title: t("Near credit limit"), body: names(nearLimit) });
   const quiet = atRiskShops(orders).map(r => ({ ...r, b: (businesses || []).find(x => x.id === r.clientId) })).filter(r => r.b);
   if (quiet.length) alerts.push({ kind: "warn", title: t("Shops that stopped ordering"), body: quiet.slice(0, 3).map(r => t("{shop}: usually every {n} days, nothing for {d}", { shop: displayName(r.b.name), n: r.everyDays, d: r.silentDays })).join(" · ") + (quiet.length > 3 ? ` +${quiet.length - 3}` : "") });

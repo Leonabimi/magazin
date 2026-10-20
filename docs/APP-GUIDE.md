@@ -54,6 +54,11 @@ same as `revenue_net`), and the labels say "excl. VAT". What is owed or paid kee
 invoices, balances, open-order values and cart and order totals. The 30-day chart has one bar per
 local calendar day, also on the days the clocks change.
 
+**Only what was sold counts** in revenue and margin: goods the shop gave back at
+delivery are left out (10 delivered, 4 returned counts 6), and so is an order
+whose invoice was cancelled by a credit note after delivery (`soldLines` in
+`src/prototype/margin.ts`; the dashboard API does the same).
+
 **Gross margin** leaves VAT out of both sides. Cost prices are entered
 without VAT (what you pay the brewery or supplier), while sale prices and
 order lines include it, so each line's sales count without the VAT it was
@@ -94,6 +99,13 @@ The employee roster. "Invite employee" creates a login with one of 4 roles
 which screens that person gets in the Staff portal (see §2). The email must not
 have a Magazin login already (one login belongs to one workspace); inviting
 someone you removed earlier brings their login back.
+
+When the server sends email (`SMTP_URL`, `docs/DEPLOY.md`), the new person gets
+an email (Albanian and English) with a link to set their own password. It works
+for 7 days. Their card says **Invite sent** until they open it, with **Send
+invite again** for a new link. Without email, or when you type a password, you
+get a temporary password to pass on, as before. **Businesses → Portal logins**
+works the same way for shop logins.
 
 Only the Owner manages every login. Someone else with the team right (the
 General Manager) may create, reset, change or disable only a login whose role's
@@ -274,6 +286,25 @@ top products, shops and drivers, with every return and its credit note
 (`backend/src/returns.ts`). The invoice shows the credit and prints it; the
 shop sees the lower balance on its invoices.
 
+### Vans
+Van sales: the driver sells from stock in the van instead of delivering orders
+placed before (`backend/src/van.ts`).
+
+- **Load a van** (Owner, Warehouse): choose the driver and how much of each
+  product. Only what is available can be loaded, and it leaves the warehouse's
+  stock, so normal orders can't take it. Loading again the same day adds to the
+  same van.
+- At the shop the driver sells from **My van** (see Driver). Each sale is an
+  order that is delivered and invoiced at once, at the shop's own prices, with
+  the cash and empties booked like a delivery. It shows under Orders, Invoices
+  and the driver's cash like any other.
+- **In the evening** (Owner, General Manager, Warehouse): the van shows
+  **Waiting for the count** once the driver is back. Count each product and
+  press **Save the count**: what came back goes into stock, and anything short
+  is recorded as missing and shown in the activity feed. The driver isn't
+  charged for it. A van counted in the last 14 days stays listed with what was
+  loaded, sold, brought back and missing.
+
 ### Dispatch
 ![Owner dispatch](screenshots/06-owner-dispatch.png)
 Logistics view: orders ready to dispatch, active routes, completed
@@ -297,7 +328,8 @@ Tracks outstanding / overdue / collected totals (**Collected** is money
 received, not shop credit used) and lets the Owner (or Finance staff) record a
 payment against each invoice; an invoice lists its payments, and credit used
 shows as **Shop credit**. **Overdue** is the server's rule, the same as on the
-dashboard: past its due date with a balance, so a part-paid invoice that is late
+dashboard: past its due date with a balance (by the day in Kosovo, so just after
+midnight an invoice due yesterday is already late), so a part-paid invoice that is late
 counts, sorts with the late ones and reads **Overdue · part-paid**. Record
 payment and Cancel with credit note wait while they save, so a double click
 books once.
@@ -329,7 +361,8 @@ the declaration in ATK's EDI. See [FISCAL.md](FISCAL.md) §2a.
 Revenue, orders, average basket and active customers; the revenue trend,
 category mix, top products, top customers, and operations (share delivered,
 share cancelled, items per order, share of customers who ordered) over a
-selectable window (14d/30d/90d/YTD), all without VAT. Cancelled orders are left out. Year to date
+selectable window (14d/30d/90d/YTD), all without VAT. Cancelled orders are left out, and so
+are goods returned at delivery and orders whose invoice was cancelled after it. Year to date
 starts at midnight on 1 January on the device's clock.
 
 ### Roles & permissions *(Owner-only)*
@@ -357,12 +390,47 @@ checkout, staff may promise any day from today, and a shop's cart can't go
 below the minimum (staff orders can). Open orders past their day show **Late**. *(The screenshot predates
 the real screen.)*
 
+### Terms and privacy
+The first time the Owner signs in (or when the texts change), a dialog asks
+them to read the **Terms of service** and the **Privacy policy** and tick
+**I accept** for the company; it can't be closed without accepting. Signing up
+has the same tick box. Both pages are public at `/privacy` and `/terms`
+(Albanian, then English), linked from the sign-in screen and from **Change
+password** for every role.
+
+### Magazin subscription
+**Workspace settings → Magazin subscription** shows the monthly price, the free
+trial or how far it is paid, and the invoice to pay with the IBAN (print or
+save it as PDF), plus past invoices. A week before an invoice is due, the
+Owner sees a reminder bar and gets an email; the day after, a warning. If it is
+still unpaid 14 days after the due date, the workspace becomes **read-only**:
+everyone can still see and download everything, but no orders or changes are
+saved (the server answers `SUBSCRIPTION_LOCKED`) until the payment is recorded.
+Staff and shops see a bar saying so. Nothing is ever deleted for a late payment.
+A company without a price is free.
+
+### Platform (only for whoever runs the server)
+Logins named in `OPERATOR_EMAILS` see **Platform** at the bottom of the
+sidebar. **Clients** lists every company with its plan and state (free, trial,
+paid, due soon, overdue, read-only), its owner, how many staff, shops and
+orders it has, and the open invoice: **Print**, **Mark paid** when the bank
+transfer arrives, or **Plan** to set the monthly price (VAT included), the end
+of the free trial, how far it is paid, a private note, or void an invoice
+issued by mistake (with a reason). **Errors** lists every crash on the server and in the apps (web,
+phones, desktop): what broke, how many times, when last, for which company and
+login, with the technical details. The same error is one line with a count.
+`ALERT_EMAIL` gets an email at most once an hour per error. **Mark fixed** hides
+an error until it happens again. Anyone else gets 404 for these pages.
+
 ---
 
 ## 2. Staff — 4 roles, 4 different jobs
 
 Everyone signs in through the same "Staff" door with their own work email
-and password. What they see next depends entirely on
+and password. **Forgot password?** emails a link (valid 30 minutes) to set a
+new one when the server sends email; otherwise it says who can reset it. The
+link opens a "Set a new password" screen and then signs them in. Shops and the
+Owner use the same link. What they see next depends entirely on
 their **role**, defined by `ROLE_GRANTS` in `backend/src/permissions.ts` and
 rendered by `src/prototype/screens/employee-shell.tsx`. Every staff role
 shares the same shell shape — a task queue that maps to *one step* of the
@@ -389,7 +457,8 @@ Signed in as `marc@northwind.test`.
 ![Manager tasks](screenshots/20-manager-tasks.png)
 **My tasks** — orders awaiting approval, plus a "Needs your attention" strip
 (pending approvals, low stock, out-for-delivery, near credit limit) unique
-to this role.
+to this role. **Near credit limit** is a shop that owes more than 80% of its credit
+limit; a shop without a limit is never near it (the same rule as under Alerts).
 
 ![Manager team load](screenshots/21-manager-team-load.png)
 **Team load** — live order count and value per pipeline stage, so a manager
@@ -455,6 +524,10 @@ shop's name, address and phone, but not its credit limit, balance or terms.
 **Returns** — goods drivers brought back: count them, and refused goods go
 back into stock (see Owner → Returns). The General Manager has it too.
 
+**Vans** — load a driver's van in the morning and count it when it comes back
+(see Owner → Vans). The General Manager sees the vans and counts them, but
+doesn't load them.
+
 ![Warehouse completed](screenshots/42-warehouse-completed.png) ![Warehouse activity](screenshots/43-warehouse-activity.png)
 
 ### Driver
@@ -468,7 +541,7 @@ done.
 **Today's route** — the shortest loop from the warehouse through today's stops,
 on a map with the total distance and time, and a Call and a Directions button per
 stop. Drivers are the narrowest role in the system (`ord.view`, `log.view`,
-`log.assign` only: no finance or inventory at all). On each stop's **Proof** tab
+`log.assign` and `log.van` only: no finance or inventory at all). On each stop's **Proof** tab
 the driver records the signature, cash received, goods the shop gives back
 (see Owner → Returns) and the empty crates it returns. It shows what is still
 to collect (after any payment in advance and the returns); cash typed above
@@ -476,6 +549,23 @@ that is flagged before confirming, because it becomes the shop's credit.
 
 **My cash** — the cash taken at the door today, payment by payment, and
 **Hand over** at the end of the day.
+
+**My van** — what the warehouse loaded, what is sold and what is still in the
+van. **Sell**: choose the shop and how many of each product; the app shows the
+shop's own price (agreed prices and promotions) and the total. Enter the cash
+taken, or **Paid in full**, or **Pay later**. A shop already over its credit
+limit gets a warning on pay later (the driver never sees the amounts). Count
+the empties it gives back. **Confirm sale** issues the invoice at once; **Print
+invoice** prints it or saves it as a PDF to send. The day's van sales are listed
+with their invoices, and the cash is in **My cash**.
+
+Without signal the sale still works: the app keeps it on the phone, prices it
+the same way, and prints a **delivery note** for the shop (not a tax invoice).
+When the signal is back the sale is sent, and its invoice is issued then, with
+the day of the sale as the date of supply. A sale the server refuses (the van
+was already counted, or there wasn't that much in it) stays on the phone with
+the reason and the cash to hand to Finance. **Back at the warehouse** ends the
+day: the warehouse then counts the van (see Owner → Vans).
 
 ![Driver completed](screenshots/52-driver-completed.png) ![Driver activity](screenshots/53-driver-activity.png)
 

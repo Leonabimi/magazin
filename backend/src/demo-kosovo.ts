@@ -6,6 +6,7 @@
 // paid an order in advance and gave a case back: it has shop credit.
 //
 //   npm run demo:kosovo        (uses DATABASE_PATH like the server; safe to re-run)
+//   DEMO_RESET=1 npm run demo:kosovo   deletes the demo workspace and builds it again
 //
 // Everything goes through the real API (in-process), then the order dates are
 // spread over the past weeks so the dashboard and analytics have history.
@@ -97,14 +98,22 @@ function kosovoIban(bban: string) {
 }
 
 // ── Build ─────────────────────────────────────────────────────────────────
+// Already here: left as it is, unless DEMO_RESET=1 asks to start it again. Then the
+// demo owner deletes the workspace (POST /auth/delete-account: everything in it, and
+// the logins that belong only to it) and it is built anew, with today's dates.
 if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(OWNER.email)) {
-  console.log(`The Kosovo demo is already here. Sign in as ${OWNER.email} / ${PW}.`)
-  printLogins()
-  process.exit(0)
+  if (process.env.DEMO_RESET !== '1') {
+    console.log(`The Kosovo demo is already here. Sign in as ${OWNER.email} / ${PW}. (DEMO_RESET=1 builds it again.)`)
+    printLogins()
+    process.exit(0)
+  }
+  const old = await call('POST', '/auth/login', undefined, { email: OWNER.email, password: PW, portal: 'owner' })
+  await call('POST', '/auth/delete-account', old.token, { password: PW, confirm: old.workspace.name })
+  console.log(`Deleted the old "${old.workspace.name}" and its logins.`)
 }
 
 console.log(`Building "${COMPANY}"…`)
-const owner = (await call('POST', '/auth/signup', undefined, { ...OWNER, password: PW, company: COMPANY })).token as string
+const owner = (await call('POST', '/auth/signup', undefined, { ...OWNER, password: PW, company: COMPANY, acceptTerms: true })).token as string
 await call('PATCH', '/workspace', owner, {
   country: 'XK', name: COMPANY, vatId: '811234567', address: 'Rr. Lidhja e Prizrenit 12, 10000 Prishtinë',
   phone: '+383 38 555 120', email: `info@${DOMAIN}`, iban: kosovoIban('1212012345678906'),
@@ -244,6 +253,15 @@ await call('POST', '/standing-orders', liria.token, {
   await call('POST', `/invoices/${inv.id}/payments`, finance, { amount: o.total, method: 'transfer', reference: `PAG-${randomInt(10000, 99999)}` })
   await call('POST', `/orders/${o.id}/pick`, warehouse)
   await call('POST', `/orders/${o.id}/deliver`, driver1, { signedByName: 'Besnik', returns: [{ sku: juice.sku, qty: 1, reason: 'damaged' }] })
+}
+
+// Valon's van was loaded this morning and he has sold from it once (van.ts):
+// he sees it under My van, the warehouse under Vans.
+{
+  const stocked = ((await call('GET', '/products', owner)).products as { id: string; available: number }[]).filter((p) => p.available >= 30).slice(0, 4)
+  const { load } = await call('POST', '/van/loads', warehouse, { driverUserId: driverIds[0], lines: stocked.map((p, i) => ({ productId: p.id, qty: [20, 12, 24, 10][i] })) })
+  const shop = shops.find((x) => x.id !== liria.id)!.id
+  await call('POST', '/van/sales', driver1, { loadId: load.id, businessId: shop, lines: [{ productId: stocked[0].id, qty: 4 }, { productId: stocked[1].id, qty: 2 }], cash: 20, signedByName: 'Gent' })
 }
 
 await app.close()

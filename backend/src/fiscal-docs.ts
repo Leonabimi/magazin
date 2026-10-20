@@ -149,6 +149,10 @@ export function issueReturnCreditNote(actor: Actor, inv: Row, returned: { sku: s
   return { id, code, total }
 }
 
+/** SQL: a credit note cancelled the invoice of the order `order` (table or alias), so nothing of it was sold. */
+export const invoiceCancelledSql = (order: string) =>
+  `EXISTS (SELECT 1 FROM invoices ci JOIN credit_notes ccn ON ccn.invoice_id = ci.id AND ccn.kind = 'cancel' WHERE ci.order_id = ${order}.id)`
+
 /** Recompute every hash in the register and compare it with the documents. */
 export function verifyJournal(workspaceId: string) {
   const entries = db.prepare('SELECT * FROM fiscal_journal WHERE workspace_id = ? ORDER BY seq').all(workspaceId) as Row[]

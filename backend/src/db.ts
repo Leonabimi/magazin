@@ -39,6 +39,9 @@ export function migrate() {
   addColumn('workspaces', 'min_order', 'REAL NOT NULL DEFAULT 0')
   addColumn('orders', 'delivery_date', 'TEXT')
   addColumn('orders', 'standing_order_id', 'TEXT')
+  // Van sales (van.ts): the load an order was sold from.
+  addColumn('orders', 'van_load_id', 'TEXT')
+  db.exec('CREATE INDEX IF NOT EXISTS idx_ord_van ON orders (van_load_id)')
   addColumn('order_lines', 'list_price', 'REAL')
   addColumn('order_lines', 'discount_pct', 'REAL NOT NULL DEFAULT 0')
   addColumn('order_lines', 'promotion_id', 'TEXT')
@@ -73,6 +76,15 @@ export function migrate() {
   addColumn('payments', 'undone_on', 'TEXT')
   addColumn('payments', 'undone_by', 'TEXT')
   addColumn('payments', 'undo_reason', 'TEXT')
+  // Terms and Privacy Policy (routes/legal.ts): the version the Owner accepted
+  addColumn('workspaces', 'terms_version', 'TEXT')
+  addColumn('workspaces', 'terms_accepted_at', 'TEXT')
+  addColumn('workspaces', 'terms_accepted_by', 'TEXT')
+  // Subscription billing (billing.ts): the plan of each workspace
+  addColumn('workspaces', 'plan_price', 'REAL NOT NULL DEFAULT 0')
+  addColumn('workspaces', 'trial_ends_on', 'TEXT')
+  addColumn('workspaces', 'paid_until', 'TEXT')
+  addColumn('workspaces', 'billing_note', 'TEXT')
   // Shop credit (shop-credit.ts) is a new table, shop_credits: schema.sql creates it on old databases too.
   // Corrections of door cash typed by mistake added the kind 'correction'. A CHECK can't
   // be altered in SQLite, so a ledger made before then is rebuilt with every row kept.

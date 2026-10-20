@@ -9,6 +9,7 @@
 import { locale, t } from './i18n.ts'
 import { fmtDate } from './prototype/format.ts'
 import { returnsOf } from './prototype/returns.ts'
+import type { ShopPrice } from './prototype/shop-prices.ts'
 import type { ReturnDraft, ReturnRecord } from './prototype/returns.ts'
 import { isLocalHost, serverAddressProblem } from './server-policy.ts'
 
@@ -122,6 +123,28 @@ export interface CashDay {
   confirmedAt: string | null; confirmedBy: string | null; late: number
 }
 export interface CashPayment { id: string; order_code: string | null; business_name: string; amount: number; at: string }
+/** A product loaded in a van (backend/src/van.ts): in the van now = loaded − sold − counted back. */
+export interface VanLine {
+  product_id: string; sku: string; name: string; category: string | null; unit: string | null; returnable: boolean
+  loaded: number; sold: number; counted: number | null; in_van: number; missing: number
+  /** The driver's own van only (GET /van/mine): catalog price with VAT, and its rate. */
+  list_price?: number; vat_rate?: number
+}
+/** A driver's van load: open (on the road), back (waiting for the count) or checked (counted). */
+export interface VanLoad {
+  id: string; driver_user_id: string; driver_name: string; status: 'open' | 'back' | 'checked'
+  loaded_at: string; loaded_by_name: string | null; back_at: string | null; checked_at: string | null; checked_by_name: string | null
+  lines: VanLine[]; in_van: number; missing: number
+}
+/** What prices a van sale on the phone, also without signal: promotions and every shop's agreed prices. */
+export interface VanPricing { promotions: Promotion[]; shopPrices: (ShopPrice & { businessId: string })[]; /** Shops at or over their credit limit (no amounts): "pay later" warns. */ overLimit: string[] }
+/** One sale from the van, as the phone sends it (and keeps it while offline). */
+export interface VanSaleInput {
+  loadId: string; businessId: string; lines: OrderLineInput[]; cash?: number
+  emptiesReturned?: Record<string, number>; signedByName?: string; notes?: string
+  /** When it was sold (ISO): a sale kept on the phone syncs later with its own moment. */
+  at?: string
+}
 /** A shop's account statement, kartela (backend/src/statement.ts). A balance below 0 is what the
  *  distributor owes the shop. `credit_applied`: shop credit used on an invoice (`amount`; it moves no
  *  balance, no money changed hands); `refund`: shop credit paid back (a debit); `correction`: door cash
@@ -191,6 +214,31 @@ export interface EmptiesMovement { id: string; kind: 'delivered' | 'returned' | 
 /** What the driver records at the door. */
 /** `at`: when the driver confirmed it (ISO). Sent as deliveredAt, so the same delivery sent again (an answer lost on a bad connection) is accepted as already done. */
 export interface DeliveryProof { signedByName?: string; notes?: string; cash?: string | number; empties?: Record<string, number | string>; returns?: ReturnDraft; at?: string }
+/** Magazin's monthly invoice to a distributor (backend/src/billing.ts). */
+export interface SubscriptionInvoice {
+  id: string; number: string; workspace_id: string; buyer: { name: string; address: string; nui: string; email: string }
+  period_from: string; period_to: string; amount: number; vat_rate: number; issued_on: string; due_on: string
+  status: 'open' | 'paid' | 'void'; paid_on: string | null; void_reason: string | null
+}
+export type BillingState = 'free' | 'trial' | 'active' | 'due_soon' | 'overdue' | 'locked'
+export interface PayTo { name: string; address: string; nui: string; email: string; bank: string; iban: string; vatRate: number }
+/** The Owner's subscription (GET /billing). */
+export interface Subscription {
+  state: BillingState; dueOn: string | null; lockOn: string | null; price: number; trialEndsOn: string | null; paidUntil: string | null
+  coveredUntil: string | null; openInvoice: SubscriptionInvoice | null; payTo: PayTo
+}
+/** One company on the operator's Clients page (GET /ops/clients). */
+export interface PlatformClient {
+  id: string; name: string; created_at: string; plan_price: number; trial_ends_on: string | null; paid_until: string | null; billing_note: string | null
+  owner_email: string | null; owner_name: string | null; staff: number; shops: number; orders30: number; last_order: string | null
+  state: BillingState; dueOn: string | null; lockOn: string | null; coveredUntil: string | null; openInvoice: SubscriptionInvoice | null
+}
+/** One distinct error the server or an app reported (backend/src/errors.ts), for the operator. */
+export interface ErrorReport {
+  id: string; source: 'server' | 'app'; message: string; stack: string | null; path: string | null
+  workspace_name: string | null; user_email: string | null; user_agent: string | null; version: string | null
+  count: number; first_at: string; last_at: string; resolved_at: string | null
+}
 export interface EmployeeInput { name: string; email: string; phone?: string; role?: string }
 
 const api = {
@@ -206,6 +254,10 @@ const api = {
   /** Whether this server lets anyone create a workspace (GET /health → signup). */
   async signupOpen(): Promise<boolean> {
     try { return (await this.get('/health')).signup !== false } catch { return true }
+  },
+  /** Whether this server emails "Forgot password?" links and invites (GET /health → mail). */
+  async mailOn(): Promise<boolean> {
+    try { return (await this.get('/health')).mail === true } catch { return false }
   },
   /** True when `url` answers like a Magazin API. */
   async ping(url: string = BASE): Promise<boolean> {
@@ -274,8 +326,8 @@ const api = {
     this.token = r.token
     return r
   },
-  async signup(email: string, password: string, name: string, company: string) {
-    const r = await this.post('/auth/signup', { email, password, name, company })
+  async signup(email: string, password: string, name: string, company: string, acceptTerms = false) {
+    const r = await this.post('/auth/signup', { email, password, name, company, acceptTerms })
     this.token = r.token
     return r
   },
@@ -288,6 +340,38 @@ const api = {
   },
   /** New temporary password for a staff or client login (owner / adm.users). */
   async resetPassword(memberId: string): Promise<{ email: string; tempPassword: string }> { return this.post(`/members/${memberId}/reset-password`) },
+  /** "Forgot password?": the server emails a link if that email has a login (same answer either way). */
+  forgotPassword(email: string) { return this.post('/auth/forgot', { email }) },
+  /** What a link from an email is for (screens/set-password.tsx). */
+  linkInfo(token: string): Promise<{ purpose: 'reset' | 'invite'; name: string; email: string; workspace: string | null }> {
+    return this.get(`/auth/link/${encodeURIComponent(token)}`)
+  },
+  /** Sets the password from an email link and signs in. */
+  async useLink(token: string, password: string) {
+    const r = await this.post(`/auth/link/${encodeURIComponent(token)}`, { password })
+    this.token = r.token
+    return r
+  },
+  /** Sends a staff or shop login's invite email again (a new 7-day link). */
+  resendInvite(memberId: string) { return this.post(`/members/${memberId}/invite`) },
+  /** The server's public Privacy Policy or Terms page (backend/src/legal.ts), Albanian first. */
+  legalUrl(kind: 'privacy' | 'terms'): string { return `${BASE}/${kind}` },
+  /** The Owner accepts the Terms and Privacy Policy for the workspace. */
+  async acceptTerms(version: string): Promise<{ version: string; accepted: boolean; acceptedAt: string | null }> { return this.post('/legal/accept', { version }) },
+  /** The app hit an error (prototype/error-report.ts). Never throws: there is nobody to tell. */
+  async reportError(r: { message: string; stack?: string; path?: string; version?: string }): Promise<void> {
+    try { await this.post('/errors', r) } catch { /* offline, or too many */ }
+  },
+  /** Operator only (OPERATOR_EMAILS): errors reported by the server and the apps. */
+  async opsErrors(all = false): Promise<ErrorReport[]> { return (await this.get(`/ops/errors${all ? '?all=1' : ''}`)).errors },
+  resolveError(id: string) { return this.post(`/ops/errors/${id}/resolve`) },
+  /** The Owner's Magazin subscription and its invoices. */
+  billing(): Promise<{ subscription: Subscription; invoices: SubscriptionInvoice[] }> { return this.get('/billing') },
+  /** Operator: every company with its plan, and the bank details printed on invoices. */
+  async opsClients(): Promise<{ clients: PlatformClient[]; payTo: PayTo }> { return this.get('/ops/clients') },
+  updateClientPlan(id: string, plan: { price?: number; trialEndsOn?: string | null; paidUntil?: string | null; note?: string }) { return this.patch(`/ops/clients/${id}`, plan) },
+  markInvoicePaid(id: string, paidOn?: string) { return this.post(`/ops/invoices/${id}/paid`, paidOn ? { paidOn } : {}) },
+  voidSubscriptionInvoice(id: string, reason: string) { return this.post(`/ops/invoices/${id}/void`, { reason }) },
   /** Owner: deletes the workspace (confirm = its name). Others: closes their own login. */
   deleteAccount(password: string, confirm?: string) { return this.post('/auth/delete-account', { password, confirm }) },
   logout() { this.token = null; orderSync.cursor = null },
@@ -361,6 +445,22 @@ const api = {
   /** The signed-in driver's door cash that day (default today). */
   async myCash(day?: string): Promise<{ day: string; payments: CashPayment[]; total: number; handover: CashDay | null }> { return this.get(`/cash/mine${day ? `?day=${day}` : ''}`) },
   async handOverCash(day: string): Promise<CashDay> { return (await this.post('/cash/mine/handover', { day })).handover },
+
+  // ── Van sales (backend/src/van.ts) ──
+  /** The driver's van with prices (null load: nothing loaded). */
+  myVan(): Promise<{ load: VanLoad | null; pricing: VanPricing | null }> { return this.get('/van/mine') },
+  async vanBack(): Promise<VanLoad> { return (await this.post('/van/mine/back')).load },
+  /** Sell from the van: `key` is the sale's own id, so sending it again is safe. Returns the order and its printable invoice. */
+  async sellFromVan(sale: VanSaleInput, key: string): Promise<{ order: Order; invoice: Json }> {
+    const r = await this.post('/van/sales', sale, { 'idempotency-key': key })
+    return { order: adaptOrder(r.order), invoice: r.invoice }
+  },
+  /** The printable invoice of one of this driver's van sales (the order's api id). */
+  vanSaleInvoice(orderId: string): Promise<Json> { return this.get(`/van/sales/${encodeURIComponent(orderId)}/invoice`) },
+  async vanLoads(): Promise<VanLoad[]> { return (await this.get('/van/loads')).loads },
+  async loadVan(driverUserId: string, lines: OrderLineInput[]): Promise<VanLoad> { return (await this.post('/van/loads', { driverUserId, lines })).load },
+  /** The warehouse counted what came back: { productId: n }; a product left out came back in full. */
+  async checkVan(loadId: string, counts: Record<string, number>): Promise<VanLoad> { return (await this.post(`/van/loads/${encodeURIComponent(loadId)}/check`, { counts })).load },
   /** Every driver's cash on a day (YYYY-MM-DD) or in a month (YYYY-MM). */
   async driverCash(q: { day?: string; month?: string }): Promise<CashDay[]> { return (await this.get(`/cash/drivers?${q.month ? `month=${q.month}` : `day=${q.day || ''}`}`)).days },
   async confirmCash(driverId: string, day: string, counted: number, note?: string): Promise<CashDay> { return (await this.post('/cash/drivers/confirm', { driverId, day, counted, note: note || undefined })).day },
@@ -631,6 +731,7 @@ function adaptOrder(r: Json) {
     sku: l.sku, name: l.name, qty: Number(l.qty), price: Number(l.price),
     ...(l.vat_rate != null && l.vat_rate !== '' ? { vat: Number(l.vat_rate) } : {}),
     ...(Number(l.discount_pct) > 0 ? { listPrice: Number(l.list_price), discountPct: Number(l.discount_pct) } : {}),
+    ...(Number(l.returned) > 0 ? { returned: Number(l.returned) } : {}),
   }))
   return {
     id: r.code,            // human code for display + matching in the UI
@@ -640,6 +741,8 @@ function adaptOrder(r: Json) {
     total: Number(r.total),
     /** Still to pay on its invoice (null before invoicing): what the driver collects. */
     amountDue: r.amount_due == null ? null : Number(r.amount_due),
+    /** A credit note cancelled its invoice (after delivery): nothing of it counts as sold (margin.ts). */
+    invoiceCancelled: !!r.invoice_cancelled,
     items: Number(r.item_count) || lines.reduce((s, l) => s + l.qty, 0),
     placed: fmtTime(r.placed_at),
     placedAt: r.placed_at || null,
@@ -647,6 +750,8 @@ function adaptOrder(r: Json) {
     deliveryDate: (r.delivery_date || null) as string | null,
     /** Set when a standing order placed it. */
     standingOrderId: (r.standing_order_id || null) as string | null,
+    /** Sold from this van load (backend/src/van.ts): delivered and invoiced at the door. */
+    vanLoadId: (r.van_load_id || null) as string | null,
     approvedAt: r.approved_at || null,
     invoicedAt: r.invoiced_at || null,
     pickedAt: r.picked_at || null,
@@ -676,8 +781,9 @@ function adaptCredit(c: Json): ShopCredit {
 /** Frontend domain shapes — exactly what the adapters produce. */
 export type Product = ReturnType<typeof adaptProduct>
 export type Business = ReturnType<typeof adaptBusiness>
-/** price is what the shop pays per unit, VAT included; vat is the rate it was sold at (%); listPrice + discountPct only when a promotion applied. */
-export interface OrderLine { sku: string; name: string; qty: number; price: number; vat?: number; listPrice?: number; discountPct?: number }
+/** price is what the shop pays per unit, VAT included; vat is the rate it was sold at (%); listPrice + discountPct only when a promotion applied;
+ *  returned: units the shop gave back at delivery (only when some were). */
+export interface OrderLine { sku: string; name: string; qty: number; price: number; vat?: number; listPrice?: number; discountPct?: number; returned?: number }
 export type Order = ReturnType<typeof adaptOrder>
 export type Stage = 'pending' | 'approved' | 'picking' | 'delivery' | 'delivered' | 'cancelled'
 

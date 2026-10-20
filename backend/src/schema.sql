@@ -24,6 +24,13 @@ CREATE TABLE IF NOT EXISTS workspaces (
   fiscal_pos   TEXT,         -- ATK POS number
   fiscal_key   TEXT,         -- test-mode signing key (never sent to the app)
   exempt_note  TEXT,         -- legal basis printed on invoices with 0% VAT lines (VAT law Art. 45 §1.11)
+  terms_version     TEXT,    -- the Terms + Privacy Policy version the Owner accepted (legal.ts)
+  terms_accepted_at TEXT,
+  terms_accepted_by TEXT,
+  plan_price    REAL NOT NULL DEFAULT 0,  -- Magazin's monthly price for this distributor, VAT incl.; 0 = free (billing.ts)
+  trial_ends_on TEXT,                     -- last day of the free trial
+  paid_until    TEXT,                     -- last day already paid for
+  billing_note  TEXT,                     -- the operator's own note
   owner_user_id TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
@@ -55,6 +62,63 @@ CREATE TABLE IF NOT EXISTS workspace_members (
   UNIQUE (workspace_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_members_ws ON workspace_members (workspace_id, member_type, status);
+
+-- One-time links in emails (auth-links.ts): "Forgot password?" and invites.
+-- Only a SHA-256 of the token is kept; a link works once, until expires_at.
+CREATE TABLE IF NOT EXISTS auth_links (
+  id         TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  purpose    TEXT NOT NULL CHECK (purpose IN ('reset','invite')),
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  member_id  TEXT REFERENCES workspace_members(id) ON DELETE CASCADE,   -- invite: the membership it opens
+  expires_at TEXT NOT NULL,
+  used_at    TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_auth_links_user ON auth_links (user_id, purpose);
+
+-- Magazin's own monthly invoices to each distributor (billing.ts). The
+-- operator's records: no foreign key, so deleting a workspace keeps them, with
+-- the buyer frozen in buyer_json. Never deleted; a mistake is voided with a reason.
+CREATE TABLE IF NOT EXISTS platform_invoices (
+  id          TEXT PRIMARY KEY,
+  number      TEXT NOT NULL UNIQUE,        -- MZ-<year>-NNNN
+  workspace_id TEXT NOT NULL,
+  buyer_json  TEXT NOT NULL,
+  period_from TEXT NOT NULL,
+  period_to   TEXT NOT NULL,
+  amount      REAL NOT NULL,               -- VAT included
+  vat_rate    REAL NOT NULL DEFAULT 0,
+  issued_on   TEXT NOT NULL,
+  due_on      TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','paid','void')),
+  paid_on     TEXT,
+  void_reason TEXT,
+  reminded_on TEXT,                        -- the "overdue" email went out
+  created_at  TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_platform_inv_ws ON platform_invoices (workspace_id, status);
+
+-- Crashes on the server and in the apps (errors.ts), for whoever runs this
+-- server. One row per distinct error (fingerprint), with a count. Kept 90 days.
+CREATE TABLE IF NOT EXISTS error_reports (
+  id           TEXT PRIMARY KEY,
+  fingerprint  TEXT NOT NULL UNIQUE,
+  source       TEXT NOT NULL CHECK (source IN ('server','app')),
+  message      TEXT NOT NULL,
+  stack        TEXT,
+  path         TEXT,                     -- server: method + route; app: the screen
+  workspace_id TEXT REFERENCES workspaces(id) ON DELETE SET NULL,
+  user_id      TEXT REFERENCES users(id) ON DELETE SET NULL,
+  user_agent   TEXT,
+  version      TEXT,                     -- the app build (its bundle hash)
+  count        INTEGER NOT NULL DEFAULT 1,
+  first_at     TEXT NOT NULL,
+  last_at      TEXT NOT NULL,
+  emailed_at   TEXT,                     -- last alert to ALERT_EMAIL (at most hourly)
+  resolved_at  TEXT                      -- "Mark fixed"; cleared when it happens again
+);
+CREATE INDEX IF NOT EXISTS idx_errors_last ON error_reports (resolved_at, last_at);
 
 CREATE TABLE IF NOT EXISTS businesses (
   id                 TEXT PRIMARY KEY,
@@ -160,6 +224,7 @@ CREATE TABLE IF NOT EXISTS orders (
   cancel_reason  TEXT,
   delivery_date  TEXT,          -- YYYY-MM-DD the shop expects it (delivery.ts)
   standing_order_id TEXT,       -- set when a standing order created it (routes/standing.ts)
+  van_load_id    TEXT,          -- a sale from this van load (van.ts): delivered and invoiced at once
   UNIQUE (workspace_id, code)
 );
 CREATE INDEX IF NOT EXISTS idx_ord_ws ON orders (workspace_id, stage, placed_at);
@@ -537,6 +602,33 @@ CREATE TRIGGER IF NOT EXISTS shop_credits_no_update BEFORE UPDATE ON shop_credit
 CREATE TRIGGER IF NOT EXISTS shop_credits_no_delete BEFORE DELETE ON shop_credits
   WHEN (SELECT COUNT(*) FROM workspaces WHERE id = OLD.workspace_id) > 0
   BEGIN SELECT RAISE(ABORT, 'shop credit is append-only'); END;
+
+-- Van sales (van.ts): stock the warehouse loads into a driver's van, not for any
+-- order. Loading takes it out of the warehouse (on_hand, a 'pick' movement with
+-- ref_type 'van'); the driver sells from it (orders.van_load_id); in the evening
+-- the warehouse counts what came back (`counted`, a 'return' movement). In the
+-- van now = qty − sold − counted; after the count that is what is missing.
+-- One load per driver is open (or back, waiting for the count) at a time.
+CREATE TABLE IF NOT EXISTS van_loads (
+  id             TEXT PRIMARY KEY,
+  workspace_id   TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  driver_user_id TEXT NOT NULL REFERENCES users(id),
+  status         TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','back','checked')),
+  loaded_by      TEXT REFERENCES users(id),
+  loaded_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  back_at        TEXT,                        -- the driver pressed "Back at the warehouse"
+  checked_by     TEXT REFERENCES users(id),
+  checked_at     TEXT                         -- the warehouse counted what came back
+);
+CREATE INDEX IF NOT EXISTS idx_van_loads_ws ON van_loads (workspace_id, driver_user_id, status);
+CREATE TABLE IF NOT EXISTS van_load_lines (
+  id         TEXT PRIMARY KEY,
+  load_id    TEXT NOT NULL REFERENCES van_loads(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  qty        INTEGER NOT NULL CHECK (qty > 0),   -- loaded (top-ups add to it)
+  counted    INTEGER CHECK (counted >= 0),       -- came back, counted by the warehouse
+  UNIQUE (load_id, product_id)
+);
 
 -- An order has one invoice: the delivery, a cancel and the order list find it
 -- by order; an invoice's payments are read for its page and the shop credit used.

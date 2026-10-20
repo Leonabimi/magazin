@@ -21,7 +21,7 @@ The app's dev server proxies `/api` here.
 | Script | Does |
 | --- | --- |
 | `npm run dev` / `npm start` | start with / without restart-on-change |
-| `npm run demo:kosovo` | add the Kosovo demo (5 staff, 10 shops, ~60 orders, a standing order, one shop that stopped ordering, one with shop credit); safe to re-run; on a closed-sign-up server prefix `SIGNUP=open` |
+| `npm run demo:kosovo` | add the Kosovo demo (5 staff, 10 shops, ~60 orders, a standing order, one shop that stopped ordering, one with shop credit, a loaded van); safe to re-run; on a closed-sign-up server prefix `SIGNUP=open`; `DEMO_RESET=1` deletes the demo workspace (and what testers added) and builds it again |
 | `npm run create-owner -- email "Name" "Company"` | new distributor on a production server (sign-up closed); prints a temporary password |
 | `npm run reset-password -- email` | new temporary password for a locked-out login |
 | `npm run migrate` / `npm run seed` | create the schema (also happens on start); `seed:reset` / `db:reset` drop everything |
@@ -49,6 +49,16 @@ The app's dev server proxies `/api` here.
 | `DB_VIEWER` | local-only | `/_db` browser; `off` in the Docker image |
 | `FCM_SERVICE_ACCOUNT`, `APNS_*` | off | push notifications ([`../docs/MOBILE.md`](../docs/MOBILE.md)) |
 | `AUTH_MAX_FAILURES` | 8 | failed sign-ins per IP+email per 15 min before a lock |
+| `SMTP_URL`, `MAIL_FROM`, `PUBLIC_URL` | off | email: "Forgot password?" links and invites (`mail.ts`). `SMTP_URL` like `smtps://user:password@smtp-relay.brevo.com:465`; `PUBLIC_URL` is where the links open. All three, or none |
+| `MAIL_TRANSPORT` | — | `memory`: keep emails in `outbox` instead of sending (tests) |
+<<<<<<< HEAD
+| `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL`, `OPERATOR_NUI` | placeholders | the company that runs the service, in the Privacy Policy and Terms (`legal.ts`) |
+| `OPERATOR_IBAN`, `OPERATOR_BANK`, `OPERATOR_VAT_RATE` | empty, 0 | printed on the monthly invoice to each company (`billing.ts`); the VAT rate splits the price on it |
+| `OPERATOR_EMAILS` | none | logins (comma-separated) that run this server: they get Platform (`routes/ops.ts`); anyone else gets 404 there |
+=======
+| `OPERATOR_EMAILS` | none | Owner logins (comma-separated) that run this server: they get Platform (`routes/ops.ts`); anyone else gets 404 there. Sign-up and invites refuse these emails, so create that login with `npm run create-owner` |
+>>>>>>> feat/error-alerts
+| `ALERT_EMAIL` | off | where server and app errors are emailed, at most once an hour per error (`errors.ts`; needs email) |
 
 ## Files
 
@@ -59,7 +69,7 @@ src/
   db.ts            SQLite connection, tx(), migrate(): schema.sql + addColumn() for later columns
   schema.sql       every table (see ARCHITECTURE.md §2.3)
   auth.ts          Argon2id passwords (bcrypt upgraded), JWT, authenticate / requireAuth / requirePerm / requireStaff, existingLogin (EMAIL_IN_USE)
-  permissions.ts   the 24 permissions and the grants per role (source of truth)
+  permissions.ts   the 25 permissions and the grants per role (source of truth)
   events.ts        logActivity() (activity feed) and orderEvent() (order timeline → push)
   util.ts          ids, money(), order/business codes, ApiError helpers, oneOf()
   countries.ts     per-country VAT rates, tax-id label, time zone (Kosovo, Spain)
@@ -72,18 +82,24 @@ src/
   shop-credit.ts   money owed to a shop (shop_credits): from returns, cancelled paid invoices, cash above what was due; used on an invoice, paid back, or corrected when door cash was entered by mistake
   empties.ts       returnable crates and kegs: the movements ledger and each shop's balance
   returns.ts       goods given back at delivery: the credit note, the warehouse check, restocking
+  van.ts           van sales: load a driver's van, sell from it (order + invoice + cash at once, offline sales sync later), the evening count; missing goods
   fiscal-docs.ts   tax invoices and credit notes: sequential numbers, frozen parties, the sealed register
   fiscal-receipts.ts  receipts for final consumers: content per ATK's spec, test signing, queue, cancellation
   sales-book.ts    the monthly sales book: invoices and credit notes, buyer NUI, taxable amount and VAT per rate; periodOf()
   purchase-book.ts supplier invoices for the purchase book: checks (rate, VAT, duplicates), totals per rate
   push.ts          FCM / APNs: who to notify for each order event, in their language
   ratelimit.ts     sign-in failure counting and lockout
+  mail.ts          email out through SMTP (off until set); buttonMail(): one-button emails in Albanian + English
+  auth-links.ts    one-time links in emails: "Forgot password?" (30 min) and invites (7 days); only token hashes stored
+  legal.ts         the Privacy Policy and Terms (Albanian + English), LEGAL_VERSION, legalPage(): the HTML served at /privacy and /terms
+  billing.ts       Magazin's own subscription: billingState() (free/trial/active/due_soon/overdue/locked), monthly invoices (runBilling, hourly), markPaid, isLocked
+  errors.ts        server and app crashes: one row per distinct error (fingerprint) with a count, hourly alert email, 90-day prune, process watch
   integrity.ts     checkIntegrity(): the stored numbers read back against the invariants (ARCHITECTURE.md §4)
   backup.ts        online SQLite backups
   types.ts         Auth, row and request types
   create-owner.ts · reset-password.ts · demo-kosovo.ts · seed.ts · migrate.ts · db-view.ts · db-check.ts   hand-run scripts
   routes/
-    auth.ts        sign-up, login, logout, /me, password change, delete account
+    auth.ts        sign-up, login, logout, /me, password change, delete account, forgot password + email links
     orders.ts      the pipeline; insertOrder() shared with standing orders; PATCH (change order)
     standing.ts    standing orders + runStandingOrders()
     promotions.ts  volume discounts; activePromos() used to price orders
@@ -93,9 +109,13 @@ src/
     fiscal.ts      fiscal receipts: list, read, cancel
     empties.ts     empties balances, history, counted corrections
     returns.ts     returns at delivery: the list and the warehouse check
+    van.ts         van sales: the driver's van, a sale, back at the warehouse; loading and counting vans
     purchases.ts   the purchase book and the month's VAT to pay
     products.ts    catalog, stock receive, CSV import
     businesses.ts  shops, their portal logins
+    legal.ts       /privacy and /terms, and the Owner's POST /legal/accept
+    billing.ts     the operator's Clients (GET/PATCH /ops/clients, /ops/invoices…) and the Owner's GET /billing
+    ops.ts         for the operator (OPERATOR_EMAILS): the error list; POST /errors where apps report their crashes
     team.ts        staff members, password reset
     invoices.ts    invoices, payments, voids, receivables aging
     workspace.ts   company details, delivery schedule
@@ -165,6 +185,13 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /empties/adjust` | `inv.receive` | `{ businessId, productId, count }` (the counted balance) or `qty` (a change), optional `note` |
 | `GET /returns` | `ord.view` | `?open=1` (not yet checked) or `?month=` / `from`/`to`; a shop sees only its own |
 | `POST /returns/:id/receive` | `inv.receive` | `{ qty }` counted on the truck; refused/wrong goods go back into stock; `ALREADY_CHECKED` |
+| `GET /van/mine` | `log.van` | the driver's van not counted yet (`load`: lines with `loaded`, `sold`, `in_van`, `list_price`, `vat_rate`) and `pricing` (`promotions`, every shop's `shopPrices` for what is in it, `overLimit`: shop ids at or over their credit limit, no amounts); `{ load: null }` when empty |
+| `POST /van/mine/back` | `log.van` | the driver is back: the load waits for the count (`status: 'back'`) |
+| `POST /van/sales` | `log.van` | `{ loadId, businessId, lines, cash?, emptiesReturned?, signedByName?, notes?, at? }` from the driver's own load: a delivered order (`van_load_id`) with its invoice, cash and empties at once → `{ order, invoice }` (the printable invoice). `Idempotency-Key` replays a resend. `at` (within 7 days): a sale made offline, with that day as the date of supply and the cash day. `VAN_SHORTAGE` (`details.shortages`), `VAN_CLOSED` (counted, and the sale isn't from before the count) |
+| `GET /van/sales/:id/invoice` | `log.van` | the printable invoice of one of the driver's own van sales (the Owner: any) |
+| `GET /van/loads` | `inv.adjust` or `inv.receive` | loads not counted yet and those counted in the last 14 days, without prices |
+| `POST /van/loads` | `inv.adjust` | `{ driverUserId, lines }`: the goods leave warehouse stock; again before the count adds to the open load; `STOCK_SHORTAGE`, `VAN_NOT_COUNTED` (the van is back and waits for its count) |
+| `POST /van/loads/:id/check` | `inv.receive` | `{ counts: { productId: n } }` (left out = all there): back into stock; what is short is missing; `ALREADY_CHECKED` |
 | `GET /invoices` · `GET /invoices/:id` | `fin.view` or the shop's own | |
 | `POST /invoices/:id/payments` | `fin.payment` | `method: 'credit'` pays from the shop's credit (`NOT_ENOUGH_CREDIT`); invoices carry `credit_used`; the order gets a `paid` event, so the delta sync brings back its new `amount_due` |
 | `POST /payments/:id/undo` | `fin.payment` | `{ reason }` (required): the payment is marked undone, never deleted; the invoice owes it again, a `credit` payment's credit comes back, the order gets a `payment_undone` event; Finance on the day it was recorded, then only the Owner (`UNDO_TOO_LATE`); door cash until the driver's day is counted (`CASH_COUNTED`); `RECEIPT_PRINTED`, `INVOICE_VOID`, `NOT_ON_INVOICE`, `409 ALREADY_UNDONE`. `GET /invoices/:id` payments carry `undone_on` (staff: `undo_reason`, `undone_by`; with `fin.payment`: `undo_blocked`, null when it may be undone) |
@@ -175,7 +202,19 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /fiscal/journal` | `fin.view` | recomputes the register: `{ ok, documents, problems, beforeRegister }` |
 | `GET /receivables/aging` | `fin.view` | 0–30 / 31–60 / 61–90 / 90+, and `dso` (days of the last 90 days' invoicing still owed; null without invoices) |
 | `GET /team` | `adm.users`, `ord.view` or `log.view` | |
-| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | an email that has a login outside this workspace → 409 `EMAIL_IN_USE`; a disabled member is re-enabled. Not the Owner: only a member (and a role to give) whose grants the caller all holds, else 403 (a General Manager can't create, reset, re-role or disable a Finance login) |
+| `GET /privacy` · `GET /terms` | — | public HTML pages, Albanian first (`?lang=en`: English first), naming `OPERATOR_*` |
+| `POST /legal/accept` | the Owner | `{ version }` must be `LEGAL_VERSION` (else 400); records it on the workspace; staff and shops 403. `/me` carries `terms: { version, accepted, acceptedAt }` for the Owner; `POST /auth/signup` takes `acceptTerms: true` |
+| `GET /ops/clients` | operator, else 404 | every company: plan, `state`, `coveredUntil`, `openInvoice`, staff/shops/orders in 30 days; `payTo` (bank details); runs the billing pass first |
+| `PATCH /ops/clients/:id` | operator | `{ price?, trialEndsOn?, paidUntil?, note? }` (dates `YYYY-MM-DD`); a first price with no trial and nothing paid starts today; issues the invoice when it is due within 7 days |
+| `GET /ops/invoices` · `POST /ops/invoices/:id/paid` · `POST /ops/invoices/:id/void` | operator | `?workspaceId=`; paid `{ paidOn? }` covers the workspace to the invoice's period end; void `{ reason }` (required); not open → 409 `NOT_OPEN` |
+| `GET /billing` | the Owner (staff 403) | `{ subscription, invoices }` (voided left out). `/me` carries `billing` for everyone in a paying workspace (the invoice only for the Owner) |
+| any write in a workspace whose invoice is 14+ days late | — | 402 `SUBSCRIPTION_LOCKED`, except `/auth/*`, `/push/*`, `/errors`, `/legal/*`, `/ops/*` (`auth.ts → authenticate`) |
+| `POST /errors` | — | the app reports a crash: `{ message, stack?, path?, version? }` → 202; the signed-in login is attached when the token is valid; 30 per IP per 10 min (`TOO_MANY_REPORTS`) |
+| `GET /ops/errors` · `POST /ops/errors/:id/resolve` | operator (`OPERATOR_EMAILS`), else 404 | open errors newest first (`?all=1`: fixed too), with company and login; resolve = "Mark fixed", reopened when it happens again |
+| `POST /auth/forgot` | — | `{ email }`: emails a 30-minute link when that email has a login; the same `{ ok: true }` either way; `MAIL_OFF` when the server sends no email; counted by the sign-in lockout |
+| `GET /auth/link/:token` · `POST /auth/link/:token` | — (the link) | GET: `{ purpose: 'reset' \| 'invite', name, email, workspace }`; POST `{ password }` sets it, accepts waiting invites and signs in (like `/auth/login`); `LINK_INVALID` when expired or used |
+| `POST /members/:id/invite` | `adm.users` or `ord.approve` | sends a staff or shop login's invite again (a new link, the old one ends); staff only for a role you may give (403); `ALREADY_JOINED`, `MAIL_OFF` |
+| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | `POST /team` (and `POST /businesses/:id/contacts`) answer `invited` / `emailed`: with email on and no password typed, an invite email instead of `tempPassword`; an email that has a login outside this workspace → 409 `EMAIL_IN_USE`; a disabled member is re-enabled. Not the Owner: only a member (and a role to give) whose grants the caller all holds, else 403 (a General Manager can't create, reset, re-role or disable a Finance login) |
 | `GET /analytics/dashboard` | `fin.view` | revenue, margin, receivables |
 | `GET /activity` · `/deliveries` | staff | activity: staff without `adm.audit` get only their areas; deliveries: order totals and shop names, which every staff role's `ord.view` covers (drivers collect cash) |
 | `GET /roles` | signed in | the permission catalog |
@@ -186,7 +225,14 @@ The order pipeline, stock and money rules for these endpoints:
 `GET /analytics/dashboard` gives `revenue` with VAT and `revenue_net` without
 it. `gross_margin` is (net sales − cost) / net sales in %: cost prices are
 entered without VAT, and each order line comes out of the VAT rate it was
-sold at. A product without a cost counts at 60% of its net price.
+sold at. A product without a cost counts at 60% of its net price. Both count
+only what was sold: units given back at delivery (`order_returns`) and orders
+whose invoice a credit note cancelled are left out. `on_time_delivery` compares
+the delivery's day in the workspace's time zone with the promised day.
+
+`GET /orders` gives each line's `returned` (units given back at delivery) and
+each order's `invoice_cancelled`, so the app's revenue matches. An invoice's
+`overdue` and the receivables aging use the workspace's day, not UTC.
 
 ## Inspect the database
 

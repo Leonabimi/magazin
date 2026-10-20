@@ -164,8 +164,10 @@ caught one before.
 - The dev proxy strips `/api` (`vite.config.js`). The server accepts both
   `/api/x` and `/x`.
 - Order `id` in the app is the **code** (`ORD-30157`); use `apiId` for API calls.
-- The app's offline demo (`src/prototype/data.tsx`) is a separate Spanish
-  dataset. It is used when the API can't be reached and by the screen smoke test.
+- The app's offline demo (`src/prototype/data.tsx`) is the Kosovo demo workspace
+  (Dardania Pije: the same staff, shops and products as `demo:kosovo`), with orders
+  dated back from today. The product tour falls back to it when the API can't be
+  reached, and the screen smoke test uses it. The API tests use the Spanish fixture.
 - `tsconfig.strict.json` lists files that pass full strict mode. Keep new
   helper modules strict-clean and add them there.
 - Coverage thresholds are in `vite.config.js` and `backend/vitest.config.ts`.

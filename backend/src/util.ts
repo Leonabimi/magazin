@@ -8,7 +8,6 @@ export const uid = () => randomUUID()
 export const money = (n: unknown) => Math.round((Number(n) + Number.EPSILON) * 100) / 100
 
 export const nowIso = () => new Date().toISOString().replace('T', ' ').slice(0, 19)
-export const today = () => new Date().toISOString().slice(0, 10)
 export const addDays = (isoDate: string, days: unknown) => {
   const d = new Date(isoDate + 'T00:00:00Z')
   d.setUTCDate(d.getUTCDate() + Number(days || 0))

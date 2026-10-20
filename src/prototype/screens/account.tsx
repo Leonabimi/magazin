@@ -4,7 +4,7 @@
 
 import * as React from 'react'
 import api from '../../api.ts'
-import { FormField, Modal } from './shared.tsx'
+import { FormField, LegalLinks, Modal } from './shared.tsx'
 import { Icon } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
 import { t } from '../../i18n.ts'
@@ -42,6 +42,7 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
           <button type="button" className="btn" onClick={onClose}>{t("Cancel")}</button>
           <button type="submit" className="btn-accent btn" disabled={busy || mismatch || next.length < 8 || !current}><Icon name="check" size={13} />{busy ? t("Saving…") : t("Change password")}</button>
         </div>
+        <div className="fmeta" style={{ marginBottom: 0 }}><LegalLinks /></div>
       </form>
     </Modal>
   );
@@ -117,6 +118,23 @@ export function ResetPasswordButton({ memberId, name, small = true }: { memberId
     {result && <TempPasswordModal name={name} email={result.email} password={result.tempPassword} onClose={() => setResult(null)}
       intro={t("Their old password no longer works. Share this one privately — it's shown only once — and ask them to change it after signing in.")} />}
   </>);
+}
+
+/** "Send invite again" for a login that hasn't set its password yet (a new 7-day link). */
+export function ResendInviteButton({ memberId, email }: { memberId: string; email: string }) {
+  const [busy, setBusy] = React.useState(false);
+  const run = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setBusy(true);
+    try { await api.resendInvite(memberId); toast(t("Invite sent again to {email}", { email }), { kind: "ok" }); }
+    catch (ex) { toast(t(ex.message || "Could not send the invite"), { kind: "danger" }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <button type="button" className="btn btn-sm" disabled={busy} onClick={run}>
+      <Icon name="msg" size={11} />{busy ? t("Sending…") : t("Send invite again")}
+    </button>
+  );
 }
 
 /** Shows a freshly issued password once, with a copy button. */

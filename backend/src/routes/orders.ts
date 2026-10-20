@@ -17,24 +17,28 @@ import { deliveryRules } from './workspace.ts'
 import { activePromos } from './promotions.ts'
 import { linePriceFor } from '../shop-prices.ts'
 import { shopPricesOf } from './shop-prices.ts'
-import { issueCreditNote, issueInvoice } from '../fiscal-docs.ts'
+import { invoiceCancelledSql, issueCreditNote, issueInvoice } from '../fiscal-docs.ts'
 import { flushReceipts, issueReceipt } from '../fiscal-receipts.ts'
 import { emptiesAtDelivery } from '../empties.ts'
-import { recordReturns } from '../returns.ts'
+import { recordReturns, returnedQtySql } from '../returns.ts'
 import { creditOverpaid } from '../shop-credit.ts'
 
 const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') + 'Z' : s)
 
 // ── Build the wire shape the frontend's adaptOrder() expects ────────────
 // amount_due: what is still to pay on the order's invoice (null before invoicing),
-// so the driver sees what to collect at the door.
+// so the driver sees what to collect at the door. invoice_cancelled: a credit note
+// cancelled its invoice, and a line's `returned`: units given back at delivery;
+// revenue counts neither (src/prototype/margin.ts → soldLines).
 const ORDER_SELECT = `
   SELECT o.*, b.name AS business_name, b.city, b.color, b.tier, u.name AS driver_name,
-    (SELECT MAX(0, i.total - i.amount_paid - i.amount_credited) FROM invoices i WHERE i.order_id = o.id AND i.status != 'void' LIMIT 1) AS amount_due
+    (SELECT MAX(0, i.total - i.amount_paid - i.amount_credited) FROM invoices i WHERE i.order_id = o.id AND i.status != 'void' LIMIT 1) AS amount_due,
+    ${invoiceCancelledSql('o')} AS invoice_cancelled
   FROM orders o
   JOIN businesses b ON b.id = o.business_id
   LEFT JOIN users u ON u.id = o.driver_user_id`
-const LINE_COLS = 'order_id, sku, name_at_purchase AS name, qty, unit_price AS price, vat_rate, COALESCE(list_price, unit_price) AS list_price, discount_pct'
+const LINE_COLS = `order_id, sku, name_at_purchase AS name, qty, unit_price AS price, vat_rate, COALESCE(list_price, unit_price) AS list_price, discount_pct,
+  ${returnedQtySql('order_lines')} AS returned`
 const orderByIdStmt = db.prepare<[string], Row>(`${ORDER_SELECT} WHERE o.id = ?`)
 const linesByOrderStmt = db.prepare<[string], Row>(`SELECT ${LINE_COLS} FROM order_lines WHERE order_id = ?`)
 
@@ -56,10 +60,12 @@ function shapeOrder(o: Row, rawLines: Row[]) {
     vat_total: o.vat_total,
     total: o.total,
     amount_due: o.amount_due == null ? null : money(o.amount_due),
+    invoice_cancelled: !!o.invoice_cancelled,
     item_count: lines.reduce((s, l) => s + l.qty, 0),
     placed_at: iso(o.placed_at),
     delivery_date: o.delivery_date || null,
     standing_order_id: o.standing_order_id || null,
+    van_load_id: o.van_load_id || null,
     approved_at: iso(o.approved_at),
     invoiced_at: iso(o.invoiced_at),
     picked_at: iso(o.picked_at),
@@ -473,11 +479,13 @@ export default async function orderRoutes(app: FastifyInstance) {
       WHERE wm.workspace_id = ? AND wm.user_id = ? AND wm.role_key = 'driver' AND wm.status != 'disabled'
     `).get(req.auth.workspaceId, driverUserId)
     if (!drv) throw badRequest('unknown driver')
-    db.prepare('UPDATE orders SET driver_user_id = ? WHERE id = ?').run(drv.id, o.id)
-    orderEvent(o.id, req.auth, { kind: 'driver_assigned', payload: { driver: drv.name } })
-    logActivity(req.auth, {
-      kind: 'order.dispatched', message: `Order ${o.code} assigned to ${drv.name}`,
-      ref: { type: 'order', id: o.id, code: o.code },
+    tx(() => {
+      db.prepare('UPDATE orders SET driver_user_id = ? WHERE id = ?').run(drv.id, o.id)
+      orderEvent(o.id, req.auth, { kind: 'driver_assigned', payload: { driver: drv.name } })
+      logActivity(req.auth, {
+        kind: 'order.dispatched', message: `Order ${o.code} assigned to ${drv.name}`,
+        ref: { type: 'order', id: o.id, code: o.code },
+      })
     })
     return { order: buildOrder(o.id) }
   })

@@ -4,7 +4,7 @@ import * as React from 'react'
 import { useScrollTopOn } from './use-scroll-top.ts'
 import api from '../api.ts'
 import type { Order } from '../api.ts'
-import { ROLE_OPTIONS, SEED_CLIENTS, SEED_EMPLOYEES, SEED_ORDERS, SEED_PRODUCTS, applyOrderTransition } from './data.tsx'
+import { ROLE_OPTIONS, SEED_CLIENTS, SEED_EMPLOYEES, SEED_INVOICES, SEED_ORDERS, SEED_PRODUCTS, applyOrderTransition } from './data.tsx'
 import { ActivityFeedDrawer, CommandPalette, WeeklyRecap } from './improvements.tsx'
 import { LoginScreen } from './screens/login.tsx'
 import { OrderDetail } from './screens/order-detail.tsx'
@@ -18,15 +18,16 @@ import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksP
 import { useTweaks } from './use-tweaks.ts'
 import { Avatar, Icon, Pill } from './ui.tsx'
 import { claude, current, mzApp, registerCommandPalette, toast } from './runtime.ts'
-import { DEMO_ACCOUNTS, DEMO_MODE, DEMO_PASSWORD, cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
+import { DEMO_ACCOUNTS, DEMO_MODE, DEMO_PASSWORD, cacheGet, cachePut, clearLinkFromUrl, clearSession, linkFromUrl, loadSession, saveSession, sessionUser } from './session.ts'
 import type { SessionUser } from './session.ts'
 import { modKey } from '../platform.ts'
 import { setCountryFrom, standardVat } from './country.ts'
-import { grossMargin, lineNet, marginHealth, orderNet } from './margin.ts'
+import { grossMargin, lineNet, marginHealth, orderNet, soldLines } from './margin.ts'
 import { monthYear } from './format.ts'
 import { t as tr, tActor, tChannel, tMsg, tn } from '../i18n.ts'
 import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
 import { lazyScreen, preload } from './lazy.ts'
+import { SubscriptionBanner } from './app-chrome.tsx'
 import { forgetPush, setupPush, useOrderFromPush } from '../native-push.ts'
 
 // Each portal and owner screen loads on first use (see lazy.ts).
@@ -43,7 +44,11 @@ const ProductsScreen = lazyScreen(() => import('./screens/products.tsx'), 'Produ
 const NewOrderModal = lazyScreen(() => import('./screens/new-order.tsx'), 'NewOrderModal')
 const PromotionsScreen = lazyScreen(() => import('./screens/promotions.tsx'), 'PromotionsScreen')
 const ReturnsScreen = lazyScreen(() => import('./screens/returns.tsx'), 'ReturnsScreen')
+const VansScreen = lazyScreen(() => import('./screens/van.tsx'), 'VansScreen')
 const AuditLogScreen = lazyScreen(() => import('./screens/audit.tsx'), 'AuditLogScreen')
+const SetPasswordScreen = lazyScreen(() => import('./screens/set-password.tsx'), 'SetPasswordScreen')
+const PlatformScreen = lazyScreen(() => import('./screens/platform.tsx'), 'PlatformScreen')
+const TermsGate = lazyScreen(() => import('./screens/terms-gate.tsx'), 'TermsGate')
 const WorkspaceSettingsScreen = lazyScreen(() => import('./screens/settings.tsx'), 'WorkspaceSettingsScreen')
 const OWNER_SCREENS = [AnalyticsScreen, BusinessesScreen, DeliveriesScreen, EmployeesScreen, InvoicesScreen, PermissionsScreen, ProductsScreen, AuditLogScreen, WorkspaceSettingsScreen]
 
@@ -75,6 +80,7 @@ function App() {
   const [booting, setBooting] = React.useState(() => !restored && !!api.token);
   const cached = <T,>(kind: string, fallback: T): T => restored ? (cacheGet<T>(restored.email, kind) ?? ([] as T)) : fallback;
   const [route, setRoute] = React.useState("dashboard");
+  const [link, setLink] = React.useState(linkFromUrl);
   useScrollTopOn(route);
   const [navOpen, setNavOpen] = React.useState(false);
   const [pwOpen, setPwOpen] = React.useState(false);
@@ -84,7 +90,7 @@ function App() {
   const [products, setProducts] = React.useState(() => cached("products", SEED_PRODUCTS || []));
   // Seed orders (offline demo) and API orders (live) share the fields the screens read.
   const [orders, setOrders] = React.useState<Array<Order | (typeof SEED_ORDERS)[number]>>(() => cached("orders", SEED_ORDERS));
-  const [invoices, setInvoices] = React.useState(() => cached("invoices", []));
+  const [invoices, setInvoices] = React.useState<unknown[]>(() => cached("invoices", SEED_INVOICES));
 
   // Signing in swaps the demo seed data for this user's cached (or empty) data.
   const setUser = React.useCallback((u) => {
@@ -150,7 +156,7 @@ function App() {
       (user.type === "client" ? Promise.resolve() :
         api.team().then(rows => keep("employees", setEmployees)(
           rows.filter(m => m.member_type === "employee" && m.status !== "disabled").map(m => ({
-            id: m.id, userId: m.user_id, name: m.name, email: m.email, role: m.role_key,
+            id: m.id, userId: m.user_id, name: m.name, email: m.email, role: m.role_key, status: m.status,
             phone: m.phone || "", joined: fmtJoined(m.joined_at || m.invited_at),
             color: ROLE_COLOR[m.role_key] || ROLE_OPTIONS?.[0]?.color,
           }))
@@ -237,7 +243,7 @@ function App() {
   // builds use the built-in sample data and never sign in to the server.
   const startDemo = React.useCallback(async () => {
     setRoute("dashboard");
-    const sample = () => setUser({ type: "owner", tour: true, email: "owner@leon.es", name: "Pere Solà", company: "Leon Distribució SL" });
+    const sample = () => setUser({ type: "owner", tour: true, email: DEMO_ACCOUNTS.owner[0].email, name: DEMO_ACCOUNTS.owner[0].name, company: "Dardania Pije sh.p.k." });
     if (!DEMO_MODE) { sample(); return; }
     try {
       const { email } = DEMO_ACCOUNTS.owner[0];
@@ -257,7 +263,7 @@ function App() {
     api.logout();
     clearSession();
     setEmployees(SEED_EMPLOYEES || []); setBusinesses(SEED_CLIENTS || []); setProducts(SEED_PRODUCTS || []);
-    setOrders(SEED_ORDERS); setInvoices([]); setRoute("dashboard");
+    setOrders(SEED_ORDERS); setInvoices(SEED_INVOICES); setRoute("dashboard");
     setUser(null);
   }
 
@@ -274,6 +280,16 @@ function App() {
     return () => window.removeEventListener("mz:session-ended", onEnded);
   });
 
+  // A link from an email (?link=…): set a password, then sign in as that person.
+  if (link) {
+    const leave = () => { clearLinkFromUrl(); setLink(null); };
+    return (
+      <React.Suspense fallback={<BootSplash />}>
+        <SetPasswordScreen token={link} onCancel={leave} onDone={u => { leave(); setUser(u); }} />
+      </React.Suspense>
+    );
+  }
+
   if (booting && !user) return <BootSplash />;
 
   if (!user) {
@@ -289,6 +305,7 @@ function App() {
 
   if (user.type === "staff") {
     return (<>
+      <SubscriptionBanner billing={user.billing} owner={false} />
       <React.Suspense fallback={<BootSplash />}>
         <EmployeeShell user={user} orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} onSignOut={signOut} />
       </React.Suspense>
@@ -303,6 +320,7 @@ function App() {
 
   if (user.type === "client") {
     return (<>
+      <SubscriptionBanner billing={user.billing} owner={false} />
       <React.Suspense fallback={<BootSplash />}>
         <ClientPortal
           user={user}
@@ -333,6 +351,7 @@ function App() {
     { id: "promotions", label: tr("Promotions"), icon: "tag" },
     { id: "deliveries",label: tr("Dispatch"),   icon: "truck" },
     { id: "returns",   label: tr("Returns"),    icon: "return" },
+    { id: "vans",      label: tr("Vans"),       icon: "truck" },
     { id: "invoices",  label: tr("Invoices"),   icon: "invoice" },
     { id: "analytics", label: tr("Analytics"),  icon: "chart" },
   ];
@@ -340,6 +359,8 @@ function App() {
     { id: "permissions", label: tr("Roles & permissions"), icon: "lock" },
     { id: "audit",       label: tr("Audit log"),           icon: "history" },
     { id: "settings",    label: tr("Workspace settings"),  icon: "settings" },
+    // Whoever runs this server (OPERATOR_EMAILS): errors, clients and billing.
+    ...(user.operator ? [{ id: "platform", label: tr("Platform"), icon: "layers" }] : []),
   ];
   const routeLabel = ([...NAV, ...NAV2].find(n => n.id === route))?.label || "Dashboard";
 
@@ -410,6 +431,7 @@ function App() {
         </div>
 
         <div className="page">
+          <SubscriptionBanner billing={live ? user.billing : null} owner onOpen={() => go("settings")} />
           <React.Suspense fallback={<div className="page-loading" aria-busy="true" />}>
           {route === "dashboard"  && <OwnerDashboard isLive={live} user={user} businesses={businesses} employees={employees} products={products} orders={orders} invoices={invoices} onNav={setRoute} />}
           {route === "businesses" && <BusinessesScreen businesses={businesses} setBusinesses={setBusinesses} products={products} />}
@@ -418,16 +440,24 @@ function App() {
           {route === "inventory"  && <ProductsScreen products={products} setProducts={setProducts} open={addProdOpen} setOpen={setAddProdOpen} />}
           {route === "orders"     && <SupplierOrdersScreen orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} invoices={invoices} />}
           {route === "returns"    && <ReturnsScreen canCheck />}
+          {route === "vans"       && <VansScreen products={products} canLoad canCheck />}
           {route === "deliveries" && <DeliveriesScreen orders={orders} setOrders={setOrders} employees={employees} businesses={businesses} />}
           {route === "invoices"   && <InvoicesScreen orders={orders} setOrders={setOrders} invoices={invoices} live={live} onRefresh={reload} />}
           {route === "analytics"  && <AnalyticsScreen orders={orders} products={products} businesses={businesses} />}
           {route === "permissions" && <PermissionsScreen onNav={setRoute} />}
           {route === "audit" && <AuditLogScreen />}
+          {route === "platform" && user.operator && <PlatformScreen />}
           {route === "settings" && <WorkspaceSettingsScreen live={live} onSaved={w => setUser({ ...user, company: w.name, companyAddress: w.address || "", country: w.country, vatRates: w.vatRates, standardVat: w.standardVat, taxIdLabel: w.taxIdLabel })} />}
           </React.Suspense>
         </div>
       </main>
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
+      {/* The Owner accepts the Terms and Privacy Policy once for the company (routes/legal.ts). */}
+      {live && user.terms && !user.terms.accepted && (
+        <React.Suspense fallback={null}>
+          <TermsGate version={user.terms.version} company={user.company} onAccepted={terms => setUser({ ...user, terms })} />
+        </React.Suspense>
+      )}
       <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
       <TabBar
         items={["dashboard", "orders", "deliveries", "inventory", "businesses"].map(id => NAV.find(n => n.id === id)).map(n => ({ ...n, short: n.id === "dashboard" ? tr("Home") : n.label, badge: n.id === "orders" ? orders.filter(o => o.stage === "pending").length || null : null }))}
@@ -696,7 +726,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
   live.forEach(o => custTotals.set(o.client.name, { name: o.client.name, color: o.client.color, city: o.client.city, v: (custTotals.get(o.client.name)?.v || 0) + net(o), n: (custTotals.get(o.client.name)?.n || 0) + 1 }));
   const topCust = [...custTotals.values()].sort((a, b) => b.v - a.v).slice(0, 5);
   const prodTotals = new Map();
-  live.forEach(o => o.lines.forEach(l => prodTotals.set(l.sku, { sku: l.sku, name: l.name, units: (prodTotals.get(l.sku)?.units || 0) + l.qty, v: (prodTotals.get(l.sku)?.v || 0) + lineNet(l, vat) })));
+  live.forEach(o => soldLines(o).forEach(l => prodTotals.set(l.sku, { sku: l.sku, name: l.name, units: (prodTotals.get(l.sku)?.units || 0) + l.qty, v: (prodTotals.get(l.sku)?.v || 0) + lineNet(l, vat) })));
   const topProd = [...prodTotals.values()].sort((a, b) => b.v - a.v).slice(0, 5);
   const topMax = Math.max(1, ...topProd.map(p => p.v));
 

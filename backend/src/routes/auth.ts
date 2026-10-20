@@ -2,10 +2,10 @@
 import type { FastifyInstance } from 'fastify'
 import { db, tx } from '../db.ts'
 import {
-  uid, nowIso, badRequest, unauthorized, ApiError,
+  uid, nowIso, badRequest, unauthorized, unprocessable, ApiError,
 } from '../util.ts'
 import {
-  hashPassword, verifyPassword, verifyLoginPassword, needsRehash, signToken, requireAuth, setPassword, MIN_PASSWORD, SIGNUP_OPEN,
+  hashPassword, verifyPassword, verifyLoginPassword, needsRehash, signToken, requireAuth, setPassword, MIN_PASSWORD, SIGNUP_OPEN, isOperator, refuseOperatorEmail,
 } from '../auth.ts'
 import { permsFor, ROLE_NAMES, isRoleKey } from '../permissions.ts'
 import type { MemberRow, UserRow } from '../types.ts'
@@ -13,6 +13,10 @@ import { logActivity } from '../events.ts'
 import { countryOf } from '../countries.ts'
 import { forgetDevice, forgetUserDevices, pushPlatforms, registerDevice } from '../push.ts'
 import { assertNotLocked, clearFailures, recordFailure } from '../ratelimit.ts'
+import { findLink, issueLink, resetMail, useLink } from '../auth-links.ts'
+import { mailEnabled, sendMail } from '../mail.ts'
+import { acceptTerms, termsOf } from './legal.ts'
+import { billingNotice } from '../billing.ts'
 
 const AVATAR_COLORS = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C']
 
@@ -56,11 +60,15 @@ function meBundle(member: MemberRow) {
     permissions: perms,
     perms,
     push: pushPlatforms(),   // phone platforms this server can notify (push.ts)
+    operator: member.member_type === 'owner' && isOperator(user.email),   // runs this server: sees Platform (routes/ops.ts)
+    // The Owner accepts the Terms and Privacy Policy for the workspace (routes/legal.ts).
+    terms: member.member_type === 'owner' ? termsOf(workspace.id) : undefined,
+    billing: billingNotice(workspace.id, member.member_type === 'owner'),
   }
 }
 
 // Request bodies (shape only — values are still coerced/checked below).
-interface SignupBody { email?: string; password?: string; name?: string; company?: string }
+interface SignupBody { email?: string; password?: string; name?: string; company?: string; acceptTerms?: boolean }
 interface LoginBody { email?: string; password?: string; portal?: 'owner' | 'staff' | 'client'; businessId?: string }
 
 const PORTAL_MEMBER_TYPE = { owner: 'owner', staff: 'employee', client: 'client_user' } as const
@@ -122,11 +130,14 @@ export default async function authRoutes(app: FastifyInstance) {
     if (!SIGNUP_OPEN) throw new ApiError(403, 'SIGNUP_CLOSED', 'new workspaces are created by whoever runs this server')
     if (!email || !password) throw badRequest('email and password are required')
     if (String(password).length < MIN_PASSWORD) throw badRequest(`password must be at least ${MIN_PASSWORD} characters`)
+    refuseOperatorEmail(String(email))
     if (userByEmail.get(String(email).toLowerCase())) {
       throw badRequest('an account with this email already exists')
     }
 
     const result = createOwnerWorkspace(String(email), String(password), name || 'Owner', company || 'My Distribution Co.')
+    // The sign-up form's "I accept" box (otherwise the app asks on first sign-in).
+    if (req.body?.acceptTerms === true) acceptTerms(result.workspaceId, result.userId)
 
     const member = memberById.get(result.memberId)!
     logActivity(
@@ -161,11 +172,71 @@ export default async function authRoutes(app: FastifyInstance) {
       ?? members[0]
 
     db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(nowIso(), user.id)
+    // Signing in (with a temporary password, say) accepts any invite that is waiting.
+    db.prepare("UPDATE workspace_members SET status = 'active', joined_at = COALESCE(joined_at, ?) WHERE user_id = ? AND status = 'invited'").run(nowIso(), user.id)
     if (needsRehash(user.password_hash)) {
       db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), user.id)
     }
     const bundle = meBundle(member)
     return { token: signToken(member), ...bundle }
+  })
+
+  // ── POST /auth/forgot ── "Forgot password?": emails a 30-minute link. Always
+  // answers the same, so it never tells whether an email has a login.
+  app.post<{ Body: { email?: string } }>('/auth/forgot', async (req) => {
+    if (!mailEnabled()) throw unprocessable('MAIL_OFF', 'this server does not send email: ask whoever runs it')
+    const email = String(req.body?.email || '').trim().toLowerCase()
+    if (!email.includes('@')) throw badRequest('a valid email is required')
+    // Counted like failures, so one address can't be flooded with emails.
+    assertNotLocked(req.ip, 'forgot')
+    recordFailure(req.ip, 'forgot')
+    const user = userByEmail.get(email)
+    if (user && !user.email.endsWith('@deleted.invalid') && membersForUser.all(user.id).length) {
+      const token = issueLink('reset', user.id)
+      void sendMail(resetMail(user.email, token), req.log)
+    }
+    return { ok: true }
+  })
+
+  // ── GET /auth/link/:token ── what a link from an email opens (set-password screen)
+  app.get<{ Params: { token: string } }>('/auth/link/:token', async (req) => {
+    assertNotLocked(req.ip, 'link')
+    const link = findLink(req.params.token)
+    if (!link) { recordFailure(req.ip, 'link'); throw unprocessable('LINK_INVALID', 'this link has expired or was already used') }
+    const user = db.prepare<[string], Pick<UserRow, 'name' | 'email'>>('SELECT name, email FROM users WHERE id = ?').get(link.user_id)!
+    const ws = link.member_id
+      ? db.prepare<[string], { name: string }>('SELECT w.name FROM workspace_members wm JOIN workspaces w ON w.id = wm.workspace_id WHERE wm.id = ?').get(link.member_id)
+      : undefined
+    return { purpose: link.purpose, name: user.name, email: user.email, workspace: ws?.name || null }
+  })
+
+  // ── POST /auth/link/:token ── sets the password and signs in. An invite
+  // also makes its membership active.
+  app.post<{ Params: { token: string }; Body: { password?: string } }>('/auth/link/:token', async (req) => {
+    assertNotLocked(req.ip, 'link')
+    const password = String(req.body?.password || '')
+    if (password.length < MIN_PASSWORD) throw badRequest(`password must be at least ${MIN_PASSWORD} characters`)
+    const member = tx(() => {
+      const link = findLink(req.params.token)
+      if (!link) { recordFailure(req.ip, 'link'); throw unprocessable('LINK_INVALID', 'this link has expired or was already used') }
+      useLink(link.id)
+      setPassword(link.user_id, password)
+      // Whoever opened the link owns the email, so every invite waiting for it is accepted.
+      db.prepare("UPDATE workspace_members SET status = 'active', joined_at = COALESCE(joined_at, ?) WHERE user_id = ? AND status = 'invited'").run(nowIso(), link.user_id)
+      db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(nowIso(), link.user_id)
+      const members = membersForUser.all(link.user_id)
+      const m = members.find((x) => x.id === link.member_id) ?? members[0]
+      if (!m) throw unauthorized('this account has no workspace access')
+      const name = db.prepare<[string], { name: string }>('SELECT name FROM users WHERE id = ?').get(link.user_id)!.name
+      logActivity(
+        { workspaceId: m.workspace_id, userId: link.user_id, name },
+        link.purpose === 'invite'
+          ? { kind: 'team.joined', message: `${name} joined from the invite email`, severity: 'ok' }
+          : { kind: 'account.password_reset_email', message: `${name} set a new password from the reset email` },
+      )
+      return memberById.get(m.id)!
+    })
+    return { token: signToken(member), ...meBundle(member) }
   })
 
   // ── POST /push/devices ── this phone wants notifications (push.ts)

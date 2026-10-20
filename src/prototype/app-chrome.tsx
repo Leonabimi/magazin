@@ -12,6 +12,7 @@ import type { UnsentDelivery } from './outbox.ts'
 import { reasonLabel } from './returns.ts'
 import { Modal } from './screens/shared.tsx'
 import { eur, fmtDate, hm } from './format.ts'
+import { reportError } from './error-report.ts'
 import { t, tn } from '../i18n.ts'
 
 /**
@@ -116,7 +117,11 @@ export function InstallButton({ compact = false }: { compact?: boolean }) {
 export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) { return { error }; }
-  componentDidCatch(error: Error, info: React.ErrorInfo) { console.error('Magazin crashed:', error, info.componentStack); }
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error('Magazin crashed:', error, info.componentStack);
+    // The operator hears about it (error-report.ts → POST /errors); the stack says which screen.
+    reportError(Object.assign(new Error(error?.message || String(error)), { stack: `${error?.stack || ''}\n\nComponents:${info.componentStack || ''}` }));
+  }
   render() {
     if (!this.state.error) return this.props.children;
     return (
@@ -194,6 +199,41 @@ export function PullToRefresh() {
         <Icon name="reorder" size={16} />
       </span>
       {busy ? <span className="ptr-lbl">{t("Refreshing…")}</span> : ready ? <span className="ptr-lbl">{t("Release to refresh")}</span> : null}
+    </div>
+  );
+}
+
+/**
+ * The Magazin subscription (backend/src/billing.ts → GET /me `billing`): the
+ * Owner sees a reminder a week before the invoice is due, and a warning once it
+ * is late; everyone sees when the workspace is read-only for an unpaid invoice.
+ */
+export function SubscriptionBanner({ billing, owner, onOpen }: {
+  billing: { state: string; dueOn: string | null; lockOn: string | null; invoice?: { number: string; amount: number; dueOn: string } } | null | undefined
+  owner: boolean
+  onOpen?: () => void
+}) {
+  if (!billing) return null;
+  const { state, invoice } = billing;
+  if (state === "locked") {
+    return (
+      <div className="sub-banner danger" role="alert">
+        <Icon name="lock" size={14} />
+        <span>{owner
+          ? t("Read-only: the Magazin invoice {code} is unpaid. You can see and download everything; orders and changes start again as soon as the payment is recorded.", { code: invoice?.number || "" })
+          : t("Read-only: your company's Magazin subscription is unpaid. You can still see everything. Ask the owner.")}</span>
+        {owner && onOpen && <button type="button" className="btn btn-sm" onClick={onOpen}>{t("How to pay")}</button>}
+      </div>
+    );
+  }
+  if (!owner || !invoice || (state !== "due_soon" && state !== "overdue")) return null;
+  return (
+    <div className={`sub-banner ${state === "overdue" ? "warn" : ""}`} role="status">
+      <Icon name="invoice" size={14} />
+      <span>{state === "overdue"
+        ? t("The Magazin invoice {code} ({amount}) was due on {date}. Unpaid on {lock}, the workspace becomes read-only.", { code: invoice.number, amount: eur(invoice.amount), date: fmtDate(invoice.dueOn), lock: fmtDate(billing.lockOn) })
+        : t("Your Magazin invoice {code} ({amount}) is due on {date}.", { code: invoice.number, amount: eur(invoice.amount), date: fmtDate(invoice.dueOn) })}</span>
+      {onOpen && <button type="button" className="btn btn-sm" onClick={onOpen}>{t("View")}</button>}
     </div>
   );
 }

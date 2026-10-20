@@ -35,6 +35,8 @@ cpSync(new URL('../dist/', import.meta.url).pathname, out, { recursive: true })
 writeFileSync(out + 'vercel.json', JSON.stringify({
   rewrites: [
     { source: '/api/:path*', destination: `${backend}/api/:path*` },
+    // The public Privacy Policy and Terms pages (backend/src/legal.ts), for the app stores.
+    { source: '/:page(privacy|terms)', destination: `${backend}/api/:page` },
     { source: '/((?!assets/|.*\\.[a-z0-9]+$).*)', destination: '/index.html' },   // the app's own routes
   ],
   headers: [

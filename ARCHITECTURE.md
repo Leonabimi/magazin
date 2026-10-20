@@ -82,9 +82,10 @@ in the same change.
   proves these.
 - A cross-tenant id returns **404** (not 403), so ids can't be probed.
   `backend/test/tenancy.test.ts` proves this.
-- Permissions: 24 ids in 5 groups (`permissions.ts → PERMISSIONS`), granted per
+- Permissions: 25 ids in 5 groups (`permissions.ts → PERMISSIONS`), granted per
   role by `ROLE_GRANTS`. The Owner has all of them. Drivers have only
-  `ord.view`, `log.view` and `log.assign`.
+  `ord.view`, `log.view`, `log.assign` and `log.van` (sell from the van; the General
+  Manager holds it too, so they can still add drivers).
 - Money follows the grants, not "is staff": the analytics dashboard (revenue,
   margin, receivables) needs `fin.view`. The few routes guarded only by
   `requireStaff` / `requireAuth` return nothing beyond what every staff role's
@@ -122,6 +123,14 @@ in the same change.
   throwaway hash (`verifyLoginPassword`), so the response time doesn't tell
   which emails have an account.
 - Sign-in attempts: 8 failures per IP+email in 15 minutes lock that pair (`ratelimit.ts`).
+- Email links (`auth-links.ts`, when the server sends email, `mail.ts`): "Forgot
+  password?" emails a 30-minute link, and a new staff or shop login gets a 7-day
+  invite link instead of a temporary password (status `invited`, no usable
+  password until it is opened). Only a SHA-256 of each token is stored, a link
+  works once, and a new one ends the older ones of its kind. `POST /auth/forgot`
+  answers the same for any email, so it doesn't tell which have a login.
+  Opening a link (or signing in) accepts every invite waiting for that login.
+  `backend/test/email.test.ts` proves these.
 
 ### 2.3 Data model (`schema.sql`)
 
@@ -131,13 +140,16 @@ in place.
 
 | Table | Holds | Notes |
 |---|---|---|
-| `workspaces` | a distributor | legal details for invoices; `country`; delivery schedule (`delivery_days`, `order_cutoff`, `min_order`) |
+| `workspaces` | a distributor | legal details for invoices; `country`; delivery schedule (`delivery_days`, `order_cutoff`, `min_order`); `terms_version` / `terms_accepted_at` / `terms_accepted_by` (the Owner's acceptance, `routes/legal.ts`); the subscription plan `plan_price` (0 = free), `trial_ends_on`, `paid_until`, `billing_note` (`billing.ts`) |
 | `users` | a login (email + password) | `token_version` for sign-out-everywhere |
-| `workspace_members` | user ↔ workspace | `member_type` owner/employee/client_user, `role_key`, `business_id` for shops, `status` |
+| `workspace_members` | user ↔ workspace | `member_type` owner/employee/client_user, `role_key`, `business_id` for shops, `status` (`invited` until the invite link is opened) |
+| `platform_invoices` | Magazin's monthly invoices to each distributor (`billing.ts`) | `MZ-<year>-NNNN`, `buyer_json` frozen, period, `amount` (VAT incl.), `due_on`, `status` open/paid/void (+ `void_reason`), `reminded_on`; no foreign key: the operator's records outlive a deleted workspace |
+| `error_reports` | server and app crashes (`errors.ts`) | one row per `fingerprint` (message without numbers or ids + first stack frame + route), `count`, `first_at`/`last_at`, `emailed_at` (hourly alert), `resolved_at`; deleted after 90 days unseen |
+| `auth_links` | one-time links in emails (`auth-links.ts`) | `purpose` reset/invite, SHA-256 `token_hash`, `expires_at`, `used_at`; an invite's `member_id` |
 | `businesses` | shops the distributor supplies | tier, `credit_limit`, `balance` (open AR), `payment_terms_days`, `status` active/on_hold/archived |
 | `products` | catalog + stock | `on_hand`, `reserved` (held by open orders), `sale_price` **VAT-inclusive**, `cost_price` **without VAT**, `vat_rate`, `par_level` |
 | `inventory_movements` | every stock change | kinds: receive, reserve, release, pick, adjust, writeoff, return |
-| `orders` | the pipeline row | `stage`, `channel`, totals, per-stage actor + time, `delivery_date`, `standing_order_id` |
+| `orders` | the pipeline row | `stage`, `channel`, totals, per-stage actor + time, `delivery_date`, `standing_order_id`, `van_load_id` (sold from a van, §2.8d) |
 | `order_lines` | what was ordered | `unit_price` and `vat_rate` frozen at order time |
 | `order_events` | an order's timeline | append-only; `kind` placed/approved/invoiced/picked/delivered/cancelled/edited/returned/paid/invoice_cancelled/… |
 | `invoices` / `payments` | receivables | one invoice per order, created at the Finance step (`fiscal-docs.ts`: `INV-<year>-NNNNN`, parties frozen in `seller_json`/`buyer_json`, `supply_date`, `hash`); payments update `amount_paid` and the shop's `balance` (`payments.ts`); cash a driver takes at the door also records `payments.order_id` and the day it was taken; returns credited at delivery add to `amount_credited`, and what is due is `total − amount_paid − amount_credited` (never below 0); a payment booked by mistake is undone, never deleted (`undone_at`/`undone_on`/`undone_by`/`undo_reason`, see §2.8c); a payment with method `credit` is paid from shop credit (not money received); cash taken above what was due is a cash payment without an invoice |
@@ -149,7 +161,8 @@ in place.
 | `deliveries` | proof of delivery | who signed, notes; cash at the door becomes a payment |
 | `activity_log` | the workspace feed / audit log | append-only, English text (the app translates it, `tMsg`) |
 | `counters` | per-workspace sequences | `ORD-30101…`, `C-001…` |
-| `idempotency_keys` | replay of `POST /orders` | scoped to the workspace |
+| `idempotency_keys` | replay of `POST /orders` and `POST /van/sales` | scoped to the workspace and the login |
+| `van_loads` / `van_load_lines` | van sales (`van.ts`, §2.8d) | a driver's load: `status` open/back/checked; per product `qty` loaded (top-ups add) and `counted` back; sold = the load's orders; in the van = qty − sold − counted |
 | `push_devices` | phone push tokens | per user, with language |
 | `standing_orders` / `standing_order_runs` | repeat orders | runs: one row per delivery day handled |
 | `promotions` | volume discounts | product / category / all; `min_qty`, `discount_pct`, `tiers`, dates; order lines record `list_price`, `discount_pct`, `promotion_id` |
@@ -255,6 +268,10 @@ Every transition writes an `order_events` row and an `activity_log` row.
   the shop owes.
 - A consumer's fiscal receipt (`issueReceipt`, after the returns) lists only what
   they kept. When everything was given back nothing was sold, so there is no receipt.
+- Revenue and margin count only what was sold: `GET /orders` gives each line's
+  `returned` units and each order's `invoice_cancelled` (a `cancel` credit note
+  after delivery), and both the dashboard API and `prototype/margin.ts →
+  soldLines` leave those out.
 
 ### 2.8b Driver cash and the account statement (`cash.ts`, `statement.ts`, `routes/cash.ts`)
 
@@ -326,6 +343,37 @@ Every transition writes an `order_events` row and an `activity_log` row.
   (`INVOICE_VOID`: it is shop credit already), cash above what was due
   (`NOT_ON_INVOICE`: corrected in the shop credit instead), twice (`409 ALREADY_UNDONE`).
 
+### 2.8d Van sales (`van.ts`, `routes/van.ts`)
+
+- **Morning:** the warehouse loads a driver's van (`POST /van/loads`, `inv.adjust`).
+  The goods leave the warehouse's stock (`on_hand`, a `pick` movement with
+  `ref_type 'van'`), so normal orders can't take them. Loading again before the
+  count adds to the same load; a van that is back waits for its count first
+  (`VAN_NOT_COUNTED`).
+- **At the shop:** the driver sells from their own load (`POST /van/sales`,
+  `log.van`). One transaction makes a delivered order (`van_load_id`, channel
+  Manual, every stage time = the sale), issues the tax invoice in the one
+  series, books the cash (above what is due: shop credit, as at a delivery),
+  counts empties and, for a consumer, issues the fiscal receipt. Prices are the
+  shop's own and the promotions of the sale's day (`linePriceFor`). No stock
+  moves: it left the warehouse at loading.
+- **Without signal** (decision 1A): the phone prices the sale the same way
+  (`prototype/van.ts` with the promotions and agreed prices from `GET /van/mine`),
+  keeps it (`van-queue.ts`), and prints a delivery note, not a tax invoice. The
+  sale syncs later with its moment (`at`, up to 7 days): the invoice is issued
+  then, with that day as the date of supply and the driver's cash day. The
+  sale's own id is the `Idempotency-Key`, so a resend is the same sale.
+- **Evening** (decision 2A): the driver presses Back at the warehouse; the
+  warehouse counts what came back (`POST /van/loads/:id/check`, `inv.receive`).
+  It goes back into stock (a `return` movement); what is short is missing,
+  reported in the activity feed; the driver is not charged. A sale made offline
+  before the count still syncs and takes from what was missing; a sale after
+  it is refused (`VAN_CLOSED`).
+- Drivers don't see shops' money: `GET /van/mine` lists the shops at or over
+  their credit limit by id only, so "pay later" can warn. The cached van on the
+  phone is under the `mz_cache:` prefix, so signing out forgets its prices.
+- A product in a van that isn't counted yet can't be deleted.
+
 ### 2.9 Keeping apps current
 
 - **Live polling:** `GET /pulse` returns a short version stamp built from row counts
@@ -346,6 +394,31 @@ Every transition writes an `order_events` row and an `activity_log` row.
 
 - `backup.ts`: an online SQLite backup at start-up and every 24 h, keeping `BACKUP_KEEP` copies.
 - `create-owner.ts`, `reset-password.ts`, `demo-kosovo.ts`: run by hand (`npm run …`).
+- `billing.ts` / `routes/billing.ts`: what each distributor pays for Magazin.
+  The paid period ends on the later of `trial_ends_on` and `paid_until`. An
+  invoice for the next month is issued (and emailed to the Owner) 7 days
+  before it ends and is due the day after; one more email goes out on the first
+  late day. 14 days after an unpaid due date the workspace is read-only:
+  `authenticate()` answers every write with 402 `SUBSCRIPTION_LOCKED`, except
+  the person's own login, push registration, error reports, the terms and the
+  operator's routes. Nothing is deleted. `plan_price = 0` is free: never
+  invoiced or locked. The operator sets plans and marks invoices paid on
+  Platform → Clients; the Owner sees it in Workspace settings → Magazin subscription.
+- `legal.ts` / `routes/legal.ts`: the Privacy Policy and Terms at `/privacy` and
+  `/terms` (public, Albanian then English, operator details from `OPERATOR_*`).
+  The Owner accepts the current `LEGAL_VERSION` once per workspace (sign-up
+  checkbox, or a dialog that can't be closed in the app); a new version asks again.
+- `errors.ts`: a 500 (`app.ts` error handler), an unhandled rejection or an
+  uncaught exception (`watchProcess`), or an app crash (`POST /errors`, from
+  `src/prototype/error-report.ts`) becomes one `error_reports` row per distinct
+  error, and an email to `ALERT_EMAIL` at most once an hour. The operators
+  (`OPERATOR_EMAILS`, `auth.ts → isOperator`) read it on Platform → Errors
+  (`routes/ops.ts`, 404 for everyone else). An operator is an Owner login with
+  one of those emails. Sign-up and invites refuse those emails
+  (`refuseOperatorEmail`), so only `npm run create-owner` on the server can make
+  that login: nobody can claim the email first.
+- `mail.ts`: email through any SMTP account (`SMTP_URL`, `MAIL_FROM`, `PUBLIC_URL`).
+  Off until set; then the app keeps temporary passwords and "ask your manager".
 - `routes/db-viewer.ts`: a read-only database browser at `/_db`. It is local-only
   and turned off in the Docker image (`DB_VIEWER=off`).
 
@@ -400,11 +473,18 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
   error page), 429 or a signed-out session keep it for the next try, and only the
   person who recorded it sends it. An online delivery sends its time too, so an
   answer lost on the way replays as the same delivery.
+- `van-queue.ts`: van sales without signal (§2.8d) work the same way: the van is
+  cached on the phone, a sale is kept with its moment and sent later under its
+  own `Idempotency-Key`; a definite refusal moves it to the "couldn't be sent"
+  list (`mz_van_unsent`) with the reason and the cash to hand over.
 - **Demo mode** (`VITE_DEMO` not `0`, `session.ts → DEMO_MODE`): when the API
   can't be reached, sign-in falls back to the seed data in `data.tsx`. The app
   tests use this to render every screen without a server. The product tour
   (`demo-tour.tsx`) uses that seed data in every build; only demo builds sign
-  it in to the demo account.
+  it in to the demo account. The seed data is the Kosovo demo company
+  (`demo-kosovo.ts`: the same staff, shops and products), with two months of
+  orders dated back from today and their invoices (`SEED_INVOICES`, the shape of
+  `GET /invoices`), so the dashboard, charts and receivables have numbers.
 
 ### 3.4 Language and formatting
 
@@ -438,8 +518,9 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
 | Module | Does |
 |---|---|
 | `prototype/order-parse.ts` | WhatsApp/Viber/email text → order lines (quantities, Albanian number words, typos, sizes) |
-| `prototype/insights.ts` | shops that stopped ordering (silent for twice their usual gap between orders) |
-| `prototype/margin.ts` | gross margin with VAT left out of both sides: the dashboard tile and the product form's preview |
+| `prototype/insights.ts` | shops that stopped ordering (silent for twice their usual gap between orders); shops near their credit limit |
+| `prototype/margin.ts` | gross margin with VAT left out of both sides, on what was sold (returns and cancelled invoices left out): the dashboard tile and the product form's preview |
+| `prototype/van.ts` | a van sale priced on the phone as the server prices it, what is left in the van with sales not yet sent, the delivery note |
 | `screens/route-plan.ts` | delivery route: city table + nearest-neighbour + OSRM road time + Google Maps links |
 | `screens/warehouse-layout.ts` | aisles from categories, bays from SKUs, serpentine pick walk |
 | `prototype/barcode.ts` | barcode reading: hardware scanners, camera (native `BarcodeDetector` or lazy zxing WebAssembly, needs CSP `'wasm-unsafe-eval'`), product lookup |
@@ -510,8 +591,13 @@ What protects the app itself, on each platform. The server's side is §2.2 and
    `WRONG_STAGE` is a real refusal, which the delivery outbox keeps on the phone.
 9. **Every visible text** goes through `t()` and has Albanian
    (`node scripts/i18n-check.mjs` fails CI otherwise).
-9. **Data never becomes markup or script.** HTML built as strings escapes every
+10. **Data never becomes markup or script.** HTML built as strings escapes every
    value, and there is no inline script, which the Content-Security-Policy would block (§3.7).
+11. **"Today" is the workspace's day** (`countries.ts → timeZone`, `localToday()`),
+   never the UTC day: from midnight to 01:00/02:00 in Kosovo UTC is still
+   yesterday. Overdue invoices, aging, cash days and on-time delivery all use it.
+12. **Van stock:** for every van load line, sold + counted back ≤ loaded; what is in
+   a van is never sold twice (`integrity.ts → van.stock`).
 
 ---
 

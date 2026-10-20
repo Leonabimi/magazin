@@ -37,7 +37,7 @@ export async function sessionUser() {
   const w = me.workspace || {};
   // The workspace's country: which VAT rates products may carry, what the tax id is called.
   const base = { live: true, email, role: me.role, permissions: me.permissions || [], company: w.name || "", companyAddress: w.address || "",
-    push: me.push || [], country: w.country || "XK", vatRates: w.vatRates || [0, 8, 18], standardVat: w.standardVat ?? 18, taxIdLabel: w.taxIdLabel || "NUI", timeZone: w.timeZone || "Europe/Belgrade" };
+    push: me.push || [], operator: me.operator === true, terms: me.terms, billing: me.billing || null, country: w.country || "XK", vatRates: w.vatRates || [0, 8, 18], standardVat: w.standardVat ?? 18, taxIdLabel: w.taxIdLabel || "NUI", timeZone: w.timeZone || "Europe/Belgrade" };
   if (me.memberType === "client_user") {
     let biz = me.business ? { ...me.business } : null;
     try {
@@ -50,6 +50,20 @@ export async function sessionUser() {
     return { ...base, type: "staff", emp: { name: me.user.name, email: me.user.email, role: me.role } };
   }
   return { ...base, type: "owner", name: me.user.name, company: me.workspace?.name || "Workspace" };
+}
+
+/** The token in this page's address (?link=…) when a link from an email opened it (screens/set-password.tsx). */
+export function linkFromUrl(search: string = typeof location === "undefined" ? "" : location.search): string | null {
+  return new URLSearchParams(search).get("link")
+}
+
+/** Takes ?link=… out of the address, so a reload or a copied URL doesn't open it again. */
+export function clearLinkFromUrl() {
+  try {
+    const u = new URL(location.href)
+    u.searchParams.delete("link")
+    history.replaceState(null, "", u.pathname + u.search + u.hash)
+  } catch { /* no history API (tests) */ }
 }
 
 /** Does this signed-in person hold at least one of these permissions (GET /me →

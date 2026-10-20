@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import { Icon } from '../ui.tsx'
+import api from '../../api.ts'
 import { haptic } from '../../native.ts'
 import { useEscape } from '../use-escape.ts'
 import { decimalComma, t } from '../../i18n.ts'
@@ -160,4 +161,15 @@ function FormField({ label, children }: { label: ReactNode; children?: ReactNode
   );
 }
 
-export { PageHead, EmptyState, Modal, FormField, DecimalInput, BrandMark, FilterChips, SearchBox, MobileBar, NavScrim, TabBar };
+/** "Privacy policy · Terms of service": the server's public pages (backend/src/legal.ts), in the browser. */
+function LegalLinks({ className = "" }: { className?: string }) {
+  return (
+    <span className={`legal-links ${className}`}>
+      <a href={api.legalUrl("privacy")} target="_blank" rel="noreferrer">{t("Privacy policy")}</a>
+      <span aria-hidden="true"> · </span>
+      <a href={api.legalUrl("terms")} target="_blank" rel="noreferrer">{t("Terms of service")}</a>
+    </span>
+  );
+}
+
+export { LegalLinks, PageHead, EmptyState, Modal, FormField, DecimalInput, BrandMark, FilterChips, SearchBox, MobileBar, NavScrim, TabBar };

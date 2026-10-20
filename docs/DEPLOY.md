@@ -82,8 +82,34 @@ The command prints a temporary password. The owner signs in, changes it, and the
 3. **Businesses:** add the shops, then **Portal logins** for each shop.
 4. **Team:** invite the manager, finance, warehouse and drivers.
 
-If someone forgets their password, the owner resets staff and shop passwords in the app. An owner who
-forgets theirs: `docker compose exec app npm run reset-password -- owner@distributor.com`.
+**Your company and the legal pages:** set `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL`
+(questions and data requests) and `OPERATOR_NUI` in `.env`. They appear in the Privacy Policy and
+the Terms of Service at `https://app.yourcompany.com/privacy` and `/terms` (Albanian, then English;
+`?lang=en` puts English first). Give the privacy address to Google Play and the App Store. Each
+owner accepts both once in the app, and again when `LEGAL_VERSION` changes. The texts follow
+Kosovo Law No. 06/L-082 on personal data and assume the server is in the EU (Hetzner, Germany).
+**Have a lawyer read them before the first paying client.**
+
+**Billing your clients.** Set `OPERATOR_EMAILS` (your login), `OPERATOR_IBAN`, `OPERATOR_BANK`
+and, if your company charges VAT, `OPERATOR_VAT_RATE` (18). Then sign in, open **Platform →
+Clients**, and for each company press **Plan**: the monthly price (VAT included) and the end of the
+free trial. A week before the paid period ends, the app issues the next month's invoice and emails
+it to the owner, who also sees it in **Workspace settings → Subscription**. When the bank transfer
+arrives, press **Mark paid**. Unpaid 14 days after its due date, the company becomes read-only (it
+sees everything and can download it, but can't make orders or changes) until you mark it paid. A
+company without a price is free and never invoiced.
+
+**Email (recommended):** set `SMTP_URL` and `MAIL_FROM` in `.env` (any SMTP account, e.g. a free
+[Brevo](https://www.brevo.com) account: `SMTP_URL=smtps://<login>:<SMTP key>@smtp-relay.brevo.com:465`,
+`MAIL_FROM=Magazin <no-reply@yourcompany.com>` on a domain you verified there), then
+`docker compose up -d`. Then:
+- **Forgot password?** on the sign-in screen emails a link that works for 30 minutes, for everyone, the owner included.
+- **Team** and **Portal logins** email new people an invite link (7 days) to set their own password,
+  instead of showing you a temporary password. **Send invite again** makes a new link.
+
+Without email, the owner resets staff and shop passwords in the app (**Reset password** shows a
+temporary one), and an owner who forgets theirs needs:
+`docker compose exec app npm run reset-password -- owner@distributor.com`.
 
 **Demo data for testers:** `docker compose exec -e SIGNUP=open app npm run demo:kosovo` adds the Kosovo
 demo workspace (`SIGNUP=open` applies to that command only; the server stays closed). All of its logins use one published password, so run it on a separate test server, not on
@@ -132,6 +158,14 @@ themselves on start. To pin a version, tag a release (`v1.2.0`) and set
 
 - **Uptime:** a free [UptimeRobot](https://uptimerobot.com) check on `https://app.yourcompany.com/api/health`
   every 5 minutes, emailing you when it fails.
+- **Errors:** set `ALERT_EMAIL` (your address) and `OPERATOR_EMAILS` (the logins that run this
+  server) in `.env`. Create that login on the server with `docker compose exec app npm run
+  create-owner -- you@yourcompany.com "Your Name" "Your company"`: sign-up and invites refuse
+  operator emails, so nobody can take yours first; email must be set up (§4). Crashes on the server
+  and in every app (web, phones, desktop) are kept in one list: sign in and open **Platform →
+  Errors**. You get an email at most once an hour per error, with where it happened, which company
+  and the technical details. **Mark fixed** hides one until it happens again; errors not seen for
+  90 days are deleted. Nothing goes to an outside company.
 - **Logs:** `docker compose logs --since 1h app`. They are kept to about 50 MB per container.
 - **Server load:** the Hetzner console graphs CPU, disk and traffic.
 - **Data check:** `docker compose exec app node src/db-check.ts` reads the database and

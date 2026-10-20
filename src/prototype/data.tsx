@@ -1,7 +1,8 @@
-// data.tsx — rich seed data for demos: Iberia-themed beverage distribution
+// data.tsx — the offline sample workspace (Dardania Pije, Kosovo) and the order pipeline's steps
 
 import { standardVat } from './country.ts'
 import { t } from '../i18n.ts'
+import { fmtDate } from './format.ts'
 
 // Labels go through t() (English / Albanian); `short` is the one-word step in the pipeline stepper.
 const STAGES = [
@@ -27,107 +28,198 @@ const ROLE_OPTIONS = [
 const CLIENT_COLORS = ["#A8552B","#3F5A8C","#5C6B3D","#7A4A6E","#2E6B6B","#B8541C","#465A30","#8B4A4A","#3D6B5A"];
 const pickColor = (i: number) => CLIENT_COLORS[i % CLIENT_COLORS.length];
 
+// The same workspace as the live demo (backend/src/demo-kosovo.ts): Dardania Pije,
+// a drinks distributor in Prishtinë, its five staff, ten shops across Kosovo and
+// its catalog. The product tour runs on it when the server can't be reached, and
+// so does every screen of the app offline, so it reads like a real working week:
+// orders are dated back from today (the dashboard, charts and invoices fill in),
+// a few wait at each step, most are delivered.
+
 // ── EMPLOYEES ───────────────────────────────────────────────
+const D = "@dardania-demo.com";
 const SEED_EMPLOYEES = [
-  { id: "EMP-01", name: "Marta Vidal",    email: "marta@leon.es",    role: "manager",   phone: "+34 612 884 201", joined: "Mar 2023", color: ROLE_OPTIONS[0].color },
-  { id: "EMP-02", name: "Jordi Romeu",    email: "jordi@leon.es",    role: "manager",   phone: "+34 612 884 202", joined: "Aug 2023", color: ROLE_OPTIONS[0].color },
-  { id: "EMP-03", name: "Núria Bosch",    email: "nuria@leon.es",    role: "finance",   phone: "+34 612 884 203", joined: "Jan 2022", color: ROLE_OPTIONS[1].color },
-  { id: "EMP-04", name: "Pau Castells",   email: "pau@leon.es",      role: "finance",   phone: "+34 612 884 204", joined: "Sep 2024", color: ROLE_OPTIONS[1].color },
-  { id: "EMP-05", name: "Sergi Domènech", email: "sergi@leon.es",    role: "warehouse", phone: "+34 612 884 205", joined: "Feb 2023", color: ROLE_OPTIONS[2].color },
-  { id: "EMP-06", name: "Lola Ferrer",    email: "lola@leon.es",     role: "warehouse", phone: "+34 612 884 206", joined: "Jun 2024", color: ROLE_OPTIONS[2].color },
-  { id: "EMP-07", name: "Quim Roca",      email: "quim@leon.es",     role: "warehouse", phone: "+34 612 884 207", joined: "Nov 2023", color: ROLE_OPTIONS[2].color },
-  { id: "EMP-08", name: "Andreu Mas",     email: "andreu@leon.es",   role: "driver",    phone: "+34 612 884 208", joined: "Apr 2023", color: ROLE_OPTIONS[3].color },
-  { id: "EMP-09", name: "Ivet Soler",     email: "ivet@leon.es",     role: "driver",    phone: "+34 612 884 209", joined: "Jul 2024", color: ROLE_OPTIONS[3].color },
-  { id: "EMP-10", name: "Marc Puigdellívol", email: "marc@leon.es",  role: "driver",    phone: "+34 612 884 210", joined: "Oct 2022", color: ROLE_OPTIONS[3].color },
+  { id: "EMP-01", name: "Arben Krasniqi", email: `menaxheri${D}`, role: "manager",   phone: "+383 44 210 301", joined: "Mar 2023", color: ROLE_OPTIONS[0].color },
+  { id: "EMP-02", name: "Blerta Gashi",   email: `financa${D}`,   role: "finance",   phone: "+383 44 210 302", joined: "Jan 2022", color: ROLE_OPTIONS[1].color },
+  { id: "EMP-03", name: "Driton Hoxha",   email: `magazina${D}`,  role: "warehouse", phone: "+383 44 210 303", joined: "Feb 2023", color: ROLE_OPTIONS[2].color },
+  { id: "EMP-04", name: "Valon Berisha",  email: `shoferi${D}`,   role: "driver",    phone: "+383 44 210 304", joined: "Apr 2023", color: ROLE_OPTIONS[3].color },
+  { id: "EMP-05", name: "Fatos Morina",   email: `shoferi2${D}`,  role: "driver",    phone: "+383 44 210 305", joined: "Jul 2024", color: ROLE_OPTIONS[3].color },
 ];
 
-// ── BUSINESSES (clients) ────────────────────────────────────
+// ── BUSINESSES (the shops it supplies) ──────────────────────
+const shop = (i: number, name: string, city: string, address: string, contact: string, login: string, tier: string, limit: number, terms: number) =>
+  ({ id: `C-${String(i + 1).padStart(3, "0")}`, name, city, address, contact, email: `${login}${D}`, phone: `+383 44 3${String(10 + i).padStart(2, "0")} 1${String(10 + i * 7).padStart(2, "0")}`,
+     tier, limit, terms, kind: "business" as "business" | "consumer", balance: 0, color: pickColor(i) });
 const SEED_CLIENTS = [
-  { id: "C-001", name: "Bar Cremat",         city: "Barcelona", tier: "Gold",     contact: "Aleix Marí",     email: "aleix@barcremat.com",     limit: 12000, color: pickColor(0) },
-  { id: "C-002", name: "El Xampanyet",       city: "Barcelona", tier: "Platinum", contact: "Rosa Casals",    email: "rosa@xampanyet.cat",      limit: 25000, color: pickColor(1) },
-  { id: "C-003", name: "Tapas del Born",     city: "Barcelona", tier: "Silver",   contact: "Pol Aragó",      email: "pol@tapasborn.com",       limit: 8000,  color: pickColor(2) },
-  { id: "C-004", name: "Hotel Casa Llotja",  city: "Barcelona", tier: "Platinum", contact: "Carla Vidal",    email: "carla@casallotja.com",    limit: 35000, color: pickColor(3) },
-  { id: "C-005", name: "Cervecería Lluna",   city: "Sabadell",  tier: "Gold",     contact: "Berta Tomàs",    email: "berta@lluna.es",          limit: 15000, color: pickColor(4) },
-  { id: "C-006", name: "Restaurant Mar i Cel", city: "Sitges",  tier: "Gold",     contact: "Genís Roca",     email: "genis@maricel.cat",       limit: 14000, color: pickColor(5) },
-  { id: "C-007", name: "Bodega Sant Antoni", city: "Barcelona", tier: "Silver",   contact: "Ferran Llull",   email: "ferran@santantoni.es",    limit: 9000,  color: pickColor(6) },
-  { id: "C-008", name: "Café Granada",       city: "Granollers",tier: "Bronze",   contact: "Marina Vila",    email: "marina@cafegranada.es",   limit: 4500,  color: pickColor(7) },
-  { id: "C-009", name: "Vermutería Reina",   city: "Badalona",  tier: "Gold",     contact: "Joana Riera",    email: "joana@vermutreina.com",   limit: 11000, color: pickColor(8) },
-  { id: "C-010", name: "Hotel Solana",       city: "Castelldefels", tier: "Gold", contact: "Èric Pons",      email: "eric@solana.com",         limit: 16000, color: pickColor(0) },
-  { id: "C-011", name: "Bar Cinquè",         city: "Terrassa",  tier: "Bronze",   contact: "Naia Ortiz",     email: "naia@cinque.cat",         limit: 3500,  color: pickColor(1) },
-  { id: "C-012", name: "Marisquería Atún",   city: "Mataró",    tier: "Silver",   contact: "Toni Bargalló",  email: "toni@atun.es",            limit: 7500,  color: pickColor(2) },
+  shop(0, "Market Liria",      "Prishtinë",    "Rr. Agim Ramadani 15",        "Besnik Rexhepi",   "liria",    "Gold",     6000, 30),
+  shop(1, "Kafe Bar Sheshi",   "Prishtinë",    "Sheshi Skënderbeu 3",          "Edona Bytyqi",     "sheshi",   "Silver",   2500, 15),
+  shop(2, "Restorant Te Ura",  "Prizren",      "Rr. Shën Kolli 8",             "Ilir Kabashi",     "teura",    "Platinum", 9000, 30),
+  shop(3, "Market Arbëria",    "Pejë",         "Rr. Mbretëresha Teutë 41",     "Shpresa Lleshi",   "arberia",  "Gold",     5000, 30),
+  shop(4, "Hotel Bjeshkët",    "Pejë",         "Rr. e Rugovës 2",              "Gent Haxhiu",      "bjeshket", "Platinum", 8000, 45),
+  shop(5, "Pizzeria Napoli",   "Gjakovë",      "Rr. Nëna Terezë 22",           "Arta Dervishi",    "napoli",   "Silver",   2000, 15),
+  shop(6, "Kafe Diamond",      "Ferizaj",      "Rr. Dëshmorët e Kombit 7",     "Kujtim Sylejmani", "diamond",  "Bronze",   1500, 7),
+  shop(7, "Market Ylli",       "Gjilan",       "Rr. Adem Jashari 104",         "Teuta Musliu",     "ylli",     "Gold",     4500, 30),
+  shop(8, "Mini Market Besa",  "Mitrovicë",    "Rr. Mbretëreshë Teuta 9",      "Fisnik Osmani",    "besa",     "Silver",   2000, 15),
+  shop(9, "Restorant Lisi",    "Fushë Kosovë", "Rr. Nënë Tereza 56",           "Mimoza Ahmeti",    "lisi",     "Gold",     4000, 30),
 ];
 
 // ── PRODUCTS (catalog) ──────────────────────────────────────
-// price includes VAT (the 18% standard rate here); cost doesn't: it is what the
-// distributor pays its supplier before VAT (margin.ts).
+// price includes VAT (18%, or 8% for milk and sugar); cost doesn't: it is what
+// the distributor pays its supplier before VAT (margin.ts). `stock` is on the
+// shelf; `reserved` is worked out below from the orders still in the warehouse.
 const SEED_PRODUCTS = [
-  { sku: "BEV-1001", name: "Estrella Damm 33cl × 24",     cat: "Beer",      price: 18.40, cost: 13.10, stock: 480, reserved: 64, par: 200 },
-  { sku: "BEV-1002", name: "Moritz Epidor 33cl × 24",     cat: "Beer",      price: 22.10, cost: 15.55, stock: 312, reserved: 48, par: 180 },
-  { sku: "BEV-1003", name: "Inedit Damm 75cl × 6",        cat: "Beer",      price: 28.90, cost: 19.60, stock: 96,  reserved: 12, par: 60  },
-  { sku: "BEV-1004", name: "Voll Damm 33cl × 24",         cat: "Beer",      price: 24.60, cost: 17.30, stock: 220, reserved: 24, par: 120 },
-  { sku: "WIN-2001", name: "Cava Recaredo Brut Nature",   cat: "Wine",      price: 16.50, cost: 10.60, stock: 144, reserved: 18, par: 80  },
-  { sku: "WIN-2002", name: "Vi Negre Penedès 75cl",       cat: "Wine",      price: 11.20, cost: 7.30, stock: 210, reserved: 30, par: 100 },
-  { sku: "WIN-2003", name: "Albariño Rías Baixas 75cl",   cat: "Wine",      price: 13.80, cost: 9.10, stock: 168, reserved: 12, par: 80  },
-  { sku: "WIN-2004", name: "Rioja Crianza 75cl",          cat: "Wine",      price: 10.90, cost: 7.20, stock: 252, reserved: 36, par: 120 },
-  { sku: "SPR-3001", name: "Aperol 70cl",                 cat: "Spirits",   price: 14.20, cost: 9.85, stock: 84,  reserved: 6,  par: 40  },
-  { sku: "SPR-3002", name: "Campari 70cl",                cat: "Spirits",   price: 16.80, cost: 11.65, stock: 72,  reserved: 6,  par: 40  },
-  { sku: "SPR-3003", name: "Vermut Negre Yzaguirre 1L",   cat: "Spirits",   price: 9.40, cost: 6.20,  stock: 156, reserved: 24, par: 80  },
-  { sku: "SPR-3004", name: "Ginebra Beefeater 1L",        cat: "Spirits",   price: 19.80, cost: 13.90, stock: 92,  reserved: 8,  par: 50  },
-  { sku: "WAT-4001", name: "Aigua Vichy Catalan 1L × 12", cat: "Water",     price: 8.70, cost: 5.75,  stock: 540, reserved: 80, par: 240 },
-  { sku: "WAT-4002", name: "Aigua Veri 50cl × 24",        cat: "Water",     price: 6.20, cost: 4.10,  stock: 720, reserved: 96, par: 300 },
-  { sku: "WAT-4003", name: "Tònica Schweppes 20cl × 24",  cat: "Water",     price: 12.40, cost: 8.40, stock: 432, reserved: 72, par: 240 },
-  { sku: "SFT-5001", name: "Coca-Cola 33cl × 24",         cat: "Soft drinks", price: 14.80, cost: 10.65, stock: 612, reserved: 96, par: 320 },
-  { sku: "SFT-5002", name: "Cacaolat 200ml × 24",         cat: "Soft drinks", price: 11.40, cost: 7.90, stock: 288, reserved: 48, par: 160 },
-  { sku: "SFT-5003", name: "Fanta Llimona 33cl × 24",     cat: "Soft drinks", price: 13.20, cost: 9.50, stock: 360, reserved: 60, par: 200 },
-  { sku: "COF-6001", name: "Cafè Saula molt 250g",        cat: "Coffee",    price: 5.60, cost: 3.55,  stock: 180, reserved: 12, par: 100 },
-  { sku: "COF-6002", name: "Cafè Saula gra 1kg",          cat: "Coffee",    price: 18.90, cost: 12.00, stock: 96,  reserved: 8,  par: 60  },
-  { sku: "SNK-7001", name: "Patates Vicente Vidal 130g × 20", cat: "Snacks", price: 14.20, cost: 9.00, stock: 240, reserved: 32, par: 120 },
-  { sku: "SNK-7002", name: "Olives Gordal Caixa 2.5kg",   cat: "Snacks",    price: 16.40, cost: 10.55, stock: 48,  reserved: 6,  par: 30  },
+  { sku: "BIR-001", name: "Birra Peja 0.5L × 20",              cat: "Beer",         price: 14.40, cost: 10.20, vat: 18, stock: 380, reserved: 0, par: 60,  unit: "case" },
+  { sku: "BIR-002", name: "Birra Peja kanaçe 0.5L × 24",       cat: "Beer",         price: 18.90, cost: 13.40, vat: 18, stock: 262, reserved: 0, par: 50,  unit: "case" },
+  { sku: "BIR-003", name: "Birra Prishtina 0.5L × 20",         cat: "Beer",         price: 13.80, cost: 9.70,  vat: 18, stock: 318, reserved: 0, par: 60,  unit: "case" },
+  { sku: "BIR-004", name: "Birra Peja Dark 0.33L × 24",        cat: "Beer",         price: 17.50, cost: 12.30, vat: 18, stock: 18,  reserved: 0, par: 30,  unit: "case" },
+  { sku: "UJE-001", name: "Ujë Rugove 0.5L × 12",              cat: "Water",        price: 3.60,  cost: 2.30,  vat: 18, stock: 742, reserved: 0, par: 120, unit: "case" },
+  { sku: "UJE-002", name: "Ujë Rugove 1.5L × 6",               cat: "Water",        price: 2.70,  cost: 1.70,  vat: 18, stock: 630, reserved: 0, par: 100, unit: "case" },
+  { sku: "UJE-003", name: "Ujë mineral i gazuar 0.25L × 24",   cat: "Water",        price: 7.20,  cost: 4.80,  vat: 18, stock: 158, reserved: 0, par: 40,  unit: "case" },
+  { sku: "LEN-001", name: "Lëng molle 1L × 12",                cat: "Juice",        price: 13.20, cost: 8.90,  vat: 18, stock: 182, reserved: 0, par: 40,  unit: "case" },
+  { sku: "LEN-002", name: "Lëng portokalli 0.2L × 24",         cat: "Juice",        price: 11.50, cost: 7.60,  vat: 18, stock: 224, reserved: 0, par: 40,  unit: "case" },
+  { sku: "PIJ-001", name: "Coca-Cola kanaçe 0.33L × 24",       cat: "Soft drinks",  price: 14.40, cost: 10.10, vat: 18, stock: 362, reserved: 0, par: 60,  unit: "case" },
+  { sku: "PIJ-002", name: "Fanta portokall 1.5L × 6",          cat: "Soft drinks",  price: 7.80,  cost: 5.30,  vat: 18, stock: 214, reserved: 0, par: 40,  unit: "case" },
+  { sku: "PIJ-003", name: "Ice tea pjeshkë 0.5L × 12",         cat: "Soft drinks",  price: 9.60,  cost: 6.40,  vat: 18, stock: 12,  reserved: 0, par: 30,  unit: "case" },
+  { sku: "VER-001", name: "Verë e kuqe Vranac 0.75L × 6",      cat: "Wine",         price: 27.00, cost: 18.50, vat: 18, stock: 194, reserved: 0, par: 20,  unit: "case" },
+  { sku: "VER-002", name: "Verë e bardhë Smederevka 0.75L × 6", cat: "Wine",        price: 22.80, cost: 15.20, vat: 18, stock: 137, reserved: 0, par: 20,  unit: "case" },
+  { sku: "ALK-001", name: "Raki rrushi 0.7L",                  cat: "Spirits",      price: 9.50,  cost: 6.10,  vat: 18, stock: 254, reserved: 0, par: 24,  unit: "bottle" },
+  { sku: "ALK-002", name: "Uiski 0.7L",                        cat: "Spirits",      price: 18.90, cost: 13.20, vat: 18, stock: 186, reserved: 0, par: 12,  unit: "bottle" },
+  { sku: "KAF-001", name: "Kafe espresso kokërr 1kg",          cat: "Coffee & Tea", price: 16.50, cost: 11.00, vat: 18, stock: 224, reserved: 0, par: 25,  unit: "kg" },
+  { sku: "KAF-002", name: "Çaj mali 50g × 20",                 cat: "Coffee & Tea", price: 12.00, cost: 7.80,  vat: 18, stock: 193, reserved: 0, par: 15,  unit: "box" },
+  { sku: "USH-001", name: "Çips me kripë 150g × 20",           cat: "Snacks",       price: 19.00, cost: 12.80, vat: 18, stock: 203, reserved: 0, par: 20,  unit: "box" },
+  { sku: "USH-002", name: "Kikirikë të pjekur 100g × 30",      cat: "Snacks",       price: 15.00, cost: 9.90,  vat: 18, stock: 163, reserved: 0, par: 20,  unit: "box" },
+  { sku: "TJE-001", name: "Qumësht 1L × 12",                   cat: "Other",        price: 10.20, cost: 7.90,  vat: 8,  stock: 156, reserved: 0, par: 40,  unit: "case" },
+  { sku: "TJE-002", name: "Sheqer 1kg × 10",                   cat: "Other",        price: 9.00,  cost: 6.80,  vat: 8,  stock: 127, reserved: 0, par: 30,  unit: "case" },
 ];
 
-// ── ORDERS — varied stages, times, priorities ───────────────
-const ord = (id: string, ci: number, lines: [sku: string, qty: number][], stage: string, channel: string, priority: string, placed: string, driverIdx?: number) => {
+// ── ORDERS — dated back from today ──────────────────────────
+// `daysAgo` and `hour` (Kosovo time, roughly) place an order; each later step
+// follows a few hours on. `placed` is how a list shows it: the time today,
+// "Yesterday", or the date.
+const HOUR = 3600_000;
+const DAY = 24 * HOUR;
+const placedAt = (daysAgo: number, hour: number, min: number) => {
+  const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(hour, min, 0, 0);
+  return d;
+};
+const shown = (d: Date) => {
+  const today = new Date();
+  const yest = new Date(today); yest.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  if (d.toDateString() === yest.toDateString()) return t("Yesterday");
+  return fmtDate(d, { year: false });
+};
+const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const STEP_AT: Record<string, string[]> = {
+  pending: [], approved: ["approvedAt"], picking: ["approvedAt", "invoicedAt"],
+  delivery: ["approvedAt", "invoicedAt", "pickedAt"], delivered: ["approvedAt", "invoicedAt", "pickedAt", "deliveredAt"],
+};
+
+const ord = (ci: number, lines: [sku: string, qty: number][], stage: string, channel: string, priority: string, daysAgo: number, hour: number, min: number, driverIdx?: number) => {
   const c = SEED_CLIENTS[ci];
   const expanded = lines.map(([sku, qty]) => {
     const p = SEED_PRODUCTS.find(x => x.sku === sku);
-    return { sku, qty, name: p?.name, price: p?.price || 0 };
+    return { sku, qty, name: p?.name, price: p?.price || 0, vat: p?.vat };
   });
   const total = expanded.reduce((s, l) => s + l.price * l.qty, 0);
   const driver = driverIdx != null ? SEED_EMPLOYEES.filter(e => e.role === "driver")[driverIdx]?.name : null;
-  return { id, clientId: c.id, client: c, total: Math.round(total * 100) / 100, items: expanded.reduce((s,l)=>s+l.qty,0), placed, channel, priority, stage, driver, lines: expanded };
+  const at = placedAt(daysAgo, hour, min);
+  const steps: Record<string, string> = Object.fromEntries(STEP_AT[stage].map((k, i) => [k, new Date(at.getTime() + (i + 1) * 2 * HOUR).toISOString()]));
+  return {
+    id: "", clientId: c.id, client: c, total: Math.round(total * 100) / 100, items: expanded.reduce((s, l) => s + l.qty, 0),
+    // Delivered the day it was ordered; still open: due today (a new one tomorrow), so none shows as late.
+    placed: shown(at), placedAt: at.toISOString(),
+    deliveryDate: stage === "delivered" ? dayOf(at) : dayOf(new Date(Date.now() + (stage === "pending" ? DAY : 0))),
+    channel, priority, stage, driver, lines: expanded,
+    approvedAt: steps.approvedAt ?? null, invoicedAt: steps.invoicedAt ?? null, pickedAt: steps.pickedAt ?? null, deliveredAt: steps.deliveredAt ?? null,
+  };
 };
 
-const SEED_ORDERS = [
-  ord("ORD-30101", 0, [["BEV-1001",4],["WAT-4001",2],["SFT-5001",3]],   "pending",   "Portal", "Normal", "08:42"),
-  ord("ORD-30102", 3, [["BEV-1001",12],["WIN-2001",6],["SPR-3003",4],["WAT-4001",8]], "pending", "Portal", "High", "08:58"),
-  ord("ORD-30103", 1, [["WIN-2001",10],["WIN-2003",8],["SPR-3001",4]],  "pending",   "Portal", "Normal", "09:14"),
-  ord("ORD-30104", 4, [["BEV-1002",6],["SPR-3003",6]],                   "pending",   "Phone",  "Normal", "09:21"),
+// What shops usually take: [shop, lines] patterns, reused for the history.
+const BASKETS: [number, [string, number][]][] = [
+  [0, [["BIR-001", 10], ["UJE-001", 20], ["PIJ-001", 6], ["USH-001", 3]]],
+  [1, [["BIR-003", 6], ["KAF-001", 4], ["UJE-003", 4], ["LEN-002", 3]]],
+  [2, [["VER-001", 6], ["BIR-001", 8], ["UJE-002", 10], ["ALK-001", 6]]],
+  [3, [["BIR-002", 8], ["UJE-001", 24], ["TJE-001", 10], ["TJE-002", 6], ["USH-002", 4]]],
+  [4, [["VER-001", 8], ["VER-002", 6], ["ALK-002", 6], ["UJE-002", 20], ["KAF-002", 4]]],
+  [5, [["BIR-001", 5], ["PIJ-002", 8], ["UJE-001", 10]]],
+  [6, [["KAF-001", 3], ["PIJ-001", 4], ["UJE-003", 3]]],
+  [7, [["BIR-003", 10], ["UJE-001", 20], ["LEN-001", 6], ["TJE-001", 8]]],
+  [8, [["BIR-001", 4], ["PIJ-001", 4], ["USH-001", 2], ["TJE-002", 4]]],
+  [9, [["VER-001", 4], ["BIR-002", 6], ["UJE-002", 12], ["LEN-002", 4]]],
+];
+const CHANNELS = ["Portal", "Portal", "Phone", "Portal", "Email", "Portal", "Manual"];
 
-  ord("ORD-30105", 2, [["BEV-1001",3],["WAT-4002",4]],                   "approved",  "Portal", "Normal", "09:33"),
-  ord("ORD-30106", 8, [["SPR-3001",4],["SPR-3002",4],["WAT-4003",6]],    "approved",  "Portal", "High",   "09:48"),
-  ord("ORD-30107", 5, [["WIN-2002",8],["BEV-1004",4]],                   "approved",  "Email",  "Normal", "09:52"),
-
-  ord("ORD-30108", 6, [["BEV-1001",6],["SFT-5001",4],["SNK-7001",3]],    "picking",   "Portal", "Normal", "10:04"),
-  ord("ORD-30109", 9, [["WIN-2004",10],["WIN-2001",6],["BEV-1003",4]],   "picking",   "Portal", "High",   "10:18"),
-  ord("ORD-30110", 11,[["BEV-1001",2],["SFT-5003",2]],                    "picking",   "Phone",  "Normal", "10:24"),
-
-  ord("ORD-30111", 7, [["BEV-1001",3],["WAT-4001",4],["COF-6001",2]],    "delivery",  "Portal", "Normal", "10:35", 0),
-  ord("ORD-30112", 10,[["BEV-1002",4],["SPR-3003",3],["SNK-7002",2]],    "delivery",  "Portal", "Normal", "10:42", 1),
-  ord("ORD-30113", 0, [["WIN-2002",6],["BEV-1004",3]],                   "delivery",  "Portal", "High",   "10:50", 2),
-
-  ord("ORD-30114", 1, [["BEV-1001",8],["WAT-4001",4],["SFT-5001",6]],    "delivered", "Portal", "Normal", "Yesterday", 0),
-  ord("ORD-30115", 3, [["WIN-2001",12],["SPR-3003",6]],                  "delivered", "Portal", "Normal", "Yesterday", 1),
-  ord("ORD-30116", 4, [["BEV-1001",6],["BEV-1002",4]],                   "delivered", "Email",  "Normal", "Yesterday", 2),
-  ord("ORD-30117", 6, [["BEV-1003",4],["WIN-2001",6]],                   "delivered", "Portal", "Normal", "2 days ago", 0),
-  ord("ORD-30118", 2, [["BEV-1001",4],["WAT-4002",6]],                   "delivered", "Portal", "Normal", "2 days ago", 1),
+const ORDERS_UNSORTED = [
+  // Waiting at every step, so each role has work: new this morning, the rest from the last two days, all due today.
+  ord(0, BASKETS[0][1], "pending",  "Portal", "Normal", 0, 8, 42),
+  ord(4, BASKETS[4][1], "pending",  "Phone",  "High",   0, 9, 5),
+  ord(6, BASKETS[6][1], "pending",  "Portal", "Normal", 0, 9, 31),
+  ord(2, BASKETS[2][1], "approved", "Portal", "High",   1, 15, 50),
+  ord(7, BASKETS[7][1], "approved", "Email",  "Normal", 1, 16, 12),
+  ord(1, BASKETS[1][1], "picking",  "Portal", "Normal", 1, 11, 15),
+  ord(9, BASKETS[9][1], "picking",  "Phone",  "Normal", 2, 12, 40),
+  ord(3, BASKETS[3][1], "delivery", "Portal", "Normal", 2, 8, 20, 0),
+  ord(5, BASKETS[5][1], "delivery", "Portal", "High",   2, 9, 5, 1),
+  ord(8, BASKETS[8][1], "delivery", "Portal", "Normal", 2, 10, 30),
+  // The two months before: delivered, two orders a working day, every shop in its rhythm.
+  ...Array.from({ length: 60 }, (_, d) => d + 3)
+    .filter(daysAgo => placedAt(daysAgo, 12, 0).getDay() !== 0)          // no deliveries on Sunday
+    .flatMap(daysAgo => [0, 1].map(j => {
+      const k = daysAgo * 2 + j;
+      const [ci, lines] = BASKETS[(daysAgo * 3 + j * 7) % BASKETS.length];
+      // A little variety in the quantities, the same every time the app starts.
+      const varied: [string, number][] = lines.map(([sku, qty], n) => [sku, Math.max(1, qty + ((k + n) % 3) - 1)]);
+      return ord(ci, varied, "delivered", CHANNELS[k % CHANNELS.length], k % 9 === 0 ? "High" : "Normal", daysAgo, 8 + ((k * 5) % 7), (k * 17) % 60, j);
+    })),
 ];
 
+// Oldest first, numbered in that order, as the server sends them (the lists show the newest on top).
+const SEED_ORDERS = ORDERS_UNSORTED.sort((a, b) => a.placedAt.localeCompare(b.placedAt)).map((o, i) => ({ ...o, id: `ORD-${30101 + i}` }));
+
+// What is still to pay: orders invoiced and on their way, those delivered in the
+// last ten days (within the payment terms), and Kafe Diamond, which pays late
+// (7-day terms): its deliveries of the last three weeks are open, some overdue.
+const LATE_PAYER = "C-007";
+const owes = (o: { stage: string; placedAt: string; clientId: string }) => {
+  if (o.stage === "picking" || o.stage === "delivery") return true;
+  if (o.stage !== "delivered") return false;
+  const age = Date.now() - Date.parse(o.placedAt);
+  return age < 10 * DAY || (o.clientId === LATE_PAYER && age < 21 * DAY);
+};
+
+// Stock held by orders still in the warehouse; what each shop owes.
+const OPEN = new Set(["pending", "approved", "picking"]);
+for (const p of SEED_PRODUCTS) p.reserved = SEED_ORDERS.filter(o => OPEN.has(o.stage)).reduce((s, o) => s + (o.lines.find(l => l.sku === p.sku)?.qty || 0), 0);
+for (const c of SEED_CLIENTS) c.balance = Math.round(SEED_ORDERS.filter(o => o.clientId === c.id && owes(o)).reduce((s, o) => s + o.total, 0) * 100) / 100;
+
+// ── INVOICES — one per invoiced order, numbered in the order they were issued ──
+// The same shape as GET /invoices, so the dashboard's receivables and overdue
+// read them like live ones; the offline Invoices screen shows the same.
+const todayDay = dayOf(new Date());
+const SEED_INVOICES = SEED_ORDERS.filter(o => o.invoicedAt)
+  .sort((a, b) => String(a.invoicedAt).localeCompare(String(b.invoicedAt)))
+  .map((o, i) => {
+    const issued = new Date(String(o.invoicedAt));
+    const due = dayOf(new Date(issued.getTime() + o.client.terms * DAY));
+    const open = owes(o);
+    return {
+      id: `SINV-${i + 1}`, code: `INV-${issued.getFullYear()}-${String(i + 1).padStart(5, "0")}`, order_id: o.id, order_code: o.id,
+      business_id: o.clientId, business_name: o.client.name, issue_date: dayOf(issued), due_date: due,
+      total: o.total, amount_paid: open ? 0 : o.total, amount_credited: 0, balance: open ? o.total : 0,
+      status: open ? "open" : "paid", overdue: open && due < todayDay,
+    };
+  })
+  .reverse();
+/** The sample invoice of an order (offline), or undefined before the finance step. */
+const sampleInvoiceOf = (orderId: string) => SEED_INVOICES.find(i => i.order_id === orderId);
+
 const SEED_DRIVERS  = SEED_EMPLOYEES.filter(e => e.role === "driver");
+const lastAt = (stage: string) => [...SEED_ORDERS].reverse().find(o => o.stage === stage)?.id || "";
 const SEED_ACTIVITY = [
-  { who: "Marta Vidal",   what: "approved",  obj: "ORD-30105", time: "9m ago"  },
-  { who: "Núria Bosch",   what: "invoiced",  obj: "ORD-30114", time: "32m ago" },
-  { who: "Sergi Domènech",what: "picked",    obj: "ORD-30108", time: "1h ago"  },
-  { who: "Andreu Mas",    what: "delivered", obj: "ORD-30117", time: "3h ago"  },
+  { who: "Arben Krasniqi", what: "approved",  obj: lastAt("approved"),  time: "9m ago"  },
+  { who: "Blerta Gashi",   what: "invoiced",  obj: lastAt("picking"),   time: "32m ago" },
+  { who: "Driton Hoxha",   what: "picked",    obj: lastAt("delivery"),  time: "1h ago"  },
+  { who: "Valon Berisha",  what: "delivered", obj: lastAt("delivered"), time: "3h ago"  },
 ];
 
 // Compute per-line VAT using each product's actual vat rate. Falls back to the
@@ -176,4 +268,4 @@ function applyOrderTransition({ order, toStage, products, setProducts, actorName
   return updates;
 }
 
-export { SEED_CLIENTS, SEED_PRODUCTS, SEED_ORDERS, SEED_DRIVERS, SEED_EMPLOYEES, SEED_ACTIVITY, STAGES, stageLabel, ROLE_OPTIONS, pickColor, applyOrderTransition, computeOrderTotals };
+export { SEED_CLIENTS, SEED_PRODUCTS, SEED_ORDERS, SEED_INVOICES, sampleInvoiceOf, SEED_DRIVERS, SEED_EMPLOYEES, SEED_ACTIVITY, STAGES, stageLabel, ROLE_OPTIONS, pickColor, applyOrderTransition, computeOrderTotals };
