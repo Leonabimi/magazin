@@ -62,6 +62,15 @@ export function checkIntegrity(workspaceId?: string): Problem[] {
       if (b.balance < -0.004) add('business.balance', `${b.code} ${b.name}`, `negative balance ${b.balance}`)
     }
 
+    // Van stock (van.ts): what was sold and counted back never adds up to more than was loaded.
+    for (const l of db.prepare(`
+      SELECT p.sku, v.id AS load_id, l.qty, l.counted,
+        (SELECT TOTAL(ol.qty) FROM order_lines ol JOIN orders o ON o.id = ol.order_id WHERE o.van_load_id = l.load_id AND ol.product_id = l.product_id) AS sold
+      FROM van_load_lines l JOIN van_loads v ON v.id = l.load_id JOIN products p ON p.id = l.product_id
+      WHERE v.workspace_id = ?`).all(ws) as { sku: string; load_id: string; qty: number; counted: number | null; sold: number }[]) {
+      if (l.sold + (l.counted ?? 0) > l.qty) add('van.stock', `${l.sku} (van ${l.load_id.slice(0, 8)})`, `loaded ${l.qty}, sold ${l.sold}, counted back ${l.counted ?? 0}`)
+    }
+
     // Shop credit never below 0.
     for (const c of db.prepare(`
       SELECT b.code, b.name, TOTAL(sc.amount) AS credit FROM shop_credits sc JOIN businesses b ON b.id = sc.business_id
@@ -80,6 +89,7 @@ export function checkIntegrity(workspaceId?: string): Problem[] {
       ['shop login → shop', "SELECT wm.id AS ref FROM workspace_members wm JOIN businesses b ON b.id = wm.business_id WHERE wm.workspace_id = ? AND b.workspace_id != wm.workspace_id"],
       ['standing order → shop', 'SELECT s.id AS ref FROM standing_orders s JOIN businesses b ON b.id = s.business_id WHERE s.workspace_id = ? AND b.workspace_id != s.workspace_id'],
       ['shop credit → shop', 'SELECT sc.id AS ref FROM shop_credits sc JOIN businesses b ON b.id = sc.business_id WHERE sc.workspace_id = ? AND b.workspace_id != sc.workspace_id'],
+      ['van load line → product', 'SELECT l.id AS ref FROM van_load_lines l JOIN van_loads v ON v.id = l.load_id JOIN products p ON p.id = l.product_id WHERE v.workspace_id = ? AND p.workspace_id != v.workspace_id'],
     ]
     for (const [check, sql] of cross) for (const r of db.prepare(sql).all(ws) as { ref: string }[]) add('tenancy', r.ref, check)
 

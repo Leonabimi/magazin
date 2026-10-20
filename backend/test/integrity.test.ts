@@ -117,6 +117,20 @@ describe('the data agrees with itself after every flow', () => {
     clean()
   })
 
+  test('a van loaded, sold from (pay later, exact cash, cash above what was due), back and counted short', async () => {
+    const { load } = await api('POST', '/van/loads', wh, { driverUserId: driverId, lines: [{ productId: beer.id, qty: 10 }, { productId: water.id, qty: 12 }] })
+    clean()
+    const shopId = shopRow.id
+    await api('POST', '/van/sales', driver, { loadId: load.id, businessId: shopId, lines: [{ productId: beer.id, qty: 2 }] })
+    const paid = await api('POST', '/van/sales', driver, { loadId: load.id, businessId: shopId, lines: [{ productId: water.id, qty: 6 }], cash: 0 })
+    await api('POST', '/van/sales', driver, { loadId: load.id, businessId: shopId, lines: [{ productId: beer.id, qty: 1 }], cash: paid.order.total })
+    await api('POST', '/van/sales', driver, { loadId: load.id, businessId: shopId, lines: [{ productId: water.id, qty: 1 }], cash: 50 })
+    clean()
+    await api('POST', '/van/mine/back', driver, {})
+    await api('POST', `/van/loads/${load.id}/check`, wh, { counts: { [beer.id]: 6 } })   // 7 should be there: 1 missing
+    clean()
+  })
+
   test('stock received and a product edited', async () => {
     await api('POST', `/products/${water.id}/receive`, wh, { qty: 48 })
     await api('PATCH', `/products/${beer.id}`, manager, { salePrice: 15 })

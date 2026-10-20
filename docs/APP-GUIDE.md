@@ -279,6 +279,25 @@ top products, shops and drivers, with every return and its credit note
 (`backend/src/returns.ts`). The invoice shows the credit and prints it; the
 shop sees the lower balance on its invoices.
 
+### Vans
+Van sales: the driver sells from stock in the van instead of delivering orders
+placed before (`backend/src/van.ts`).
+
+- **Load a van** (Owner, Warehouse): choose the driver and how much of each
+  product. Only what is available can be loaded, and it leaves the warehouse's
+  stock, so normal orders can't take it. Loading again the same day adds to the
+  same van.
+- At the shop the driver sells from **My van** (see Driver). Each sale is an
+  order that is delivered and invoiced at once, at the shop's own prices, with
+  the cash and empties booked like a delivery. It shows under Orders, Invoices
+  and the driver's cash like any other.
+- **In the evening** (Owner, General Manager, Warehouse): the van shows
+  **Waiting for the count** once the driver is back. Count each product and
+  press **Save the count**: what came back goes into stock, and anything short
+  is recorded as missing and shown in the activity feed. The driver isn't
+  charged for it. A van counted in the last 14 days stays listed with what was
+  loaded, sold, brought back and missing.
+
 ### Dispatch
 ![Owner dispatch](screenshots/06-owner-dispatch.png)
 Logistics view: orders ready to dispatch, active routes, completed
@@ -463,6 +482,10 @@ shop's name, address and phone, but not its credit limit, balance or terms.
 **Returns** — goods drivers brought back: count them, and refused goods go
 back into stock (see Owner → Returns). The General Manager has it too.
 
+**Vans** — load a driver's van in the morning and count it when it comes back
+(see Owner → Vans). The General Manager sees the vans and counts them, but
+doesn't load them.
+
 ![Warehouse completed](screenshots/42-warehouse-completed.png) ![Warehouse activity](screenshots/43-warehouse-activity.png)
 
 ### Driver
@@ -476,7 +499,7 @@ done.
 **Today's route** — the shortest loop from the warehouse through today's stops,
 on a map with the total distance and time, and a Call and a Directions button per
 stop. Drivers are the narrowest role in the system (`ord.view`, `log.view`,
-`log.assign` only: no finance or inventory at all). On each stop's **Proof** tab
+`log.assign` and `log.van` only: no finance or inventory at all). On each stop's **Proof** tab
 the driver records the signature, cash received, goods the shop gives back
 (see Owner → Returns) and the empty crates it returns. It shows what is still
 to collect (after any payment in advance and the returns); cash typed above
@@ -484,6 +507,23 @@ that is flagged before confirming, because it becomes the shop's credit.
 
 **My cash** — the cash taken at the door today, payment by payment, and
 **Hand over** at the end of the day.
+
+**My van** — what the warehouse loaded, what is sold and what is still in the
+van. **Sell**: choose the shop and how many of each product; the app shows the
+shop's own price (agreed prices and promotions) and the total. Enter the cash
+taken, or **Paid in full**, or **Pay later**. A shop already over its credit
+limit gets a warning on pay later (the driver never sees the amounts). Count
+the empties it gives back. **Confirm sale** issues the invoice at once; **Print
+invoice** prints it or saves it as a PDF to send. The day's van sales are listed
+with their invoices, and the cash is in **My cash**.
+
+Without signal the sale still works: the app keeps it on the phone, prices it
+the same way, and prints a **delivery note** for the shop (not a tax invoice).
+When the signal is back the sale is sent, and its invoice is issued then, with
+the day of the sale as the date of supply. A sale the server refuses (the van
+was already counted, or there wasn't that much in it) stays on the phone with
+the reason and the cash to hand to Finance. **Back at the warehouse** ends the
+day: the warehouse then counts the van (see Owner → Vans).
 
 ![Driver completed](screenshots/52-driver-completed.png) ![Driver activity](screenshots/53-driver-activity.png)
 

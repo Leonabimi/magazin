@@ -9,6 +9,7 @@
 import { locale, t } from './i18n.ts'
 import { fmtDate } from './prototype/format.ts'
 import { returnsOf } from './prototype/returns.ts'
+import type { ShopPrice } from './prototype/shop-prices.ts'
 import type { ReturnDraft, ReturnRecord } from './prototype/returns.ts'
 import { isLocalHost, serverAddressProblem } from './server-policy.ts'
 
@@ -122,6 +123,28 @@ export interface CashDay {
   confirmedAt: string | null; confirmedBy: string | null; late: number
 }
 export interface CashPayment { id: string; order_code: string | null; business_name: string; amount: number; at: string }
+/** A product loaded in a van (backend/src/van.ts): in the van now = loaded − sold − counted back. */
+export interface VanLine {
+  product_id: string; sku: string; name: string; category: string | null; unit: string | null; returnable: boolean
+  loaded: number; sold: number; counted: number | null; in_van: number; missing: number
+  /** The driver's own van only (GET /van/mine): catalog price with VAT, and its rate. */
+  list_price?: number; vat_rate?: number
+}
+/** A driver's van load: open (on the road), back (waiting for the count) or checked (counted). */
+export interface VanLoad {
+  id: string; driver_user_id: string; driver_name: string; status: 'open' | 'back' | 'checked'
+  loaded_at: string; loaded_by_name: string | null; back_at: string | null; checked_at: string | null; checked_by_name: string | null
+  lines: VanLine[]; in_van: number; missing: number
+}
+/** What prices a van sale on the phone, also without signal: promotions and every shop's agreed prices. */
+export interface VanPricing { promotions: Promotion[]; shopPrices: (ShopPrice & { businessId: string })[]; /** Shops at or over their credit limit (no amounts): "pay later" warns. */ overLimit: string[] }
+/** One sale from the van, as the phone sends it (and keeps it while offline). */
+export interface VanSaleInput {
+  loadId: string; businessId: string; lines: OrderLineInput[]; cash?: number
+  emptiesReturned?: Record<string, number>; signedByName?: string; notes?: string
+  /** When it was sold (ISO): a sale kept on the phone syncs later with its own moment. */
+  at?: string
+}
 /** A shop's account statement, kartela (backend/src/statement.ts). A balance below 0 is what the
  *  distributor owes the shop. `credit_applied`: shop credit used on an invoice (`amount`; it moves no
  *  balance, no money changed hands); `refund`: shop credit paid back (a debit); `correction`: door cash
@@ -361,6 +384,22 @@ const api = {
   /** The signed-in driver's door cash that day (default today). */
   async myCash(day?: string): Promise<{ day: string; payments: CashPayment[]; total: number; handover: CashDay | null }> { return this.get(`/cash/mine${day ? `?day=${day}` : ''}`) },
   async handOverCash(day: string): Promise<CashDay> { return (await this.post('/cash/mine/handover', { day })).handover },
+
+  // ── Van sales (backend/src/van.ts) ──
+  /** The driver's van with prices (null load: nothing loaded). */
+  myVan(): Promise<{ load: VanLoad | null; pricing: VanPricing | null }> { return this.get('/van/mine') },
+  async vanBack(): Promise<VanLoad> { return (await this.post('/van/mine/back')).load },
+  /** Sell from the van: `key` is the sale's own id, so sending it again is safe. Returns the order and its printable invoice. */
+  async sellFromVan(sale: VanSaleInput, key: string): Promise<{ order: Order; invoice: Json }> {
+    const r = await this.post('/van/sales', sale, { 'idempotency-key': key })
+    return { order: adaptOrder(r.order), invoice: r.invoice }
+  },
+  /** The printable invoice of one of this driver's van sales (the order's api id). */
+  vanSaleInvoice(orderId: string): Promise<Json> { return this.get(`/van/sales/${encodeURIComponent(orderId)}/invoice`) },
+  async vanLoads(): Promise<VanLoad[]> { return (await this.get('/van/loads')).loads },
+  async loadVan(driverUserId: string, lines: OrderLineInput[]): Promise<VanLoad> { return (await this.post('/van/loads', { driverUserId, lines })).load },
+  /** The warehouse counted what came back: { productId: n }; a product left out came back in full. */
+  async checkVan(loadId: string, counts: Record<string, number>): Promise<VanLoad> { return (await this.post(`/van/loads/${encodeURIComponent(loadId)}/check`, { counts })).load },
   /** Every driver's cash on a day (YYYY-MM-DD) or in a month (YYYY-MM). */
   async driverCash(q: { day?: string; month?: string }): Promise<CashDay[]> { return (await this.get(`/cash/drivers?${q.month ? `month=${q.month}` : `day=${q.day || ''}`}`)).days },
   async confirmCash(driverId: string, day: string, counted: number, note?: string): Promise<CashDay> { return (await this.post('/cash/drivers/confirm', { driverId, day, counted, note: note || undefined })).day },
@@ -650,6 +689,8 @@ function adaptOrder(r: Json) {
     deliveryDate: (r.delivery_date || null) as string | null,
     /** Set when a standing order placed it. */
     standingOrderId: (r.standing_order_id || null) as string | null,
+    /** Sold from this van load (backend/src/van.ts): delivered and invoiced at the door. */
+    vanLoadId: (r.van_load_id || null) as string | null,
     approvedAt: r.approved_at || null,
     invoicedAt: r.invoiced_at || null,
     pickedAt: r.picked_at || null,

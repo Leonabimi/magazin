@@ -246,6 +246,15 @@ await call('POST', '/standing-orders', liria.token, {
   await call('POST', `/orders/${o.id}/deliver`, driver1, { signedByName: 'Besnik', returns: [{ sku: juice.sku, qty: 1, reason: 'damaged' }] })
 }
 
+// Valon's van was loaded this morning and he has sold from it once (van.ts):
+// he sees it under My van, the warehouse under Vans.
+{
+  const stocked = ((await call('GET', '/products', owner)).products as { id: string; available: number }[]).filter((p) => p.available >= 30).slice(0, 4)
+  const { load } = await call('POST', '/van/loads', warehouse, { driverUserId: driverIds[0], lines: stocked.map((p, i) => ({ productId: p.id, qty: [20, 12, 24, 10][i] })) })
+  const shop = shops.find((x) => x.id !== liria.id)!.id
+  await call('POST', '/van/sales', driver1, { loadId: load.id, businessId: shop, lines: [{ productId: stocked[0].id, qty: 4 }, { productId: stocked[1].id, qty: 2 }], cash: 20, signedByName: 'Gent' })
+}
+
 await app.close()
 console.log(`Done: ${STAFF.length} staff, ${SHOPS.length} shops, ${PRODUCTS.length} products, ${n} orders.\n`)
 printLogins()

@@ -25,9 +25,11 @@ import { ErrorBoundary, OfflineBanner, PullToRefresh } from './prototype/app-chr
 import { registerPWA } from './pwa.ts'
 import { setupNative } from './native.ts'
 import { startOutbox } from './prototype/outbox.ts'
+import { startVanQueue } from './prototype/van-queue.ts'
 
 registerPWA()
 setupNative()
 startOutbox()
+startVanQueue()
 
 createRoot(document.getElementById('root')).render(<><OfflineBanner /><PullToRefresh /><ErrorBoundary><App /></ErrorBoundary><ToastHost /></>)

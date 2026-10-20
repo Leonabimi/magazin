@@ -69,7 +69,7 @@ describe("API integration", () => {
     eq(me.body.workspace.name, 'Leon Distribució SL', '/me workspace')
     eq(me.body.workspace.timeZone, 'Europe/Madrid', "/me names the workspace's time zone (the app's 'today')")
     eq(me.body.role, 'owner', '/me role owner')
-    ok(me.body.permissions.length === 24, '/me owner has 24 perms')
+    ok(me.body.permissions.length === 25, '/me owner has 25 perms')
     cme = await api('GET', '/me', { tok: client })
     eq(cme.body.memberType, 'client_user', '/me client memberType')
     eq(cme.body.business.name, 'Bar Cremat', '/me client business')
@@ -246,7 +246,7 @@ describe("API integration", () => {
     ok((await api('GET', '/deliveries', { tok: manager })).body.deliveries.length > 0, 'deliveries board')
     roles = await api('GET', '/roles', { tok: manager })
     eq(roles.body.roles.length, 6, 'roles catalog has 6 roles')
-    eq(roles.body.permissions.length, 24, 'permission catalog has 24 entries')
+    eq(roles.body.permissions.length, 25, 'permission catalog has 25 entries')
 
     dash = await api('GET', '/analytics/dashboard', { tok: owner })
     ok('revenue' in dash.body && 'gross_margin' in dash.body && 'ar_outstanding' in dash.body, 'analytics dashboard shape')
