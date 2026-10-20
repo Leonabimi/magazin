@@ -31,6 +31,8 @@ import shopPriceRoutes from './routes/shop-prices.ts'
 import cashRoutes from './routes/cash.ts'
 import shopCreditRoutes from './routes/shop-credit.ts'
 import vanRoutes from './routes/van.ts'
+import opsRoutes from './routes/ops.ts'
+import { recordError } from './errors.ts'
 
 /**
  * TRUST_PROXY → which proxies to believe: "1" or "true" is one hop (Caddy), "2" two; unset
@@ -144,6 +146,17 @@ export async function buildApp({
       })
     }
     req.log.error(err)
+    // Kept for the operator, who gets an email (errors.ts). The route pattern, not
+    // the URL, so /orders/1 and /orders/2 are the same place.
+    recordError({
+      source: 'server',
+      message: err.message || String(err),
+      stack: err.stack,
+      path: `${req.method} ${req.routeOptions?.url || req.url.split('?')[0]}`,
+      workspaceId: req.auth?.workspaceId,
+      userId: req.auth?.userId,
+      userAgent: String(req.headers['user-agent'] || ''),
+    }, req.log)
     return reply.code(500).send({
       error: { code: 'INTERNAL', message: 'internal server error' },
     })
@@ -203,6 +216,7 @@ export async function buildApp({
   await app.register(shopCreditRoutes)
   await app.register(purchaseRoutes)
   await app.register(vanRoutes)
+  await app.register(opsRoutes)
 
   return app
 }

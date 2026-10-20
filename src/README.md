@@ -29,6 +29,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `runtime.ts` | shared mutable refs every screen can reach: `mzApp.current` (user, `reload`), `toast()` |
 | `session.ts` | `GET /me` → the user object; `can()` (does this person hold a permission); `linkFromUrl()` (an email link in the address); saved session and per-user offline cache; `DEMO_MODE` |
 | `live.ts` | `/pulse` polling, "new work for you" toasts, notifications, app badge (`needsMe`) |
+| `error-report.ts` | the app's own crashes → `POST /errors` (once per 5 minutes each, noise skipped); `startErrorReporting` in `main.tsx`, the ErrorBoundary too |
 | `outbox.ts` | driver deliveries recorded offline and synced later; refused ones kept with the reason (`unsent`) |
 | `lazy.ts` | `lazyScreen()`: load screens on first use; reload once after a release |
 | `data.tsx` | the offline sample: the Kosovo demo company with two months of dated orders and their invoices (`SEED_INVOICES`, `sampleInvoiceOf`), and the order pipeline (`applyOrderTransition`, `computeOrderTotals`), the pipeline steps (`STAGES`) and `stageLabel` (names Cancelled too) |
@@ -59,6 +60,7 @@ one-line header saying what it is; this list mirrors those headers.
 | File | Who | What it is |
 |---|---|---|
 | `login.tsx` | all | the three doors, sign-up, server address, demo accounts, "Forgot password?" (`ForgotByEmail`) |
+| `platform.tsx` | operator | Platform: the errors the server and the apps reported (only logins in `OPERATOR_EMAILS`) |
 | `set-password.tsx` | all | what a link from an email opens (`?link=`): a new password, or an invite's first one, then signed in |
 | `employee-shell.tsx` | Staff | the staff portal: task queue for the role's step, Completed, Activity, role tools (manager alerts, team load, finance receivables, warehouse inventory, driver route) |
 | `client-portal.tsx` | Shop | the shop portal: cart (delivery day, minimum, repeat), My orders, tracking, invoices, account |

@@ -12,6 +12,7 @@ import type { UnsentDelivery } from './outbox.ts'
 import { reasonLabel } from './returns.ts'
 import { Modal } from './screens/shared.tsx'
 import { eur, fmtDate, hm } from './format.ts'
+import { reportError } from './error-report.ts'
 import { t, tn } from '../i18n.ts'
 
 /**
@@ -116,7 +117,11 @@ export function InstallButton({ compact = false }: { compact?: boolean }) {
 export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null };
   static getDerivedStateFromError(error: Error) { return { error }; }
-  componentDidCatch(error: Error, info: React.ErrorInfo) { console.error('Magazin crashed:', error, info.componentStack); }
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error('Magazin crashed:', error, info.componentStack);
+    // The operator hears about it (error-report.ts → POST /errors); the stack says which screen.
+    reportError(Object.assign(new Error(error?.message || String(error)), { stack: `${error?.stack || ''}\n\nComponents:${info.componentStack || ''}` }));
+  }
   render() {
     if (!this.state.error) return this.props.children;
     return (

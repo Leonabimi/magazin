@@ -141,6 +141,14 @@ themselves on start. To pin a version, tag a release (`v1.2.0`) and set
 
 - **Uptime:** a free [UptimeRobot](https://uptimerobot.com) check on `https://app.yourcompany.com/api/health`
   every 5 minutes, emailing you when it fails.
+- **Errors:** set `ALERT_EMAIL` (your address) and `OPERATOR_EMAILS` (the logins that run this
+  server) in `.env`. Create that login on the server with `docker compose exec app npm run
+  create-owner -- you@yourcompany.com "Your Name" "Your company"`: sign-up and invites refuse
+  operator emails, so nobody can take yours first; email must be set up (§4). Crashes on the server
+  and in every app (web, phones, desktop) are kept in one list: sign in and open **Platform →
+  Errors**. You get an email at most once an hour per error, with where it happened, which company
+  and the technical details. **Mark fixed** hides one until it happens again; errors not seen for
+  90 days are deleted. Nothing goes to an outside company.
 - **Logs:** `docker compose logs --since 1h app`. They are kept to about 50 MB per container.
 - **Server load:** the Hetzner console graphs CPU, disk and traffic.
 - **Data check:** `docker compose exec app node src/db-check.ts` reads the database and

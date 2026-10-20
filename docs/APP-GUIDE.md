@@ -390,6 +390,14 @@ checkout, staff may promise any day from today, and a shop's cart can't go
 below the minimum (staff orders can). Open orders past their day show **Late**. *(The screenshot predates
 the real screen.)*
 
+### Platform (only for whoever runs the server)
+Logins named in `OPERATOR_EMAILS` see **Platform** at the bottom of the
+sidebar. **Errors** lists every crash on the server and in the apps (web,
+phones, desktop): what broke, how many times, when last, for which company and
+login, with the technical details. The same error is one line with a count.
+`ALERT_EMAIL` gets an email at most once an hour per error. **Mark fixed** hides
+an error until it happens again. Anyone else gets 404 for these pages.
+
 ---
 
 ## 2. Staff — 4 roles, 4 different jobs

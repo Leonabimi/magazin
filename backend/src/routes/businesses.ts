@@ -14,7 +14,7 @@ import type { Auth, IdParams, JsonBody } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
   uid, money, businessCode, nowIso, badRequest, forbidden, notFound, oneOf } from '../util.ts'
-import { requirePerm, existingLogin, MIN_PASSWORD, seesMoney } from '../auth.ts'
+import { requirePerm, existingLogin, refuseOperatorEmail, MIN_PASSWORD, seesMoney } from '../auth.ts'
 import { newLoginPassword, sendInvite } from '../auth-links.ts'
 import { logActivity } from '../events.ts'
 
@@ -208,6 +208,7 @@ export default async function businessRoutes(app: FastifyInstance) {
     const email = String(b.email || biz.email || '').trim().toLowerCase()
     if (!email.includes('@')) throw badRequest('a valid email is required')
     if (b.password && String(b.password).length < MIN_PASSWORD) throw badRequest(`the password must be at least ${MIN_PASSWORD} characters`)
+    refuseOperatorEmail(email)
 
     const out = tx(() => {
       // As for POST /team: an email that already has a login can only be one of this

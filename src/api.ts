@@ -214,6 +214,12 @@ export interface EmptiesMovement { id: string; kind: 'delivered' | 'returned' | 
 /** What the driver records at the door. */
 /** `at`: when the driver confirmed it (ISO). Sent as deliveredAt, so the same delivery sent again (an answer lost on a bad connection) is accepted as already done. */
 export interface DeliveryProof { signedByName?: string; notes?: string; cash?: string | number; empties?: Record<string, number | string>; returns?: ReturnDraft; at?: string }
+/** One distinct error the server or an app reported (backend/src/errors.ts), for the operator. */
+export interface ErrorReport {
+  id: string; source: 'server' | 'app'; message: string; stack: string | null; path: string | null
+  workspace_name: string | null; user_email: string | null; user_agent: string | null; version: string | null
+  count: number; first_at: string; last_at: string; resolved_at: string | null
+}
 export interface EmployeeInput { name: string; email: string; phone?: string; role?: string }
 
 const api = {
@@ -329,6 +335,13 @@ const api = {
   },
   /** Sends a staff or shop login's invite email again (a new 7-day link). */
   resendInvite(memberId: string) { return this.post(`/members/${memberId}/invite`) },
+  /** The app hit an error (prototype/error-report.ts). Never throws: there is nobody to tell. */
+  async reportError(r: { message: string; stack?: string; path?: string; version?: string }): Promise<void> {
+    try { await this.post('/errors', r) } catch { /* offline, or too many */ }
+  },
+  /** Operator only (OPERATOR_EMAILS): errors reported by the server and the apps. */
+  async opsErrors(all = false): Promise<ErrorReport[]> { return (await this.get(`/ops/errors${all ? '?all=1' : ''}`)).errors },
+  resolveError(id: string) { return this.post(`/ops/errors/${id}/resolve`) },
   /** Owner: deletes the workspace (confirm = its name). Others: closes their own login. */
   deleteAccount(password: string, confirm?: string) { return this.post('/auth/delete-account', { password, confirm }) },
   logout() { this.token = null; orderSync.cursor = null },

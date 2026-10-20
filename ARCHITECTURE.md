@@ -143,6 +143,7 @@ in place.
 | `workspaces` | a distributor | legal details for invoices; `country`; delivery schedule (`delivery_days`, `order_cutoff`, `min_order`) |
 | `users` | a login (email + password) | `token_version` for sign-out-everywhere |
 | `workspace_members` | user ↔ workspace | `member_type` owner/employee/client_user, `role_key`, `business_id` for shops, `status` (`invited` until the invite link is opened) |
+| `error_reports` | server and app crashes (`errors.ts`) | one row per `fingerprint` (message without numbers or ids + first stack frame + route), `count`, `first_at`/`last_at`, `emailed_at` (hourly alert), `resolved_at`; deleted after 90 days unseen |
 | `auth_links` | one-time links in emails (`auth-links.ts`) | `purpose` reset/invite, SHA-256 `token_hash`, `expires_at`, `used_at`; an invite's `member_id` |
 | `businesses` | shops the distributor supplies | tier, `credit_limit`, `balance` (open AR), `payment_terms_days`, `status` active/on_hold/archived |
 | `products` | catalog + stock | `on_hand`, `reserved` (held by open orders), `sale_price` **VAT-inclusive**, `cost_price` **without VAT**, `vat_rate`, `par_level` |
@@ -392,6 +393,15 @@ Every transition writes an `order_events` row and an `activity_log` row.
 
 - `backup.ts`: an online SQLite backup at start-up and every 24 h, keeping `BACKUP_KEEP` copies.
 - `create-owner.ts`, `reset-password.ts`, `demo-kosovo.ts`: run by hand (`npm run …`).
+- `errors.ts`: a 500 (`app.ts` error handler), an unhandled rejection or an
+  uncaught exception (`watchProcess`), or an app crash (`POST /errors`, from
+  `src/prototype/error-report.ts`) becomes one `error_reports` row per distinct
+  error, and an email to `ALERT_EMAIL` at most once an hour. The operators
+  (`OPERATOR_EMAILS`, `auth.ts → isOperator`) read it on Platform → Errors
+  (`routes/ops.ts`, 404 for everyone else). An operator is an Owner login with
+  one of those emails. Sign-up and invites refuse those emails
+  (`refuseOperatorEmail`), so only `npm run create-owner` on the server can make
+  that login: nobody can claim the email first.
 - `mail.ts`: email through any SMTP account (`SMTP_URL`, `MAIL_FROM`, `PUBLIC_URL`).
   Off until set; then the app keeps temporary passwords and "ask your manager".
 - `routes/db-viewer.ts`: a read-only database browser at `/_db`. It is local-only
