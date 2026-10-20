@@ -12,6 +12,7 @@ import { Icon } from '../ui.tsx'
 import { toast } from '../runtime.ts'
 import { dayLabel, eur, groupIban } from '../format.ts'
 import { t } from '../../i18n.ts'
+import { SubscriptionPanel } from './subscription.tsx'
 
 // deliveryDays is "1,2,3" (ISO weekdays, 1 = Monday) so the dirty check can compare strings.
 type Form = { country: string; name: string; vatId: string; vatNumber: string; exemptNote: string; address: string; phone: string; email: string; iban: string; invoiceNote: string; deliveryDays: string; orderCutoff: string; minOrder: string }
@@ -141,6 +142,12 @@ export function WorkspaceSettingsScreen({ live, onSaved }: { live: boolean; onSa
             {form.invoiceNote && <small>{form.invoiceNote}</small>}
           </div>
         </section>
+        {live && (
+          <section className="od-section">
+            <h3>{t("Magazin subscription")}</h3>
+            <SubscriptionPanel />
+          </section>
+        )}
         <FiscalRegister />
         <ConsumerReceipts />
       </aside>

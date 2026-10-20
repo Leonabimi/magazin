@@ -398,9 +398,25 @@ has the same tick box. Both pages are public at `/privacy` and `/terms`
 (Albanian, then English), linked from the sign-in screen and from **Change
 password** for every role.
 
+### Magazin subscription
+**Workspace settings → Magazin subscription** shows the monthly price, the free
+trial or how far it is paid, and the invoice to pay with the IBAN (print or
+save it as PDF), plus past invoices. A week before an invoice is due, the
+Owner sees a reminder bar and gets an email; the day after, a warning. If it is
+still unpaid 14 days after the due date, the workspace becomes **read-only**:
+everyone can still see and download everything, but no orders or changes are
+saved (the server answers `SUBSCRIPTION_LOCKED`) until the payment is recorded.
+Staff and shops see a bar saying so. Nothing is ever deleted for a late payment.
+A company without a price is free.
+
 ### Platform (only for whoever runs the server)
 Logins named in `OPERATOR_EMAILS` see **Platform** at the bottom of the
-sidebar. **Errors** lists every crash on the server and in the apps (web,
+sidebar. **Clients** lists every company with its plan and state (free, trial,
+paid, due soon, overdue, read-only), its owner, how many staff, shops and
+orders it has, and the open invoice: **Print**, **Mark paid** when the bank
+transfer arrives, or **Plan** to set the monthly price (VAT included), the end
+of the free trial, how far it is paid, a private note, or void an invoice
+issued by mistake (with a reason). **Errors** lists every crash on the server and in the apps (web,
 phones, desktop): what broke, how many times, when last, for which company and
 login, with the technical details. The same error is one line with a count.
 `ALERT_EMAIL` gets an email at most once an hour per error. **Mark fixed** hides

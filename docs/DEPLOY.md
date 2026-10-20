@@ -90,6 +90,15 @@ owner accepts both once in the app, and again when `LEGAL_VERSION` changes. The 
 Kosovo Law No. 06/L-082 on personal data and assume the server is in the EU (Hetzner, Germany).
 **Have a lawyer read them before the first paying client.**
 
+**Billing your clients.** Set `OPERATOR_EMAILS` (your login), `OPERATOR_IBAN`, `OPERATOR_BANK`
+and, if your company charges VAT, `OPERATOR_VAT_RATE` (18). Then sign in, open **Platform →
+Clients**, and for each company press **Plan**: the monthly price (VAT included) and the end of the
+free trial. A week before the paid period ends, the app issues the next month's invoice and emails
+it to the owner, who also sees it in **Workspace settings → Subscription**. When the bank transfer
+arrives, press **Mark paid**. Unpaid 14 days after its due date, the company becomes read-only (it
+sees everything and can download it, but can't make orders or changes) until you mark it paid. A
+company without a price is free and never invoiced.
+
 **Email (recommended):** set `SMTP_URL` and `MAIL_FROM` in `.env` (any SMTP account, e.g. a free
 [Brevo](https://www.brevo.com) account: `SMTP_URL=smtps://<login>:<SMTP key>@smtp-relay.brevo.com:465`,
 `MAIL_FROM=Magazin <no-reply@yourcompany.com>` on a domain you verified there), then

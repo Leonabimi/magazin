@@ -25,7 +25,7 @@ one-line header saying what it is; this list mirrors those headers.
 | File | What it is |
 |---|---|
 | `app.tsx` | `<App>`: sign-in routing, the shared data state, `reload()`, the **Owner** shell and its dashboard/orders screens |
-| `app-chrome.tsx` | around every portal: offline banner (and the deliveries that couldn't be sent), pull-to-refresh, error boundary (crash card) |
+| `app-chrome.tsx` | around every portal: offline banner (and the deliveries that couldn't be sent), pull-to-refresh, error boundary (crash card, reported to the server), the subscription bar (`SubscriptionBanner`) |
 | `runtime.ts` | shared mutable refs every screen can reach: `mzApp.current` (user, `reload`), `toast()` |
 | `session.ts` | `GET /me` → the user object; `can()` (does this person hold a permission); `linkFromUrl()` (an email link in the address); saved session and per-user offline cache; `DEMO_MODE` |
 | `live.ts` | `/pulse` polling, "new work for you" toasts, notifications, app badge (`needsMe`) |
@@ -60,7 +60,8 @@ one-line header saying what it is; this list mirrors those headers.
 | File | Who | What it is |
 |---|---|---|
 | `login.tsx` | all | the three doors, sign-up, server address, demo accounts, "Forgot password?" (`ForgotByEmail`) |
-| `platform.tsx` | operator | Platform: the errors the server and the apps reported (only logins in `OPERATOR_EMAILS`) |
+| `platform.tsx` | operator | Platform (only logins in `OPERATOR_EMAILS`): Clients (each company's plan, its invoice, Mark paid, void) and the errors the server and the apps reported |
+| `subscription.tsx` | owner | Workspace settings → Magazin subscription: state, the invoice to pay with the IBAN, past invoices; `BillingPill` |
 | `terms-gate.tsx` | owner | "I accept" for the Terms and Privacy Policy, once per workspace and version; can't be closed |
 | `set-password.tsx` | all | what a link from an email opens (`?link=`): a new password, or an invite's first one, then signed in |
 | `employee-shell.tsx` | Staff | the staff portal: task queue for the role's step, Completed, Activity, role tools (manager alerts, team load, finance receivables, warehouse inventory, driver route) |

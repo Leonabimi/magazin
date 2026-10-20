@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// platform.test.tsx — the operator's error list: open errors with their count
+// platform.test.tsx — the operator's Platform (it opens on Clients): the error list: open errors with their count
 // and company, "Mark fixed", and "All" shows the fixed ones too.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -19,12 +19,14 @@ describe('Platform → Errors', () => {
     let resolved = false
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string }) => {
       calls.push(`${init?.method || 'GET'} ${url.replace(/^.*?\/ops/, '/ops')}`)
+      if (url.includes('/ops/clients')) return { ok: true, status: 200, text: async () => JSON.stringify({ clients: [], payTo: {} }) }
       if (url.includes('/resolve')) { resolved = true; return { ok: true, status: 200, text: async () => '{"ok":true}' } }
       const all = url.includes('all=1')
       const rows = resolved ? (all ? [{ ...ERR, resolved_at: '2026-10-20 10:00:00' }] : []) : [ERR]
       return { ok: true, status: 200, text: async () => JSON.stringify({ errors: rows }) }
     }))
     render(<PlatformScreen />)
+    fireEvent.click(screen.getByRole('button', { name: 'Errors' }))
     expect(await screen.findByText('database exploded')).toBeTruthy()
     expect(screen.getByText(/3 times/)).toBeTruthy()
     expect(screen.getByText(/Dardania Pije/)).toBeTruthy()

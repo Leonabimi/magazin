@@ -27,6 +27,7 @@ import { monthYear } from './format.ts'
 import { t as tr, tActor, tChannel, tMsg, tn } from '../i18n.ts'
 import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
 import { lazyScreen, preload } from './lazy.ts'
+import { SubscriptionBanner } from './app-chrome.tsx'
 import { forgetPush, setupPush, useOrderFromPush } from '../native-push.ts'
 
 // Each portal and owner screen loads on first use (see lazy.ts).
@@ -304,6 +305,7 @@ function App() {
 
   if (user.type === "staff") {
     return (<>
+      <SubscriptionBanner billing={user.billing} owner={false} />
       <React.Suspense fallback={<BootSplash />}>
         <EmployeeShell user={user} orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} onSignOut={signOut} />
       </React.Suspense>
@@ -318,6 +320,7 @@ function App() {
 
   if (user.type === "client") {
     return (<>
+      <SubscriptionBanner billing={user.billing} owner={false} />
       <React.Suspense fallback={<BootSplash />}>
         <ClientPortal
           user={user}
@@ -428,6 +431,7 @@ function App() {
         </div>
 
         <div className="page">
+          <SubscriptionBanner billing={live ? user.billing : null} owner onOpen={() => go("settings")} />
           <React.Suspense fallback={<div className="page-loading" aria-busy="true" />}>
           {route === "dashboard"  && <OwnerDashboard isLive={live} user={user} businesses={businesses} employees={employees} products={products} orders={orders} invoices={invoices} onNav={setRoute} />}
           {route === "businesses" && <BusinessesScreen businesses={businesses} setBusinesses={setBusinesses} products={products} />}

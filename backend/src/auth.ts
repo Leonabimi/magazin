@@ -9,6 +9,7 @@ import type { MemberRow, UserRow } from './types.ts'
 import { permsFor } from './permissions.ts'
 import { unauthorized, forbidden, conflict, ApiError } from './util.ts'
 import { forgetUserDevices } from './push.ts'
+import { isLocked } from './billing.ts'
 
 const DEFAULT_SECRET = 'magazin-dev-secret-change-me'
 export const JWT_SECRET = process.env.JWT_SECRET || DEFAULT_SECRET
@@ -139,6 +140,10 @@ export function signToken(member: MemberRow): string {
   )
 }
 
+/** Writes that still work in a read-only workspace: your own login, phone
+ *  notifications, error reports, accepting the terms, the operator's pages. */
+const OPEN_WHEN_LOCKED = /^\/(auth\/|push\/|errors|legal\/|ops\/)/
+
 type MemberWithUser = MemberRow & {
   user_name: UserRow['name']; user_email: UserRow['email']; user_phone: UserRow['phone']; user_tv: UserRow['token_version']
 }
@@ -173,6 +178,11 @@ export function authenticate(req: FastifyRequest): void {
   // (a lost phone, a former employee's laptop).
   if ((claims.tv ?? 0) !== m.user_tv) {
     throw unauthorized('your password was changed — sign in again')
+  }
+  // An unpaid subscription 14 days past due makes the workspace read-only
+  // (billing.ts): reading works, writing doesn't, except one's own account.
+  if (req.method !== 'GET' && req.method !== 'HEAD' && !OPEN_WHEN_LOCKED.test(req.url) && isLocked(m.workspace_id)) {
+    throw new ApiError(402, 'SUBSCRIPTION_LOCKED', 'this workspace is read-only until the Magazin invoice is paid')
   }
   const role = m.role_key || (m.member_type === 'owner' ? 'owner' : null)
   req.auth = {

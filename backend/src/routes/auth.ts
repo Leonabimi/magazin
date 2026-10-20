@@ -16,6 +16,7 @@ import { assertNotLocked, clearFailures, recordFailure } from '../ratelimit.ts'
 import { findLink, issueLink, resetMail, useLink } from '../auth-links.ts'
 import { mailEnabled, sendMail } from '../mail.ts'
 import { acceptTerms, termsOf } from './legal.ts'
+import { billingNotice } from '../billing.ts'
 
 const AVATAR_COLORS = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C']
 
@@ -62,6 +63,7 @@ function meBundle(member: MemberRow) {
     operator: isOperator(user.email),   // runs this server: sees Platform (routes/ops.ts)
     // The Owner accepts the Terms and Privacy Policy for the workspace (routes/legal.ts).
     terms: member.member_type === 'owner' ? termsOf(workspace.id) : undefined,
+    billing: billingNotice(workspace.id, member.member_type === 'owner'),
   }
 }
 
