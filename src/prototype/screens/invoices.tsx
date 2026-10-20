@@ -8,7 +8,7 @@
 import * as React from 'react'
 import api from '../../api.ts'
 import type { InvoicePayment, WorkspaceInfo } from '../../api.ts'
-import { computeOrderTotals } from '../data.tsx'
+import { computeOrderTotals, sampleInvoiceOf } from '../data.tsx'
 import { BrandMark, DecimalInput, EmptyState, FormField, Modal, PageHead } from './shared.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { current, mzApp, toast } from '../runtime.ts'
@@ -419,13 +419,19 @@ function MockInvoices({ orders, setOrders }) {
   const [tab, setTab] = React.useState("all");
   const [openInv, setOpenInv] = React.useState(null);
 
-  const invoices = invoiceable.map((o, i) => ({
-    id: `INV-${o.id.replace("ORD-","")}`,
-    order: o,
-    issued: i === 0 ? "Today" : i < 3 ? "Today" : i < 8 ? "Yesterday" : i < 12 ? "2 days ago" : "Last week",
-    due: i === 0 ? "+30d" : i < 5 ? "+29d" : i < 9 ? "+27d" : "+22d",
-    status: o.stage === "delivered" ? (i % 3 === 0 ? "open" : "paid") : "draft",
-  }));
+  // The sample workspace's invoices (data.tsx): issued at the finance step, paid or open.
+  // An order approved but not yet invoiced is a draft.
+  const invoices = invoiceable.map((o) => {
+    const inv = sampleInvoiceOf(o.id);
+    return {
+      id: inv?.code || `INV-${o.id.replace("ORD-","")}`,
+      order: o,
+      issued: inv ? fmtDate(inv.issue_date, { year: false }) : "—",
+      due: inv ? fmtDate(inv.due_date, { year: false }) : "—",
+      status: inv ? inv.status : "draft",
+      overdue: !!inv?.overdue,
+    };
+  });
 
   const filtered = invoices.filter(inv => tab === "all" || inv.status === tab);
   const totalOpen = invoices.filter(i => i.status === "open").reduce((s, i) => s + i.order.total, 0);
@@ -464,7 +470,7 @@ function MockInvoices({ orders, setOrders }) {
             </div>
             <div className="ocard-meta">
               <span>{t("due {date}", { date: inv.due })}</span>
-              {inv.status === "paid" ? <Pill kind="ok" dot>{t("Paid")}</Pill> : inv.status === "open" ? <Pill kind="warn" dot>{t("Open")}</Pill> : <Pill kind="accent" dot>{t("Draft")}</Pill>}
+              {inv.status === "paid" ? <Pill kind="ok" dot>{t("Paid")}</Pill> : inv.status === "open" ? <Pill kind={inv.overdue ? "danger" : "warn"} dot>{inv.overdue ? t("Overdue") : t("Open")}</Pill> : <Pill kind="accent" dot>{t("Draft")}</Pill>}
             </div>
           </div>
         ))}
@@ -485,7 +491,7 @@ function MockInvoices({ orders, setOrders }) {
               <td className="mono">{eur(sub)}</td>
               <td className="mono">{eur(vat)}</td>
               <td className="mono"><b>{eur(inv.order.total)}</b></td>
-              <td>{inv.status === "paid" ? <Pill kind="ok" dot>{t("Paid")}</Pill> : inv.status === "open" ? <Pill kind="warn" dot>{t("Open")}</Pill> : <Pill kind="accent" dot>{t("Draft")}</Pill>}</td>
+              <td>{inv.status === "paid" ? <Pill kind="ok" dot>{t("Paid")}</Pill> : inv.status === "open" ? <Pill kind={inv.overdue ? "danger" : "warn"} dot>{inv.overdue ? t("Overdue") : t("Open")}</Pill> : <Pill kind="accent" dot>{t("Draft")}</Pill>}</td>
               <td style={{ textAlign: "right" }}>
                 <button className="btn btn-sm" onClick={e => { e.stopPropagation(); setOpenInv(inv); }}><Icon name="eye" size={11} />{t("View")}</button>
               </td>
@@ -524,7 +530,7 @@ function InvoicePreview({ inv, onClose }) {
             <div style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-3)" }}>{t("Invoice")}</div>
             <div className="mono" style={{ fontSize: 24, fontWeight: 600, letterSpacing: "-0.02em" }}>{inv.id}</div>
             <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 4 }}>{t("Issued")} {fmtDate(inv.issued)} · {t("Due")} {fmtDate(inv.due)}</div>
-            <div style={{ marginTop: 8 }}>{inv.status === "paid" ? <Pill kind="ok" dot>{t("Paid")}</Pill> : inv.status === "open" ? <Pill kind="warn" dot>{t("Open")}</Pill> : <Pill kind="accent" dot>{t("Draft")}</Pill>}</div>
+            <div style={{ marginTop: 8 }}>{inv.status === "paid" ? <Pill kind="ok" dot>{t("Paid")}</Pill> : inv.status === "open" ? <Pill kind={inv.overdue ? "danger" : "warn"} dot>{inv.overdue ? t("Overdue") : t("Open")}</Pill> : <Pill kind="accent" dot>{t("Draft")}</Pill>}</div>
           </div>
         </div>
 

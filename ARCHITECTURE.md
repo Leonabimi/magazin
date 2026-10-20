@@ -445,7 +445,10 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
   can't be reached, sign-in falls back to the seed data in `data.tsx`. The app
   tests use this to render every screen without a server. The product tour
   (`demo-tour.tsx`) uses that seed data in every build; only demo builds sign
-  it in to the demo account.
+  it in to the demo account. The seed data is the Kosovo demo company
+  (`demo-kosovo.ts`: the same staff, shops and products), with two months of
+  orders dated back from today and their invoices (`SEED_INVOICES`, the shape of
+  `GET /invoices`), so the dashboard, charts and receivables have numbers.
 
 ### 3.4 Language and formatting
 

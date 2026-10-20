@@ -6,6 +6,7 @@
 // paid an order in advance and gave a case back: it has shop credit.
 //
 //   npm run demo:kosovo        (uses DATABASE_PATH like the server; safe to re-run)
+//   DEMO_RESET=1 npm run demo:kosovo   deletes the demo workspace and builds it again
 //
 // Everything goes through the real API (in-process), then the order dates are
 // spread over the past weeks so the dashboard and analytics have history.
@@ -97,10 +98,18 @@ function kosovoIban(bban: string) {
 }
 
 // ── Build ─────────────────────────────────────────────────────────────────
+// Already here: left as it is, unless DEMO_RESET=1 asks to start it again. Then the
+// demo owner deletes the workspace (POST /auth/delete-account: everything in it, and
+// the logins that belong only to it) and it is built anew, with today's dates.
 if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(OWNER.email)) {
-  console.log(`The Kosovo demo is already here. Sign in as ${OWNER.email} / ${PW}.`)
-  printLogins()
-  process.exit(0)
+  if (process.env.DEMO_RESET !== '1') {
+    console.log(`The Kosovo demo is already here. Sign in as ${OWNER.email} / ${PW}. (DEMO_RESET=1 builds it again.)`)
+    printLogins()
+    process.exit(0)
+  }
+  const old = await call('POST', '/auth/login', undefined, { email: OWNER.email, password: PW, portal: 'owner' })
+  await call('POST', '/auth/delete-account', old.token, { password: PW, confirm: old.workspace.name })
+  console.log(`Deleted the old "${old.workspace.name}" and its logins.`)
 }
 
 console.log(`Building "${COMPANY}"…`)

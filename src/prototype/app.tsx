@@ -4,7 +4,7 @@ import * as React from 'react'
 import { useScrollTopOn } from './use-scroll-top.ts'
 import api from '../api.ts'
 import type { Order } from '../api.ts'
-import { ROLE_OPTIONS, SEED_CLIENTS, SEED_EMPLOYEES, SEED_ORDERS, SEED_PRODUCTS, applyOrderTransition } from './data.tsx'
+import { ROLE_OPTIONS, SEED_CLIENTS, SEED_EMPLOYEES, SEED_INVOICES, SEED_ORDERS, SEED_PRODUCTS, applyOrderTransition } from './data.tsx'
 import { ActivityFeedDrawer, CommandPalette, WeeklyRecap } from './improvements.tsx'
 import { LoginScreen } from './screens/login.tsx'
 import { OrderDetail } from './screens/order-detail.tsx'
@@ -85,7 +85,7 @@ function App() {
   const [products, setProducts] = React.useState(() => cached("products", SEED_PRODUCTS || []));
   // Seed orders (offline demo) and API orders (live) share the fields the screens read.
   const [orders, setOrders] = React.useState<Array<Order | (typeof SEED_ORDERS)[number]>>(() => cached("orders", SEED_ORDERS));
-  const [invoices, setInvoices] = React.useState(() => cached("invoices", []));
+  const [invoices, setInvoices] = React.useState<unknown[]>(() => cached("invoices", SEED_INVOICES));
 
   // Signing in swaps the demo seed data for this user's cached (or empty) data.
   const setUser = React.useCallback((u) => {
@@ -238,7 +238,7 @@ function App() {
   // builds use the built-in sample data and never sign in to the server.
   const startDemo = React.useCallback(async () => {
     setRoute("dashboard");
-    const sample = () => setUser({ type: "owner", tour: true, email: "owner@leon.es", name: "Pere Solà", company: "Leon Distribució SL" });
+    const sample = () => setUser({ type: "owner", tour: true, email: DEMO_ACCOUNTS.owner[0].email, name: DEMO_ACCOUNTS.owner[0].name, company: "Dardania Pije sh.p.k." });
     if (!DEMO_MODE) { sample(); return; }
     try {
       const { email } = DEMO_ACCOUNTS.owner[0];
@@ -258,7 +258,7 @@ function App() {
     api.logout();
     clearSession();
     setEmployees(SEED_EMPLOYEES || []); setBusinesses(SEED_CLIENTS || []); setProducts(SEED_PRODUCTS || []);
-    setOrders(SEED_ORDERS); setInvoices([]); setRoute("dashboard");
+    setOrders(SEED_ORDERS); setInvoices(SEED_INVOICES); setRoute("dashboard");
     setUser(null);
   }
 
