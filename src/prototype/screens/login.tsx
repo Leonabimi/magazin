@@ -104,13 +104,14 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
         <div className="login-brand">
           <BrandMark size={36} />
           <div>
-            <div style={{ fontWeight: 650, fontSize: 18, letterSpacing: "-0.02em" }}>Magazin</div>
-            <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{t("Distribution OS")}</div>
+            <div className="login-brand-name">Magazin</div>
+            <div className="login-brand-sub">{t("Distribution OS")}</div>
           </div>
         </div>
 
         <div className="login-hero">
-          <h1>{t("One platform.")}<br/>{t("Three doors.")}</h1>
+          <div className="login-eyebrow"><span className="dot" /> {t("Operations · live")}</div>
+          <h1>{t("One platform.")}<br/>{accentLast(t("Three doors."))}</h1>
           <p>{t("Owners run the distribution business, staff handle approvals, invoicing, picking and delivery, and clients order from their own portal. Everyone works on the same live orders.")}</p>
 
           <div className="login-portals login-portals-3">
@@ -175,10 +176,10 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
               <span>{portal === "client" ? t("Welcome back") : portal === "staff" ? t("Your tasks are waiting") : (mode === "signin" ? t("Welcome back") : t("Set up your workspace"))}</span>
             </div>
             <h2 className="login-title">
-              {portal === "client"
+              {accentLast(portal === "client"
                 ? t("Sign in to order")
                 : portal === "staff" ? t("Sign in as staff")
-                : (mode === "signin" ? t("Sign in as Owner") : t("Create your workspace"))}
+                : (mode === "signin" ? t("Sign in as Owner") : t("Create your workspace")))}
             </h2>
             <p className="login-sub">
               {portal === "client"
@@ -268,6 +269,12 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
       </div>
     </div>
   );
+}
+
+// The last word of a heading in the serif accent ("Three <em>doors</em>."), in either language.
+function accentLast(text: string) {
+  const m = /^(.*\s)(\S+?)([.!?]?)$/.exec(text);
+  return m ? <>{m[1]}<em>{m[2]}</em>{m[3]}</> : text;
 }
 
 // Addresses to try for what was typed: as written, then a computer's local
