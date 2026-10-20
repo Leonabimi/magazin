@@ -51,14 +51,11 @@ The app's dev server proxies `/api` here.
 | `AUTH_MAX_FAILURES` | 8 | failed sign-ins per IP+email per 15 min before a lock |
 | `SMTP_URL`, `MAIL_FROM`, `PUBLIC_URL` | off | email: "Forgot password?" links and invites (`mail.ts`). `SMTP_URL` like `smtps://user:password@smtp-relay.brevo.com:465`; `PUBLIC_URL` is where the links open. All three, or none |
 | `MAIL_TRANSPORT` | — | `memory`: keep emails in `outbox` instead of sending (tests) |
-<<<<<<< HEAD
 | `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL`, `OPERATOR_NUI` | placeholders | the company that runs the service, in the Privacy Policy and Terms (`legal.ts`) |
 | `OPERATOR_IBAN`, `OPERATOR_BANK`, `OPERATOR_VAT_RATE` | empty, 0 | printed on the monthly invoice to each company (`billing.ts`); the VAT rate splits the price on it |
-| `OPERATOR_EMAILS` | none | logins (comma-separated) that run this server: they get Platform (`routes/ops.ts`); anyone else gets 404 there |
-=======
 | `OPERATOR_EMAILS` | none | Owner logins (comma-separated) that run this server: they get Platform (`routes/ops.ts`); anyone else gets 404 there. Sign-up and invites refuse these emails, so create that login with `npm run create-owner` |
->>>>>>> feat/error-alerts
 | `ALERT_EMAIL` | off | where server and app errors are emailed, at most once an hour per error (`errors.ts`; needs email) |
+| `VAN_SALES` | off | `on`: van sales (Vans, My van, `/van/*`; `features.ts`). Off, its endpoints answer 404 and the app hides it. Read at start-up |
 
 ## Files
 
@@ -82,6 +79,7 @@ src/
   shop-credit.ts   money owed to a shop (shop_credits): from returns, cancelled paid invoices, cash above what was due; used on an invoice, paid back, or corrected when door cash was entered by mistake
   empties.ts       returnable crates and kegs: the movements ledger and each shop's balance
   returns.ts       goods given back at delivery: the credit note, the warehouse check, restocking
+  features.ts      switched parts of the app (VAN_SALES), off unless set; GET /health tells the app
   van.ts           van sales: load a driver's van, sell from it (order + invoice + cash at once, offline sales sync later), the evening count; missing goods
   fiscal-docs.ts   tax invoices and credit notes: sequential numbers, frozen parties, the sealed register
   fiscal-receipts.ts  receipts for final consumers: content per ATK's spec, test signing, queue, cancellation

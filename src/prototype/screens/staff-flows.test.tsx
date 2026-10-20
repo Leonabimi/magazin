@@ -3,12 +3,14 @@
 // pressed twice sends one request (and "already moved on" is said in the app's
 // words), a driver's refused delivery keeps its cash, the sidebar counts
 // today's work only, the order's Invoice tab shows the real invoice (never an
-// invented number), and Dispatch counts only the assignments that worked.
+// invented number), Dispatch counts only the assignments that worked, and van
+// sales is in the menu only where the server has it on.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import api, { ApiError } from '../../api.ts'
 import { mzApp, registerToast } from '../runtime.ts'
 import { clearOutbox, queued, unsent } from '../outbox.ts'
+import { loadFeatures, resetFeatures } from '../features.ts'
 import { EmployeeShell } from './employee-shell.tsx'
 import { OrderDetail } from './order-detail.tsx'
 import { DeliveriesScreen } from './deliveries.tsx'
@@ -23,7 +25,7 @@ beforeEach(() => {
   offToast = registerToast((m, o) => { toasts.push([m, o?.kind]); return 1 })
   window.scrollTo = () => {}
 })
-afterEach(() => { cleanup(); vi.restoreAllMocks(); clearOutbox(); offToast(); mzApp.current = null })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); clearOutbox(); offToast(); mzApp.current = null; resetFeatures() })
 
 const NOW = new Date().toISOString()
 const DAYS_AGO = new Date(Date.now() - 3 * 86400_000).toISOString()
@@ -151,5 +153,26 @@ describe('Dispatch: auto-assign', () => {
       ['1 order assigned to 1 driver', 'ok'],
       ["1 order couldn't be assigned: This order has already moved on.", 'danger'],
     ]))
+  })
+})
+
+describe('van sales in the menu (features.ts)', () => {
+  const menu = () => Array.from(document.querySelectorAll('.port-nav-item')).map((e) => e.textContent)
+  test('switched off on the server: no My van for the driver, no Vans for the warehouse', () => {
+    shell(staff('driver', ['log.van']), [])
+    expect(menu().some((l) => l?.includes("Today's route"))).toBe(true)
+    expect(menu().some((l) => l?.includes('My van'))).toBe(false)
+    cleanup()
+    shell(staff('warehouse', ['inv.adjust', 'inv.receive']), [])
+    expect(menu().some((l) => l?.includes('Vans'))).toBe(false)
+  })
+  test('switched on: both come back', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({ features: { vanSales: true } })
+    await loadFeatures()
+    shell(staff('driver', ['log.van']), [])
+    expect(menu().some((l) => l?.includes('My van'))).toBe(true)
+    cleanup()
+    shell(staff('warehouse', ['inv.adjust', 'inv.receive']), [])
+    expect(menu().some((l) => l?.includes('Vans'))).toBe(true)
   })
 })

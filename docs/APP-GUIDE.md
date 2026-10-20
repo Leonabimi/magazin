@@ -290,6 +290,10 @@ shop sees the lower balance on its invoices.
 Van sales: the driver sells from stock in the van instead of delivering orders
 placed before (`backend/src/van.ts`).
 
+**Off for now.** Vans and My van appear only on a server started with
+`VAN_SALES=on` (`backend/src/features.ts`); without it neither shows and
+Roles & permissions doesn't list "Sell from the van".
+
 - **Load a van** (Owner, Warehouse): choose the driver and how much of each
   product. Only what is available can be loaded, and it leaves the warehouse's
   stock, so normal orders can't take it. Loading again the same day adds to the

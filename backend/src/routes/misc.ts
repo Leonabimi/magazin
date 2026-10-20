@@ -5,6 +5,7 @@ import type { PageQuery } from '../types.ts'
 import { db } from '../db.ts'
 import { requireAuth, requirePerm, requireStaff } from '../auth.ts'
 import { rolesCatalog, PERMISSIONS, type Perm } from '../permissions.ts'
+import { features } from '../features.ts'
 import { money } from '../util.ts'
 import { countryOf } from '../countries.ts'
 import { localToday } from '../delivery.ts'
@@ -109,10 +110,11 @@ export default async function miscRoutes(app: FastifyInstance) {
     }
   })
 
-  // ── GET /roles ── system role + permission catalog
+  // ── GET /roles ── system role + permission catalog (without the switched-off
+  // van sales' permission, features.ts)
   app.get('/roles', { preHandler: requireAuth }, async () => ({
     roles: rolesCatalog(),
-    permissions: PERMISSIONS,
+    permissions: features().vanSales ? PERMISSIONS : PERMISSIONS.filter((p) => p.id !== 'log.van'),
   }))
 
   // ── GET /analytics/dashboard ── workspace KPI bundle: the whole workspace's

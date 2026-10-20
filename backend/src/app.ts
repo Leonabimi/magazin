@@ -12,6 +12,7 @@ import { ApiError } from './util.ts'
 
 import authRoutes from './routes/auth.ts'
 import { SIGNUP_OPEN } from './auth.ts'
+import { features } from './features.ts'
 import { mailEnabled } from './mail.ts'
 import productRoutes from './routes/products.ts'
 import businessRoutes from './routes/businesses.ts'
@@ -196,8 +197,9 @@ export async function buildApp({
     return { name: 'magazin-api', status: 'ok' }
   })
   // signup: whether the sign-in screen offers "Create workspace" (SIGNUP_OPEN);
-  // mail: whether "Forgot password?" can email a link (mail.ts).
-  app.get('/health', async () => ({ ok: true, name: 'magazin-api', signup: SIGNUP_OPEN, mail: mailEnabled(), ts: new Date().toISOString() }))
+  // mail: whether "Forgot password?" can email a link (mail.ts);
+  // features: which switched parts the app shows (features.ts).
+  app.get('/health', async () => ({ ok: true, name: 'magazin-api', signup: SIGNUP_OPEN, mail: mailEnabled(), features: features(), ts: new Date().toISOString() }))
 
   await app.register(authRoutes)
   await app.register(productRoutes)
@@ -217,7 +219,8 @@ export async function buildApp({
   await app.register(cashRoutes)
   await app.register(shopCreditRoutes)
   await app.register(purchaseRoutes)
-  await app.register(vanRoutes)
+  // Switched off (features.ts), van sales has no endpoints: 404.
+  if (features().vanSales) await app.register(vanRoutes)
   await app.register(opsRoutes)
   await app.register(legalRoutes)
   await app.register(billingRoutes)

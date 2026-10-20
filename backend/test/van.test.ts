@@ -169,3 +169,27 @@ describe('van sales', () => {
     expect((await api('GET', `/van/sales/${sale.order.id}/invoice`, other)).status).toBe(404)
   })
 })
+
+// VAN_SALES isn't on (features.ts): no van endpoints for anyone, /health tells
+// the app to hide Vans and My van, and Roles & permissions doesn't offer it.
+describe('van sales switched off', () => {
+  let owner: string, wh: string, driver: string
+  beforeAll(async () => {
+    delete process.env.VAN_SALES
+    app = await buildApp({ logger: false })
+    ;[owner, wh, driver] = await Promise.all([login('owner@leon.es', 'owner'), login('sergi@leon.es', 'staff'), login('andreu@leon.es', 'staff')])
+  })
+  afterAll(async () => { await app?.close(); process.env.VAN_SALES = 'on' })
+
+  test('every van endpoint answers 404, and the rest of the app works', async () => {
+    expect(JSON.parse((await app.inject({ url: '/health' })).body).features).toEqual({ vanSales: false })
+    expect((await api('GET', '/van/mine', driver)).status).toBe(404)
+    expect((await api('POST', '/van/sales', driver, { lines: [] })).status).toBe(404)
+    expect((await api('GET', '/van/loads', wh)).status).toBe(404)
+    expect((await api('POST', '/van/loads', owner, { lines: [] })).status).toBe(404)
+    const roles = await ok(api('GET', '/roles', owner))
+    expect(roles.permissions.map((p: Json) => p.id)).not.toContain('log.van')
+    expect(roles.permissions.map((p: Json) => p.id)).toContain('log.route')
+    await ok(api('GET', '/products', wh))
+  })
+})

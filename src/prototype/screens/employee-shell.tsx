@@ -20,6 +20,7 @@ import { BrandMark, FilterChips, MobileBar, NavScrim, SearchBox, TabBar } from '
 import { CatIcon } from './products.tsx'
 import { AuditLogScreen } from './audit.tsx'
 import { lazyScreen } from '../lazy.ts'
+import { useFeatures } from '../features.ts'
 import { PaymentModal } from './invoices.tsx'
 import { RouteMap } from './route-map.tsx'
 import { depotCity, fmtDuration, googleMapsStopUrl, googleMapsUrl, groupStops, orderStop, usePlannedRoute } from './route-plan.ts'
@@ -57,6 +58,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
   const [navOpen, setNavOpen] = React.useState(false);
   const [pwOpen, setPwOpen] = React.useState(false);
   const [route, setRoute] = React.useState("tasks");
+  const { vanSales } = useFeatures();
   useScrollTopOn(route);
   const [open, setOpen] = React.useState(null);
   useOrderFromPush(rawOrders, setOpen);
@@ -137,8 +139,9 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
     ...(me.role === "finance"   ? [{ id: "ar",        label: t("Receivables"),   short: t("Receivables"), icon: "invoice" }] : []),
     ...(me.role === "driver"    ? [{ id: "route",     label: t("Today's route"), short: t("Route"), icon: "truck" }, { id: "cash", label: t("My cash"), short: t("Cash"), icon: "invoice" }] : []),
     // Van sales (screens/van.tsx): the driver sells from the van; the warehouse loads it and counts it back.
-    ...(me.role === "driver" && can(user, "log.van") ? [{ id: "van", label: t("My van"), short: t("Van"), icon: "boxes" }] : []),
-    ...(me.role !== "driver" && can(user, "inv.adjust", "inv.receive") ? [{ id: "vans", label: t("Vans"), icon: "truck" }] : []),
+    // Only where the server has it on (features.ts).
+    ...(vanSales && me.role === "driver" && can(user, "log.van") ? [{ id: "van", label: t("My van"), short: t("Van"), icon: "boxes" }] : []),
+    ...(vanSales && me.role !== "driver" && can(user, "inv.adjust", "inv.receive") ? [{ id: "vans", label: t("Vans"), icon: "truck" }] : []),
     ...(me.role === "finance"   ? [{ id: "drivercash", label: t("Driver cash"), short: t("Cash"), icon: "truck" }] : []),
     // Shops: the General Manager adds them and their logins, Finance sets credit (backend/src/routes/businesses.ts).
     ...(can(user, "adm.users", "ord.approve", "fin.credit") ? [{ id: "shops", label: t("Businesses"), icon: "company" }] : []),
@@ -285,8 +288,8 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "returns" && (me.role === "warehouse" || me.role === "manager") && <React.Suspense fallback={null}><ReturnsScreen canCheck embedded /></React.Suspense>}
         {route === "prices" && me.role === "manager" && <React.Suspense fallback={null}><ShopPricesPanel businesses={businesses} products={products} /></React.Suspense>}
         {route === "cash" && me.role === "driver" && <React.Suspense fallback={null}><MyCash /></React.Suspense>}
-        {route === "van" && me.role === "driver" && <React.Suspense fallback={null}><MyVan businesses={businesses} orders={rawOrders} driverName={me.name} /></React.Suspense>}
-        {route === "vans" && me.role !== "driver" && <React.Suspense fallback={null}><VansScreen embedded products={products} canLoad={can(user, "inv.adjust")} canCheck={can(user, "inv.receive")} /></React.Suspense>}
+        {route === "van" && vanSales && me.role === "driver" && <React.Suspense fallback={null}><MyVan businesses={businesses} orders={rawOrders} driverName={me.name} /></React.Suspense>}
+        {route === "vans" && vanSales && me.role !== "driver" && <React.Suspense fallback={null}><VansScreen embedded products={products} canLoad={can(user, "inv.adjust")} canCheck={can(user, "inv.receive")} /></React.Suspense>}
         {route === "drivercash" && me.role === "finance" && <React.Suspense fallback={null}><DriverCash canConfirm /></React.Suspense>}
         {route === "shops" && <React.Suspense fallback={null}><BusinessesScreen embedded businesses={businesses} setBusinesses={() => {}} products={products} /></React.Suspense>}
         {route === "history" && <AuditLogScreen embedded />}
