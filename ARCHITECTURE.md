@@ -402,7 +402,10 @@ Every transition writes an `order_events` row and an `activity_log` row.
   `src/prototype/error-report.ts`) becomes one `error_reports` row per distinct
   error, and an email to `ALERT_EMAIL` at most once an hour. The operators
   (`OPERATOR_EMAILS`, `auth.ts → isOperator`) read it on Platform → Errors
-  (`routes/ops.ts`, 404 for everyone else).
+  (`routes/ops.ts`, 404 for everyone else). An operator is an Owner login with
+  one of those emails. Sign-up and invites refuse those emails
+  (`refuseOperatorEmail`), so only `npm run create-owner` on the server can make
+  that login: nobody can claim the email first.
 - `mail.ts`: email through any SMTP account (`SMTP_URL`, `MAIL_FROM`, `PUBLIC_URL`).
   Off until set; then the app keeps temporary passwords and "ask your manager".
 - `routes/db-viewer.ts`: a read-only database browser at `/_db`. It is local-only
