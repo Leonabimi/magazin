@@ -46,6 +46,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `empties.ts` | `useEmpties`: crates and kegs each shop holds, `emptiesTotal` |
 | `returns.ts` | returns at delivery: the driver's entry (`returnsOf`, `returnsValue`, `overReturned`), what is left to collect at the door (`cashAtDoor`), reasons, the month's `summarize` |
 | `van.ts` | van sales on the phone: `priceSale` (as the server prices it), `inVanNow` (sales not sent yet included), `deliveryNoteHtml`, `whyRefused` |
+| `features.ts` | which switched parts the server offers (`/health` → features: van sales); `useFeatures()` for menus, off until the server says on |
 | `van-queue.ts` | the van kept on the phone (`cacheVan`), `sell` (now, or kept without signal), `flushVanQueue` / `startVanQueue`, the "couldn't be sent" list |
 | `sales-book.ts` | the sales and purchase books as CSV rows (`salesBookCsv`, `purchaseBookCsv`) |
 | `invoice-print.ts` | printable tax invoice, credit note and account statement (`invoiceHtml`, `creditNoteHtml`, `statementHtml`, `statementCsv`); `printHtml` (iframe on web/desktop, native plugin on phones) |

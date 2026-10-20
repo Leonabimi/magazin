@@ -34,6 +34,7 @@ services:
       OPERATOR_BANK: ${OPERATOR_BANK:-}
       OPERATOR_VAT_RATE: ${OPERATOR_VAT_RATE:-0}
       ALERT_EMAIL: ${ALERT_EMAIL:-}
+      VAN_SALES: ${VAN_SALES:-}
     volumes:
       - magazin-data:/data
     expose: ["3001"]

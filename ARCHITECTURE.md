@@ -345,6 +345,11 @@ Every transition writes an `order_events` row and an `activity_log` row.
 
 ### 2.8d Van sales (`van.ts`, `routes/van.ts`)
 
+Switched off unless the server runs with `VAN_SALES=on` (`features.ts`). Off,
+`routes/van.ts` isn't registered (every `/van/*` answers 404), `GET /roles`
+leaves out `log.van`, and the app hides Vans and My van (`GET /health` →
+`features`). Turning it off keeps the tables and any loads already made.
+
 - **Morning:** the warehouse loads a driver's van (`POST /van/loads`, `inv.adjust`).
   The goods leave the warehouse's stock (`on_hand`, a `pick` movement with
   `ref_type 'van'`), so normal orders can't take them. Loading again before the

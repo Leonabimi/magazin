@@ -27,6 +27,7 @@ import { monthYear } from './format.ts'
 import { t as tr, tActor, tChannel, tMsg, tn } from '../i18n.ts'
 import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
 import { lazyScreen, preload } from './lazy.ts'
+import { loadFeatures, useFeatures } from './features.ts'
 import { SubscriptionBanner } from './app-chrome.tsx'
 import { forgetPush, setupPush, useOrderFromPush } from '../native-push.ts'
 
@@ -80,6 +81,7 @@ function App() {
   const [booting, setBooting] = React.useState(() => !restored && !!api.token);
   const cached = <T,>(kind: string, fallback: T): T => restored ? (cacheGet<T>(restored.email, kind) ?? ([] as T)) : fallback;
   const [route, setRoute] = React.useState("dashboard");
+  const { vanSales } = useFeatures();
   const [link, setLink] = React.useState(linkFromUrl);
   useScrollTopOn(route);
   const [navOpen, setNavOpen] = React.useState(false);
@@ -145,6 +147,7 @@ function App() {
     const keep = <T,>(kind: string, set: (v: T) => void) => (v: T) => { cachePut(user.email, kind, v); set(v); };
     let fresh: Order[] | null = null;
     await Promise.all([
+      loadFeatures().catch(() => {}),
       // Drivers have no inv.view grant; /products would 403 for them.
       (user.type === "owner" || user.permissions?.includes("inv.view")
         ? api.products().then(keep("products", setProducts)).catch(() => {})
@@ -351,7 +354,7 @@ function App() {
     { id: "promotions", label: tr("Promotions"), icon: "tag" },
     { id: "deliveries",label: tr("Dispatch"),   icon: "truck" },
     { id: "returns",   label: tr("Returns"),    icon: "return" },
-    { id: "vans",      label: tr("Vans"),       icon: "truck" },
+    ...(vanSales ? [{ id: "vans", label: tr("Vans"), icon: "truck" }] : []),
     { id: "invoices",  label: tr("Invoices"),   icon: "invoice" },
     { id: "analytics", label: tr("Analytics"),  icon: "chart" },
   ];
@@ -440,7 +443,7 @@ function App() {
           {route === "inventory"  && <ProductsScreen products={products} setProducts={setProducts} open={addProdOpen} setOpen={setAddProdOpen} />}
           {route === "orders"     && <SupplierOrdersScreen orders={orders} setOrders={setOrders} products={products} setProducts={setProducts} businesses={businesses} invoices={invoices} />}
           {route === "returns"    && <ReturnsScreen canCheck />}
-          {route === "vans"       && <VansScreen products={products} canLoad canCheck />}
+          {route === "vans" && vanSales && <VansScreen products={products} canLoad canCheck />}
           {route === "deliveries" && <DeliveriesScreen orders={orders} setOrders={setOrders} employees={employees} businesses={businesses} />}
           {route === "invoices"   && <InvoicesScreen orders={orders} setOrders={setOrders} invoices={invoices} live={live} onRefresh={reload} />}
           {route === "analytics"  && <AnalyticsScreen orders={orders} products={products} businesses={businesses} />}

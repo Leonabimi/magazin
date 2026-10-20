@@ -123,6 +123,8 @@ export interface CashDay {
   confirmedAt: string | null; confirmedBy: string | null; late: number
 }
 export interface CashPayment { id: string; order_code: string | null; business_name: string; amount: number; at: string }
+/** Switched parts of the app (backend/src/features.ts): off unless the server turns them on. */
+export interface Features { vanSales: boolean }
 /** A product loaded in a van (backend/src/van.ts): in the van now = loaded − sold − counted back. */
 export interface VanLine {
   product_id: string; sku: string; name: string; category: string | null; unit: string | null; returnable: boolean
@@ -258,6 +260,11 @@ const api = {
   /** Whether this server emails "Forgot password?" links and invites (GET /health → mail). */
   async mailOn(): Promise<boolean> {
     try { return (await this.get('/health')).mail === true } catch { return false }
+  },
+  /** Switched parts of the app this server offers (GET /health → features; backend/src/features.ts). */
+  async features(): Promise<Features> {
+    const f = (await this.get('/health')).features
+    return { vanSales: f?.vanSales === true }
   },
   /** True when `url` answers like a Magazin API. */
   async ping(url: string = BASE): Promise<boolean> {

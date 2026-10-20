@@ -15,6 +15,8 @@ export default defineConfig({
       DATABASE_PATH: new URL('./data/magazin-test.db', import.meta.url).pathname,
       JWT_SECRET: 'vitest-only-signing-key-not-for-any-real-deployment',
       LOG_LEVEL: 'silent',
+      // Switched parts (src/features.ts) are on in tests; van.test.ts also tries one off.
+      VAN_SALES: 'on',
     },
     // npm run test:coverage. Command-line scripts (seeders, create-owner…) are
     // run by hand, not by the API, so they don't count. CI fails below these.

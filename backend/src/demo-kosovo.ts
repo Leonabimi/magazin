@@ -17,6 +17,7 @@ import { buildApp } from './app.ts'
 import { db, migrate } from './db.ts'
 import { createHash } from 'node:crypto'
 import { canonical } from './fiscal-docs.ts'
+import { features } from './features.ts'
 
 const PW = 'Dardania-2026'
 const DOMAIN = 'dardania-demo.com'
@@ -256,8 +257,8 @@ await call('POST', '/standing-orders', liria.token, {
 }
 
 // Valon's van was loaded this morning and he has sold from it once (van.ts):
-// he sees it under My van, the warehouse under Vans.
-{
+// he sees it under My van, the warehouse under Vans. Only with van sales on (features.ts).
+if (features().vanSales) {
   const stocked = ((await call('GET', '/products', owner)).products as { id: string; available: number }[]).filter((p) => p.available >= 30).slice(0, 4)
   const { load } = await call('POST', '/van/loads', warehouse, { driverUserId: driverIds[0], lines: stocked.map((p, i) => ({ productId: p.id, qty: [20, 12, 24, 10][i] })) })
   const shop = shops.find((x) => x.id !== liria.id)!.id
