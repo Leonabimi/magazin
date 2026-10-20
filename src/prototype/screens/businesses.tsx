@@ -6,7 +6,7 @@
 
 import * as React from 'react'
 import api from '../../api.ts'
-import { ResetPasswordButton } from './account.tsx'
+import { ResendInviteButton, ResetPasswordButton } from './account.tsx'
 import type { Business } from '../../api.ts'
 import { pickColor } from '../data.tsx'
 import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
@@ -183,6 +183,8 @@ function PortalLogins({ biz, onClose }) {
   const [busy, setBusy] = React.useState(false);
   const [created, setCreated] = React.useState(null);
   const [err, setErr] = React.useState(null);
+  const [mailOn, setMailOn] = React.useState(false);
+  React.useEffect(() => { api.mailOn().then(setMailOn); }, []);
   const load = React.useCallback(() => api.contacts(biz.id).then(setRows).catch(ex => setErr(t(ex.message || "Could not load logins"))), [biz.id]);
   React.useEffect(() => { load(); }, [load]);
 
@@ -190,9 +192,10 @@ function PortalLogins({ biz, onClose }) {
     e.preventDefault(); setBusy(true); setErr(null);
     try {
       const r = await api.addContact(biz.id, { name: name.trim() || undefined, email: email.trim(), password: password || undefined });
-      setCreated({ email: r.contact.email, password: password || r.tempPassword });
+      // With email on the server and no password typed, they get an invite link instead.
+      setCreated({ email: r.contact.email, password: password || r.tempPassword, invited: !!r.invited, emailed: !!r.emailed });
       setPassword(""); setEmail(""); setName("");
-      toast(t("Login created for {name}", { name: biz.name }), { kind: "ok" });
+      toast(r.emailed ? t("Invite sent to {email}", { email: r.contact.email }) : t("Login created for {name}", { name: biz.name }), { kind: "ok" });
       load();
     } catch (ex) { setErr(t(ex.message || "Could not create login")); }
     finally { setBusy(false); }
@@ -207,7 +210,8 @@ function PortalLogins({ biz, onClose }) {
             <div key={c.id} className="rank-item">
               <Avatar name={c.name} color={biz.color} size={30} />
               <span className="rank-txt"><b>{c.name}</b><small>{c.email}</small></span>
-              <Pill kind={c.status === "active" ? "ok" : ""}>{t(c.status === "active" ? "Active" : c.status === "disabled" ? "Disabled" : c.status)}</Pill>
+              <Pill kind={c.status === "active" ? "ok" : c.status === "invited" ? "warn" : ""}>{t(c.status === "active" ? "Active" : c.status === "disabled" ? "Disabled" : c.status === "invited" ? "Invite sent" : c.status)}</Pill>
+              {c.status === "invited" && <ResendInviteButton memberId={c.id} email={c.email} />}
               {can(mzApp.current?.user, "adm.users") && <ResetPasswordButton memberId={c.id} name={c.name} />}
             </div>
           ))}
@@ -216,7 +220,11 @@ function PortalLogins({ biz, onClose }) {
       {created && (
         <div className="hint-box" style={{ marginBottom: 14 }}>
           <Icon name="check" size={14} />
-          <div style={{ fontSize: 13 }}>{t("Share these with the client — they sign in through the Client door.")}<div className="mono" style={{ marginTop: 6 }}>{created.email}{created.password ? <> · {created.password}</> : ` · ${t("(existing password)")}`}</div></div>
+          {created.invited
+            ? <div style={{ fontSize: 13 }}>{created.emailed
+                ? t("We emailed {email} a link to set their password. It works for 7 days; then they sign in through the Client door.", { email: created.email })
+                : t("The invite email could not be sent. Use “Send invite again” or “Reset password”.")}</div>
+            : <div style={{ fontSize: 13 }}>{t("Share these with the client — they sign in through the Client door.")}<div className="mono" style={{ marginTop: 6 }}>{created.email}{created.password ? <> · {created.password}</> : ` · ${t("(existing password)")}`}</div></div>}
         </div>
       )}
       <form onSubmit={create} style={{ display: "grid", gap: 10 }}>
@@ -224,7 +232,7 @@ function PortalLogins({ biz, onClose }) {
           <FormField label={t("Name")}><input value={name} onChange={e => setName(e.target.value)} placeholder={t("Arben Gashi")} /></FormField>
           <FormField label={t("Email")}><input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder={t("orders@bar.com")} /></FormField>
         </div>
-        <FormField label={t("Password (optional)")}><input type="text" minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder={t("Leave empty to generate one")} /></FormField>
+        <FormField label={t("Password (optional)")}><input type="text" minLength={8} value={password} onChange={e => setPassword(e.target.value)} placeholder={mailOn ? t("Leave empty to send an invite email") : t("Leave empty to generate one")} /></FormField>
         {err && <div className="hint-box" style={{ borderColor: "var(--danger)" }}><Icon name="alert" size={14} /><div style={{ fontSize: 13 }}>{err}</div></div>}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <button type="button" className="btn" onClick={onClose}>{t("Done")}</button>

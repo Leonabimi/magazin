@@ -18,7 +18,7 @@ import { TweakButton, TweakColor, TweakRadio, TweakSection, TweakToggle, TweaksP
 import { useTweaks } from './use-tweaks.ts'
 import { Avatar, Icon, Pill } from './ui.tsx'
 import { claude, current, mzApp, registerCommandPalette, toast } from './runtime.ts'
-import { DEMO_ACCOUNTS, DEMO_MODE, DEMO_PASSWORD, cacheGet, cachePut, clearSession, loadSession, saveSession, sessionUser } from './session.ts'
+import { DEMO_ACCOUNTS, DEMO_MODE, DEMO_PASSWORD, cacheGet, cachePut, clearLinkFromUrl, clearSession, linkFromUrl, loadSession, saveSession, sessionUser } from './session.ts'
 import type { SessionUser } from './session.ts'
 import { modKey } from '../platform.ts'
 import { setCountryFrom, standardVat } from './country.ts'
@@ -45,6 +45,7 @@ const PromotionsScreen = lazyScreen(() => import('./screens/promotions.tsx'), 'P
 const ReturnsScreen = lazyScreen(() => import('./screens/returns.tsx'), 'ReturnsScreen')
 const VansScreen = lazyScreen(() => import('./screens/van.tsx'), 'VansScreen')
 const AuditLogScreen = lazyScreen(() => import('./screens/audit.tsx'), 'AuditLogScreen')
+const SetPasswordScreen = lazyScreen(() => import('./screens/set-password.tsx'), 'SetPasswordScreen')
 const WorkspaceSettingsScreen = lazyScreen(() => import('./screens/settings.tsx'), 'WorkspaceSettingsScreen')
 const OWNER_SCREENS = [AnalyticsScreen, BusinessesScreen, DeliveriesScreen, EmployeesScreen, InvoicesScreen, PermissionsScreen, ProductsScreen, AuditLogScreen, WorkspaceSettingsScreen]
 
@@ -76,6 +77,7 @@ function App() {
   const [booting, setBooting] = React.useState(() => !restored && !!api.token);
   const cached = <T,>(kind: string, fallback: T): T => restored ? (cacheGet<T>(restored.email, kind) ?? ([] as T)) : fallback;
   const [route, setRoute] = React.useState("dashboard");
+  const [link, setLink] = React.useState(linkFromUrl);
   useScrollTopOn(route);
   const [navOpen, setNavOpen] = React.useState(false);
   const [pwOpen, setPwOpen] = React.useState(false);
@@ -151,7 +153,7 @@ function App() {
       (user.type === "client" ? Promise.resolve() :
         api.team().then(rows => keep("employees", setEmployees)(
           rows.filter(m => m.member_type === "employee" && m.status !== "disabled").map(m => ({
-            id: m.id, userId: m.user_id, name: m.name, email: m.email, role: m.role_key,
+            id: m.id, userId: m.user_id, name: m.name, email: m.email, role: m.role_key, status: m.status,
             phone: m.phone || "", joined: fmtJoined(m.joined_at || m.invited_at),
             color: ROLE_COLOR[m.role_key] || ROLE_OPTIONS?.[0]?.color,
           }))
@@ -274,6 +276,16 @@ function App() {
     window.addEventListener("mz:session-ended", onEnded);
     return () => window.removeEventListener("mz:session-ended", onEnded);
   });
+
+  // A link from an email (?link=…): set a password, then sign in as that person.
+  if (link) {
+    const leave = () => { clearLinkFromUrl(); setLink(null); };
+    return (
+      <React.Suspense fallback={<BootSplash />}>
+        <SetPasswordScreen token={link} onCancel={leave} onDone={u => { leave(); setUser(u); }} />
+      </React.Suspense>
+    );
+  }
 
   if (booting && !user) return <BootSplash />;
 

@@ -119,6 +119,23 @@ export function ResetPasswordButton({ memberId, name, small = true }: { memberId
   </>);
 }
 
+/** "Send invite again" for a login that hasn't set its password yet (a new 7-day link). */
+export function ResendInviteButton({ memberId, email }: { memberId: string; email: string }) {
+  const [busy, setBusy] = React.useState(false);
+  const run = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setBusy(true);
+    try { await api.resendInvite(memberId); toast(t("Invite sent again to {email}", { email }), { kind: "ok" }); }
+    catch (ex) { toast(t(ex.message || "Could not send the invite"), { kind: "danger" }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <button type="button" className="btn btn-sm" disabled={busy} onClick={run}>
+      <Icon name="msg" size={11} />{busy ? t("Sending…") : t("Send invite again")}
+    </button>
+  );
+}
+
 /** Shows a freshly issued password once, with a copy button. */
 export function TempPasswordModal({ name, email, password, intro, onClose }: { name: string; email: string; password: string; intro: string; onClose: () => void }) {
   const copy = () => { navigator.clipboard?.writeText(password).then(() => toast(t("Copied"), { kind: "ok" })).catch(() => {}); };

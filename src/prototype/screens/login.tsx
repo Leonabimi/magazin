@@ -18,7 +18,12 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
   const [mode, setMode] = React.useState("signin");
   // Production servers create owners themselves (SIGNUP closed): no "Create workspace" tab.
   const [signupOpen, setSignupOpen] = React.useState(true);
-  const checkSignup = React.useCallback(() => api.signupOpen().then(v => { setSignupOpen(v); if (!v) setMode("signin"); }), []);
+  // A server that sends email answers "Forgot password?" with a link (mail.ts).
+  const [mailOn, setMailOn] = React.useState(false);
+  const checkSignup = React.useCallback(() => {
+    api.mailOn().then(setMailOn);
+    return api.signupOpen().then(v => { setSignupOpen(v); if (!v) setMode("signin"); });
+  }, []);
   React.useEffect(() => { checkSignup(); }, [checkSignup]);
   const [name, setName] = React.useState("");
   const [company, setCompany] = React.useState("");
@@ -205,7 +210,8 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
                 {!(portal === "owner" && mode === "signup") && (
                   <div className="login-forgot">
                     <button type="button" className="login-link" onClick={() => setForgot(f => !f)} aria-expanded={forgot}>{t("Forgot password?")}</button>
-                    {forgot && (
+                    {forgot && mailOn && <ForgotByEmail email={email} />}
+                    {forgot && !mailOn && (
                       <div className="login-forgot-help">
                         {portal === "client"
                           ? t("Ask your supplier to reset it — they can issue a new temporary password from Businesses → Portal logins.")
@@ -302,6 +308,40 @@ export function ServerSetting({ open, setOpen, onConnected }: { open: boolean; s
       {state === "invalid" && <div className="login-server-msg bad">{t("That is not a server address.")}</div>}
       {state === "ok" && <div className="login-server-msg ok"><Icon name="check" size={11} /> {t("Connected")}</div>}
     </form>
+  );
+}
+
+// "Forgot password?" on a server that sends email: one field, then "check your inbox".
+// The answer is the same whether or not the email has a login.
+export function ForgotByEmail({ email: initial }: { email: string }) {
+  const [email, setEmail] = React.useState(initial);
+  const [state, setState] = React.useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [msg, setMsg] = React.useState("");
+  const send = async () => {
+    setState("sending");
+    try { await api.forgotPassword(email.trim()); setState("sent"); }
+    catch (ex) {
+      setState("error");
+      setMsg(ex?.code === "TOO_MANY_ATTEMPTS" ? t("Too many attempts. Try again in a few minutes.") : ex?.status === 0 ? t("Can't reach the Magazin server. Check your connection or the server address.") : t("The email could not be sent. Try again."));
+    }
+  };
+  if (state === "sent") return (
+    <div className="login-forgot-help" role="status">
+      <b>{t("Check your email")}</b><br />
+      {t("If {email} has a Magazin login, we sent it a link to set a new password. The link works for 30 minutes. Look in spam too.", { email: email.trim() })}
+    </div>
+  );
+  return (
+    <div className="login-forgot-help">
+      <div>{t("Type your email and we'll send you a link to set a new password.")}</div>
+      <div className="login-server-row">
+        {/* Inside the sign-in form: Enter sends the link instead of signing in. */}
+        <input type="email" inputMode="email" autoCapitalize="off" aria-label={t("Email")} value={email} onChange={e => setEmail(e.target.value)}
+               onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (email.includes("@")) send(); } }} />
+        <button type="button" className="btn" disabled={state === "sending" || !email.includes("@")} onClick={send}>{state === "sending" ? t("Sending…") : t("Send link")}</button>
+      </div>
+      {state === "error" && <div className="login-server-msg bad">{msg}</div>}
+    </div>
   );
 }
 

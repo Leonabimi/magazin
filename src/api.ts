@@ -230,6 +230,10 @@ const api = {
   async signupOpen(): Promise<boolean> {
     try { return (await this.get('/health')).signup !== false } catch { return true }
   },
+  /** Whether this server emails "Forgot password?" links and invites (GET /health → mail). */
+  async mailOn(): Promise<boolean> {
+    try { return (await this.get('/health')).mail === true } catch { return false }
+  },
   /** True when `url` answers like a Magazin API. */
   async ping(url: string = BASE): Promise<boolean> {
     try {
@@ -311,6 +315,20 @@ const api = {
   },
   /** New temporary password for a staff or client login (owner / adm.users). */
   async resetPassword(memberId: string): Promise<{ email: string; tempPassword: string }> { return this.post(`/members/${memberId}/reset-password`) },
+  /** "Forgot password?": the server emails a link if that email has a login (same answer either way). */
+  forgotPassword(email: string) { return this.post('/auth/forgot', { email }) },
+  /** What a link from an email is for (screens/set-password.tsx). */
+  linkInfo(token: string): Promise<{ purpose: 'reset' | 'invite'; name: string; email: string; workspace: string | null }> {
+    return this.get(`/auth/link/${encodeURIComponent(token)}`)
+  },
+  /** Sets the password from an email link and signs in. */
+  async useLink(token: string, password: string) {
+    const r = await this.post(`/auth/link/${encodeURIComponent(token)}`, { password })
+    this.token = r.token
+    return r
+  },
+  /** Sends a staff or shop login's invite email again (a new 7-day link). */
+  resendInvite(memberId: string) { return this.post(`/members/${memberId}/invite`) },
   /** Owner: deletes the workspace (confirm = its name). Others: closes their own login. */
   deleteAccount(password: string, confirm?: string) { return this.post('/auth/delete-account', { password, confirm }) },
   logout() { this.token = null; orderSync.cursor = null },

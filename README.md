@@ -120,6 +120,7 @@ finance step.
 
 ### Forgotten passwords
 
+- **With email set up on the server** (`SMTP_URL`, see [`docs/DEPLOY.md`](docs/DEPLOY.md)): **Forgot password?** on the sign-in screen emails a 30-minute link to anyone, the owner included.
 - **Staff / client logins:** the owner opens **Team** (or **Businesses → Portal logins**) → **Reset password**, and sends the temporary password privately.
 - **The owner:** whoever runs the server issues one: `cd backend && npm run reset-password -- owner@company.com`
   (Docker: `docker exec <container> npm run reset-password -- owner@company.com`).

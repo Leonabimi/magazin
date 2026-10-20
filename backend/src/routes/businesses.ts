@@ -14,7 +14,8 @@ import type { Auth, IdParams, JsonBody } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
   uid, money, businessCode, nowIso, badRequest, forbidden, notFound, oneOf } from '../util.ts'
-import { requirePerm, hashPassword, tempPassword, existingLogin, MIN_PASSWORD, seesMoney } from '../auth.ts'
+import { requirePerm, existingLogin, MIN_PASSWORD, seesMoney } from '../auth.ts'
+import { newLoginPassword, sendInvite } from '../auth-links.ts'
 import { logActivity } from '../events.ts'
 
 const PALETTE = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
@@ -214,13 +215,16 @@ export default async function businessRoutes(app: FastifyInstance) {
       const existing = existingLogin(req.auth.workspaceId, email)?.member
       if (existing && existing.status !== 'disabled') throw badRequest('this person already has access to this workspace')
       let temp = null
+      let invite = false
       let userId = existing?.user_id
       if (!userId) {
-        const initial = b.password ? String(b.password) : tempPassword()
-        temp = b.password ? null : initial
+        // Invite email, the admin's password, or a temporary one (auth-links.ts).
+        const pw = newLoginPassword(b.password)
+        temp = pw.temp
+        invite = pw.invite
         userId = uid()
         db.prepare('INSERT INTO users (id, email, password_hash, name, phone, avatar_color) VALUES (?,?,?,?,?,?)')
-          .run(userId, email, hashPassword(initial), name, b.phone || null, biz.color || '#A8552B')
+          .run(userId, email, pw.hash, name, b.phone || null, biz.color || '#A8552B')
       }
       const memberId = existing ? existing.id : uid()
       if (existing) {
@@ -229,15 +233,16 @@ export default async function businessRoutes(app: FastifyInstance) {
       } else {
         db.prepare(`
           INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, business_id, status, joined_at)
-          VALUES (?, ?, ?, 'client_user', 'client', ?, 'active', ?)
-        `).run(memberId, req.auth.workspaceId, userId, biz.id, nowIso())
+          VALUES (?, ?, ?, 'client_user', 'client', ?, ?, ?)
+        `).run(memberId, req.auth.workspaceId, userId, biz.id, invite ? 'invited' : 'active', invite ? null : nowIso())
       }
       logActivity(req.auth, {
         kind: 'business.contact_added', message: `Client login created for ${biz.name}: ${email}`,
         ref: { type: 'business', id: biz.id, code: biz.code },
       })
-      return { contact: { id: memberId, name, email }, tempPassword: temp }
+      return { contact: { id: memberId, name, email, status: invite ? 'invited' : 'active' }, tempPassword: temp, invite }
     })
-    return out
+    const emailed = out.invite ? await sendInvite(out.contact.id, req.auth.name, req.log) : false
+    return { contact: out.contact, tempPassword: out.tempPassword, invited: out.invite, emailed }
   })
 }

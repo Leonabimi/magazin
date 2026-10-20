@@ -52,6 +52,20 @@ export async function sessionUser() {
   return { ...base, type: "owner", name: me.user.name, company: me.workspace?.name || "Workspace" };
 }
 
+/** The token in this page's address (?link=…) when a link from an email opened it (screens/set-password.tsx). */
+export function linkFromUrl(search: string = typeof location === "undefined" ? "" : location.search): string | null {
+  return new URLSearchParams(search).get("link")
+}
+
+/** Takes ?link=… out of the address, so a reload or a copied URL doesn't open it again. */
+export function clearLinkFromUrl() {
+  try {
+    const u = new URL(location.href)
+    u.searchParams.delete("link")
+    history.replaceState(null, "", u.pathname + u.search + u.hash)
+  } catch { /* no history API (tests) */ }
+}
+
 /** Does this signed-in person hold at least one of these permissions (GET /me →
  *  `permissions`, the grants in backend/src/permissions.ts)? The owner holds all
  *  of them, as on the server. Screens use it to hide what the server would refuse. */
