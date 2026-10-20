@@ -51,7 +51,7 @@ The app's dev server proxies `/api` here.
 | `AUTH_MAX_FAILURES` | 8 | failed sign-ins per IP+email per 15 min before a lock |
 | `SMTP_URL`, `MAIL_FROM`, `PUBLIC_URL` | off | email: "Forgot password?" links and invites (`mail.ts`). `SMTP_URL` like `smtps://user:password@smtp-relay.brevo.com:465`; `PUBLIC_URL` is where the links open. All three, or none |
 | `MAIL_TRANSPORT` | — | `memory`: keep emails in `outbox` instead of sending (tests) |
-| `OPERATOR_EMAILS` | none | logins (comma-separated) that run this server: they get Platform (`routes/ops.ts`); anyone else gets 404 there |
+| `OPERATOR_EMAILS` | none | Owner logins (comma-separated) that run this server: they get Platform (`routes/ops.ts`); anyone else gets 404 there. Sign-up and invites refuse these emails, so create that login with `npm run create-owner` |
 | `ALERT_EMAIL` | off | where server and app errors are emailed, at most once an hour per error (`errors.ts`; needs email) |
 
 ## Files
