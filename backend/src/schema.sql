@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS workspaces (
   fiscal_pos   TEXT,         -- ATK POS number
   fiscal_key   TEXT,         -- test-mode signing key (never sent to the app)
   exempt_note  TEXT,         -- legal basis printed on invoices with 0% VAT lines (VAT law Art. 45 §1.11)
+  terms_version     TEXT,    -- the Terms + Privacy Policy version the Owner accepted (legal.ts)
+  terms_accepted_at TEXT,
+  terms_accepted_by TEXT,
   owner_user_id TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))

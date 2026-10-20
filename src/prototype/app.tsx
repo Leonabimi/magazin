@@ -47,6 +47,7 @@ const VansScreen = lazyScreen(() => import('./screens/van.tsx'), 'VansScreen')
 const AuditLogScreen = lazyScreen(() => import('./screens/audit.tsx'), 'AuditLogScreen')
 const SetPasswordScreen = lazyScreen(() => import('./screens/set-password.tsx'), 'SetPasswordScreen')
 const PlatformScreen = lazyScreen(() => import('./screens/platform.tsx'), 'PlatformScreen')
+const TermsGate = lazyScreen(() => import('./screens/terms-gate.tsx'), 'TermsGate')
 const WorkspaceSettingsScreen = lazyScreen(() => import('./screens/settings.tsx'), 'WorkspaceSettingsScreen')
 const OWNER_SCREENS = [AnalyticsScreen, BusinessesScreen, DeliveriesScreen, EmployeesScreen, InvoicesScreen, PermissionsScreen, ProductsScreen, AuditLogScreen, WorkspaceSettingsScreen]
 
@@ -447,6 +448,12 @@ function App() {
         </div>
       </main>
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
+      {/* The Owner accepts the Terms and Privacy Policy once for the company (routes/legal.ts). */}
+      {live && user.terms && !user.terms.accepted && (
+        <React.Suspense fallback={null}>
+          <TermsGate version={user.terms.version} company={user.company} onAccepted={terms => setUser({ ...user, terms })} />
+        </React.Suspense>
+      )}
       <NavScrim open={navOpen} onClose={() => setNavOpen(false)} />
       <TabBar
         items={["dashboard", "orders", "deliveries", "inventory", "businesses"].map(id => NAV.find(n => n.id === id)).map(n => ({ ...n, short: n.id === "dashboard" ? tr("Home") : n.label, badge: n.id === "orders" ? orders.filter(o => o.stage === "pending").length || null : null }))}

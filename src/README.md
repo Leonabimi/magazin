@@ -61,6 +61,7 @@ one-line header saying what it is; this list mirrors those headers.
 |---|---|---|
 | `login.tsx` | all | the three doors, sign-up, server address, demo accounts, "Forgot password?" (`ForgotByEmail`) |
 | `platform.tsx` | operator | Platform: the errors the server and the apps reported (only logins in `OPERATOR_EMAILS`) |
+| `terms-gate.tsx` | owner | "I accept" for the Terms and Privacy Policy, once per workspace and version; can't be closed |
 | `set-password.tsx` | all | what a link from an email opens (`?link=`): a new password, or an invite's first one, then signed in |
 | `employee-shell.tsx` | Staff | the staff portal: task queue for the role's step, Completed, Activity, role tools (manager alerts, team load, finance receivables, warehouse inventory, driver route) |
 | `client-portal.tsx` | Shop | the shop portal: cart (delivery day, minimum, repeat), My orders, tracking, invoices, account |
@@ -90,7 +91,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `account.tsx` | all | change password, delete account, Reset password / Send invite again buttons |
 | `lang-switch.tsx` | all | Shqip / English |
 | `demo-tour.tsx` | visitors | the 60-second product tour |
-| `shared.tsx` | — | `PageHead`, `Modal`, `FormField`, `DecimalInput`, `FilterChips`, `SearchBox`, `TabBar`, `MobileBar` |
+| `shared.tsx` | — | `PageHead`, `Modal`, `FormField`, `DecimalInput`, `FilterChips`, `SearchBox`, `TabBar`, `MobileBar`, `LegalLinks` (Privacy policy · Terms) |
 
 ## `styles/`
 

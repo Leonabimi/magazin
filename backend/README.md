@@ -51,7 +51,12 @@ The app's dev server proxies `/api` here.
 | `AUTH_MAX_FAILURES` | 8 | failed sign-ins per IP+email per 15 min before a lock |
 | `SMTP_URL`, `MAIL_FROM`, `PUBLIC_URL` | off | email: "Forgot password?" links and invites (`mail.ts`). `SMTP_URL` like `smtps://user:password@smtp-relay.brevo.com:465`; `PUBLIC_URL` is where the links open. All three, or none |
 | `MAIL_TRANSPORT` | — | `memory`: keep emails in `outbox` instead of sending (tests) |
+<<<<<<< HEAD
+| `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL`, `OPERATOR_NUI` | placeholders | the company that runs the service, in the Privacy Policy and Terms (`legal.ts`) |
+| `OPERATOR_EMAILS` | none | logins (comma-separated) that run this server: they get Platform (`routes/ops.ts`); anyone else gets 404 there |
+=======
 | `OPERATOR_EMAILS` | none | Owner logins (comma-separated) that run this server: they get Platform (`routes/ops.ts`); anyone else gets 404 there. Sign-up and invites refuse these emails, so create that login with `npm run create-owner` |
+>>>>>>> feat/error-alerts
 | `ALERT_EMAIL` | off | where server and app errors are emailed, at most once an hour per error (`errors.ts`; needs email) |
 
 ## Files
@@ -85,6 +90,7 @@ src/
   ratelimit.ts     sign-in failure counting and lockout
   mail.ts          email out through SMTP (off until set); buttonMail(): one-button emails in Albanian + English
   auth-links.ts    one-time links in emails: "Forgot password?" (30 min) and invites (7 days); only token hashes stored
+  legal.ts         the Privacy Policy and Terms (Albanian + English), LEGAL_VERSION, legalPage(): the HTML served at /privacy and /terms
   errors.ts        server and app crashes: one row per distinct error (fingerprint) with a count, hourly alert email, 90-day prune, process watch
   integrity.ts     checkIntegrity(): the stored numbers read back against the invariants (ARCHITECTURE.md §4)
   backup.ts        online SQLite backups
@@ -105,6 +111,7 @@ src/
     purchases.ts   the purchase book and the month's VAT to pay
     products.ts    catalog, stock receive, CSV import
     businesses.ts  shops, their portal logins
+    legal.ts       /privacy and /terms, and the Owner's POST /legal/accept
     ops.ts         for the operator (OPERATOR_EMAILS): the error list; POST /errors where apps report their crashes
     team.ts        staff members, password reset
     invoices.ts    invoices, payments, voids, receivables aging
@@ -192,6 +199,8 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /fiscal/journal` | `fin.view` | recomputes the register: `{ ok, documents, problems, beforeRegister }` |
 | `GET /receivables/aging` | `fin.view` | 0–30 / 31–60 / 61–90 / 90+, and `dso` (days of the last 90 days' invoicing still owed; null without invoices) |
 | `GET /team` | `adm.users`, `ord.view` or `log.view` | |
+| `GET /privacy` · `GET /terms` | — | public HTML pages, Albanian first (`?lang=en`: English first), naming `OPERATOR_*` |
+| `POST /legal/accept` | the Owner | `{ version }` must be `LEGAL_VERSION` (else 400); records it on the workspace; staff and shops 403. `/me` carries `terms: { version, accepted, acceptedAt }` for the Owner; `POST /auth/signup` takes `acceptTerms: true` |
 | `POST /errors` | — | the app reports a crash: `{ message, stack?, path?, version? }` → 202; the signed-in login is attached when the token is valid; 30 per IP per 10 min (`TOO_MANY_REPORTS`) |
 | `GET /ops/errors` · `POST /ops/errors/:id/resolve` | operator (`OPERATOR_EMAILS`), else 404 | open errors newest first (`?all=1`: fixed too), with company and login; resolve = "Mark fixed", reopened when it happens again |
 | `POST /auth/forgot` | — | `{ email }`: emails a 30-minute link when that email has a login; the same `{ ok: true }` either way; `MAIL_OFF` when the server sends no email; counted by the sign-in lockout |

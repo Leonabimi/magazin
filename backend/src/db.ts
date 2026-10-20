@@ -76,6 +76,10 @@ export function migrate() {
   addColumn('payments', 'undone_on', 'TEXT')
   addColumn('payments', 'undone_by', 'TEXT')
   addColumn('payments', 'undo_reason', 'TEXT')
+  // Terms and Privacy Policy (routes/legal.ts): the version the Owner accepted
+  addColumn('workspaces', 'terms_version', 'TEXT')
+  addColumn('workspaces', 'terms_accepted_at', 'TEXT')
+  addColumn('workspaces', 'terms_accepted_by', 'TEXT')
   // Shop credit (shop-credit.ts) is a new table, shop_credits: schema.sql creates it on old databases too.
   // Corrections of door cash typed by mistake added the kind 'correction'. A CHECK can't
   // be altered in SQLite, so a ledger made before then is rebuilt with every row kept.

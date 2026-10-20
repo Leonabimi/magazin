@@ -15,6 +15,7 @@ import { forgetDevice, forgetUserDevices, pushPlatforms, registerDevice } from '
 import { assertNotLocked, clearFailures, recordFailure } from '../ratelimit.ts'
 import { findLink, issueLink, resetMail, useLink } from '../auth-links.ts'
 import { mailEnabled, sendMail } from '../mail.ts'
+import { acceptTerms, termsOf } from './legal.ts'
 
 const AVATAR_COLORS = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C']
 
@@ -59,11 +60,13 @@ function meBundle(member: MemberRow) {
     perms,
     push: pushPlatforms(),   // phone platforms this server can notify (push.ts)
     operator: member.member_type === 'owner' && isOperator(user.email),   // runs this server: sees Platform (routes/ops.ts)
+    // The Owner accepts the Terms and Privacy Policy for the workspace (routes/legal.ts).
+    terms: member.member_type === 'owner' ? termsOf(workspace.id) : undefined,
   }
 }
 
 // Request bodies (shape only — values are still coerced/checked below).
-interface SignupBody { email?: string; password?: string; name?: string; company?: string }
+interface SignupBody { email?: string; password?: string; name?: string; company?: string; acceptTerms?: boolean }
 interface LoginBody { email?: string; password?: string; portal?: 'owner' | 'staff' | 'client'; businessId?: string }
 
 const PORTAL_MEMBER_TYPE = { owner: 'owner', staff: 'employee', client: 'client_user' } as const
@@ -131,6 +134,8 @@ export default async function authRoutes(app: FastifyInstance) {
     }
 
     const result = createOwnerWorkspace(String(email), String(password), name || 'Owner', company || 'My Distribution Co.')
+    // The sign-up form's "I accept" box (otherwise the app asks on first sign-in).
+    if (req.body?.acceptTerms === true) acceptTerms(result.workspaceId, result.userId)
 
     const member = memberById.get(result.memberId)!
     logActivity(

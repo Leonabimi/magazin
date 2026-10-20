@@ -26,6 +26,10 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       PUBLIC_URL: https://${DOMAIN}
       OPERATOR_EMAILS: ${OPERATOR_EMAILS:-}
+      OPERATOR_NAME: ${OPERATOR_NAME:-}
+      OPERATOR_ADDRESS: ${OPERATOR_ADDRESS:-}
+      OPERATOR_EMAIL: ${OPERATOR_EMAIL:-}
+      OPERATOR_NUI: ${OPERATOR_NUI:-}
       ALERT_EMAIL: ${ALERT_EMAIL:-}
     volumes:
       - magazin-data:/data
