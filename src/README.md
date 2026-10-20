@@ -27,7 +27,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `app.tsx` | `<App>`: sign-in routing, the shared data state, `reload()`, the **Owner** shell and its dashboard/orders screens |
 | `app-chrome.tsx` | around every portal: offline banner (and the deliveries that couldn't be sent), pull-to-refresh, error boundary (crash card) |
 | `runtime.ts` | shared mutable refs every screen can reach: `mzApp.current` (user, `reload`), `toast()` |
-| `session.ts` | `GET /me` → the user object; `can()` (does this person hold a permission); saved session and per-user offline cache; `DEMO_MODE` |
+| `session.ts` | `GET /me` → the user object; `can()` (does this person hold a permission); `linkFromUrl()` (an email link in the address); saved session and per-user offline cache; `DEMO_MODE` |
 | `live.ts` | `/pulse` polling, "new work for you" toasts, notifications, app badge (`needsMe`) |
 | `outbox.ts` | driver deliveries recorded offline and synced later; refused ones kept with the reason (`unsent`) |
 | `lazy.ts` | `lazyScreen()`: load screens on first use; reload once after a release |
@@ -58,7 +58,8 @@ one-line header saying what it is; this list mirrors those headers.
 
 | File | Who | What it is |
 |---|---|---|
-| `login.tsx` | all | the three doors, sign-up, server address, demo accounts |
+| `login.tsx` | all | the three doors, sign-up, server address, demo accounts, "Forgot password?" (`ForgotByEmail`) |
+| `set-password.tsx` | all | what a link from an email opens (`?link=`): a new password, or an invite's first one, then signed in |
 | `employee-shell.tsx` | Staff | the staff portal: task queue for the role's step, Completed, Activity, role tools (manager alerts, team load, finance receivables, warehouse inventory, driver route) |
 | `client-portal.tsx` | Shop | the shop portal: cart (delivery day, minimum, repeat), My orders, tracking, invoices, account |
 | `client-dashboard.tsx`, `client-catalog.tsx` | Shop | the shop's dashboard (reorder, spend) and catalog (favorites, product drawer) |
@@ -84,7 +85,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `invoices.tsx` | Owner, Finance, Shop | invoices, payments, print/PDF, CSV |
 | `analytics.tsx` | Owner | revenue, mix, top products/customers |
 | `permissions.tsx`, `audit.tsx`, `settings.tsx` | Owner | roles & permissions, audit log, Workspace settings (company, deliveries) |
-| `account.tsx` | all | change password, delete account |
+| `account.tsx` | all | change password, delete account, Reset password / Send invite again buttons |
 | `lang-switch.tsx` | all | Shqip / English |
 | `demo-tour.tsx` | visitors | the 60-second product tour |
 | `shared.tsx` | — | `PageHead`, `Modal`, `FormField`, `DecimalInput`, `FilterChips`, `SearchBox`, `TabBar`, `MobileBar` |

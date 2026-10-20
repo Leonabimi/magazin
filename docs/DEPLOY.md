@@ -82,8 +82,17 @@ The command prints a temporary password. The owner signs in, changes it, and the
 3. **Businesses:** add the shops, then **Portal logins** for each shop.
 4. **Team:** invite the manager, finance, warehouse and drivers.
 
-If someone forgets their password, the owner resets staff and shop passwords in the app. An owner who
-forgets theirs: `docker compose exec app npm run reset-password -- owner@distributor.com`.
+**Email (recommended):** set `SMTP_URL` and `MAIL_FROM` in `.env` (any SMTP account, e.g. a free
+[Brevo](https://www.brevo.com) account: `SMTP_URL=smtps://<login>:<SMTP key>@smtp-relay.brevo.com:465`,
+`MAIL_FROM=Magazin <no-reply@yourcompany.com>` on a domain you verified there), then
+`docker compose up -d`. Then:
+- **Forgot password?** on the sign-in screen emails a link that works for 30 minutes, for everyone, the owner included.
+- **Team** and **Portal logins** email new people an invite link (7 days) to set their own password,
+  instead of showing you a temporary password. **Send invite again** makes a new link.
+
+Without email, the owner resets staff and shop passwords in the app (**Reset password** shows a
+temporary one), and an owner who forgets theirs needs:
+`docker compose exec app npm run reset-password -- owner@distributor.com`.
 
 **Demo data for testers:** `docker compose exec -e SIGNUP=open app npm run demo:kosovo` adds the Kosovo
 demo workspace (`SIGNUP=open` applies to that command only; the server stays closed). All of its logins use one published password, so run it on a separate test server, not on

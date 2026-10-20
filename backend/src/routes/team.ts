@@ -7,8 +7,9 @@
 import type { FastifyInstance } from 'fastify'
 import type { Auth, IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
-import { uid, nowIso, badRequest, notFound, forbidden, oneOf } from '../util.ts'
-import { requirePerm, hashPassword, setPassword, tempPassword, existingLogin, MIN_PASSWORD } from '../auth.ts'
+import { uid, nowIso, badRequest, notFound, forbidden, oneOf, conflict, unprocessable } from '../util.ts'
+import { requirePerm, setPassword, tempPassword, existingLogin, MIN_PASSWORD } from '../auth.ts'
+import { newLoginPassword, sendInvite } from '../auth-links.ts'
 import { logActivity } from '../events.ts'
 import { ROLE_GRANTS, isRoleKey } from '../permissions.ts'
 
@@ -83,16 +84,19 @@ export default async function teamRoutes(app: FastifyInstance) {
       if (existing && existing.status !== 'disabled') throw badRequest('this person is already on the team')
       if (existing && !mayManage(req.auth, roleOf(existing))) throw beyondYou()
       let temp = null
+      let invite = false
       let userId = existing?.user_id
       if (!userId) {
-        // The admin may set an initial password; otherwise generate a temp one.
-        const initial = b.password ? String(b.password) : tempPassword()
-        temp = b.password ? null : initial
+        // The admin may set an initial password. Otherwise an invite email when
+        // the server sends email, or a temporary password to pass on (auth-links.ts).
+        const pw = newLoginPassword(b.password)
+        temp = pw.temp
+        invite = pw.invite
         userId = uid()
         db.prepare(`
           INSERT INTO users (id, email, password_hash, name, phone, avatar_color)
           VALUES (?, ?, ?, ?, ?, ?)
-        `).run(userId, email, hashPassword(initial), name, b.phone || null, '#3F5A8C')
+        `).run(userId, email, pw.hash, name, b.phone || null, '#3F5A8C')
       }
 
       const memberId = existing ? existing.id : uid()
@@ -102,17 +106,37 @@ export default async function teamRoutes(app: FastifyInstance) {
       } else {
         db.prepare(`
           INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, status, phone, joined_at)
-          VALUES (?, ?, ?, 'employee', ?, 'active', ?, ?)
-        `).run(memberId, req.auth.workspaceId, userId, roleKey, b.phone || null, nowIso())
+          VALUES (?, ?, ?, 'employee', ?, ?, ?, ?)
+        `).run(memberId, req.auth.workspaceId, userId, roleKey, invite ? 'invited' : 'active', b.phone || null, invite ? null : nowIso())
       }
       logActivity(req.auth, {
         kind: 'team.invited', message: `${name} invited as ${roleKey}`,
         ref: { type: 'member', id: memberId },
       })
       const m = db.prepare(MEMBER_COLS.replace('ORDER BY', 'AND wm.id = ? ORDER BY')).get(req.auth.workspaceId, memberId)!
-      return { member: outMember(m), tempPassword: temp }
+      return { member: outMember(m), tempPassword: temp, invite }
     })
-    return out
+    const emailed = out.invite ? await sendInvite(out.member.id, req.auth.name, req.log) : false
+    return { member: out.member, tempPassword: out.tempPassword, invited: out.invite, emailed }
+  })
+
+  // ── POST /members/:id/invite ── send the invite email again (a new 7-day link).
+  // Staff (Team) and shop logins (Portal logins) alike, while they haven't joined.
+  app.post<{ Params: IdParams }>('/members/:id/invite', { preHandler: requirePerm('adm.users', 'ord.approve') }, async (req) => {
+    const m = db.prepare('SELECT * FROM workspace_members WHERE id = ? AND workspace_id = ?').get(req.params.id, req.auth.workspaceId)
+    if (!m || m.member_type === 'owner') throw notFound('member not found')
+    // Portal logins: whoever may create them (POST /businesses/:id/contacts).
+    // Staff: adm.users, and only for a role you may give (mayManage).
+    const allowed = req.auth.memberType === 'owner' || (m.member_type === 'client_user'
+      ? true
+      : req.auth.perms.has('adm.users') && mayManage(req.auth, roleOf(m)))
+    if (!allowed) throw beyondYou()
+    if (m.status !== 'invited') throw conflict('ALREADY_JOINED', 'this person has already set their password')
+    const emailed = await sendInvite(m.id, req.auth.name, req.log)
+    if (!emailed) throw unprocessable('MAIL_OFF', 'the email could not be sent: check the server email settings')
+    const u = db.prepare('SELECT name, email FROM users WHERE id = ?').get(m.user_id)
+    logActivity(req.auth, { kind: 'team.invite_sent', message: `Invite email sent again to ${u?.name || u?.email}`, ref: { type: 'member', id: m.id } })
+    return { ok: true }
   })
 
   // ── POST /members/:id/reset-password ── new temporary password for a staff or

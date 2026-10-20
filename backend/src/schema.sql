@@ -56,6 +56,20 @@ CREATE TABLE IF NOT EXISTS workspace_members (
 );
 CREATE INDEX IF NOT EXISTS idx_members_ws ON workspace_members (workspace_id, member_type, status);
 
+-- One-time links in emails (auth-links.ts): "Forgot password?" and invites.
+-- Only a SHA-256 of the token is kept; a link works once, until expires_at.
+CREATE TABLE IF NOT EXISTS auth_links (
+  id         TEXT PRIMARY KEY,
+  token_hash TEXT NOT NULL UNIQUE,
+  purpose    TEXT NOT NULL CHECK (purpose IN ('reset','invite')),
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  member_id  TEXT REFERENCES workspace_members(id) ON DELETE CASCADE,   -- invite: the membership it opens
+  expires_at TEXT NOT NULL,
+  used_at    TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_auth_links_user ON auth_links (user_id, purpose);
+
 CREATE TABLE IF NOT EXISTS businesses (
   id                 TEXT PRIMARY KEY,
   workspace_id       TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,

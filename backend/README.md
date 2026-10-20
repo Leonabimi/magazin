@@ -49,6 +49,8 @@ The app's dev server proxies `/api` here.
 | `DB_VIEWER` | local-only | `/_db` browser; `off` in the Docker image |
 | `FCM_SERVICE_ACCOUNT`, `APNS_*` | off | push notifications ([`../docs/MOBILE.md`](../docs/MOBILE.md)) |
 | `AUTH_MAX_FAILURES` | 8 | failed sign-ins per IP+email per 15 min before a lock |
+| `SMTP_URL`, `MAIL_FROM`, `PUBLIC_URL` | off | email: "Forgot password?" links and invites (`mail.ts`). `SMTP_URL` like `smtps://user:password@smtp-relay.brevo.com:465`; `PUBLIC_URL` is where the links open. All three, or none |
+| `MAIL_TRANSPORT` | — | `memory`: keep emails in `outbox` instead of sending (tests) |
 
 ## Files
 
@@ -79,12 +81,14 @@ src/
   purchase-book.ts supplier invoices for the purchase book: checks (rate, VAT, duplicates), totals per rate
   push.ts          FCM / APNs: who to notify for each order event, in their language
   ratelimit.ts     sign-in failure counting and lockout
+  mail.ts          email out through SMTP (off until set); buttonMail(): one-button emails in Albanian + English
+  auth-links.ts    one-time links in emails: "Forgot password?" (30 min) and invites (7 days); only token hashes stored
   integrity.ts     checkIntegrity(): the stored numbers read back against the invariants (ARCHITECTURE.md §4)
   backup.ts        online SQLite backups
   types.ts         Auth, row and request types
   create-owner.ts · reset-password.ts · demo-kosovo.ts · seed.ts · migrate.ts · db-view.ts · db-check.ts   hand-run scripts
   routes/
-    auth.ts        sign-up, login, logout, /me, password change, delete account
+    auth.ts        sign-up, login, logout, /me, password change, delete account, forgot password + email links
     orders.ts      the pipeline; insertOrder() shared with standing orders; PATCH (change order)
     standing.ts    standing orders + runStandingOrders()
     promotions.ts  volume discounts; activePromos() used to price orders
@@ -184,7 +188,10 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /fiscal/journal` | `fin.view` | recomputes the register: `{ ok, documents, problems, beforeRegister }` |
 | `GET /receivables/aging` | `fin.view` | 0–30 / 31–60 / 61–90 / 90+, and `dso` (days of the last 90 days' invoicing still owed; null without invoices) |
 | `GET /team` | `adm.users`, `ord.view` or `log.view` | |
-| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | an email that has a login outside this workspace → 409 `EMAIL_IN_USE`; a disabled member is re-enabled. Not the Owner: only a member (and a role to give) whose grants the caller all holds, else 403 (a General Manager can't create, reset, re-role or disable a Finance login) |
+| `POST /auth/forgot` | — | `{ email }`: emails a 30-minute link when that email has a login; the same `{ ok: true }` either way; `MAIL_OFF` when the server sends no email; counted by the sign-in lockout |
+| `GET /auth/link/:token` · `POST /auth/link/:token` | — (the link) | GET: `{ purpose: 'reset' \| 'invite', name, email, workspace }`; POST `{ password }` sets it, accepts waiting invites and signs in (like `/auth/login`); `LINK_INVALID` when expired or used |
+| `POST /members/:id/invite` | `adm.users` or `ord.approve` | sends a staff or shop login's invite again (a new link, the old one ends); staff only for a role you may give (403); `ALREADY_JOINED`, `MAIL_OFF` |
+| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | `POST /team` (and `POST /businesses/:id/contacts`) answer `invited` / `emailed`: with email on and no password typed, an invite email instead of `tempPassword`; an email that has a login outside this workspace → 409 `EMAIL_IN_USE`; a disabled member is re-enabled. Not the Owner: only a member (and a role to give) whose grants the caller all holds, else 403 (a General Manager can't create, reset, re-role or disable a Finance login) |
 | `GET /analytics/dashboard` | `fin.view` | revenue, margin, receivables |
 | `GET /activity` · `/deliveries` | staff | activity: staff without `adm.audit` get only their areas; deliveries: order totals and shop names, which every staff role's `ord.view` covers (drivers collect cash) |
 | `GET /roles` | signed in | the permission catalog |

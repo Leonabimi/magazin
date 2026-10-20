@@ -123,6 +123,14 @@ in the same change.
   throwaway hash (`verifyLoginPassword`), so the response time doesn't tell
   which emails have an account.
 - Sign-in attempts: 8 failures per IP+email in 15 minutes lock that pair (`ratelimit.ts`).
+- Email links (`auth-links.ts`, when the server sends email, `mail.ts`): "Forgot
+  password?" emails a 30-minute link, and a new staff or shop login gets a 7-day
+  invite link instead of a temporary password (status `invited`, no usable
+  password until it is opened). Only a SHA-256 of each token is stored, a link
+  works once, and a new one ends the older ones of its kind. `POST /auth/forgot`
+  answers the same for any email, so it doesn't tell which have a login.
+  Opening a link (or signing in) accepts every invite waiting for that login.
+  `backend/test/email.test.ts` proves these.
 
 ### 2.3 Data model (`schema.sql`)
 
@@ -134,7 +142,8 @@ in place.
 |---|---|---|
 | `workspaces` | a distributor | legal details for invoices; `country`; delivery schedule (`delivery_days`, `order_cutoff`, `min_order`) |
 | `users` | a login (email + password) | `token_version` for sign-out-everywhere |
-| `workspace_members` | user ↔ workspace | `member_type` owner/employee/client_user, `role_key`, `business_id` for shops, `status` |
+| `workspace_members` | user ↔ workspace | `member_type` owner/employee/client_user, `role_key`, `business_id` for shops, `status` (`invited` until the invite link is opened) |
+| `auth_links` | one-time links in emails (`auth-links.ts`) | `purpose` reset/invite, SHA-256 `token_hash`, `expires_at`, `used_at`; an invite's `member_id` |
 | `businesses` | shops the distributor supplies | tier, `credit_limit`, `balance` (open AR), `payment_terms_days`, `status` active/on_hold/archived |
 | `products` | catalog + stock | `on_hand`, `reserved` (held by open orders), `sale_price` **VAT-inclusive**, `cost_price` **without VAT**, `vat_rate`, `par_level` |
 | `inventory_movements` | every stock change | kinds: receive, reserve, release, pick, adjust, writeoff, return |
@@ -383,6 +392,8 @@ Every transition writes an `order_events` row and an `activity_log` row.
 
 - `backup.ts`: an online SQLite backup at start-up and every 24 h, keeping `BACKUP_KEEP` copies.
 - `create-owner.ts`, `reset-password.ts`, `demo-kosovo.ts`: run by hand (`npm run …`).
+- `mail.ts`: email through any SMTP account (`SMTP_URL`, `MAIL_FROM`, `PUBLIC_URL`).
+  Off until set; then the app keeps temporary passwords and "ask your manager".
 - `routes/db-viewer.ts`: a read-only database browser at `/_db`. It is local-only
   and turned off in the Docker image (`DB_VIEWER=off`).
 

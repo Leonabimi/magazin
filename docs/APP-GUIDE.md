@@ -100,6 +100,13 @@ which screens that person gets in the Staff portal (see §2). The email must not
 have a Magazin login already (one login belongs to one workspace); inviting
 someone you removed earlier brings their login back.
 
+When the server sends email (`SMTP_URL`, `docs/DEPLOY.md`), the new person gets
+an email (Albanian and English) with a link to set their own password. It works
+for 7 days. Their card says **Invite sent** until they open it, with **Send
+invite again** for a new link. Without email, or when you type a password, you
+get a temporary password to pass on, as before. **Businesses → Portal logins**
+works the same way for shop logins.
+
 Only the Owner manages every login. Someone else with the team right (the
 General Manager) may create, reset, change or disable only a login whose role's
 rights they all hold themselves, and give only such a role: today that is
@@ -388,7 +395,10 @@ the real screen.)*
 ## 2. Staff — 4 roles, 4 different jobs
 
 Everyone signs in through the same "Staff" door with their own work email
-and password. What they see next depends entirely on
+and password. **Forgot password?** emails a link (valid 30 minutes) to set a
+new one when the server sends email; otherwise it says who can reset it. The
+link opens a "Set a new password" screen and then signs them in. Shops and the
+Owner use the same link. What they see next depends entirely on
 their **role**, defined by `ROLE_GRANTS` in `backend/src/permissions.ts` and
 rendered by `src/prototype/screens/employee-shell.tsx`. Every staff role
 shares the same shell shape — a task queue that maps to *one step* of the
