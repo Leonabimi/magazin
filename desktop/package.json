@@ -17,7 +17,7 @@
     "check": "node --check main.js && node --check preload.cjs && node --check scripts/copy-web.js"
   },
   "devDependencies": {
-    "electron": "^44.7.0",
+    "electron": "^44.9.1",
     "electron-builder": "^26.15.3"
   },
   "build": {
