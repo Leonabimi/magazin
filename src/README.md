@@ -25,12 +25,12 @@ one-line header saying what it is; this list mirrors those headers.
 | File | What it is |
 |---|---|
 | `app.tsx` | `<App>`: sign-in routing, the shared data state, `reload()`, the **Owner** shell and its dashboard/orders screens |
-| `app-chrome.tsx` | around every portal: offline banner (and the deliveries that couldn't be sent), pull-to-refresh, error boundary (crash card, reported to the server), the subscription bar (`SubscriptionBanner`) |
+| `app-chrome.tsx` | around every portal: offline banner (and the deliveries that couldn't be sent), pull-to-refresh, error boundary (crash card, reported to the server), the subscription bar (`SubscriptionBanner`), the Owner's "deleted on…" bar (`DeletionBanner`) |
 | `runtime.ts` | shared mutable refs every screen can reach: `mzApp.current` (user, `reload`), `toast()` |
-| `session.ts` | `GET /me` → the user object; `can()` (does this person hold a permission); `linkFromUrl()` (an email link in the address); saved session and per-user offline cache; `DEMO_MODE` |
+| `session.ts` | `GET /me` → the user object; `can()` (does this person hold a permission); `linkFromUrl()` (an email link in the address); saved session and per-user offline cache; `keepOnDevice` (room for an offline delivery or sale on a full phone); `DEMO_MODE` (on only with `VITE_DEMO=1`) |
 | `live.ts` | `/pulse` polling, "new work for you" toasts, notifications, app badge (`needsMe`) |
 | `error-report.ts` | the app's own crashes → `POST /errors` (once per 5 minutes each, noise skipped); `startErrorReporting` in `main.tsx`, the ErrorBoundary too |
-| `outbox.ts` | driver deliveries recorded offline and synced later; refused ones kept with the reason (`unsent`) |
+| `outbox.ts` | driver deliveries recorded offline and synced later; refused ones kept with the reason (`unsent`); a full phone answers "not saved" |
 | `lazy.ts` | `lazyScreen()`: load screens on first use; reload once after a release |
 | `data.tsx` | the offline sample: the Kosovo demo company with two months of dated orders and their invoices (`SEED_INVOICES`, `sampleInvoiceOf`), and the order pipeline (`applyOrderTransition`, `computeOrderTotals`), the pipeline steps (`STAGES`) and `stageLabel` (names Cancelled too) |
 | `country.ts` | the workspace's VAT rates, tax-id label and time zone |
@@ -50,7 +50,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `features.ts` | which switched parts the server offers (`/health` → features: van sales); `useFeatures()` for menus, off until the server says on |
 | `van-queue.ts` | the van kept on the phone (`cacheVan`), `sell` (now, or kept without signal), `flushVanQueue` / `startVanQueue`, the "couldn't be sent" list |
 | `sales-book.ts` | the sales and purchase books as CSV rows (`salesBookCsv`, `purchaseBookCsv`) |
-| `invoice-print.ts` | printable tax invoice, credit note and account statement (`invoiceHtml`, `creditNoteHtml`, `statementHtml`, `statementCsv`); `printHtml` (iframe on web/desktop, native plugin on phones) |
+| `invoice-print.ts` | printable tax invoice, credit note and account statement (`invoiceHtml`, `creditNoteHtml`, `statementHtml`, `statementCsv`); `printHtml` (iframe on web/desktop, native plugin on phones); `downloadCsv` / `downloadJson` (the share sheet on phones) |
 | `receipt-print.ts` | fiscal receipt on 58–80 mm paper, laid out like ATK's examples, with the QR drawn by zxing's writer |
 | `improvements.tsx` | toast host, command palette (Ctrl/⌘+K), activity drawer |
 | `tweaks-panel.tsx`, `use-tweaks.ts` | the design tweaks panel: dark mode, density, accent colour, sidebar width, assistant button |
@@ -91,7 +91,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `invoices.tsx` | Owner, Finance, Shop | invoices, payments, print/PDF, CSV |
 | `analytics.tsx` | Owner | revenue, mix, top products/customers |
 | `permissions.tsx`, `audit.tsx`, `settings.tsx` | Owner | roles & permissions, audit log, Workspace settings (company, deliveries) |
-| `account.tsx` | all | change password, delete account, Reset password / Send invite again buttons |
+| `account.tsx` | all | change password, sign out on all devices, delete account (the Owner's workspace 30 days later), Download all data, Reset password / Send invite again buttons |
 | `lang-switch.tsx` | all | Shqip / English |
 | `demo-tour.tsx` | visitors | the 60-second product tour |
 | `shared.tsx` | — | `PageHead`, `Modal`, `FormField`, `DecimalInput`, `FilterChips`, `SearchBox`, `TabBar`, `MobileBar`, `LegalLinks` (Privacy policy · Terms) |
