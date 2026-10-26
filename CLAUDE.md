@@ -54,7 +54,7 @@ src/                 React app (TypeScript). src/README.md lists every file.
   styles/            plain CSS, loaded in the order listed in main.tsx
 backend/src/         Fastify API. backend/README.md lists every file and endpoint.
   routes/            one file per area (orders, products, businesses, invoices, standing…)
-  schema.sql, db.ts  tables + migrations (addColumn)
+  schema.sql, db.ts  tables + migrations (ADDED_COLUMNS)
 backend/test/        API tests (vitest, in-process, own SQLite file)
 e2e/                 browser checks against a running app (Playwright)
 desktop/             Electron wrapper     android/, ios/  Capacitor projects
@@ -104,7 +104,7 @@ caught one before.
   - A change to an order also writes `orderEvent(...)`.
 - Throw `badRequest` / `notFound` / `conflict(CODE)` / `unprocessable(CODE)` from
   `util.ts`. The app branches on `error.code`, so keep codes stable.
-- New column: add it to `schema.sql` **and** to `addColumn(...)` in `db.ts`.
+- New column: add it to `schema.sql` **and** to `ADDED_COLUMNS` in `db.ts`.
 - Never edit or delete an issued invoice. Issue a credit note through
   `fiscal-docs.ts` instead; the register will report any change.
 - Node runs the `.ts` files directly. Imports keep their `.ts` extension, and

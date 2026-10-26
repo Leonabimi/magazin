@@ -133,7 +133,7 @@ is the price itself for a product sold by the case, carton, box or pallet, and p
 for one sold by the bottle or can. A save the server refuses (a duplicate SKU, say) keeps the form
 open with what was typed. Clearing a shop's email in Businesses clears it.
 **Import** loads a whole catalog from a CSV (Excel/Sheets, English, Albanian
-or Spanish headers; checked first, all-or-nothing, `POST /products/import`),
+or Spanish headers; up to 5,000 products at a time; checked first, all-or-nothing, `POST /products/import`),
 and **Export** writes the same columns. The template and the export call them
 `price incl. vat` and `cost excl. vat` (`çmimi me tvsh`, `kosto pa tvsh`);
 files with the older `price` / `cost` headings still import. In the phone app, exports open the share sheet
@@ -410,8 +410,10 @@ weekdays the supplier delivers, the daily order cut-off and a minimum order
 (`backend/src/delivery.ts`, read in the workspace's time zone). Each order
 carries a `delivery_date`: shops choose one of the next delivery days at
 checkout, staff may promise any day from today, and a shop's cart can't go
-below the minimum (staff orders can). Open orders past their day show **Late**. *(The screenshot predates
-the real screen.)*
+below the minimum (staff orders can). Open orders past their day show **Late**. **Your data →
+Download all data** saves everything in the workspace as one file (JSON): products, shops, orders,
+invoices, payments, stock and the activity log (`GET /workspace/export`), to keep or to take to
+another program. *(The screenshot predates the real screen.)*
 
 ### Terms and privacy
 The first time the Owner signs in (or when the texts change), a dialog asks
@@ -420,6 +422,18 @@ them to read the **Terms of service** and the **Privacy policy** and tick
 has the same tick box. Both pages are public at `/privacy` and `/terms`
 (Albanian, then English), linked from the sign-in screen and from **Change
 password** for every role.
+
+### Your account (every role)
+**Change password** (the lock next to your name; on phones, in the side menu)
+also has **Sign out on all devices**: after one more tap, every phone and
+computer signed in as you has to sign in again, this one too. Use it for a lost
+phone or a shared computer. Plain **Sign out** ends the session on the server
+too, so a copy of it stops working. **Delete my account…** closes a staff or
+shop login at once: the name, email and phone are removed, and the orders and
+invoices they handled stay with the company without their name. For the Owner it
+deletes the whole workspace **30 days later**: until then everything works as
+before and nothing is invoiced, and a red bar shows the date with **Download all
+data** and **Keep the workspace**.
 
 ### Magazin subscription
 **Workspace settings → Magazin subscription** shows the monthly price, the free
@@ -570,6 +584,9 @@ the driver records the signature, cash received, goods the shop gives back
 (see Owner → Returns) and the empty crates it returns. It shows what is still
 to collect (after any payment in advance and the returns); cash typed above
 that is flagged before confirming, because it becomes the shop's credit.
+Without signal, **Confirm delivery** keeps the delivery on the phone and sends
+it when the signal is back. A phone too full to keep it says so and leaves the
+delivery open with what was typed: it never says "saved" when it wasn't.
 
 **My cash** — the cash taken at the door today, payment by payment, and
 **Hand over** at the end of the day.
