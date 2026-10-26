@@ -135,8 +135,18 @@ test('Order pipeline — clients place orders, staff move them through stages', 
         () => apiCall(page, staffTok.finance, 'POST', `/orders/${orderId}/invoice`),
         () => apiCall(page, staffTok.warehouse, 'POST', `/orders/${orderId}/pick`),
         async () => {
-          await apiCall(page, staffTok.manager, 'POST', `/orders/${orderId}/assign-driver`, { driverUserId })
-          return apiCall(page, staffTok.driver, 'POST', `/orders/${orderId}/deliver`, { signedByName: `${biz.contact || 'Receiver'}` })
+          // Picking already gave it a driver (the shop's zone, else the least busy);
+          // only the Owner assigns one, and only when none was free. That driver delivers it.
+          const picked = (await apiCall(page, b.ownerToken, 'GET', `/orders/${orderId}`)).body.order
+          let driverId = picked.driver_user_id
+          if (!driverId) {
+            await apiCall(page, b.ownerToken, 'POST', `/orders/${orderId}/assign-driver`, { driverUserId })
+            driverId = driverUserId
+          }
+          const email = b.teamList.find((m) => m.user_id === driverId)?.email
+          const emp = b.rec.employees.find((e) => e.email === email)
+          const tok = emp ? (await apiCall(page, null, 'POST', '/auth/login', { email: emp.email, password: emp.tempPassword, portal: 'staff' })).body.token : staffTok.driver
+          return apiCall(page, tok, 'POST', `/orders/${orderId}/deliver`, { signedByName: `${biz.contact || 'Receiver'}` })
         },
       ]
       for (let s = 0; s < target; s++) {

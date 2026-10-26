@@ -44,6 +44,7 @@ export async function signUpOwner(page, { name, email, company, password }) {
   await form.getByLabel('Company / workspace').fill(company)
   await form.getByLabel('Work email').fill(email)
   await form.getByLabel('Password').fill(password)
+  await form.getByRole('checkbox', { name: /I accept the Terms of service/ }).check()
   await Promise.all([
     page.waitForResponse((r) => r.url().endsWith('/auth/signup') && r.status() === 200),
     form.locator('button[type="submit"]').click(),
