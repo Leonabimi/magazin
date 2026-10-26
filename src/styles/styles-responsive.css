@@ -456,6 +456,10 @@ button.offline-banner { border: 0; font-family: inherit; text-align: left; curso
 .login-lang-m { display: none; }
 @media (max-width: 1100px) { .login-lang-m { display: inline-flex; align-self: flex-end; margin: 0 0 10px; } }
 
+/* A table row's checkbox sits in a label, so the target is bigger than the box
+   without making the row taller. */
+.row-check { display: inline-grid; place-items: center; min-width: 28px; min-height: 28px; margin: -4px; cursor: pointer; }
+
 /* Touch screens (phones, tablets, touch laptops): controls at least 40px
    high. Apple asks for 44pt and Material for 48dp; 40 keeps dense tables
    readable on a tablet. The desktop look stays compact for a mouse.
@@ -476,9 +480,6 @@ button.offline-banner { border: 0; font-family: inherit; text-align: left; curso
   .rm-pin-depot { width: 28px; height: 28px; margin: 6px; }
   .leaflet-container .leaflet-control-attribution a { display: inline-block; line-height: 32px; }
 }
-/* A table row's checkbox sits in a label, so the target is bigger than the box
-   without making the row taller. */
-.row-check { display: inline-grid; place-items: center; min-width: 28px; min-height: 28px; margin: -4px; cursor: pointer; }
 .settings-days { display: flex; gap: 6px; flex-wrap: wrap; }
 .settings-days button { min-width: 48px; min-height: 36px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-3); font: 550 13px/1 var(--font); cursor: pointer; }
 .settings-days button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent); }
