@@ -241,7 +241,7 @@ export interface ErrorReport {
   workspace_name: string | null; user_email: string | null; user_agent: string | null; version: string | null
   count: number; first_at: string; last_at: string; resolved_at: string | null
 }
-export interface EmployeeInput { name: string; email: string; phone?: string; role?: string }
+export interface EmployeeInput { name: string; email: string; phone?: string; role?: string; zones?: string[] }
 
 const api = {
   get base(): string { return BASE },
@@ -658,10 +658,12 @@ const api = {
 
   // ── Team writes ──
   invite(m: Body) { return this.post('/team', m) },
-  inviteEmployee({ name, email, phone, role }: EmployeeInput) {
+  /** `zones`: a driver's delivery cities (Owner only); their shops' picked orders go to them. */
+  inviteEmployee({ name, email, phone, role, zones }: EmployeeInput) {
     return this.post('/team', {
       name, email, phone: phone || undefined,
       memberType: 'employee', roleKey: role || 'manager',
+      zones: role === 'driver' && zones?.length ? zones : undefined,
     })
   },
   updateMember(id: string, body: Body) { return this.patch(`/team/${id}`, body) },

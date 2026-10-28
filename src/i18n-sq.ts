@@ -2034,7 +2034,8 @@ export const SQ: Record<string, string> = {
   "Only the owner sets delivery zones": "Vetëm pronari i cakton zonat e dërgesave",
   "Delivery zones · {name}": "Zonat e dërgesave · {name}",
   "Picked orders for shops in these cities go to {name}. Orders elsewhere go to the driver with the fewest deliveries.": "Porositë e përgatitura për dyqanet në këto qytete i shkojnë {name}. Porositë diku tjetër i shkojnë shoferit me më pak dërgesa.",
-  "No cities yet": "Ende pa qytete",
-  "Add shops with their city in Businesses first.": "Shtoni fillimisht dyqanet me qytetin e tyre te Bizneset.",
   "Save zones": "Ruaj zonat",
+  "Another city, e.g. Ferizaj": "Qytet tjetër, p.sh. Ferizaj",
+  "Add a city": "Shto një qytet",
+  "Picked orders for shops in these cities go to this driver. None: they get orders when no zone driver is free.": "Porositë e përgatitura për dyqanet në këto qytete i shkojnë këtij shoferi. Pa asnjë: merr porosi kur nuk ka shofer zone të lirë.",
 }

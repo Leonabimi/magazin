@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// driver-zones.test.tsx — the Owner gives drivers their delivery zones in Team,
+// driver-zones.test.tsx — the Owner gives drivers their delivery zones in Team
+// (when inviting them, or later with Edit),
 // Dispatch's Auto-assign sends a zone's orders to its driver, and the Owner moves
 // a delivery to another driver from the route card.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -44,6 +45,31 @@ describe('Team: delivery zones', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith('m2', { zones: ['Prizren'] }))
     expect(reload).toHaveBeenCalled()
     expect(toasts).toContainEqual(['Zones saved for Besnik Hoxha', 'ok'])
+  })
+
+  test('inviting a driver: tick shop cities or type another one; they go with the invite', async () => {
+    const invite = vi.spyOn(api, 'inviteEmployee').mockResolvedValue({ member: {}, invited: false, emailed: false, tempPassword: null } as never)
+    render(<EmployeesScreen employees={[arben]} setEmployees={() => {}} businesses={shops} />)
+    fireEvent.click(screen.getAllByRole('button', { name: /Invite employee/ })[0])
+    fireEvent.change(screen.getByPlaceholderText('e.g. Arben Gashi'), { target: { value: 'Drin Krasniqi' } })
+    fireEvent.change(screen.getByPlaceholderText('arben@yourcompany.com'), { target: { value: 'drin@x.test' } })
+    expect(screen.queryByLabelText('Add a city')).toBeNull()                                // not for other roles
+    fireEvent.click([...document.querySelectorAll('.role-tile')].find((b) => b.textContent?.endsWith('Driver'))!)
+    fireEvent.click(within(screen.getByRole('group', { name: 'Delivery zones' })).getByRole('button', { name: 'Prizren' }))
+    fireEvent.change(screen.getByLabelText('Add a city'), { target: { value: '  Ferizaj ' } })
+    fireEvent.keyDown(screen.getByLabelText('Add a city'), { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: /Send invite/ }))
+    await waitFor(() => expect(invite).toHaveBeenCalledWith(expect.objectContaining({ name: 'Drin Krasniqi', role: 'driver', zones: ['Prizren', 'Ferizaj'] })))
+  })
+
+  test('the edit dialog takes a typed city too', async () => {
+    const update = vi.spyOn(api, 'updateMember').mockResolvedValue({} as never)
+    render(<EmployeesScreen employees={[arben]} setEmployees={() => {}} businesses={shops} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(screen.getByLabelText('Add a city'), { target: { value: 'Gjilan' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Add$/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save zones' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith('m1', { zones: ['Prishtinë', 'Gjilan'] }))
   })
 
   test('a refusal says only the owner sets zones', async () => {

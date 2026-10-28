@@ -108,8 +108,10 @@ get a temporary password to pass on, as before. **Businesses → Portal logins**
 works the same way for shop logins.
 
 A driver's card shows their **Delivery zones**: the shop cities whose picked
-orders go to them (see Dispatch). **Edit** lists every city a shop is in;
-accents and capitals don't matter ("Fushë Kosovë" = "fushe kosove"). A driver
+orders go to them (see Dispatch). They can be set when inviting a driver (the
+Owner sees **Delivery zones** under the Driver role) or later with **Edit**. Both
+list every city a shop is in, and a box takes any other city; accents and
+capitals don't matter ("Fushë Kosovë" = "fushe kosove"). A driver
 with no zone gets the orders of cities no driver covers. Only the Owner sets
 zones.
 

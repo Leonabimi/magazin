@@ -66,7 +66,7 @@ function EmployeesScreen({ employees, setEmployees, businesses = [] }) {
             onCta={() => setOpen(true)}
           />
         </div>
-        {open && <EmployeeForm onSubmit={addEmp} onClose={() => setOpen(false)} />}
+        {open && <EmployeeForm onSubmit={addEmp} onClose={() => setOpen(false)} businesses={businesses} />}
         {issued && <TempPasswordModal name={issued.name} email={issued.email} password={issued.password} onClose={() => setIssued(null)}
           intro={t("Send these to them privately — they sign in through the Staff door and can change the password from their menu.")} />}
       </>
@@ -131,7 +131,7 @@ function EmployeesScreen({ employees, setEmployees, businesses = [] }) {
           </div>
         </div>
       </div>
-      {open && <EmployeeForm onSubmit={addEmp} onClose={() => setOpen(false)} />}
+      {open && <EmployeeForm onSubmit={addEmp} onClose={() => setOpen(false)} businesses={businesses} />}
       {zonesFor && <ZonesModal driver={zonesFor} businesses={businesses} setEmployees={setEmployees} onClose={() => setZonesFor(null)} />}
         {issued && <TempPasswordModal name={issued.name} email={issued.email} password={issued.password} onClose={() => setIssued(null)}
           intro={t("Send these to them privately — they sign in through the Staff door and can change the password from their menu.")} />}
@@ -139,19 +139,40 @@ function EmployeesScreen({ employees, setEmployees, businesses = [] }) {
   );
 }
 
-// A driver's delivery zones: the shop cities whose picked orders go to them first
-// (backend/src/dispatch.ts). Any city a shop is in can be picked.
-function ZonesModal({ driver, businesses, setEmployees, onClose }) {
+// A driver's delivery zones: the cities whose shops' picked orders go to them first
+// (backend/src/dispatch.ts). The shops' cities to tick, and any other typed in.
+function ZonePicker({ zones, setZones, businesses }: { zones: string[]; setZones: (z: string[]) => void; businesses: { city?: string }[] }) {
+  const [typed, setTyped] = React.useState("");
   const cities = React.useMemo(() => {
     const byKey = new Map<string, string>();
-    for (const c of [...(driver.zones || []), ...businesses.map(b => b.city)]) if (zoneKey(c) && !byKey.has(zoneKey(c))) byKey.set(zoneKey(c), String(c).trim());
+    for (const c of [...zones, ...businesses.map(b => b.city)]) if (zoneKey(c) && !byKey.has(zoneKey(c))) byKey.set(zoneKey(c), String(c).trim());
     return [...byKey.values()].sort((a, b) => a.localeCompare(b));
-  }, [driver, businesses]);
-  const [picked, setPicked] = React.useState(() => new Set((driver.zones || []).map(zoneKey)));
+  }, [zones, businesses]);
+  const on = new Set(zones.map(zoneKey));
+  const toggle = (c: string) => setZones(on.has(zoneKey(c)) ? zones.filter(z => zoneKey(z) !== zoneKey(c)) : [...zones, c]);
+  const add = () => {
+    const c = typed.trim().replace(/\s+/g, " ");
+    if (c && !on.has(zoneKey(c))) setZones([...zones, c]);
+    setTyped("");
+  };
+  return (<>
+    {cities.length > 0 && (
+      <div className="fchips emp-zones-pick" role="group" aria-label={t("Delivery zones")}>
+        {cities.map(c => <button key={c} type="button" className="fchip" aria-pressed={on.has(zoneKey(c))} onClick={() => toggle(c)}>{c}</button>)}
+      </div>
+    )}
+    <div className="emp-zones-add">
+      <input value={typed} onChange={e => setTyped(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
+        placeholder={t("Another city, e.g. Ferizaj")} aria-label={t("Add a city")} maxLength={80} />
+      <button type="button" className="btn" disabled={!typed.trim()} onClick={add}><Icon name="plus" size={12} />{t("Add")}</button>
+    </div>
+  </>);
+}
+
+function ZonesModal({ driver, businesses, setEmployees, onClose }) {
+  const [zones, setZones] = React.useState<string[]>(() => driver.zones || []);
   const [busy, setBusy] = React.useState(false);
-  const toggle = (c) => setPicked(prev => { const n = new Set(prev); if (n.has(zoneKey(c))) n.delete(zoneKey(c)); else n.add(zoneKey(c)); return n; });
   const save = async () => {
-    const zones = cities.filter(c => picked.has(zoneKey(c)));
     if (mzApp.current?.live) {
       setBusy(true);
       try { await api.updateMember(driver.id, { zones }); await mzApp.current.reload(); toast(t("Zones saved for {name}", { name: driver.name }), { kind: "ok" }); onClose(); }
@@ -164,24 +185,23 @@ function ZonesModal({ driver, businesses, setEmployees, onClose }) {
   };
   return (
     <Modal title={t("Delivery zones · {name}", { name: driver.name })} sub={t("Picked orders for shops in these cities go to {name}. Orders elsewhere go to the driver with the fewest deliveries.", { name: driver.name.split(" ")[0] })} onClose={onClose}>
-      {cities.length
-        ? <div className="fchips emp-zones-pick" role="group" aria-label={t("Delivery zones")}>
-            {cities.map(c => <button key={c} type="button" className="fchip" aria-pressed={picked.has(zoneKey(c))} onClick={() => toggle(c)}>{c}</button>)}
-          </div>
-        : <EmptyState icon="pin" title={t("No cities yet")} body={t("Add shops with their city in Businesses first.")} />}
+      <ZonePicker zones={zones} setZones={setZones} businesses={businesses} />
       <div className="modal-foot">
         <button className="btn" onClick={onClose}>{t("Cancel")}</button>
-        <button className="btn-accent btn" disabled={busy || !cities.length} onClick={save}><Icon name="check" size={13} />{busy ? t("Saving…") : t("Save zones")}</button>
+        <button className="btn-accent btn" disabled={busy} onClick={save}><Icon name="check" size={13} />{busy ? t("Saving…") : t("Save zones")}</button>
       </div>
     </Modal>
   );
 }
 
-function EmployeeForm({ onSubmit, onClose }) {
+function EmployeeForm({ onSubmit, onClose, businesses = [] }) {
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [role, setRole] = React.useState("manager");
+  const [zones, setZones] = React.useState<string[]>([]);
+  // Only the Owner sets delivery zones (also in the offline demo, which has no user).
+  const setsZones = !mzApp.current?.user || mzApp.current.user.type === "owner";
   const [mailOn, setMailOn] = React.useState(false);
   React.useEffect(() => { if (mzApp.current?.live) api.mailOn().then(setMailOn); }, []);
 
@@ -205,9 +225,15 @@ function EmployeeForm({ onSubmit, onClose }) {
           ))}
         </div>
       </FormField>
+      {role === "driver" && setsZones && (
+        <FormField label={t("Delivery zones")}>
+          <div className="emp-zones-hint">{t("Picked orders for shops in these cities go to this driver. None: they get orders when no zone driver is free.")}</div>
+          <ZonePicker zones={zones} setZones={setZones} businesses={businesses} />
+        </FormField>
+      )}
       <div className="modal-foot">
         <button className="btn" onClick={onClose}>{t("Cancel")}</button>
-        <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({ name, email, phone, role })}><Icon name="check" size={13} />{t("Send invite")}</button>
+        <button className="btn-accent btn" disabled={!ok} onClick={() => onSubmit({ name, email, phone, role, ...(role === "driver" && zones.length ? { zones } : {}) })}><Icon name="check" size={13} />{t("Send invite")}</button>
       </div>
     </Modal>
   );
