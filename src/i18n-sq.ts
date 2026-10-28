@@ -2037,4 +2037,13 @@ export const SQ: Record<string, string> = {
   "No cities yet": "Ende pa qytete",
   "Add shops with their city in Businesses first.": "Shtoni fillimisht dyqanet me qytetin e tyre te Bizneset.",
   "Save zones": "Ruaj zonat",
+  "Your plan allows {n} staff logins. Remove someone first, or ask Magazin for a bigger plan.": "Plani juaj lejon {n} llogari stafi. Hiqni dikë më parë, ose kërkoni nga Magazin një plan më të madh.",
+  "{n} of {limit} staff": "{n} nga {limit} punonjës",
+  "no staff limit": "pa kufi punonjësish",
+  "Staff logins allowed": "Llogari stafi të lejuara",
+  "No limit": "Pa kufi",
+  "Lowering it switches nobody off; it only stops new invites.": "Ulja nuk çaktivizon askënd; vetëm ndalon ftesat e reja.",
+  "{n} of {limit} staff logins": "{n} nga {limit} llogari stafi",
+  "1 staff login": "1 llogari stafi",
+  "{n} staff logins": "{n} llogari stafi",
 }

@@ -28,7 +28,9 @@ function EmployeesScreen({ employees, setEmployees, businesses = [] }) {
         if (r?.invited && !r.emailed) toast(t("The invite email could not be sent. Use “Send invite again” or “Reset password”."), { kind: "warn" });
         if (r?.tempPassword) setIssued({ name: e.name, email: e.email, password: r.tempPassword });
       } catch (ex) {
-        toast(t(ex.message || "Invite failed"), { kind: "danger" });
+        toast(ex?.code === "STAFF_LIMIT"
+          ? t("Your plan allows {n} staff logins. Remove someone first, or ask Magazin for a bigger plan.", { n: ex.details?.limit })
+          : t(ex.message || "Invite failed"), { kind: "danger" });
       }
       setOpen(false);
       return;

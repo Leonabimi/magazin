@@ -177,4 +177,40 @@ describe('billing through the API', () => {
     expect((await api('PATCH', `/ops/clients/${wsId}`, { tok: op, body: {} })).status).toBe(400)
     expect((await api('PATCH', '/ops/clients/nope', { tok: op, body: { price: 1 } })).status).toBe(404)
   })
+
+  test('the plan limits staff logins: the next one is refused, nobody is switched off', async () => {
+    const manager = await login('marta@leon.es', 'staff')
+    const invite = (tok: string, n: string) => api('POST', '/team', { tok, body: { name: n, email: `${n}@leon.es`, roleKey: 'driver' } })
+    // The fixture has 10 staff. Room for one more.
+    expect((await api('PATCH', `/ops/clients/${wsId}`, { tok: op, body: { staffLimit: 0 } })).status).toBe(400)
+    expect((await api('PATCH', `/ops/clients/${wsId}`, { tok: op, body: { staffLimit: 2.5 } })).status).toBe(400)
+    expect((await api('PATCH', `/ops/clients/${wsId}`, { tok: op, body: { staffLimit: 11 } })).body.subscription).toMatchObject({ staff: 10, staffLimit: 11 })
+    expect((await api('GET', '/ops/clients', { tok: op })).body.clients.find((c: Json) => c.id === wsId)).toMatchObject({ staff: 10, staff_limit: 11 })
+    const eleventh = await invite(owner, 'onze')
+    expect(eleventh.status).toBe(200)
+    const full = await invite(owner, 'dotze')
+    expect(full.status).toBe(409)
+    expect(full.body.error).toMatchObject({ code: 'STAFF_LIMIT', details: { limit: 11, staff: 11 } })
+    expect((await invite(manager, 'dotze')).body.error.code).toBe('STAFF_LIMIT')
+    expect((await api('GET', '/team', { tok: owner })).body.members.some((m: Json) => m.email === 'dotze@leon.es')).toBe(false)
+
+    // A disabled login frees its place; turning it back on takes one again.
+    const id = eleventh.body.member.id
+    expect((await api('DELETE', `/team/${id}`, { tok: owner })).status).toBe(200)
+    expect((await invite(owner, 'dotze')).status).toBe(200)
+    const back = await api('PATCH', `/team/${id}`, { tok: owner, body: { status: 'active', roleKey: 'warehouse' } })
+    expect(back.body.error?.code).toBe('STAFF_LIMIT')
+    expect((await api('GET', '/team', { tok: owner })).body.members.find((m: Json) => m.id === id)).toMatchObject({ status: 'disabled', role_key: 'driver' })
+
+    // A smaller plan switches nobody off; it only stops new logins.
+    await api('PATCH', `/ops/clients/${wsId}`, { tok: op, body: { staffLimit: 5 } })
+    const team = (await api('GET', '/team', { tok: owner })).body.members
+    expect(team.filter((m: Json) => m.member_type === 'employee' && m.status !== 'disabled')).toHaveLength(11)
+    expect((await api('GET', '/billing', { tok: owner })).body.subscription).toMatchObject({ staff: 11, staffLimit: 5 })
+    expect((await invite(owner, 'tretze')).status).toBe(409)
+
+    // No limit again.
+    await api('PATCH', `/ops/clients/${wsId}`, { tok: op, body: { staffLimit: null } })
+    expect((await invite(owner, 'tretze')).status).toBe(200)
+  })
 })

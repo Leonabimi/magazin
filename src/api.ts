@@ -228,10 +228,12 @@ export interface PayTo { name: string; address: string; nui: string; email: stri
 export interface Subscription {
   state: BillingState; dueOn: string | null; lockOn: string | null; price: number; trialEndsOn: string | null; paidUntil: string | null
   coveredUntil: string | null; openInvoice: SubscriptionInvoice | null; payTo: PayTo
+  /** Active + invited staff logins, and how many the plan allows (null = no limit). */
+  staff: number; staffLimit: number | null
 }
 /** One company on the operator's Clients page (GET /ops/clients). */
 export interface PlatformClient {
-  id: string; name: string; created_at: string; plan_price: number; trial_ends_on: string | null; paid_until: string | null; billing_note: string | null
+  id: string; name: string; created_at: string; plan_price: number; trial_ends_on: string | null; paid_until: string | null; staff_limit: number | null; billing_note: string | null
   owner_email: string | null; owner_name: string | null; staff: number; shops: number; orders30: number; last_order: string | null
   state: BillingState; dueOn: string | null; lockOn: string | null; coveredUntil: string | null; openInvoice: SubscriptionInvoice | null
 }
@@ -376,7 +378,7 @@ const api = {
   billing(): Promise<{ subscription: Subscription; invoices: SubscriptionInvoice[] }> { return this.get('/billing') },
   /** Operator: every company with its plan, and the bank details printed on invoices. */
   async opsClients(): Promise<{ clients: PlatformClient[]; payTo: PayTo }> { return this.get('/ops/clients') },
-  updateClientPlan(id: string, plan: { price?: number; trialEndsOn?: string | null; paidUntil?: string | null; note?: string }) { return this.patch(`/ops/clients/${id}`, plan) },
+  updateClientPlan(id: string, plan: { price?: number; trialEndsOn?: string | null; paidUntil?: string | null; staffLimit?: number | null; note?: string }) { return this.patch(`/ops/clients/${id}`, plan) },
   markInvoicePaid(id: string, paidOn?: string) { return this.post(`/ops/invoices/${id}/paid`, paidOn ? { paidOn } : {}) },
   voidSubscriptionInvoice(id: string, reason: string) { return this.post(`/ops/invoices/${id}/void`, { reason }) },
   /** Owner: deletes the workspace (confirm = its name). Others: closes their own login. */

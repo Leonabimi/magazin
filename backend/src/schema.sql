@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
   trial_ends_on TEXT,                     -- last day of the free trial
   paid_until    TEXT,                     -- last day already paid for
   billing_note  TEXT,                     -- the operator's own note
+  staff_limit   INTEGER,                  -- staff logins the plan allows (active + invited); NULL = no limit
   owner_user_id TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))

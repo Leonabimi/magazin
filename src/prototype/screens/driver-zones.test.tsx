@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// driver-zones.test.tsx — the Owner gives drivers their delivery zones in Team,
-// Dispatch's Auto-assign sends a zone's orders to its driver, and the Owner moves
+// driver-zones.test.tsx — the Owner gives drivers their delivery zones in Team
+// (and an invite the plan refuses says why), Dispatch's Auto-assign sends a zone's orders to its driver, and the Owner moves
 // a delivery to another driver from the route card.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -53,6 +53,20 @@ describe('Team: delivery zones', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save zones' }))
     await waitFor(() => expect(toasts).toContainEqual(['Only the owner sets delivery zones', 'danger']))
+  })
+})
+
+describe('Team: the plan is full', () => {
+  test('an invite refused by the plan says how many staff it allows', async () => {
+    const { ApiError } = await import('../../api.ts')
+    vi.spyOn(api, 'inviteEmployee').mockRejectedValue(new ApiError(409, 'STAFF_LIMIT', 'your plan allows 10 staff logins', { limit: 10, staff: 10 }))
+    render(<EmployeesScreen employees={[arben]} setEmployees={() => {}} businesses={shops} />)
+    fireEvent.click(screen.getByRole('button', { name: /Invite employee/ }))
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Drita Krasniqi' } })
+    fireEvent.change(screen.getByLabelText('Work email'), { target: { value: 'drita@x.test' } })
+    fireEvent.click(screen.getByRole('button', { name: /Send invite/ }))
+    await waitFor(() => expect(toasts).toContainEqual(['Your plan allows 10 staff logins. Remove someone first, or ask Magazin for a bigger plan.', 'danger']))
+    expect(reload).not.toHaveBeenCalled()
   })
 })
 

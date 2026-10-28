@@ -5,7 +5,7 @@ import { db } from '../db.ts'
 import { badRequest, forbidden, notFound, conflict, nowIso, money } from '../util.ts'
 import { requireAuth, requireOperator } from '../auth.ts'
 import { logActivity } from '../events.ts'
-import { billingState, coveredUntil, kosovoToday, markPaid, openInvoiceOf, payTo, runBilling, workspacePlan } from '../billing.ts'
+import { billingState, coveredUntil, kosovoToday, markPaid, openInvoiceOf, payTo, runBilling, staffCount, staffLimit, workspacePlan } from '../billing.ts'
 import type { PlatformInvoice } from '../billing.ts'
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -25,6 +25,8 @@ export function subscriptionOf(workspaceId: string, today = kosovoToday()) {
     trialEndsOn: p.trial_ends_on,
     paidUntil: p.paid_until,
     coveredUntil: p.plan_price > 0 ? coveredUntil(p) : null,
+    staff: staffCount(workspaceId),
+    staffLimit: staffLimit(workspaceId),
     openInvoice: open ? outInvoice(open) : null,
     payTo: payTo(),
   }
@@ -37,10 +39,10 @@ export default async function billingRoutes(app: FastifyInstance) {
     runBilling(today, req.log)
     const rows = db.prepare<[], {
       id: string; name: string; created_at: string; plan_price: number; trial_ends_on: string | null; paid_until: string | null
-      billing_note: string | null; owner_email: string | null; owner_name: string | null
+      staff_limit: number | null; billing_note: string | null; owner_email: string | null; owner_name: string | null
       staff: number; shops: number; orders30: number; last_order: string | null
     }>(`
-      SELECT w.id, w.name, w.created_at, w.plan_price, w.trial_ends_on, w.paid_until, w.billing_note,
+      SELECT w.id, w.name, w.created_at, w.plan_price, w.trial_ends_on, w.paid_until, w.staff_limit, w.billing_note,
              u.email AS owner_email, u.name AS owner_name,
              (SELECT COUNT(*) FROM workspace_members m WHERE m.workspace_id = w.id AND m.member_type = 'employee' AND m.status != 'disabled') AS staff,
              (SELECT COUNT(*) FROM businesses b WHERE b.workspace_id = w.id AND b.deleted_at IS NULL) AS shops,
@@ -60,8 +62,8 @@ export default async function billingRoutes(app: FastifyInstance) {
     }
   })
 
-  // ── PATCH /ops/clients/:id ── price, trial end, paid until, a note
-  app.patch<{ Params: { id: string }; Body: { price?: unknown; trialEndsOn?: unknown; paidUntil?: unknown; note?: unknown } }>('/ops/clients/:id', { preHandler: requireOperator }, async (req) => {
+  // ── PATCH /ops/clients/:id ── price, trial end, paid until, staff limit, a note
+  app.patch<{ Params: { id: string }; Body: { price?: unknown; trialEndsOn?: unknown; paidUntil?: unknown; staffLimit?: unknown; note?: unknown } }>('/ops/clients/:id', { preHandler: requireOperator }, async (req) => {
     const w = db.prepare<[string], { id: string; name: string; trial_ends_on: string | null; paid_until: string | null }>('SELECT id, name, trial_ends_on, paid_until FROM workspaces WHERE id = ?').get(req.params.id)
     if (!w) throw notFound('workspace not found')
     const b = req.body ?? {}
@@ -81,6 +83,12 @@ export default async function billingRoutes(app: FastifyInstance) {
     // not for the months since the company signed up.
     if (Number(b.price) > 0 && b.trialEndsOn === undefined && b.paidUntil === undefined && !w.trial_ends_on && !w.paid_until) {
       sets.push('trial_ends_on = ?'); vals.push(kosovoToday())
+    }
+    // Lowering it below today's staff switches nobody off; it only stops new logins (assertStaffRoom).
+    if (b.staffLimit !== undefined) {
+      const limit = b.staffLimit === null || b.staffLimit === '' ? null : Number(b.staffLimit)
+      if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > 10000)) throw badRequest('staffLimit must be a whole number from 1, or empty for no limit')
+      sets.push('staff_limit = ?'); vals.push(limit)
     }
     if (b.note !== undefined) { sets.push('billing_note = ?'); vals.push(String(b.note || '').slice(0, 500) || null) }
     if (!sets.length) throw badRequest('nothing to change')
