@@ -87,6 +87,8 @@ export async function inviteEmployee(page, { name, email, role, phone }) {
     modal.getByRole('button', { name: 'Send invite' }).click(),
   ])
   const body = await resp.json()
+  // Without email the temporary password is shown once in its own dialog: close it.
+  if (body?.tempPassword) await page.locator('.modal').getByRole('button', { name: 'Done' }).click()
   await expect(modal).toBeHidden({ timeout: 10_000 })
   return body?.tempPassword || null
 }

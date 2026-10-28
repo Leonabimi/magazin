@@ -28,7 +28,10 @@ quicker one is `cd backend && npm run demo:kosovo`. (The app's own offline demo,
 ## Prerequisites
 
 Both servers running. The run signs up new owners, so sign-up must be open:
-it is on the dev server; a production build needs `SIGNUP=open`.
+it is on the dev server; a production build needs `SIGNUP=open`. Against one
+server that also serves the app, give `API_URL` with `/api`
+(`API_URL=http://host:port/api`): without it the app's service worker caches
+the test's reads as if they were static files.
 
 ```sh
 # terminal 1

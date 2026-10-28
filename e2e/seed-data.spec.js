@@ -60,14 +60,14 @@ for (const mag of MAGAZINES) {
     // 3. Businesses — add each via the Businesses screen
     await gotoSection(page, 'Businesses')
     for (const biz of mag.businesses) await addBusiness(page, biz)
-    await page.locator('.biz-grid').first().screenshot({ path: `${SHOTS}/${mag.tag}-1-businesses.png` })
+    await page.locator('.page').screenshot({ path: `${SHOTS}/${mag.tag}-1-businesses.png` })
 
     // 4. Products — add each via the Products screen (readable SKUs like NW-P01)
     await gotoSection(page, 'Products')
     for (const [i, prod] of mag.products.entries()) {
       await addProduct(page, { ...prod, sku: `${mag.tag}-P${String(i + 1).padStart(2, '0')}` })
     }
-    await page.locator('.biz-grid').first().screenshot({ path: `${SHOTS}/${mag.tag}-2-products.png` })
+    await page.locator('.page').screenshot({ path: `${SHOTS}/${mag.tag}-2-products.png` })
 
     // 5. Read back through the API and assert the counts landed
     const bizList = (await apiCall(page, ownerToken, 'GET', '/businesses')).body.businesses
@@ -171,7 +171,7 @@ test('Owner UI renders live data — screenshots of Orders / Dispatch / Invoices
   await expect(page.locator('.sb-org b')).toHaveText(mag.name)
 
   await gotoSection(page, 'Orders')
-  await expect(page.locator('.cp-order').first()).toBeVisible()
+  await expect(page.locator('tr:visible', { hasText: /ORD-\d+/ }).first()).toBeVisible()
   await page.locator('.page').screenshot({ path: `${SHOTS}/${mag.tag}-3-orders.png` })
 
   await gotoSection(page, 'Dispatch')
