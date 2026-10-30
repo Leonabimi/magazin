@@ -72,8 +72,9 @@ same figure).
 ### Businesses
 ![Owner businesses](screenshots/02-owner-businesses.png)
 The client roster — every shop/bar/restaurant this magazine supplies. Each
-card shows tier (Bronze/Silver/Gold/Platinum), credit limit, and current
-balance. "Add business" is also where a supplier onboards a new client; the
+card shows what the shop owes (**Outstanding**). There are no shop tiers and no
+credit limits: every shop gets the same deals, and an order is never held back
+for what the shop owes. "Add business" is also where a supplier onboards a new client; the
 shop's people then get a **client-portal login** from the card's **Portal
 logins** button (`POST /businesses/:id/contacts`). A shop you owe money to
 shows **Shop credit** on its card: tap it to see why, use it on an invoice or
@@ -81,14 +82,14 @@ pay it back (see Shop credit below).
 
 Who does what with shops (the server checks it, the screen shows only what is allowed):
 
-| | Add or remove a shop | Portal logins | Shop details | Credit limit and payment terms |
+| | Add or remove a shop | Portal logins | Shop details | Payment terms |
 |---|---|---|---|---|
 | Owner | yes | yes | yes | yes |
 | General Manager | yes | yes | yes | read-only, "Set by Finance" |
 | Finance | — | — | read-only | yes |
 
-A shop the General Manager adds starts with no credit (€0, 30 days) until Finance
-sets it. A portal login needs an email that has no Magazin login yet: an email
+A shop the General Manager adds starts with 30-day terms until Finance
+changes them. A portal login needs an email that has no Magazin login yet: an email
 already used by another supplier's workspace is refused ("this email already has
 a Magazin login — use a different email").
 
@@ -179,14 +180,14 @@ Android `CAMERA`, iOS `NSCameraUsageDescription`, Electron `media`).
 
 ### Promotions
 Volume discounts: "10+ cases of Birra Peja → 8% off". A promotion targets one
-product, a category or the whole catalog, optionally only some tiers
-(Bronze/Silver/Gold/Platinum) and dates. Each order line gets its single
+product, a category or the whole catalog, for every shop, optionally between
+two dates. Each order line gets its single
 best promotion (they don't add up), priced by the server
 (`backend/src/promotions.ts`; the app's copy `src/prototype/promotions.ts`
 must stay identical, a test checks it). Shops see a badge on each product, the
 cart shows the saving and nudges "Add 2 more for −8%", and orders and invoices
 show the discount per line. Managing them needs `ord.discount`. When a
-promotion goes live, the shops it is for get a push notification, once.
+promotion goes live, every shop gets a push notification, once.
 Below the list, **Special prices this month** shows the discount each shop got
 through its own prices (see below).
 
@@ -479,9 +480,7 @@ Signed in as `marc@northwind.test`.
 
 ![Manager tasks](screenshots/20-manager-tasks.png)
 **My tasks** — orders awaiting approval, plus a "Needs your attention" strip
-(pending approvals, low stock, out-for-delivery, near credit limit) unique
-to this role. **Near credit limit** is a shop that owes more than 80% of its credit
-limit; a shop without a limit is never near it (the same rule as under Alerts).
+(pending approvals, low stock, out-for-delivery) unique to this role.
 
 ![Manager team load](screenshots/21-manager-team-load.png)
 **Team load** — live order count and value per pipeline stage, so a manager
@@ -493,11 +492,11 @@ can see where the backlog is building.
 
 ![Manager alerts](screenshots/23-manager-alerts.png)
 **Alerts** — operational signals: approval backlogs, stock nearing par,
-client tier upgrades ready for review, route status.
+shops that stopped ordering, route status.
 
 **Businesses** — the Owner's Businesses screen: add and remove shops, edit their
-details, give their people portal logins. The credit limit and payment terms
-are read-only here ("Set by Finance").
+details, give their people portal logins. The payment terms are read-only
+here ("Set by Finance").
 
 ![Manager completed](screenshots/24-manager-completed.png)
 **Completed** — orders this manager has already approved.
@@ -521,8 +520,8 @@ and its history, with **Use on an invoice** and **Refund**.
 **Driver cash** — count each driver's cash against what they took at the door
 (see Owner → Driver cash and the account statement).
 
-**Businesses** — the shops, where Finance sets each one's credit limit and
-payment terms and opens its statement. The other details, adding and removing
+**Businesses** — the shops, where Finance sets each one's payment terms and
+opens its statement. The other details, adding and removing
 shops and their portal logins stay with the Owner and General Manager.
 
 ![Finance completed](screenshots/32-finance-completed.png) ![Finance activity](screenshots/33-finance-activity.png)
@@ -542,7 +541,7 @@ Warehouse staff add and edit products without purchase prices: the cost, the
 margin and the stock value at cost are the Owner's, the General Manager's and
 Finance's. Their export and import template have no cost column, and a file of
 theirs with costs in it is refused. In an order, they (and drivers) see the
-shop's name, address and phone, but not its credit limit, balance or terms.
+shop's name, address and phone, but not its balance or terms.
 
 **Returns** — goods drivers brought back: count them, and refused goods go
 back into stock (see Owner → Returns). The General Manager has it too.
@@ -598,13 +597,13 @@ day: the warehouse then counts the van (see Owner → Vans).
 ## 3. Client portal — the shop's side of the door
 
 Signed in as `client+c-005@nw.test` (the login for **[NW] Brew & Co**, a
-Silver-tier bar). A client only ever sees *their own* business — everything
+bar). A client only ever sees *their own* business — everything
 here is scoped to the signed-in company (`backend` enforces this
 server-side; see the tenant-isolation checks in
 `e2e/report/SUMMARY.md`).
 
 ![Client dashboard](screenshots/60-client-dashboard.png)
-**Dashboard** — spend this month, orders placed, average basket, tier
+**Dashboard** — spend this month, orders placed, average basket,
 savings, a 12-week spend trend, and top categories. Cancelled orders are not counted in
 any of them (they stay in Recent orders, marked **Cancelled**). **Time to reorder** counts the
 days from the dates the orders were placed.

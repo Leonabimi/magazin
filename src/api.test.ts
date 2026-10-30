@@ -143,8 +143,8 @@ describe('catalog and business edits', () => {
 
   test('a field the form did not send is left alone', async () => {
     serve({ body: {} })
-    await api.updateBusiness('b1', { limit: 8000, paymentTerms: 30 })   // Finance's form
-    expect(sent().body).toEqual({ creditLimit: 8000, paymentTermsDays: 30 })
+    await api.updateBusiness('b1', { paymentTerms: 30 })   // Finance's form
+    expect(sent().body).toEqual({ paymentTermsDays: 30 })
   })
 })
 
@@ -185,8 +185,8 @@ describe('adapters', () => {
     expect(p).toMatchObject({ price: 14.4, stock: 10, reserved: 3, available: 7, cat: 'Other', unit: 'bottle', minOrder: 1, active: true })
   })
   test('business: both API spellings, stable colour', () => {
-    const b = adaptBusiness({ id: 'b1', name: 'Liria', contact_name: 'Besnik', credit_limit: '6000', payment_terms_days: 15 })
-    expect(b).toMatchObject({ contact: 'Besnik', limit: 6000, terms: 15 })
+    const b = adaptBusiness({ id: 'b1', name: 'Liria', contact_name: 'Besnik', payment_terms_days: 15 })
+    expect(b).toMatchObject({ contact: 'Besnik', terms: 15 })
     expect(b.color).toBe(adaptBusiness({ id: 'b1' }).color)
   })
   test('business: the shop credit we owe it, 0 when the server sends none', () => {

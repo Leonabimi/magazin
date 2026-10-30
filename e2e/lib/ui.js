@@ -4,7 +4,7 @@ import { expect } from '@playwright/test'
 const API = process.env.API_URL || 'http://localhost:3001'
 
 // Set a React-controlled <input>/<select>/<textarea> value the way a user would,
-// bypassing Playwright's fill() for range inputs.
+// bypassing Playwright's fill().
 export async function setControlled(locator, value) {
   await locator.evaluate((el, value) => {
     const proto = el.tagName === 'SELECT' ? window.HTMLSelectElement.prototype
@@ -98,8 +98,6 @@ export async function addBusiness(page, b) {
   await modal.getByLabel('City').fill(b.city)
   if (b.contact) await modal.getByLabel('Contact person').fill(b.contact)
   if (b.email) await modal.getByLabel('Contact email').fill(b.email)
-  await modal.locator('.seg button', { hasText: b.tier }).click()
-  await setControlled(modal.locator('input[type="range"]'), b.limit)
   await modal.getByLabel('Payment terms').selectOption(String(b.terms))
   await Promise.all([
     page.waitForResponse((r) => r.url().endsWith('/businesses') && r.request().method() === 'POST' && r.status() === 200),

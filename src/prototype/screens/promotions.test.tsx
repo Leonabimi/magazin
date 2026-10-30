@@ -13,21 +13,21 @@ const products = [
   { id: 'p1', sku: 'BIR-001', name: 'Birra Peja 0.5L × 20', cat: 'Beer', price: 14.4 },
   { id: 'p2', sku: 'UJE-001', name: 'Ujë Rugove 0.5L × 12', cat: 'Water', price: 3.6 },
 ] as Product[]
-const peja: Promotion = { id: 'x1', name: 'Peja 10+', productId: 'p1', productName: 'Birra Peja 0.5L × 20', category: null, minQty: 10, discountPct: 8, tiers: [], startsOn: null, endsOn: null, active: true }
+const peja: Promotion = { id: 'x1', name: 'Peja 10+', productId: 'p1', productName: 'Birra Peja 0.5L × 20', category: null, minQty: 10, discountPct: 8, startsOn: null, endsOn: null, active: true }
 
 describe('Promotions screen', () => {
   test('lists promotions with their rule and target; pause calls the API', async () => {
-    vi.spyOn(api, 'promotions').mockResolvedValue([peja, { ...peja, id: 'x2', name: 'Gold', productId: null, productName: null, minQty: 1, discountPct: 2, tiers: ['Gold'] }])
+    vi.spyOn(api, 'promotions').mockResolvedValue([peja, { ...peja, id: 'x2', name: 'Everyone', productId: null, productName: null, minQty: 1, discountPct: 2 }])
     const update = vi.spyOn(api, 'updatePromotion').mockResolvedValue({ ...peja, active: false })
     render(<PromotionsScreen products={products} live />)
     expect(await screen.findByText('10+ → −8%')).toBeTruthy()
     expect(screen.getByText('−2%')).toBeTruthy()
-    expect(screen.getByText(/Whole catalog · Gold/)).toBeTruthy()
+    expect(screen.getByText('Whole catalog')).toBeTruthy()
     fireEvent.click(screen.getAllByRole('button', { name: 'Pause' })[0])
     await waitFor(() => expect(update).toHaveBeenCalledWith('x1', { active: false }))
   })
 
-  test('creates a category promotion for two tiers, with a live price example', async () => {
+  test('creates a category promotion for every shop, with a live price example', async () => {
     vi.spyOn(api, 'promotions').mockResolvedValue([])
     const create = vi.spyOn(api, 'createPromotion').mockResolvedValue(peja)
     render(<PromotionsScreen products={products} live />)
@@ -37,12 +37,11 @@ describe('Promotions screen', () => {
     fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Water' } })
     fireEvent.change(screen.getByLabelText('From quantity'), { target: { value: '20' } })
     fireEvent.change(screen.getByLabelText('Discount (%)'), { target: { value: '5,5' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Gold' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Platinum' }))
+    expect(screen.queryByRole('button', { name: 'Gold' })).toBeNull()
     expect(screen.getByText(/Ujë Rugove 0.5L × 12: €3.60 → €3.40 from 20 units/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(create).toHaveBeenCalledWith({
-      name: 'Water 20+', productId: null, category: 'Water', minQty: 20, discountPct: 5.5, tiers: ['Gold', 'Platinum'], startsOn: null, endsOn: null,
+      name: 'Water 20+', productId: null, category: 'Water', minQty: 20, discountPct: 5.5, startsOn: null, endsOn: null,
     }))
   })
 

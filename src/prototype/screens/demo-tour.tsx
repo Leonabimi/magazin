@@ -32,7 +32,7 @@ const STEPS: Step[] = [
   {
     route: "businesses", sel: ".biz-grid > :first-child",
     title: t("The shops you supply"),
-    body: t("Bars, restaurants and markets, each with its own prices, credit limit and payment terms."),
+    body: t("Bars, restaurants and markets, each with its own prices and payment terms."),
   },
   {
     route: "inventory", sel: ".prod-grid > :first-child, .prod-table tbody tr:first-child",

@@ -255,7 +255,7 @@ function LoginScreen({ onLogin, onDemo, businesses = [], employees = [] }) {
                     {DEMO_ACCOUNTS[portal].map(a => (
                       <button key={a.email} type="button" className="login-acct" disabled={busy} onClick={() => pickDemo(a)} aria-current={a.email === email || undefined}>
                         <span className="login-acct-av">{a.name.split(" ").map(w => w[0]).filter(c => /[A-Za-zÀ-ÿ]/.test(c)).slice(0, 2).join("")}</span>
-                        <span className="login-acct-meta"><b>{a.name}</b><small>{portal === "client" ? `${a.place} · ${t(a.role)}` : [t(a.role), a.place].filter(Boolean).join(" · ")}</small></span>
+                        <span className="login-acct-meta"><b>{a.name}</b><small>{portal === "client" ? a.place : [t(a.role), a.place].filter(Boolean).join(" · ")}</small></span>
                         <Icon name="chevron" size={12} />
                       </button>
                     ))}

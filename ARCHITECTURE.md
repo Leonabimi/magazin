@@ -98,7 +98,7 @@ in the same change.
   `requireStaff` / `requireAuth` return nothing beyond what every staff role's
   grants already cover (the list is in `backend/README.md`).
 - Staff without `fin.view` (Warehouse, Drivers; `auth.ts → seesMoney`) get a
-  shop's details but not its `credit_limit`, `balance`, `payment_terms_days`,
+  shop's details but not its `balance`, `payment_terms_days`,
   `credit` or the supplier's `notes` (`routes/businesses.ts`), and no product's
   `cost_price`, in any reply, the write routes' included (`routes/products.ts`).
   They can't set a purchase price either (create, edit, import → 403, even an
@@ -107,7 +107,7 @@ in the same change.
   fails on any of those keys.
 - Shops (`routes/businesses.ts`): adding or removing one, and its portal logins,
   needs `adm.users` or `ord.approve` (Owner, General Manager). An edit is checked
-  per field: the credit limit and payment terms need `fin.credit` (Owner,
+  per field: the payment terms need `fin.credit` (Owner,
   Finance), every other field `adm.users` or `ord.approve`. Only fields whose
   value changes count, because the edit form sends the rest back. The app hides
   what a person can't do (`can()` in `src/prototype/session.ts`).
@@ -153,7 +153,7 @@ in place.
 | `platform_invoices` | Magazin's monthly invoices to each distributor (`billing.ts`) | `MZ-<year>-NNNN`, `buyer_json` frozen, period, `amount` (VAT incl.), `due_on`, `status` open/paid/void (+ `void_reason`), `reminded_on`; no foreign key: the operator's records outlive a deleted workspace |
 | `error_reports` | server and app crashes (`errors.ts`) | one row per `fingerprint` (message without numbers or ids + first stack frame + route), `count`, `first_at`/`last_at`, `emailed_at` (hourly alert), `resolved_at`; deleted after 90 days unseen |
 | `auth_links` | one-time links in emails (`auth-links.ts`) | `purpose` reset/invite, SHA-256 `token_hash`, `expires_at`, `used_at`; an invite's `member_id` |
-| `businesses` | shops the distributor supplies | tier, `credit_limit`, `balance` (open AR), `payment_terms_days`, `status` active/on_hold/archived |
+| `businesses` | shops the distributor supplies | `balance` (open AR), `payment_terms_days`, `status` active/on_hold/archived. The old `tier` and `credit_limit` columns stay in the table but nothing reads or writes them |
 | `products` | catalog + stock | `on_hand`, `reserved` (held by open orders), `sale_price` **VAT-inclusive**, `cost_price` **without VAT**, `vat_rate`, `par_level` |
 | `inventory_movements` | every stock change | kinds: receive, reserve, release, pick, adjust, writeoff, return |
 | `orders` | the pipeline row | `stage`, `channel`, totals, per-stage actor + time, `delivery_date`, `standing_order_id`, `van_load_id` (sold from a van, §2.8d) |
@@ -172,7 +172,7 @@ in place.
 | `van_loads` / `van_load_lines` | van sales (`van.ts`, §2.8d) | a driver's load: `status` open/back/checked; per product `qty` loaded (top-ups add) and `counted` back; sold = the load's orders; in the van = qty − sold − counted |
 | `push_devices` | phone push tokens | per user, with language |
 | `standing_orders` / `standing_order_runs` | repeat orders | runs: one row per delivery day handled |
-| `promotions` | volume discounts | product / category / all; `min_qty`, `discount_pct`, `tiers`, dates; order lines record `list_price`, `discount_pct`, `promotion_id` |
+| `promotions` | volume discounts | product / category / all; `min_qty`, `discount_pct`, dates (the old `tiers` column is ignored: every deal is for every shop); order lines record `list_price`, `discount_pct`, `promotion_id` |
 | `cash_handovers` | a driver's door cash for one day (`cash.ts`) | `declared` at Hand over; Finance's `counted`, the `expected` total then and the `difference` (a shortfall is only recorded) |
 | `shop_prices` | prices agreed with one shop (`shop-prices.ts`) | `product_id` (NULL = whole catalog), `kind` price/pct, `value`, `ends_on`; one per shop and product; order lines record `shop_price_id` when it set the price |
 
@@ -230,7 +230,7 @@ Every transition writes an `order_events` row and an `activity_log` row.
 
 - `insertOrder()` and `PATCH /orders/:id` price each line with `bestPromo()`:
   the biggest discount among active promotions that match the product (or its
-  category, or the whole catalog), the shop's tier, today's date in the
+  category, or the whole catalog), today's date in the
   workspace time zone, and the line quantity. Promotions don't stack.
 - A line stores its `list_price`. When an order is changed, the discount is
   worked out again from that list price for the new quantity.
@@ -381,8 +381,7 @@ leaves out `log.van`, and the app hides Vans and My van (`GET /health` →
   reported in the activity feed; the driver is not charged. A sale made offline
   before the count still syncs and takes from what was missing; a sale after
   it is refused (`VAN_CLOSED`).
-- Drivers don't see shops' money: `GET /van/mine` lists the shops at or over
-  their credit limit by id only, so "pay later" can warn. The cached van on the
+- Drivers don't see shops' money. The cached van on the
   phone is under the `mz_cache:` prefix, so signing out forgets its prices.
 - A product in a van that isn't counted yet can't be deleted.
 
@@ -530,7 +529,7 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
 | Module | Does |
 |---|---|
 | `prototype/order-parse.ts` | WhatsApp/Viber/email text → order lines (quantities, Albanian number words, typos, sizes) |
-| `prototype/insights.ts` | shops that stopped ordering (silent for twice their usual gap between orders); shops near their credit limit |
+| `prototype/insights.ts` | shops that stopped ordering (silent for twice their usual gap between orders) |
 | `prototype/margin.ts` | gross margin with VAT left out of both sides, on what was sold (returns and cancelled invoices left out): the dashboard tile and the product form's preview |
 | `prototype/van.ts` | a van sale priced on the phone as the server prices it, what is left in the van with sales not yet sent, the delivery note |
 | `screens/route-plan.ts` | delivery route: city table + nearest-neighbour + OSRM road time + Google Maps links |

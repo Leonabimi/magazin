@@ -43,10 +43,10 @@ function meBundle(member: MemberRow) {
   if (!user || !workspace) throw unauthorized('membership not active')
   const roleKey = member.role_key || (member.member_type === 'owner' ? 'owner' : null)
   const perms = [...permsFor(roleKey || '')]
-  let business: { id: string; name: string; city: string; tier: string; color: string } | null = null
+  let business: { id: string; name: string; city: string; color: string } | null = null
   if (member.business_id) {
     const b = businessById.get(member.business_id)
-    if (b) business = { id: b.id, name: b.name, city: b.city, tier: b.tier, color: b.color }
+    if (b) business = { id: b.id, name: b.name, city: b.city, color: b.color }
   }
   return {
     user: { id: user.id, name: user.name, email: user.email, phone: user.phone || '' },

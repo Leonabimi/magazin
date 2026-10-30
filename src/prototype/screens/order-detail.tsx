@@ -43,7 +43,7 @@ const when = (iso) => iso ? `${fmtDate(iso)} · ${hm(iso)}` : null;
 function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, onEdit = null, products = [], businesses = [], invoices: given = null, busy = false }) {
   // The order row only carries the customer's name/city; the business record has the rest.
   const biz = businesses.find(b => b.id === (order.clientId || order.client.id)) || {};
-  const client = { ...order.client, ...biz, name: order.client.name || biz.name, city: order.client.city || biz.city, tier: biz.tier || order.client.tier };
+  const client = { ...order.client, ...biz, name: order.client.name || biz.name, city: order.client.city || biz.city };
   // Screens that don't keep the invoice list (staff, Dispatch) get it here, for the
   // Invoice tab and the customer's open and overdue invoices.
   const wantsInvoices = !given && (role === "finance" || role === "manager") && !!order.apiId && !!mzApp.current?.live && can(mzApp.current?.user as SessionUser, "fin.view");
@@ -69,13 +69,9 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, on
     return avail < l.qty;
   });
   const stockOk = shortLines.length === 0;
-  // A shop's credit limit, balance and terms are for the Owner, the General Manager and Finance
+  // A shop's balance and terms are for the Owner, the General Manager and Finance
   // (fin.view); the server leaves them out for Warehouse and Drivers, so nothing is shown as 0 there.
   const seesMoney = can(mzApp.current?.user as SessionUser, "fin.view");
-  const limit = Number(client.limit) || 0;
-  const balance = Number(client.balance) || 0;
-  const exposure = balance + (order.stage === "pending" || order.stage === "approved" ? order.total : 0);
-  const overCredit = limit > 0 && exposure > limit;
 
   const tabs = [
     role === "warehouse" ? "Pick list" : "Overview",
@@ -156,7 +152,7 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, on
 
         <div className="od-body">
           {order.stage === "delivered" && order.apiId && <OrderReceipts order={order} canCancel={role === "finance" || mzApp.current?.user?.type === "owner"} />}
-          {tab === "Overview" && <OverviewTab order={order} client={client} products={products} stockOk={stockOk} shortLines={shortLines} overCredit={overCredit} exposure={exposure} limit={limit} overdue={overdue} seesMoney={seesMoney} />}
+          {tab === "Overview" && <OverviewTab order={order} client={client} products={products} stockOk={stockOk} shortLines={shortLines} overdue={overdue} seesMoney={seesMoney} />}
           {tab === "Lines"    && <LinesTab order={order} products={products} />}
           {tab === "Pick list"&& <PickTab order={order} products={products} />}
           {tab === "Layout"   && <LayoutTab order={order} products={products} />}
@@ -179,7 +175,7 @@ function actionLabel(role, stage) {
   return t("Next step →");
 }
 
-function OverviewTab({ order, client, products, stockOk, shortLines, overCredit, exposure, limit, overdue, seesMoney }) {
+function OverviewTab({ order, client, products, stockOk, shortLines, overdue, seesMoney }) {
   const totals = computeOrderTotals(order, products);
   return (
     <div className="od-grid-2">
@@ -187,9 +183,8 @@ function OverviewTab({ order, client, products, stockOk, shortLines, overCredit,
         <h3>{t("Customer")}</h3>
         <div className="od-kv">
           <div><div className="lbl">{t("Business")}</div><div className="val">{client.name}</div></div>
-          <div><div className="lbl">{t("Tier")}</div><div className="val">{client.tier ? t(client.tier) : "—"}</div></div>
           <div><div className="lbl">{t("City")}</div><div className="val">{client.city || "—"}</div></div>
-          {seesMoney && <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{limit ? eur(limit) : "—"}</div></div>}
+          {seesMoney && <div><div className="lbl">{t("Balance")}</div><div className="val mono">{eur(Number(client.balance) || 0)}</div></div>}
         </div>
       </div>
       <div className="od-section">
@@ -205,7 +200,6 @@ function OverviewTab({ order, client, products, stockOk, shortLines, overCredit,
         <h3>{t("Checks")}</h3>
         <div className="od-checks">
           <CheckRow ok={stockOk} ok_text={t("Every line is in stock")} warn_text={tn(shortLines.length, "Short on 1 line", "Short on {n} lines")} detail={stockOk ? null : shortLines.map(l => `${l.name} ×${l.qty}`).join(", ")} />
-          {seesMoney && <CheckRow ok={!overCredit} ok_text={limit ? t("Within credit · {used} of {limit}", { used: eur(exposure), limit: eur(limit) }) : t("No credit limit set")} warn_text={t("Over credit limit · {used} of {limit}", { used: eur(exposure), limit: eur(limit) })} />}
           {overdue && <CheckRow ok={overdue.length === 0} ok_text={t("No overdue invoices")} warn_text={tn(overdue.length, "1 overdue invoice", "{n} overdue invoices")} detail={overdue.length ? overdue.map(i => i.code).join(", ") : null} />}
           {order.notes && <CheckRow ok={true} ok_text={t("Customer note")} detail={order.notes} />}
         </div>
@@ -392,7 +386,6 @@ function CustomerTab({ client, invoices, overdue, seesMoney }) {
         <h3>{t("Profile")}</h3>
         <div className="od-kv">
           <div><div className="lbl">{t("Business")}</div><div className="val">{client.name}</div></div>
-          <div><div className="lbl">{t("Tier")}</div><div className="val">{client.tier ? t(client.tier) : "—"}</div></div>
           <div><div className="lbl">{t("City")}</div><div className="val">{client.city || "—"}</div></div>
           <div><div className="lbl">{t("Contact")}</div><div className="val">{client.contact || "—"}</div></div>
           <div><div className="lbl">{t("Email")}</div><div className="val">{client.email || "—"}</div></div>
@@ -402,7 +395,6 @@ function CustomerTab({ client, invoices, overdue, seesMoney }) {
       {seesMoney && <div className="od-section">
         <h3>{t("Account")}</h3>
         <div className="od-kv">
-          <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{client.limit ? eur(client.limit) : "—"}</div></div>
           <div><div className="lbl">{t("Balance")}</div><div className="val mono">{eur(client.balance || 0)}</div></div>
           <div><div className="lbl">{t("Payment terms")}</div><div className="val">{t("pay within {n} days", { n: client.terms || 30 })}</div></div>
           {open && <div><div className="lbl">{t("Open invoices")}</div><div className="val mono">{open.length} · {eur(sum(open, "balance"))}</div></div>}

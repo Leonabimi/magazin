@@ -15,14 +15,13 @@ const load: VanLoad = {
   back_at: null, checked_at: null, checked_by_name: null, lines: [line('a'), line('b', { list_price: 10, vat_rate: 8, category: 'Water' })], in_van: 20, missing: 0,
 }
 const pricing: VanPricing = {
-  promotions: [{ id: 'p1', name: '10+ Beer', productId: null, category: 'Beer', minQty: 5, discountPct: 8, tiers: [], startsOn: null, endsOn: null, active: true }],
+  promotions: [{ id: 'p1', name: '10+ Beer', productId: null, category: 'Beer', minQty: 5, discountPct: 8, startsOn: null, endsOn: null, active: true }],
   shopPrices: [{ id: 's1', businessId: 'shop1', productId: 'a', kind: 'pct', value: 10, endsOn: '2026-10-31' }],
-  overLimit: [],
 }
 
 describe('priceSale', () => {
   test('the shop\'s own price beats a smaller promotion; other shops get the promotion or the list price', () => {
-    const mine = priceSale(load, pricing, { id: 'shop1', tier: 'Gold' }, { a: 5, b: 2 }, '2026-10-19')
+    const mine = priceSale(load, pricing, { id: 'shop1' }, { a: 5, b: 2 }, '2026-10-19')
     expect(mine.lines).toEqual([
       expect.objectContaining({ productId: 'a', qty: 5, unit: 12.96, discountPct: 10, lineTotal: 64.8, vat: 18 }),
       expect.objectContaining({ productId: 'b', qty: 2, unit: 10, discountPct: 0, lineTotal: 20 }),

@@ -34,7 +34,7 @@ export function OrderCards({ orders, onOpen, actionLabel, onAction, showStage }:
               <Avatar name={o.client.name} color={o.client.color} size={36} />
               <div className="ocard-who">
                 <b>{o.client.name}</b>
-                <small>{[o.client.city, o.client.tier && t(o.client.tier)].filter(Boolean).join(" · ")}</small>
+                <small>{o.client.city}</small>
               </div>
               <div className="ocard-total tnum">{eur(o.total)}</div>
             </div>

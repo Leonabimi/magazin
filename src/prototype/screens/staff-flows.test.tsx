@@ -116,20 +116,20 @@ describe("the order's Invoice tab", () => {
 })
 
 describe("the order drawer shows a shop's money only to fin.view", () => {
-  const shop = { id: 'b1', name: 'Market Liria', city: 'Prishtinë', color: '#345', limit: 900, balance: 420, terms: 14 }
+  const shop = { id: 'b1', name: 'Market Liria', city: 'Prishtinë', color: '#345', balance: 420, terms: 14 }
   const open = (role: string) => render(<OrderDetail order={order({ client: shop })} role={role} products={[]} businesses={[]} onClose={() => {}} />)
-  test('the manager sees the credit limit, the credit check and the Account', () => {
+  test('the manager sees what the shop owes and the Account, and no credit limit', () => {
     staff('manager', ['ord.view', 'fin.view'])
     vi.spyOn(api, 'invoices').mockResolvedValue([])
     open('manager')
-    expect(screen.getByText('Credit limit')).toBeTruthy()
-    expect(screen.getByText(/Within credit/)).toBeTruthy()
+    expect(screen.getByText('Balance').nextElementSibling!.textContent).toMatch(/420/)
+    for (const text of ['Credit limit', 'Within credit', 'Tier']) expect(document.body.textContent).not.toContain(text)
     fireEvent.click(screen.getByRole('button', { name: 'Customer' }))
     expect(screen.getByText('Account')).toBeTruthy()
     expect(screen.getByText('Balance')).toBeTruthy()
   })
   for (const [role, perms] of [['driver', ['ord.view', 'log.view', 'log.assign']], ['warehouse', ['inv.view', 'inv.adjust', 'ord.view', 'log.view']]] as const) {
-    test(`the ${role} sees the shop, but no credit limit, balance, terms or credit check`, () => {
+    test(`the ${role} sees the shop, but no balance or terms`, () => {
       staff(role, [...perms])
       // The server leaves these out for them; even if a stale copy had them, nothing shows.
       open(role)

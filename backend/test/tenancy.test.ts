@@ -52,7 +52,7 @@ describe("Tenant isolation", () => {
     // Each workspace builds its own product + business + order.
     mk = async (tok: string, tag: string) => {
       const p = (await api('POST', '/products', { tok, body: { name: `${tag} Beer`, sku: `${tag}-1`, salePrice: 10, openingStock: 100 } })).body.product
-      const b = (await api('POST', '/businesses', { tok, body: { name: `${tag} Bar`, city: 'BCN', creditLimit: 5000 } })).body.business
+      const b = (await api('POST', '/businesses', { tok, body: { name: `${tag} Bar`, city: 'BCN' } })).body.business
       const o = (await api('POST', '/orders', { tok, body: { businessId: b.id, lines: [{ productId: p.id, qty: 2 }] } })).body.order
       await api('POST', `/orders/${o.id}/approve`, { tok })
       return { p, b, o }
@@ -89,7 +89,7 @@ describe("Tenant isolation", () => {
     ok((await api('POST', `/products/${db_.p.id}/receive`, { tok: A.token, body: { qty: 5 } })).status === 404, "A receive into B's product -> 404")
 
     ok((await api('GET', `/businesses/${db_.b.id}`, { tok: A.token })).status === 404, "A GET B's business by id -> 404")
-    ok((await api('PATCH', `/businesses/${db_.b.id}`, { tok: A.token, body: { tier: 'Gold' } })).status === 404, "A PATCH B's business -> 404")
+    ok((await api('PATCH', `/businesses/${db_.b.id}`, { tok: A.token, body: { city: 'Girona' } })).status === 404, "A PATCH B's business -> 404")
     ok((await api('DELETE', `/businesses/${db_.b.id}`, { tok: A.token })).status === 404, "A DELETE B's business -> 404")
 
     ok((await api('GET', `/orders/${db_.o.id}`, { tok: A.token })).status === 404, "A GET B's order by id -> 404")

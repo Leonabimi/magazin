@@ -6,22 +6,8 @@
 // median gap between its orders (one odd gap doesn't move it); it is flagged
 // once the silence is twice that rhythm and at least 4 days longer. Shops
 // with fewer than 3 orders have no rhythm yet and are left out.
-//
-// nearCreditLimit: shops that owe more than 80% of their credit limit (the
-// manager's "Near credit limit" tile and alert); no limit, never near it.
 
 const DAY = 86_400_000
-
-/** Of a shop's credit limit, the share used from which it is "near" the limit. */
-export const NEAR_LIMIT = 0.8
-
-/** Shops that owe more than 80% of their credit limit. A shop without a limit (0) never is. */
-export function nearCreditLimit<T extends readonly { limit?: number | string | null; balance?: number | string | null }[]>(businesses: T): T[number][] {
-  return businesses.filter((b: T[number]) => {
-    const limit = Number(b.limit) || 0
-    return limit > 0 && (Number(b.balance) || 0) > limit * NEAR_LIMIT
-  })
-}
 
 export interface InsightOrder { clientId: string; placedAt: string | null; total: number; stage: string }
 export interface AtRisk {

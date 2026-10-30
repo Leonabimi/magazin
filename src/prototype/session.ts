@@ -9,7 +9,7 @@ export const DEMO_MODE: boolean = import.meta.env?.VITE_DEMO !== '0'
 
 /** One-click logins of the Kosovo demo workspace (backend/src/demo-kosovo.ts),
  *  all with DEMO_PASSWORD. The first of each door is pre-filled; the owner also
- *  runs the product tour. `role` is English (shown through t()); for shops it is the tier. */
+ *  runs the product tour. `role` is English (shown through t()); shops show their town instead. */
 export const DEMO_PASSWORD = 'Dardania-2026'
 const D = '@dardania-demo.com'
 export const DEMO_ACCOUNTS: Record<'owner' | 'staff' | 'client', { name: string; email: string; role: string; place?: string }[]> = {
@@ -22,12 +22,12 @@ export const DEMO_ACCOUNTS: Record<'owner' | 'staff' | 'client', { name: string;
     { name: 'Fatos Morina', email: `shoferi2${D}`, role: 'Driver' },
   ],
   client: [
-    { name: 'Market Liria', email: `liria${D}`, role: 'Gold', place: 'Prishtinë' },
-    { name: 'Kafe Bar Sheshi', email: `sheshi${D}`, role: 'Silver', place: 'Prishtinë' },
-    { name: 'Restorant Te Ura', email: `teura${D}`, role: 'Platinum', place: 'Prizren' },
-    { name: 'Market Arbëria', email: `arberia${D}`, role: 'Gold', place: 'Pejë' },
-    { name: 'Hotel Bjeshkët', email: `bjeshket${D}`, role: 'Platinum', place: 'Pejë' },
-    { name: 'Pizzeria Napoli', email: `napoli${D}`, role: 'Silver', place: 'Gjakovë' },
+    { name: 'Market Liria', email: `liria${D}`, role: 'Shop', place: 'Prishtinë' },
+    { name: 'Kafe Bar Sheshi', email: `sheshi${D}`, role: 'Shop', place: 'Prishtinë' },
+    { name: 'Restorant Te Ura', email: `teura${D}`, role: 'Shop', place: 'Prizren' },
+    { name: 'Market Arbëria', email: `arberia${D}`, role: 'Shop', place: 'Pejë' },
+    { name: 'Hotel Bjeshkët', email: `bjeshket${D}`, role: 'Shop', place: 'Pejë' },
+    { name: 'Pizzeria Napoli', email: `napoli${D}`, role: 'Shop', place: 'Gjakovë' },
   ],
 }
 

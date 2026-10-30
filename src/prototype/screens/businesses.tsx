@@ -2,14 +2,14 @@
 // Businesses screen, and the staff portal's for the General Manager and Finance.
 // Each person sees only what the server lets them do (backend/src/routes/businesses.ts):
 // adding and removing shops and their portal logins needs adm.users or ord.approve,
-// the credit limit and payment terms fin.credit, the other details adm.users or ord.approve.
+// the payment terms fin.credit, the other details adm.users or ord.approve.
 
 import * as React from 'react'
 import api from '../../api.ts'
 import { ResendInviteButton, ResetPasswordButton } from './account.tsx'
 import type { Business } from '../../api.ts'
 import { pickColor } from '../data.tsx'
-import { EmptyState, FilterChips, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
+import { EmptyState, FormField, Modal, PageHead, SearchBox } from './shared.tsx'
 import { eur, eur0, matches } from '../format.ts'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { activity, mzApp, toast } from '../runtime.ts'
@@ -26,13 +26,12 @@ import { t, tn } from '../../i18n.ts'
 function BusinessesScreen({ businesses, setBusinesses, products = [], embedded = false }) {
   const user = mzApp.current?.user;
   const canManage = can(user, "adm.users", "ord.approve");   // add / remove shops and portal logins, edit details
-  const canCredit = can(user, "fin.credit");                 // credit limit and payment terms
+  const canCredit = can(user, "fin.credit");                 // payment terms
   const live = !!mzApp.current?.live;
   // open: false | true (new) | business object (edit)
   const [open, setOpen] = React.useState<boolean | Business>(false);
   const editing = open && typeof open === "object" ? open : null;
   const [q, setQ] = React.useState("");
-  const [tier, setTier] = React.useState("all");
   const [sort, setSort] = React.useState("name");
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
   const [loginsFor, setLoginsFor] = React.useState<Business | null>(null);
@@ -90,21 +89,16 @@ function BusinessesScreen({ businesses, setBusinesses, products = [], embedded =
       <>
         {!embedded && <PageHead title={t("Businesses")} sub={t("No clients yet")} actions={addButton} />}
         <div className={embedded ? "" : "page-body"}>
-          <EmptyState icon="company" title={canManage ? t("Add your first client") : t("No clients yet")} body={t("These are the bars, restaurants, hotels, supermarkets, or businesses you deliver to. You set their tier, price list, and credit limit.")} cta={canManage ? t("Add first business") : undefined} onCta={() => setOpen(true)} />
+          <EmptyState icon="company" title={canManage ? t("Add your first client") : t("No clients yet")} body={t("These are the bars, restaurants, hotels, supermarkets, or businesses you deliver to. You set their prices and payment terms.")} cta={canManage ? t("Add first business") : undefined} onCta={() => setOpen(true)} />
         </div>
         {form}
       </>
     );
   }
 
-  const TIERS = ["Platinum", "Gold", "Silver", "Bronze"];
-  const tierOpts = [{ id: "all", label: t("All tiers"), count: businesses.length },
-    ...TIERS.filter(tier => businesses.some(b => b.tier === tier)).map(tier => ({ id: tier, label: t(tier), count: businesses.filter(b => b.tier === tier).length }))];
   const used = (b) => Number(b.balance || 0);
-  const pct = (b) => Number(b.limit) > 0 ? Math.min(100, (used(b) / Number(b.limit)) * 100) : 0;
   const ql = q.trim().toLowerCase();
   const list = businesses
-    .filter(b => tier === "all" || b.tier === tier)
     .filter(b => matches(ql, b.name, b.code, b.city, b.address, b.contact, b.email))
     .sort(SORTS[sort].fn);
 
@@ -114,7 +108,6 @@ function BusinessesScreen({ businesses, setBusinesses, products = [], embedded =
       <div className={embedded ? "" : "page-body"}>
         <div className="fbar">
           <SearchBox value={q} onChange={setQ} placeholder={t("Search name, city or contact")} />
-          <FilterChips label={t("Tier")} options={tierOpts} value={tier} onChange={setTier} />
           <span style={{ flex: 1 }} />
           <label className="fselect"><span>{t("Sort")}</span>
             <select value={sort} onChange={e => setSort(e.target.value)}>
@@ -132,11 +125,9 @@ function BusinessesScreen({ businesses, setBusinesses, products = [], embedded =
                   <div style={{ fontWeight: 600, fontSize: 14 }}>{b.name}</div>
                   <div style={{ fontSize: 12, color: "var(--ink-3)" }}>{b.city}{b.contact ? ` · ${b.contact}` : ""}</div>
                 </div>
-                <Pill kind={b.tier === "Platinum" ? "accent" : b.tier === "Gold" ? "warn" : ""}>{t(b.tier)}</Pill>
               </div>
               <div className="credit">
-                <div className="credit-row"><span>{t("Credit used")}</span><b className="tnum">{eur0(used(b))} <small>{t("of {amount}", { amount: eur0(b.limit) })}</small></b></div>
-                <div className="credit-bar"><i className={pct(b) >= 90 ? "is-bad" : pct(b) >= 70 ? "is-warn" : ""} style={{ width: `${Math.max(pct(b), used(b) > 0 ? 2 : 0)}%` }} /></div>
+                <div className="credit-row"><span>{t("Outstanding")}</span><b className="tnum">{eur0(used(b))}</b></div>
                 {(() => { const e = emptiesTotal(empties.balances.filter(x => x.business_id === b.id)); return e.qty ? <div className="credit-row"><span>{t("Empties out")}</span><b className="tnum">{e.qty}{e.value ? <small> · {eur0(e.value)}</small> : null}</b></div> : null; })()}
                 {mzApp.current?.live && Number(b.credit) > 0.004 && (
                   <button type="button" className="credit-row sc-row-btn" onClick={e => { e.stopPropagation(); setCreditFor(b); }} title={t("Money you owe this shop")}>
@@ -156,7 +147,7 @@ function BusinessesScreen({ businesses, setBusinesses, products = [], embedded =
               </div>
             </div>
           ))}
-          {list.length === 0 && <div className="fempty">{t("No businesses match these filters.")} <button type="button" className="linkbtn" onClick={() => { setQ(""); setTier("all"); }}>{t("Clear filters")}</button></div>}
+          {list.length === 0 && <div className="fempty">{t("No businesses match these filters.")} <button type="button" className="linkbtn" onClick={() => setQ("")}>{t("Clear filters")}</button></div>}
           {canManage && <div className="biz-card emp-add" onClick={() => setOpen(true)} onKeyDown={e => e.key === "Enter" && setOpen(true)} role="button" tabIndex={0}>
             <Icon name="plus" size={22} />
             <div style={{ marginTop: 6, fontSize: 13, fontWeight: 500 }}>{t("Add business")}</div>
@@ -246,12 +237,10 @@ function PortalLogins({ biz, onClose }) {
 const SORTS = {
   name:    { label: t("Name A–Z"),        fn: (a, b) => String(a.name).localeCompare(String(b.name)) },
   balance: { label: t("Highest balance"), fn: (a, b) => (Number(b.balance) || 0) - (Number(a.balance) || 0) },
-  credit:  { label: t("Most credit used"), fn: (a, b) => ((Number(b.balance) || 0) / (Number(b.limit) || 1)) - ((Number(a.balance) || 0) / (Number(a.limit) || 1)) },
-  limit:   { label: t("Credit limit"),    fn: (a, b) => (Number(b.limit) || 0) - (Number(a.limit) || 0) },
 };
 
 // canDetails: may change the shop's details (adm.users / ord.approve); canCredit: the
-// credit limit and payment terms (fin.credit). The rest shows read-only and isn't sent.
+// payment terms (fin.credit). The rest shows read-only and isn't sent.
 function BusinessForm({ initial, onSubmit, onClose, canDetails = true, canCredit = true }) {
   const isEdit = !!initial;
   const [name, setName] = React.useState(initial?.name || "");
@@ -263,21 +252,18 @@ function BusinessForm({ initial, onSubmit, onClose, canDetails = true, canCredit
   const [vatId, setVatId] = React.useState(initial?.vatId || "");
   const [vatNumber, setVatNumber] = React.useState(initial?.vatNumber || "");
   const [kind, setKind] = React.useState(initial?.kind || "business");
-  const [tier, setTier] = React.useState(initial?.tier || "Silver");
-  // A new shop starts with no credit unless Finance (or the owner) sets it.
-  const [limit, setLimit] = React.useState(initial?.limit ?? (canCredit ? 5000 : 0));
   const [notes, setNotes] = React.useState(initial?.notes || "");
   const [paymentTerms, setPaymentTerms] = React.useState(initial?.terms ?? initial?.paymentTerms ?? 30);
   const ok = !canDetails || (name.trim() && city.trim());
   const submit = () => onSubmit({
-    ...(canDetails ? { name, city, contact, email, phone, address, vatId, vatNumber, kind, tier, notes } : {}),
-    ...(canCredit ? { limit, paymentTerms } : {}),
+    ...(canDetails ? { name, city, contact, email, phone, address, vatId, vatNumber, kind, notes } : {}),
+    ...(canCredit ? { paymentTerms } : {}),
   });
   const bare = { border: 0, padding: 0, margin: 0, minWidth: 0 };
 
   return (
     <Modal onClose={onClose} title={isEdit ? t("Edit {name}", { name: initial.name }) : t("Add business")} sub={isEdit ? `${initial.id} · ${t("changes apply immediately")}` : t("A bar, restaurant, hotel or any client you supply.")}>
-      {!canDetails && <div className="hint-box" style={{ marginBottom: 12 }}><Icon name="lock" size={14} /><div style={{ fontSize: 13 }}>{t("You set the credit limit and payment terms. The Owner or General Manager changes the shop's details.")}</div></div>}
+      {!canDetails && <div className="hint-box" style={{ marginBottom: 12 }}><Icon name="lock" size={14} /><div style={{ fontSize: 13 }}>{t("You set the payment terms. The Owner or General Manager changes the shop's details.")}</div></div>}
       <fieldset disabled={!canDetails} style={bare}>
       <FormField label={t("Business name *")}><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={t("e.g. Kafe Dardania")} /></FormField>
       <div className="biz-form-row">
@@ -297,18 +283,8 @@ function BusinessForm({ initial, onSubmit, onClose, canDetails = true, canCredit
           <option value="consumer">{t("Individual (final consumer) — tax invoice and fiscal receipt")}</option>
         </select>
       </FormField>
-      <FormField label={t("Tier")}>
-        <div className="seg biz-tier">
-          {["Bronze","Silver","Gold","Platinum"].map(tt => (
-            <button key={tt} type="button" aria-pressed={tier === tt} onClick={() => setTier(tt)}>{t(tt)}</button>
-          ))}
-        </div>
-      </FormField>
       </fieldset>
-      <fieldset disabled={!canCredit} className="biz-form-row" style={bare}>
-        <FormField label={<>{t("Credit limit")} · {eur0(limit)}{!canCredit && <small className="form-hint"> · {t("Set by Finance")}</small>}</>}>
-          <input type="range" min="0" max="50000" step="500" value={limit} onChange={e => setLimit(+e.target.value)} className="range" />
-        </FormField>
+      <fieldset disabled={!canCredit} style={bare}>
         <FormField label={<>{t("Payment terms (days)")}{!canCredit && <small className="form-hint"> · {t("Set by Finance")}</small>}</>}>
           <select value={paymentTerms} onChange={e => setPaymentTerms(+e.target.value)}>
             <option value={0}>{t("Pay on delivery")}</option>

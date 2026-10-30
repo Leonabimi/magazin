@@ -75,15 +75,15 @@ describe('the General Manager\'s Shop prices page', () => {
 
 describe('the shop\'s catalog', () => {
   test('a product with the shop\'s own price shows it, with the catalog price struck through', () => {
-    render(<ClientCatalog products={[{ ...products[0], ownPrice: 13 }, products[1]]} addToCart={() => {}} cart={[]} biz={{ tier: 'Gold' }} onOpenProduct={() => {}} />)
+    render(<ClientCatalog products={[{ ...products[0], ownPrice: 13 }, products[1]]} addToCart={() => {}} cart={[]} biz={{ id: "b1" }} onOpenProduct={() => {}} />)
     expect(screen.getAllByText('Your price')).toHaveLength(1)
     const was = document.querySelector('.cat-card-was')!
     expect(was.tagName).toBe('S')
     expect(was.textContent).toMatch(/14[.,]40/)
   })
   test('sorting by price uses the shop\'s price; a deal that doesn\'t beat it shows no badge', () => {
-    const promos = [{ id: 'x', name: 'x', productId: 'p1', category: null, minQty: 1, discountPct: 5, tiers: [], startsOn: null, endsOn: null, active: true }]
-    render(<ClientCatalog products={[{ ...products[0], ownPrice: 3 }, products[1]]} promos={promos} addToCart={() => {}} cart={[]} biz={{ tier: 'Gold' }} onOpenProduct={() => {}} />)
+    const promos = [{ id: 'x', name: 'x', productId: 'p1', category: null, minQty: 1, discountPct: 5, startsOn: null, endsOn: null, active: true }]
+    render(<ClientCatalog products={[{ ...products[0], ownPrice: 3 }, products[1]]} promos={promos} addToCart={() => {}} cart={[]} biz={{ id: "b1" }} onOpenProduct={() => {}} />)
     fireEvent.change(screen.getByDisplayValue('Most popular'), { target: { value: 'price-asc' } })
     expect([...document.querySelectorAll('.cat-card-name')].map(e => e.textContent)).toEqual(['Birra Peja 0.5L × 20', 'Ujë Rugove 0.5L × 12'])
     expect(document.querySelector('.cat-card-promo')).toBeNull()        // −5% of 14,40 is 13,68: not below 3,00

@@ -1,5 +1,5 @@
 // routes/promotions.ts — volume discounts the supplier runs ("10+ cases of
-// Peja → 8% off", for some tiers, between two dates). Staff with ord.discount
+// Peja → 8% off", between two dates). Staff with ord.discount
 // manage them; every signed-in person can list the ones that apply to them, so
 // a shop's catalog shows the deals and its cart the savings. Orders are priced
 // with them in insertOrder() (routes/orders.ts) through promotions.ts.
@@ -14,17 +14,16 @@ import { countryOf } from '../countries.ts'
 import { localToday } from '../delivery.ts'
 import { promosFor, type Promo } from '../promotions.ts'
 
-const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum']
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 const shape = (r: Row): Promo & { productName: string | null } => ({
   id: r.id, name: r.name, productId: r.product_id || null, productName: r.product_name || null, category: r.category || null,
-  minQty: r.min_qty, discountPct: r.discount_pct, tiers: r.tiers ? String(r.tiers).split(',').filter(Boolean) : [],
+  minQty: r.min_qty, discountPct: r.discount_pct,
   startsOn: r.starts_on || null, endsOn: r.ends_on || null, active: !!r.active,
 })
 const SELECT = 'SELECT pr.*, p.name AS product_name FROM promotions pr LEFT JOIN products p ON p.id = pr.product_id'
 
-/** Every active promotion of a workspace (dates and tiers are checked per line). */
+/** Every active promotion of a workspace (dates are checked per line). */
 export function activePromos(workspaceId: string): Promo[] {
   return db.prepare(`${SELECT} WHERE pr.workspace_id = ? AND pr.active = 1`).all(workspaceId).map(shape)
 }
@@ -53,11 +52,6 @@ function columns(b: JsonBody, workspaceId: string, partial: boolean) {
     if (!Number.isFinite(pct) || pct <= 0 || pct > 90) throw badRequest('the discount must be between 0 and 90%')
     set.discount_pct = Math.round(pct * 100) / 100
   }
-  if (!partial || b.tiers !== undefined) {
-    const tiers = Array.isArray(b.tiers) ? b.tiers.map(String) : []
-    if (tiers.some((x: string) => !TIERS.includes(x))) throw badRequest(`tiers must be some of ${TIERS.join(', ')}`)
-    set.tiers = [...new Set(tiers)].join(',')
-  }
   for (const [key, col] of [['startsOn', 'starts_on'], ['endsOn', 'ends_on']] as const) {
     if (!partial || b[key] !== undefined) {
       const d = b[key] ? String(b[key]) : null
@@ -81,10 +75,9 @@ export default async function promotionRoutes(app: FastifyInstance) {
   app.get('/promotions', { preHandler: requireAuth }, async (req) => {
     const all = db.prepare(`${SELECT} WHERE pr.workspace_id = ? ORDER BY pr.active DESC, pr.created_at DESC`).all(req.auth.workspaceId).map(shape)
     if (req.auth.memberType !== 'client_user') return { promotions: all }
-    const tier = (db.prepare('SELECT tier FROM businesses WHERE id = ?').get(req.auth.businessId) as { tier?: string } | undefined)?.tier ?? null
     const today = localToday(new Date(), countryOf(req.auth.workspaceId).timeZone)
-    // Each promotion checked against its own target: active, in its dates, for this tier.
-    const mine = all.filter((p) => promosFor([p], { productId: p.productId ?? '', category: p.category }, { tier, date: today }).length > 0)
+    // Each promotion checked against its own target: active, in its dates.
+    const mine = all.filter((p) => promosFor([p], { productId: p.productId ?? '', category: p.category }, { date: today }).length > 0)
     return { promotions: mine }
   })
 

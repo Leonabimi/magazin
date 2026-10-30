@@ -95,14 +95,11 @@ describe('push notifications', () => {
     expect(sent.map((s) => s.msg.title)).toEqual([`Order ${code} was delivered`])
   })
 
-  test('a new promotion is announced once, to the shops of its tiers', async () => {
+  test('a new promotion is announced once, to every shop', async () => {
     const p = (await api('GET', '/products', { tok: client })).body.products[0]
     const toShop = () => sent.filter((s) => s.token === tokenFor('client'))
     sent.length = 0
-    await api('POST', '/promotions', { tok: owner, body: { name: 'Platinum only', productId: p.id, minQty: 5, discountPct: 10, tiers: ['Platinum'] } })
-    await settle()
-    expect(toShop()).toHaveLength(0)                               // Bar Cremat is Gold
-    const gold = (await api('POST', '/promotions', { tok: owner, body: { name: 'Gold deal', productId: p.id, minQty: 6, discountPct: 12, tiers: ['Gold'] } })).body.promotion
+    const gold = (await api('POST', '/promotions', { tok: owner, body: { name: 'Gold deal', productId: p.id, minQty: 6, discountPct: 12 } })).body.promotion
     await settle()
     expect(toShop().map((s) => s.msg.title)).toEqual(['New deal: Gold deal'])
     expect(toShop()[0].msg.body).toBe(`12% off ${p.name} from 6 units`)
