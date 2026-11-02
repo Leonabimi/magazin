@@ -480,7 +480,8 @@ Signed in as `marc@northwind.test`.
 ![Manager tasks](screenshots/20-manager-tasks.png)
 **My tasks** — orders awaiting approval, plus a "Needs your attention" strip
 (pending approvals, low stock, out-for-delivery, near credit limit) unique
-to this role. **Near credit limit** is a shop that owes more than 80% of its credit
+to this role. An order's drawer also has **Cancel order** until the order
+leaves the warehouse (its reserved stock is released). **Near credit limit** is a shop that owes more than 80% of its credit
 limit; a shop without a limit is never near it (the same rule as under Alerts).
 
 ![Manager team load](screenshots/21-manager-team-load.png)
@@ -567,7 +568,8 @@ stop. Drivers are the narrowest role in the system (`ord.view`, `log.view`
 and `log.van` only: no finance or inventory at all). Their stops are given to
 them by zone (Owner → Dispatch); they can't take or pass on a delivery. On each stop's **Proof** tab
 the driver records the signature, cash received, goods the shop gives back
-(see Owner → Returns) and the empty crates it returns. It shows what is still
+(see Owner → Returns) and the empty crates it returns (each order line says
+whether it is a crate or keg, so this works without the catalog). It shows what is still
 to collect (after any payment in advance and the returns); cash typed above
 that is flagged before confirming, because it becomes the shop's credit.
 
@@ -707,7 +709,7 @@ The same emulator test runs locally (docs/TESTING.md).
 - `desktop/preload.cjs` exposes `window.magazinDesktop`. `isDesktop()` / `isApp()` in
   `src/platform.ts` make the sign-in screen ask for the server, as on phones.
 - The window size is remembered, only one instance runs, and links open outside the app. The menu has
-  Ctrl/⌘+K, refresh and zoom.
+  Ctrl/⌘+K (search; an order found there opens on Orders), refresh and zoom.
 - CI (`.github/workflows/desktop.yml`) builds `.exe`, `.dmg`, `.AppImage` and `.deb`, and runs
   `e2e/desktop-smoke.mjs` against the packaged Linux app under xvfb.
 

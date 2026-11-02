@@ -739,6 +739,7 @@ function adaptOrder(r: Json) {
     ...(l.vat_rate != null && l.vat_rate !== '' ? { vat: Number(l.vat_rate) } : {}),
     ...(Number(l.discount_pct) > 0 ? { listPrice: Number(l.list_price), discountPct: Number(l.discount_pct) } : {}),
     ...(Number(l.returned) > 0 ? { returned: Number(l.returned) } : {}),
+    ...(Number(l.returnable) ? { returnable: true, productId: String(l.product_id) } : {}),
   }))
   return {
     id: r.code,            // human code for display + matching in the UI
@@ -789,8 +790,8 @@ function adaptCredit(c: Json): ShopCredit {
 export type Product = ReturnType<typeof adaptProduct>
 export type Business = ReturnType<typeof adaptBusiness>
 /** price is what the shop pays per unit, VAT included; vat is the rate it was sold at (%); listPrice + discountPct only when a promotion applied;
- *  returned: units the shop gave back at delivery (only when some were). */
-export interface OrderLine { sku: string; name: string; qty: number; price: number; vat?: number; listPrice?: number; discountPct?: number; returned?: number }
+ *  returned: units the shop gave back at delivery (only when some were); returnable + productId: a crate or keg (its empties are counted). */
+export interface OrderLine { sku: string; name: string; qty: number; price: number; vat?: number; listPrice?: number; discountPct?: number; returned?: number; returnable?: boolean; productId?: string }
 export type Order = ReturnType<typeof adaptOrder>
 export type Stage = 'pending' | 'approved' | 'picking' | 'delivery' | 'delivered' | 'cancelled'
 

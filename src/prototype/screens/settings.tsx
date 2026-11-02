@@ -99,7 +99,9 @@ export function WorkspaceSettingsScreen({ live, onSaved }: { live: boolean; onSa
         </section>
         <section className="od-section">
           <h3>{t("Deliveries")}</h3>
-          <FormField label={t("Days you deliver")}>
+          {/* Not a <label>: it would name the first weekday button after itself. */}
+          <div className="form-field">
+            <span className="form-lbl">{t("Days you deliver")}</span>
             <div className="settings-days" role="group" aria-label={t("Days you deliver")}>
               {WEEKDAYS.map(([d, label]) => {
                 const days = form.deliveryDays.split(",").filter(Boolean).map(Number);
@@ -111,7 +113,7 @@ export function WorkspaceSettingsScreen({ live, onSaved }: { live: boolean; onSa
                 return <button key={d} type="button" aria-pressed={on} onClick={toggle}>{label}</button>;
               })}
             </div>
-          </FormField>
+          </div>
           <div className="settings-pair">
             <FormField label={t("Order cut-off")}><input type="time" value={form.orderCutoff} onChange={set("orderCutoff")} required /></FormField>
             <FormField label={t("Minimum order (€, 0 = none)")}><DecimalInput value={form.minOrder} onChange={v => { setForm({ ...form, minOrder: v }); setErr(null); }} placeholder="0" /></FormField>

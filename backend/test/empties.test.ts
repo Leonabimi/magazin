@@ -60,6 +60,16 @@ describe('empties', () => {
     expect(b.total).toEqual({ qty: 4, value: 14 })
   })
 
+  test('order lines say which products are crates or kegs, for the driver, who has no catalog', async () => {
+    const o = (await api('POST', '/orders', client, { lines: [{ productId: crate.id, qty: 1 }, { productId: other.id, qty: 1 }] })).body.order
+    expect((await api('GET', '/products', driver)).status).toBe(403)
+    const seen = (await api('GET', '/orders', driver)).body.orders.find((x: Json) => x.id === o.id)
+    const by = Object.fromEntries(seen.lines.map((l: Json) => [l.product_id, l.returnable]))
+    expect(by[crate.id]).toBe(1)
+    expect(by[other.id]).toBe(0)
+    await api('POST', `/orders/${o.id}/cancel`, owner, { reason: 'test' })
+  })
+
   test('empties the shop gives back at the door are taken off; unknown or non-returnable products are ignored', async () => {
     await deliver([{ productId: crate.id, qty: 2 }], { [crate.id]: 5, [other.id]: 3, nope: 1 })
     expect((await balance()).balances[0].qty).toBe(1)               // 4 + 2 − 5

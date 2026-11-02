@@ -11,6 +11,7 @@ import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
 import { db } from '../src/db.ts'
+import { checkIntegrity } from '../src/integrity.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
 const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
@@ -194,5 +195,14 @@ describe('undoing a payment', () => {
     const [p] = await paymentsOf(i.id)
     expect(p.undo_blocked).toBe('RECEIPT_PRINTED')
     await refused(undo(p.id, 'typo', owner), 422, 'RECEIPT_PRINTED')
+  })
+
+  test('after all these undos the stored numbers still agree (npm run db:check)', async () => {
+    // An undone payment stays on its invoice, marked: it must not count as paid.
+    // (Only the invoices these tests undid payments on: the fixture's own rows are seeded.)
+    const undone = db.prepare('SELECT DISTINCT i.workspace_id AS ws, i.code FROM payments p JOIN invoices i ON i.id = p.invoice_id WHERE p.undone_at IS NOT NULL').all() as Json[]
+    expect(undone.length).toBeGreaterThan(2)
+    const codes = new Set(undone.map((r) => r.code))
+    expect(checkIntegrity(undone[0].ws).filter((p) => codes.has(p.ref))).toEqual([])
   })
 })

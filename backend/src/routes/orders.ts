@@ -38,8 +38,10 @@ const ORDER_SELECT = `
   FROM orders o
   JOIN businesses b ON b.id = o.business_id
   LEFT JOIN users u ON u.id = o.driver_user_id`
-const LINE_COLS = `order_id, sku, name_at_purchase AS name, qty, unit_price AS price, vat_rate, COALESCE(list_price, unit_price) AS list_price, discount_pct,
-  ${returnedQtySql('order_lines')} AS returned`
+// returnable: a crate or keg (empties.ts), so a driver, who can't read the catalog, can count the empties.
+const LINE_COLS = `order_id, product_id, sku, name_at_purchase AS name, qty, unit_price AS price, vat_rate, COALESCE(list_price, unit_price) AS list_price, discount_pct,
+  ${returnedQtySql('order_lines')} AS returned,
+  (SELECT p.returnable FROM products p WHERE p.id = order_lines.product_id) AS returnable`
 const orderByIdStmt = db.prepare<[string], Row>(`${ORDER_SELECT} WHERE o.id = ?`)
 const linesByOrderStmt = db.prepare<[string], Row>(`SELECT ${LINE_COLS} FROM order_lines WHERE order_id = ?`)
 

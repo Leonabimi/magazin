@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// promotions.test.tsx — the Owner's Promotions screen: the list, pause, and
-// creating one with exactly what the server needs.
+// promotions.test.tsx — the Owner's Promotions screen: the list, pause,
+// creating one with exactly what the server needs, and editing one.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import api from '../../api.ts'
@@ -55,5 +55,19 @@ describe('Promotions screen', () => {
     expect(save.disabled).toBe(true)
     fireEvent.change(screen.getByLabelText('Product'), { target: { value: 'p1' } })
     expect(save.disabled).toBe(false)
+  })
+
+  test('editing a whole-catalog promotion opens it as the whole catalog and saves it unchanged', async () => {
+    const all: Promotion = { ...peja, id: 'x3', name: 'Everything 50+', productId: null, productName: null, minQty: 50, discountPct: 3 }
+    vi.spyOn(api, 'promotions').mockResolvedValue([all])
+    const update = vi.spyOn(api, 'updatePromotion').mockResolvedValue(all)
+    render(<PromotionsScreen products={products} live />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    expect(screen.getByRole('button', { name: 'Whole catalog' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'One product' }).getAttribute('aria-pressed')).toBe('false')
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    expect(save.disabled).toBe(false)
+    fireEvent.click(save)
+    await waitFor(() => expect(update).toHaveBeenCalledWith('x3', expect.objectContaining({ productId: null, category: null, minQty: 50, discountPct: 3 })))
   })
 })

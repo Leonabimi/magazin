@@ -155,7 +155,8 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, on
         </nav>
 
         <div className="od-body">
-          {order.stage === "delivered" && order.apiId && <OrderReceipts order={order} canCancel={role === "finance" || mzApp.current?.user?.type === "owner"} />}
+          {/* Receipts are for fin.view and the shop itself (the server refuses everyone else). */}
+          {order.stage === "delivered" && order.apiId && (seesMoney || role === "client") && <OrderReceipts order={order} canCancel={role === "finance" || mzApp.current?.user?.type === "owner"} />}
           {tab === "Overview" && <OverviewTab order={order} client={client} products={products} stockOk={stockOk} shortLines={shortLines} overCredit={overCredit} exposure={exposure} limit={limit} overdue={overdue} seesMoney={seesMoney} />}
           {tab === "Lines"    && <LinesTab order={order} products={products} />}
           {tab === "Pick list"&& <PickTab order={order} products={products} />}
@@ -450,8 +451,10 @@ function EmptiesReturned({ order, products, value, onChange }) {
   const bySku = new Map<string, { id: string; name: string; returnable?: boolean }>((products || []).map(p => [p.sku, p]));
   const rows = new Map();
   for (const l of order.lines || []) {
+    // The line says it is a crate or keg too: drivers don't get the catalog.
     const p = bySku.get(l.sku);
-    if (p?.returnable) rows.set(p.id, { id: p.id, name: p.name, held: 0, now: (rows.get(p.id)?.now || 0) + l.qty });
+    const id = p?.id ?? l.productId;
+    if (id && (p?.returnable || l.returnable)) rows.set(id, { id, name: p?.name ?? l.name, held: 0, now: (rows.get(id)?.now || 0) + l.qty });
   }
   for (const b of held) rows.set(b.product_id, { id: b.product_id, name: b.name, now: 0, ...rows.get(b.product_id), held: b.qty });
   if (!rows.size) return null;

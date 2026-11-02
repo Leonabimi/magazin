@@ -3,8 +3,11 @@
 // pressed twice sends one request (and "already moved on" is said in the app's
 // words), a driver's refused delivery keeps its cash, the sidebar counts
 // today's work only, the order's Invoice tab shows the real invoice (never an
-// invented number), Dispatch counts only the assignments that worked, and van
-// sales is in the menu only where the server has it on.
+// invented number), the General Manager cancels from the drawer, the driver
+// counts a shop's first empties without the catalog, a delivered
+// order asks for its fiscal receipts only for
+// those who may read them, Dispatch counts only the assignments that worked,
+// and van sales is in the menu only where the server has it on.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import api, { ApiError } from '../../api.ts'
@@ -140,6 +143,65 @@ describe("the order drawer shows a shop's money only to fin.view", () => {
       }
     })
   }
+})
+
+describe('cancelling from the staff portal', () => {
+  test('the General Manager cancels a pending order from its drawer', async () => {
+    const cancel = vi.spyOn(api, 'cancel').mockResolvedValue({ order: {} })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    vi.spyOn(api, 'invoices').mockResolvedValue([])
+    shell(staff('manager', ['ord.view', 'ord.approve', 'fin.view']), [order({ stage: 'pending' })])
+    fireEvent.click(document.querySelector('tr.emp-row')!)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel order' }))
+    await waitFor(() => expect(cancel).toHaveBeenCalledWith('a1', 'cancelled by the general manager'))
+    expect(reload).toHaveBeenCalled()
+    expect(toasts).toContainEqual(['ORD-30157 cancelled', 'warn'])
+  })
+  test('not once it is out for delivery, and never for the other roles', () => {
+    vi.spyOn(api, 'invoices').mockResolvedValue([])
+    shell(staff('manager', ['ord.view', 'ord.approve', 'fin.view']), [order({ stage: 'delivery' })])
+    fireEvent.click(screen.getByRole('button', { name: /Completed/ }))
+    fireEvent.click(screen.getAllByText('ORD-30157')[0])
+    expect(screen.queryByRole('button', { name: 'Cancel order' })).toBeNull()
+    cleanup()
+    shell(staff('warehouse', ['inv.view', 'inv.adjust', 'ord.view']), [order({ stage: 'picking' })])
+    fireEvent.click(document.querySelector('tr.emp-row')!)
+    expect(screen.queryByRole('button', { name: 'Cancel order' })).toBeNull()
+  })
+})
+
+describe("the driver's Proof tab counts empties without the catalog", () => {
+  test("a shop's first crates: the line itself says it is returnable", async () => {
+    vi.spyOn(api, 'empties').mockResolvedValue({ balances: [], total: { qty: 0, value: 0 } } as never)
+    staff('driver', ['ord.view', 'log.view'])
+    const crates = { sku: 'BIR-001', name: 'Birra Peja 0.5L × 20', qty: 6, price: 16.8, returnable: true, productId: 'p-crate' }
+    render(<OrderDetail order={order({ stage: 'delivery', driver: 'Valon', lines: [crates, { sku: 'UJE-001', name: 'Ujë', qty: 2, price: 3.6 }] })} role="driver" products={[]} businesses={[]} onClose={() => {}} onAdvance={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Proof' }))
+    expect(await screen.findByRole('heading', { name: 'Empties' })).toBeTruthy()
+    expect(screen.getByText('+6 with this delivery', { exact: false })).toBeTruthy()
+    expect(screen.getByLabelText('Empties returned: Birra Peja 0.5L × 20')).toBeTruthy()
+    expect(screen.queryByLabelText('Empties returned: Ujë')).toBeNull()
+  })
+})
+
+describe("a delivered order's fiscal receipts", () => {
+  const open = (role: string) => render(<OrderDetail order={order({ stage: 'delivered', deliveredAt: NOW })} role={role} products={[]} businesses={[]} onClose={() => {}} />)
+  test('the driver and the warehouse never ask for them (the server would refuse: 403)', () => {
+    for (const [role, perms] of [['driver', ['ord.view', 'log.view']], ['warehouse', ['inv.view', 'ord.view', 'log.view']]] as const) {
+      const receipts = vi.spyOn(api, 'fiscalReceipts').mockResolvedValue([])
+      staff(role, [...perms])
+      open(role)
+      expect(receipts, role).not.toHaveBeenCalled()
+      cleanup(); vi.restoreAllMocks()
+    }
+  })
+  test('Finance does', async () => {
+    const receipts = vi.spyOn(api, 'fiscalReceipts').mockResolvedValue([])
+    vi.spyOn(api, 'invoices').mockResolvedValue([])
+    staff('finance', ['ord.view', 'fin.view', 'fin.invoice'])
+    open('finance')
+    await waitFor(() => expect(receipts).toHaveBeenCalledWith('a1'))
+  })
 })
 
 describe('Dispatch: auto-assign', () => {
