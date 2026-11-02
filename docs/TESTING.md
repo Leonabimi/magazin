@@ -13,6 +13,7 @@ locally (see below).
 | App logic | `npm test` | formatting, parsing, sync, offline queue, API client behavior | `src/**/<module>.test.ts` |
 | App screens | `npm test` | a screen that crashes, a flow that sends the wrong request | `src/**/*.test.tsx` (jsdom) |
 | Browser | `e2e/*.mjs` against a running app | layout at real sizes, real browsers, the desktop and Android shells | `e2e/` |
+| Full flow | `cd e2e && npm run flow` (starts its own servers) | a whole day of work through the real UI, every role, from an empty database: the numbers stay right end to end | `e2e/flow/` |
 
 Coverage gates (CI fails below them, so raise them as tests are added):
 
@@ -56,7 +57,7 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `push.test.ts` | who gets notified for each pipeline step, in which language; promotions announced once, by tier, on their start date |
 | `shop-credit.test.ts` | shop credit: prepaid returns, a paid order cancelled, a paid invoice voided, cash above what was due (and the driver's day), credit used and paid back, the statement's running balance through it all, refusals (amount, role, other shop or workspace), the ledger can't be changed |
 | `credit-correction.test.ts` | door cash entered by mistake: the credit, the driver's day and its count, the statement, what may be corrected and by whom, the shop's view, an old ledger rebuilt |
-| `undo-payment.test.ts` | undoing a payment: the invoice, order, shop balance, statement, events and activity; the same-day rule (Finance) and the Owner; shop credit given back; door cash until the day is counted; refused on a fiscal receipt, a cancelled invoice, twice, without a reason, for the wrong role or workspace; the shop's view |
+| `undo-payment.test.ts` | undoing a payment: the invoice, order, shop balance, statement, events and activity; the same-day rule (Finance) and the Owner; shop credit given back; door cash until the day is counted; refused on a fiscal receipt, a cancelled invoice, twice, without a reason, for the wrong role or workspace; the shop's view; `db:check` still agrees afterwards (undone payments don't count as paid) |
 
 **Writing one.** Copy the `api()` / `login()` helpers from an existing file.
 Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
@@ -95,7 +96,7 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/screens/empties.test.tsx` | the empties list and the count dialog |
 | `prototype/screens/demo-tour.test.tsx` | the product tour: plays and pauses, steps by button, step bar and keys, the way out in demo and production builds |
 | `prototype/sales-book.test.ts` | the sales and purchase book CSV columns and rows |
-| `prototype/screens/promotions.test.tsx` | the Owner's Promotions screen: list, pause, create (exact payload, price example) |
+| `prototype/screens/promotions.test.tsx` | the Owner's Promotions screen: list, pause, create (exact payload, price example), edit a whole-catalog one (opens as the whole catalog) |
 | `prototype/screens/products.test.tsx` | the product form: cost without VAT, sale price with VAT, the margin preview |
 | `prototype/screens/product-import.test.tsx` | catalog export and template without the cost column for Warehouse; a file with costs stopped before it is sent |
 | `prototype/screens/delivery-ui.test.tsx` | Workspace settings → Deliveries, the Late badge, standing orders list |
@@ -110,6 +111,23 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
   - assert on what it **sends** (`expect(spy).toHaveBeenCalledWith(...)`) and
     on what it **shows**.
 - A new nav screen is picked up by the smoke test automatically.
+
+## The full flow (`e2e/flow/`)
+
+`cd e2e && npm run flow` builds a Kosovo distributor from an empty database
+through the real UI and runs a day of its work with every role: sign-up,
+settings, the team by invite email, catalog and CSV import, shops and their
+logins, promotions and prices per shop, shop and staff orders, the whole
+pipeline (offline delivery included), payments, VAT books, returns, empties,
+van sales, reports, Albanian, phones, accounts, a second company that must see
+nothing, the operator's billing, push notifications, the camera scanner,
+printing, and finally `npm run db:check`. It starts its
+own mail sink, API (fresh `backend/data/e2e-flow.db`) and web app on spare
+ports; about 13 minutes. Push notifications are on in that API, to throwaway
+keys: `e2e/flow/push-sink.mjs` answers Firebase and Apple and records every
+message, so who is told what is checked too. `npm run flow:webkit` runs it in
+Safari's engine. What each spec covers: [`e2e/README.md`](../e2e/README.md#full-flow-run-flow).
+Run it before a release, and after changing a flow that touches money or stock.
 
 ## Browser checks (`e2e/`)
 
@@ -134,6 +152,22 @@ KEEP_DB=1 npx playwright test tour-screenshots.spec.js                  # refres
   - touch targets under 32 px.
 - Screenshots land in `e2e/report/responsive/` (not committed). Expect 0
   problems before merging layout changes.
+
+**The desktop and Android apps on your own computer.**
+- Desktop: `cd desktop && npm ci && npm run web`, an API with the fixture
+  (`DATABASE_PATH=data/x.db node test/fixture.ts`, then the server), and
+  `MZ_API=… node desktop-smoke.mjs`. Without a screen to use (or to keep its
+  windows off yours), give it its own display: `Xvfb :99 &` then
+  `DISPLAY=:99 MZ_DESKTOP_ARGS=--no-sandbox node desktop-smoke.mjs`
+  (no sudo: `apt-get download xvfb && dpkg -x xvfb_*.deb x` and run
+  `x/usr/bin/Xvfb`).
+- Android: build the APK as CI does, pointed at your API on the host
+  (`VITE_API_URL=http://10.0.2.2:3001 VITE_DEMO=1 MZ_DEV_HTTP=1 npm run build &&
+  MZ_DEV_HTTP=1 npx cap sync android && cd android && ./gradlew assembleDebug`),
+  start an emulator (`emulator -avd <name> -no-window -gpu swiftshader_indirect`),
+  `adb install -r` the APK, then `node android-smoke.mjs`. It clears the app's
+  data first and switches the app to English if the phone isn't.
+- Both sign in as the fixture's Owner and accept the Terms when asked.
 
 WebKit needs its system libraries (`sudo npx playwright install-deps`).
 Without sudo:
