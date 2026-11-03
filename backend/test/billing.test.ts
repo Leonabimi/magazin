@@ -1,6 +1,8 @@
 // billing.test.ts — subscription billing (billing.ts, routes/billing.ts): the
 // state of a plan day by day, the monthly invoice and its emails, read-only 14
-// days after an unpaid due date, and who may see or change any of it.
+// days after an unpaid due date, and who may see or change any of it. Also with
+// details missing: no bank details, no address, no owner login, mail off, a paid
+// month set back, and the hourly pass.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from 'vitest'
@@ -9,7 +11,7 @@ import { buildApp } from '../src/app.ts'
 import { db } from '../src/db.ts'
 import { outbox } from '../src/mail.ts'
 import { addDays } from '../src/util.ts'
-import { billingState, kosovoToday, monthEnd, runBilling } from '../src/billing.ts'
+import { billingNotice, billingState, kosovoToday, markPaid, monthEnd, payTo, runBilling, scheduleBilling } from '../src/billing.ts'
 import { createOwnerWorkspace } from '../src/routes/auth.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
@@ -199,5 +201,74 @@ describe('billing through the API', () => {
     // A client's invoices, for the operator.
     const list = await api('GET', `/ops/invoices?workspaceId=${wsId}`, { tok: op })
     expect(list.status).toBe(200)
+  })
+})
+
+describe('billing: details that may be missing', () => {
+  beforeAll(() => { reseed() })
+  afterAll(() => { reseed() })
+  const planned = (company: string, extra: Record<string, unknown> = {}) => {
+    const { workspaceId } = createOwnerWorkspace(`${company.toLowerCase().replace(/\W/g, '')}@bill.test`, 'owner-pass-1', 'Owner', company)
+    const today = kosovoToday()
+    db.prepare('UPDATE workspaces SET plan_price = 49, trial_ends_on = ? WHERE id = ?').run(addDays(today, 2), workspaceId)
+    for (const [k, v] of Object.entries(extra)) db.prepare(`UPDATE workspaces SET ${k} = ? WHERE id = ?`).run(v, workspaceId)
+    return workspaceId
+  }
+
+  test('paid beyond the end of the trial is not a trial any more', () => {
+    expect(billingState({ plan_price: 49, trial_ends_on: '2026-10-31', paid_until: '2026-12-31', created_on: '2026-10-01' }, '2026-10-15').state).toBe('active')
+  })
+
+  test('no bank details or operator email set: the invoice says nothing about them, and nobody is emailed without mail', () => {
+    for (const k of ['OPERATOR_BANK', 'OPERATOR_IBAN', 'OPERATOR_EMAIL', 'MAIL_TRANSPORT']) delete process.env[k]
+    expect(payTo()).toMatchObject({ bank: '', iban: '', email: '', name: '' })
+    outbox.length = 0
+    const ws = planned('Pa Adresë')
+    const issued = runBilling(kosovoToday())
+    const mine = issued.find((i) => i.workspace_id === ws)!
+    expect(JSON.parse(mine.buyer_json)).toEqual({ name: 'Pa Adresë', address: '', nui: '', email: 'paadres@bill.test' })
+    expect(outbox).toEqual([])
+    // Overdue with mail off: remembered as reminded, still nothing sent.
+    expect(runBilling(addDays(mine.due_on, 1))).toEqual([])
+    expect(db.prepare('SELECT reminded_on FROM platform_invoices WHERE id = ?').get(mine.id)).toEqual({ reminded_on: addDays(mine.due_on, 1) })
+    expect(outbox).toEqual([])
+  })
+
+  test('a workspace with no owner login: the invoice goes to the company email; the operator email signs the mail', () => {
+    process.env.MAIL_TRANSPORT = 'memory'
+    process.env.OPERATOR_NAME = 'Magazin Test'
+    process.env.OPERATOR_EMAIL = 'billing@platform.test'
+    try {
+      outbox.length = 0
+      const ws = planned('Pa Pronar', { email: 'zyra@papronar.test' })
+      db.pragma('foreign_keys = OFF')
+      db.prepare('UPDATE workspaces SET owner_user_id = NULL WHERE id = ?').run(ws)
+      db.pragma('foreign_keys = ON')
+      const inv = runBilling(kosovoToday()).find((i) => i.workspace_id === ws)!
+      expect(JSON.parse(inv.buyer_json).email).toBe('zyra@papronar.test')
+      expect(outbox).toEqual([])                       // no owner to email
+      const other = planned('Me Pronar')
+      runBilling(kosovoToday())
+      const mail = outbox.find((m) => m.to === 'mepronar@bill.test')!
+      expect(mail.text).toContain('Magazin Test · billing@platform.test')
+      void other
+    } finally { for (const k of ['MAIL_TRANSPORT', 'OPERATOR_NAME', 'OPERATOR_EMAIL']) delete process.env[k] }
+  })
+
+  test('a month already invoiced and paid is not invoiced again when the operator sets "paid until" back', () => {
+    const ws = planned('Paguar')
+    const inv = runBilling(kosovoToday()).find((i) => i.workspace_id === ws)!
+    markPaid(inv.id, kosovoToday())
+    db.prepare('UPDATE workspaces SET paid_until = NULL WHERE id = ?').run(ws)
+    expect(runBilling(kosovoToday()).filter((i) => i.workspace_id === ws)).toEqual([])
+    expect(db.prepare('SELECT COUNT(*) c FROM platform_invoices WHERE workspace_id = ?').get(ws)).toEqual({ c: 1 })
+  })
+
+  test('the hourly pass says how many it issued; /me of a workspace that does not exist has no notice', () => {
+    planned('Orare')
+    const said: string[] = []
+    scheduleBilling((m) => said.push(m))
+    expect(said).toEqual(['billing: 1 invoice(s) issued'])
+    expect(billingNotice('no-such-workspace', true)).toBeNull()
   })
 })
