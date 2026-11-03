@@ -5,7 +5,8 @@
 // that finds nothing, everything selected at once; the warehouse's stock levels;
 // Finance's late invoices, a payment from shop credit, a list that won't load;
 // and the offline sample, where a step is taken on the device. Also Finance with
-// nothing owed, a payment with no signal, and refusals with no reason.
+// nothing owed, a payment with no signal, and refusals with no reason; the
+// driver's route (one order at a stop, two at one).
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import api, { ApiError } from '../../api.ts'
@@ -179,5 +180,31 @@ describe('the staff portal: what is left', () => {
     fireEvent.click(document.querySelector<HTMLElement>('tr.emp-row')!)
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }))
     await waitFor(() => expect(toasts.at(-1)).toBe('Could not cancel the order'))
+  })
+})
+
+describe("the driver's route", () => {
+  test('a stop with one order opens it from the name, shows its note and that it has no driver yet; a shop with a phone can be called', async () => {
+    vi.spyOn(api, 'empties').mockResolvedValue({ balances: [] } as never)
+    const user = staff('driver', ['ord.view', 'log.view'])
+    render(<EmployeeShell user={user} orders={[order({ stage: 'delivery', driver: null, notes: 'Back door, after 10:00', clientId: 'b2', client: ylli })]} setOrders={vi.fn()} products={products} setProducts={() => {}}
+      businesses={[liria, { ...ylli, phone: '+383 44 555 666' }]} onSignOut={() => {}} />)
+    fireEvent.click(screen.getAllByRole('button', { name: /Today's route/ })[0])
+    const stop = await waitFor(() => { const s = [...document.querySelectorAll<HTMLElement>('.drv-stop:not(.drv-depot)')]; expect(s).toHaveLength(1); return s[0] })
+    expect(stop.textContent).toContain('Back door, after 10:00')
+    expect(stop.textContent).toContain('Unassigned')
+    expect(within(stop).getByRole('link', { name: 'Call Market Ylli' }).getAttribute('href')).toBe('tel:+38344555666')
+    fireEvent.click(stop.querySelector('[role=button]')!)
+    expect(document.querySelector('.od-drawer')).toBeTruthy()
+  })
+
+  test('a stop with two orders: each row opens its own order', async () => {
+    vi.spyOn(api, 'empties').mockResolvedValue({ balances: [] } as never)
+    shell(staff('driver', ['ord.view', 'log.view']), [order({ stage: 'delivery', driver: 'Valon' }), order({ stage: 'delivery', driver: 'Valon' })])
+    fireEvent.click(screen.getAllByRole('button', { name: /Today's route/ })[0])
+    const rows = await waitFor(() => { const r = [...document.querySelectorAll<HTMLElement>('.drv-order-row')]; expect(r).toHaveLength(2); return r })
+    const code = rows[1].querySelector('.mono')!.textContent
+    fireEvent.click(rows[1])
+    expect(document.querySelector('.od-drawer')!.textContent).toContain(code)
   })
 })
