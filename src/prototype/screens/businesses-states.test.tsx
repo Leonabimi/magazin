@@ -4,6 +4,8 @@
 // match and Clear filters, each sort; credit used near and over the warning
 // lines; empties a shop holds; and Portal logins: a list that won't load, each
 // status, a login made with a password (shown once) or by invite email, refused.
+// Also logins with a status the app doesn't name, an invite that couldn't be sent,
+// refusals with no reason, the add card from the keyboard, and an offline edit.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import api, { ApiError } from '../../api.ts'
@@ -117,5 +119,72 @@ describe('removing a shop', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
     await waitFor(() => expect(said).toEqual(['business has orders in progress — close them before removing']))
     off()
+  })
+})
+
+describe('Businesses: what is left', () => {
+  test('Portal logins: a list that will not load with no reason; a status the app does not name; a login made with an emailed invite that could not go, or for someone who already had a password; a refusal with no reason', async () => {
+    as(['adm.users'], 'owner')
+    const contacts = vi.spyOn(api, 'contacts').mockRejectedValueOnce(new Error(''))
+    vi.spyOn(api, 'mailOn').mockResolvedValue(true)
+    render(<BusinessesScreen businesses={[shop({ contact: '', email: '' })]} setBusinesses={() => {}} products={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Portal logins' }))
+    const dialog = document.querySelector('.modal') as HTMLElement
+    expect(await within(dialog).findByText('Could not load logins')).toBeTruthy()
+    cleanup()
+    contacts.mockResolvedValue([{ id: 'c1', name: 'Besnik', email: 'liria@shop.test', status: 'suspended' }] as never)
+    vi.spyOn(api, 'addContact')
+      .mockResolvedValueOnce({ contact: { email: 'a@shop.test' }, invited: true, emailed: false } as never)
+      .mockResolvedValueOnce({ contact: { email: 'b@shop.test' } } as never)
+      .mockRejectedValueOnce(new Error(''))
+    render(<BusinessesScreen businesses={[shop({ contact: '', email: '' })]} setBusinesses={() => {}} products={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Portal logins' }))
+    const d2 = document.querySelector('.modal') as HTMLElement
+    expect(await within(d2).findByText('suspended')).toBeTruthy()
+    expect((within(d2).getByPlaceholderText('orders@bar.com') as HTMLInputElement).value).toBe('')
+    const make = (email: string) => {
+      fireEvent.change(within(d2).getByPlaceholderText('orders@bar.com'), { target: { value: email } })
+      fireEvent.click(within(d2).getByRole('button', { name: /Create login/ }))
+    }
+    make('a@shop.test')
+    expect(await within(d2).findByText(/The invite email could not be sent/)).toBeTruthy()
+    make('b@shop.test')
+    expect(await within(d2).findByText(/b@shop\.test · \(existing password\)/)).toBeTruthy()
+    make('c@shop.test')
+    expect(await within(d2).findByText('Could not create login')).toBeTruthy()
+  })
+
+  test('refusals with no reason when saving or removing; the add card opens from the keyboard', async () => {
+    as(['adm.users'], 'owner')
+    const said: string[] = []
+    const { registerToast } = await import('../runtime.ts')
+    const off = registerToast((m: string) => { said.push(m); return 1 })
+    vi.spyOn(api, 'deleteBusiness').mockRejectedValue(new Error(''))
+    vi.spyOn(api, 'updateBusiness').mockRejectedValue(new Error(''))
+    render(<BusinessesScreen businesses={[shops[0]]} setBusinesses={() => {}} products={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Market Liria' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(said).toEqual(['Delete failed']))
+    const add = document.querySelector<HTMLElement>('.biz-card.emp-add')!
+    fireEvent.keyDown(add, { key: 'Tab' })
+    expect(document.querySelector('.modal')).toBeNull()
+    fireEvent.keyDown(add, { key: 'Enter' })
+    expect(document.querySelector('.modal')).toBeTruthy()
+    fireEvent.click(within(document.querySelector('.modal') as HTMLElement).getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(document.querySelector<HTMLElement>('.biz-card:not(.emp-add)')!)
+    fireEvent.click(within(document.querySelector('.modal') as HTMLElement).getByRole('button', { name: /Save/ }))
+    await waitFor(() => expect(said.at(-1)).toBe('Save failed'))
+    off()
+  })
+
+  test('the offline sample: an edit keeps the balance and colour the shop had', () => {
+    mzApp.current = null
+    let list = [shop({ balance: 120, color: '#123' })]
+    const set = vi.fn((fn) => { list = fn(list) })
+    vi.spyOn(api, 'empties').mockResolvedValue({ balances: [], total: { qty: 0, value: 0 } } as never)
+    render(<BusinessesScreen businesses={list} setBusinesses={set} products={[]} />)
+    fireEvent.click(document.querySelector<HTMLElement>('.biz-card:not(.emp-add)')!)
+    fireEvent.click(within(document.querySelector('.modal') as HTMLElement).getByRole('button', { name: /Save/ }))
+    expect(list[0]).toMatchObject({ id: 'b1', balance: 120, color: '#123' })
   })
 })

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // client-dashboard.test.tsx — the shop's home page: cancelled orders are not spend or activity,
 // they show as Cancelled in Recent orders, and "Time to reorder" counts days from the real order dates;
-// its Reorder and Add buttons put the usual quantity, or one, in the cart.
+// its Reorder and Add buttons put the usual quantity, or one, in the cart. Orders
+// with a server time, no time or an old one, a product no longer sold, Reorder last.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { registerToast } from '../runtime.ts'
@@ -50,6 +51,26 @@ describe('Time to reorder', () => {
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-12T10:00:00Z'))
     show([order('delivered', 40, '2026-08-12T09:00:00Z'), order('cancelled', 40, '2026-09-30T09:00:00Z')])
     expect(document.querySelector('.cdash-predict')).toBeNull()
+  })
+})
+
+describe('orders the page reads in other ways', () => {
+  test('a server time with no zone, an order with no time, one too old for the chart, a product no longer sold; the next delivery being picked; Reorder last', () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-12T10:00:00Z'))
+    const gone = (placedAt: string | null) => ({ ...order('delivered', 30, placedAt as string), lines: [{ sku: 'GONE-1', name: 'Lëng i vjetër', qty: 3, price: 10 }] })
+    const add = vi.fn()
+    render(<ClientDashboard biz={biz} products={[product]} addToCart={add} cart={[]} onNavigate={() => {}} onOpenProduct={() => {}}
+      orders={[order('delivered', 40, '2026-01-05T09:00:00Z'), gone('2026-09-01 09:00:00'), gone(null), gone('2026-09-20 09:00:00'), order('picking', 60, '2026-10-11 08:00:00')]} />)
+    expect(kpi('Spend · last 4 weeks')).toContain('€90')                    // the order with no time, and the one in January, are not in the chart
+    expect(document.querySelector('.cdash-hero-side')!.textContent).toContain('Being picked at the warehouse')
+    expect(document.body.textContent).toContain('Other')                   // a product no longer sold counts as Other
+    expect(document.querySelector('.cdash-predict')).toBeNull()            // and is never suggested again
+    fireEvent.click([...document.querySelectorAll<HTMLButtonElement>('.cdash-hero-cta button')].find((b) => b.textContent!.includes('Reorder last'))!)
+    expect(add).toHaveBeenCalledWith('VER-002', 2)
+  })
+  test('without a cart to add to, Reorder last does nothing', () => {
+    render(<ClientDashboard biz={biz} products={[product]} cart={[]} onNavigate={() => {}} onOpenProduct={() => {}} orders={[order('delivered', 40, '2026-10-01T09:00:00Z')]} />)
+    expect(() => fireEvent.click([...document.querySelectorAll<HTMLButtonElement>('.cdash-hero-cta button')].find((b) => b.textContent!.includes('Reorder last'))!)).not.toThrow()
   })
 })
 
