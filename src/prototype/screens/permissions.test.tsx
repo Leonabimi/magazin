@@ -2,7 +2,7 @@
 // permissions.test.tsx — Roles & permissions: the roles with their people, a role
 // opened by click or from the keyboard, and the policy exported as JSON.
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import api from '../../api.ts'
 import { mzApp, registerToast } from '../runtime.ts'
 import { PermissionsScreen } from './permissions.tsx'
@@ -76,5 +76,43 @@ describe('Roles & permissions', () => {
     vi.spyOn(api, 'businesses').mockResolvedValue([])
     render(<PermissionsScreen />)
     expect(await screen.findByText("Couldn't load roles")).toBeTruthy()
+  })
+})
+
+describe('Roles & permissions, the rest', () => {
+  test("the Owner's banner; shops' logins; a role nobody has offers to invite; statuses in words; team activity; a role the app doesn't know", async () => {
+    mzApp.current = { live: true, reload: async () => {}, user: null }
+    const all = [...roles, { key: 'owner', name: 'Owner', permissions: permissions.map((p) => p.id) }, { key: 'client', name: 'Shop', permissions: ['ord.view'] }, { key: 'auditor', name: 'Auditor', permissions: [] }]
+    vi.spyOn(api, 'roles').mockResolvedValue(all)
+    vi.spyOn(api, 'get').mockResolvedValue({ roles: all, permissions })
+    vi.spyOn(api, 'team').mockResolvedValue([
+      { id: 'm0', name: 'Pronari', email: 'p@d.test', member_type: 'owner', role_key: 'owner' },
+      { id: 'm1', name: 'Arta Krasniqi', email: 'arta@d.test', role_key: 'manager', status: 'invited' },
+      { id: 'm2', name: 'Blerta Gashi', email: 'blerta@d.test', role_key: 'manager' },
+    ])
+    vi.spyOn(api, 'businesses').mockResolvedValue([{ id: 'b1', name: 'Market Liria' }] as never)
+    vi.spyOn(api, 'contacts').mockResolvedValue([{ id: 'c1', name: 'Besnik', email: 'liria@shop.test', status: 'active' }] as never)
+    vi.spyOn(api, 'activity').mockResolvedValue([])
+    const onNav = vi.fn()
+    render(<PermissionsScreen onNav={onNav} />)
+    await screen.findAllByText('Approve & cancel orders')
+    const pick = (name: string) => fireEvent.click([...document.querySelectorAll<HTMLElement>('.role-item')].find((i) => i.textContent!.includes(name))!)
+    const members = () => fireEvent.click(screen.getByRole('button', { name: /^Members/ }))       // picking a role shows its permissions
+    members()
+    expect([...document.querySelectorAll('.rank-item .pill')].map((p) => p.textContent)).toEqual(['Invite sent', 'Active'])
+    pick('Owner')
+    expect(document.body.textContent).toContain('Owner has every permission.')
+    pick('Shop'); members()
+    expect(document.body.textContent).toContain('liria@shop.test · Market Liria')
+    pick('Driver'); members()
+    expect(screen.getByText(/Nobody has this role yet\./)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Invite someone' }))
+    expect(onNav).toHaveBeenCalledWith('employees')
+    pick('Auditor')
+    expect(document.querySelector('h2')!.textContent).toBe('Auditor')
+    fireEvent.click(screen.getByRole('button', { name: 'Team activity' }))
+    await waitFor(() => expect(api.activity).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: 'Audit log' }))
+    expect(onNav).toHaveBeenLastCalledWith('audit')
   })
 })

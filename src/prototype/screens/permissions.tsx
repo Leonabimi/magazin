@@ -163,7 +163,7 @@ function PermissionsScreen({ onNav }: { onNav?: (route: string) => void } = {}) 
                     <div key={m.id} className="rank-item">
                       <Avatar name={m.name} size={30} />
                       <span className="rank-txt"><b>{m.name}</b><small>{m.email}</small></span>
-                      <span className="pill">{m.status || "active"}</span>
+                      <span className="pill">{t(m.status === "invited" ? "Invite sent" : m.status === "disabled" ? "Disabled" : "Active")}</span>
                     </div>
                   ))}
                 </div>)}

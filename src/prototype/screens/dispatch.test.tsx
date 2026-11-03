@@ -46,3 +46,59 @@ describe('picking a driver in Awaiting dispatch', () => {
     expect(reload).toHaveBeenCalled()
   })
 })
+
+describe('Dispatch, the rest of the way', () => {
+  const inTransit = (o: Record<string, unknown>) => ({ ...waiting, id: 'ORD-30160', apiId: 'o2', driver: 'Valon Berisha', ...o })
+  const said: string[] = []
+  let off = () => {}
+  const listen = () => { said.length = 0; off = registerToast((m: string) => { said.push(m); return 1 }) }
+  afterEach(() => off())
+
+  test('Auto-assign: no driver yet; nothing waiting; a driver with no login; two at once; a refusal', async () => {
+    mzApp.current = { live: true, reload: vi.fn(async () => {}), user: null }
+    listen()
+    const { rerender } = render(<DeliveriesScreen orders={[waiting]} setOrders={() => {}} employees={[]} businesses={[shop]} />)
+    fireEvent.click(screen.getByRole('button', { name: /Auto-assign routes/ }))
+    expect(said.at(-1)).toBe('Invite a driver first (Team → Invite employee)')
+    rerender(<DeliveriesScreen orders={[]} setOrders={() => {}} employees={drivers} businesses={[shop]} />)
+    fireEvent.click(screen.getByRole('button', { name: /Auto-assign routes/ }))
+    expect(said.at(-1)).toBe('Nothing waiting for a driver')
+    const noLogin = [{ id: 'e9', name: 'Ilir Pa Llogari', role: 'driver' }]
+    rerender(<DeliveriesScreen orders={[waiting]} setOrders={() => {}} employees={noLogin} businesses={[shop]} />)
+    fireEvent.click(screen.getByRole('button', { name: /Auto-assign routes/ }))
+    await waitFor(() => expect(said.at(-1)).toBe("1 order couldn't be assigned: Ilir Pa Llogari has no login yet"))
+    const assign = vi.spyOn(api, 'assignDriver').mockResolvedValueOnce({} as never).mockResolvedValueOnce({} as never).mockRejectedValueOnce(new Error('the driver is off today'))
+    const two = [waiting, { ...waiting, id: 'ORD-30158', apiId: 'o3', client: { ...shop, city: 'Pejë' } }]
+    rerender(<DeliveriesScreen orders={two} setOrders={() => {}} employees={drivers} businesses={[shop]} />)
+    fireEvent.click(screen.getByRole('button', { name: /Auto-assign routes/ }))
+    await waitFor(() => expect(said.at(-1)).toMatch(/^2 orders assigned to/))
+    rerender(<DeliveriesScreen orders={[waiting]} setOrders={() => {}} employees={drivers} businesses={[shop]} />)
+    fireEvent.click(screen.getByRole('button', { name: /Auto-assign routes/ }))
+    await waitFor(() => expect(said.at(-1)).toBe("1 order couldn't be assigned: the driver is off today"))
+    expect(assign).toHaveBeenCalledTimes(3)
+  })
+
+  test('a stop moved to another driver from the route card, or refused; the Completed tab; a High-priority order waiting', async () => {
+    mzApp.current = { live: true, reload: vi.fn(async () => {}), user: null }
+    listen()
+    vi.spyOn(api, 'assignDriver').mockResolvedValueOnce({} as never).mockRejectedValueOnce(new Error('already delivered'))
+    const done = { ...waiting, id: 'ORD-30100', apiId: 'o0', stage: 'delivered', driver: null, deliveredAt: null, placed: '12 Aug' }
+    const { rerender } = render(<DeliveriesScreen orders={[inTransit({}), done, { ...waiting, id: 'ORD-30199', priority: 'High' }]} setOrders={() => {}} employees={drivers} businesses={[shop]} />)
+    const move = screen.getByRole('combobox', { name: 'Driver for ORD-30160' })
+    fireEvent.change(move, { target: { value: 'Valon Berisha' } })              // the same driver: nothing to do
+    fireEvent.change(move, { target: { value: 'Kujtim Hoxha' } })
+    await waitFor(() => expect(said.at(-1)).toBe('ORD-30160 moved to Kujtim Hoxha'))
+    fireEvent.change(move, { target: { value: 'Kujtim Hoxha' } })
+    await waitFor(() => expect(said.at(-1)).toBe('already delivered'))
+    fireEvent.click(screen.getByRole('button', { name: /^Completed/ }))
+    const row = [...document.querySelectorAll('tbody tr')].find((r) => r.textContent!.includes('ORD-30100'))!
+    expect(row.textContent).toContain('—')
+    expect(row.textContent).toContain('12 Aug')
+    rerender(<DeliveriesScreen orders={[]} setOrders={() => {}} employees={drivers} businesses={[shop]} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Completed/ }))
+    expect(screen.getByText('No deliveries yet')).toBeTruthy()
+    rerender(<DeliveriesScreen orders={[{ ...waiting, priority: 'High' }]} setOrders={() => {}} employees={drivers} businesses={[shop]} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Awaiting dispatch/ }))
+    expect(document.querySelector('tbody')!.textContent).toContain('High')
+  })
+})

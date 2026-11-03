@@ -94,6 +94,7 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/screens/route-plan.test.ts`, `warehouse-layout.test.ts` | delivery routes, pick walk |
 | `prototype/screens.smoke.test.tsx` | **every screen for every role** opens without a crash or React error, plus every order-detail tab and the Owner's main dialogs (uses the offline demo data) |
 | `prototype/screens.sparse.test.tsx` | every screen of every role again, with the sample's optional details taken away (no contact, email, limit, notes, driver, cost, par…): nothing may crash or log an error |
+| `prototype/screens/statement.test.tsx` | the account statement: an empty period, dates the wrong way round, a load or print that fails, credit used, Email only with an address |
 | `prototype/screens/order-detail-states.test.tsx` | the order drawer: discounts, short stock, a product no longer in the catalog, ticking pick lines, a shop with no city, a cancelled order's timeline, a receipt not yet reported whose print fails, a cancel called off |
 | `prototype/screens/businesses-states.test.tsx` | Businesses: no shops yet, tiers, search and Clear, each sort, credit near and over the warning lines, empties held, Portal logins (statuses, a password shown once, an invite, refusals) |
 | `prototype/screens/staff-states.test.tsx`, `invoice-states.test.tsx` | the staff portal and the Invoices screen in their less usual states: alerts, filters, stock levels, late invoices, credit payments, cancels that leave credit, credit notes, undone payments, failed prints |
@@ -117,7 +118,7 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/screens/account.test.tsx` | Send invite again and Reset password on a person's row: asked first, the temporary password shown once, refusals in words |
 | `prototype/screens/sales-book.test.tsx` | the VAT books: a supplier invoice added to and removed from the purchase book, refusals keep what was typed |
 | `prototype/screens/print-and-audit.test.tsx` | Magazin's own invoice printed from Subscription (the phone app's print dialog); the audit log closed before it loads |
-| `prototype/screens/dispatch.test.tsx` | Dispatch: a driver picked for a waiting order, on the device and through the server (an order that moved on meanwhile is reported) |
+| `prototype/screens/dispatch.test.tsx` | Dispatch: a driver picked for a waiting order, on the device and through the server (an order that moved on meanwhile is reported); Auto-assign with no driver, nothing waiting, a driver with no login, several at once; a stop moved to another driver; Completed |
 | `prototype/live.test.ts` | who an open order waits on, by role; what is new announced as a toast, and as a system notification when the app is behind (a click brings it forward) |
 | `prototype/screens/delivery-ui.test.tsx` | Workspace settings → Deliveries, the Late badge, standing orders list |
 | `prototype/screens/invoices.test.tsx` | Invoices: overdue follows the server, a double press cancels once; undoing a payment (the button only where allowed, why not otherwise, a reason required, once, the refusal in words); payments from a phone card and refusals |

@@ -1,8 +1,10 @@
 // invoice-print.test.ts — the printed tax invoice and credit note carry what
 // Kosovo's VAT law (Law No. 05/L-037, Art. 45) requires; the account statement
-// (kartela) prints and exports every line with its balance.
+// (kartela) prints and exports every line with its balance; each kind of statement
+// line in words, with what it lacks left out; Magazin's own invoice with VAT, void, or
+// without bank details.
 import { describe, expect, test } from 'vitest'
-import { balanceText, closingText, creditNoteHtml, invoiceHtml, statementCsv, statementHtml, statementText } from './invoice-print.ts'
+import { balanceText, closingText, creditNoteHtml, invoiceHtml, methodName, statementCsv, statementHtml, statementText, subscriptionInvoiceHtml } from './invoice-print.ts'
 import type { Statement } from '../api.ts'
 
 const seller = { name: 'Dardania Pije sh.p.k.', vat_id: '811234567', vat_number: '330123456', address: 'Rr. Lidhja e Prizrenit 12, Prishtinë', iban: 'XK051212012345678906', invoice_note: 'Regjistruar në ARBK' }
@@ -140,3 +142,55 @@ describe('text people typed is printed as text', () => {
   })
 })
 
+
+describe('statement lines in words, with what they lack left out', () => {
+  const line = (o: Record<string, unknown>) => ({ date: '2026-10-01', kind: 'payment', code: null, ref: null, method: null, debit: 0, credit: 0, balance: 0, ...o }) as Statement['lines'][number]
+  test('every kind', () => {
+    expect(statementText(line({ kind: 'invoice' }))).toBe('Invoice')
+    expect(statementText(line({ kind: 'credit_note' }))).toBe('Credit note for ')
+    expect(statementText(line({ kind: 'credit_applied' }))).toBe('Paid from shop credit · €0.00')
+    expect(statementText(line({ kind: 'credit_applied', ref: 'INV-1', amount: 5 }))).toBe('Paid from shop credit · INV-1 · €5.00')
+    expect(statementText(line({ kind: 'refund' }))).toBe('Shop credit paid back')
+    expect(statementText(line({ kind: 'refund', method: 'cash', ref: 'R-1' }))).toBe('Shop credit paid back · Cash · R-1')
+    expect(statementText(line({ kind: 'correction' }))).toBe('Cash entered by mistake, taken back')
+    expect(statementText(line({ kind: 'correction', ref: 'ORD-1' }))).toBe('Cash entered by mistake, taken back · ORD-1')
+    expect(statementText(line({ kind: 'payment_undone', method: 'credit' }))).toBe('Payment from shop credit undone · €0.00')
+    expect(statementText(line({ kind: 'payment_undone', method: 'card', ref: 'INV-2' }))).toBe('Payment undone · Card · INV-2')
+    expect(statementText(line({ kind: 'payment_undone' }))).toBe('Payment undone')
+    expect(statementText(line({}))).toBe('Payment')
+    expect(methodName('barter')).toBe('barter')
+    expect(methodName(null)).toBe('')
+  })
+})
+
+describe('an invoice with returned goods credited', () => {
+  test('lists the credit notes and takes the amount off', () => {
+    const html = invoiceHtml({ invoice: { ...invoice, amount_credited: 12.5, returns: [{ code: 'CN-2026-00004' }, { code: 'CN-2026-00005' }] }, lines, payments: [], supplier: seller, customer }, 'Dardania')
+    expect(html).toContain('Returned goods credited (CN-2026-00004, CN-2026-00005)')
+    expect(html).toContain('−€12.50')
+    expect(invoiceHtml({ invoice: { ...invoice, amount_credited: 3, returns: undefined }, lines, payments: [], supplier: seller, customer }, 'D')).toContain('Returned goods credited ()')
+  })
+})
+
+describe("Magazin's own invoice", () => {
+  const payTo = { name: 'Magazin sh.p.k.', address: 'Prishtinë', nui: '811111111', email: 'billing@magazin.test', bank: 'Banka Test', iban: 'XK051212012345678906', vatRate: 18 }
+  const inv = { id: 'i1', number: 'MZ-2026-0007', workspace_id: 'w1', buyer: { name: 'Dardania Pije', address: 'Prishtinë', nui: '810000000', email: 'p@d.test' },
+    period_from: '2026-11-01', period_to: '2026-11-30', amount: 59, vat_rate: 18, issued_on: '2026-10-25', due_on: '2026-11-01', status: 'open' as const, paid_on: null, void_reason: null }
+  test('with VAT: the taxable amount and the VAT; paid: the date; the bank', () => {
+    const html = subscriptionInvoiceHtml({ ...inv, status: 'paid', paid_on: '2026-11-02' }, payTo)
+    expect(html).toContain('Taxable amount')
+    expect(html).toContain('VAT 18%')
+    expect(html).toContain('50.00')
+    expect(html).toContain('Paid 2 Nov 2026')
+    expect(html).toContain('IBAN XK05 1212 0123 4567 8906 · Banka Test')
+  })
+  test('void with its reason; no VAT, no name, no bank, no tax id', () => {
+    const html = subscriptionInvoiceHtml({ ...inv, vat_rate: 0, status: 'void', void_reason: 'sent twice' }, { ...payTo, name: '', nui: '', iban: '', bank: '', vatRate: 0 })
+    expect(html).toContain('Void · sent twice')
+    expect(html).toContain('<b>Magazin</b>')
+    expect(html).not.toContain('Taxable amount')
+    expect(html).not.toContain('IBAN')
+    expect(subscriptionInvoiceHtml({ ...inv, status: 'void' }, { ...payTo, bank: '' })).toContain('IBAN XK05 1212 0123 4567 8906</div>')
+    expect(subscriptionInvoiceHtml({ ...inv, status: 'weird' as never }, payTo)).toContain('weird')
+  })
+})

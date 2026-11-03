@@ -2,16 +2,18 @@
 // print-and-audit.test.tsx — the Owner prints Magazin's own invoice from
 // Subscription (in the phone app it goes to the system print dialog, with the
 // invoice number as the file name), and the audit log closed before it has
-// loaded doesn't try to show what arrives afterwards.
+// loaded doesn't try to show what arrives afterwards. A CSV quotes commas and
+// quotes, defuses what a spreadsheet would run, and on a phone goes to the share sheet.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import api from '../../api.ts'
 import { mzApp } from '../runtime.ts'
 
-const native = vi.hoisted(() => ({ printHtml: vi.fn(async () => {}) }))
+const native = vi.hoisted(() => ({ printHtml: vi.fn(async () => {}), share: vi.fn(async () => {}) }))
 vi.mock('@capacitor/core', async (orig) => ({ ...(await orig<object>()), registerPlugin: () => native }))
 const { SubscriptionPanel } = await import('./subscription.tsx')
 const { AuditLogScreen } = await import('./audit.tsx')
+const { downloadCsv } = await import('../invoice-print.ts')
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); mzApp.current = null; delete window.Capacitor })
 
@@ -49,5 +51,20 @@ describe('the audit log', () => {
     arrive([{ id: 'a1', at: '2026-11-02 09:00:00', kind: 'order.approved', severity: 'info', message: 'Order ORD-1 approved', actor_name: 'Arta' }])
     await new Promise((r) => setTimeout(r, 0))
     expect(errors).not.toHaveBeenCalled()
+  })
+})
+
+describe('CSV files', () => {
+  test('commas and quotes are quoted; a cell a spreadsheet would run as a formula is defused; on a phone it is shared', async () => {
+    let blob: Blob | null = null
+    Object.assign(URL, { createObjectURL: (b: Blob) => { blob = b; return 'blob:x' }, revokeObjectURL: () => {} })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    downloadCsv('test.csv', [['Name', 'Note', 'Total'], ['Market, Liria', 'said "hi"', 12.5], ['=1+1', '-x', null], ['-5', '@me', undefined]])
+    expect(click).toHaveBeenCalled()
+    const text = (await blob!.text()).replace(/^\uFEFF/, '')
+    expect(text.split('\r\n')).toEqual(['Name,Note,Total', '"Market, Liria","said ""hi""",12.5', "'=1+1,'-x,", "-5,'@me,"])
+    window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android' }
+    downloadCsv('phone.csv', [['a', 'b']])
+    expect(native.share).toHaveBeenCalledWith({ name: 'phone.csv', mime: 'text/csv', text: '\uFEFFa,b' })
   })
 })
