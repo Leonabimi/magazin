@@ -4,7 +4,8 @@
 // credit limit and one that stopped ordering; the High-priority filter, a search
 // that finds nothing, everything selected at once; the warehouse's stock levels;
 // Finance's late invoices, a payment from shop credit, a list that won't load;
-// and the offline sample, where a step is taken on the device.
+// and the offline sample, where a step is taken on the device. Also Finance with
+// nothing owed, a payment with no signal, and refusals with no reason.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import api, { ApiError } from '../../api.ts'
@@ -130,5 +131,53 @@ describe('the offline sample', () => {
     const driverSet = shell(staff('driver', ['ord.view', 'log.view'], false), [order({ stage: 'delivery', driver: 'Valon' })])
     fireEvent.click(document.querySelector<HTMLButtonElement>('tr.emp-row button.btn-accent')!)
     expect(driverSet).toHaveBeenCalled()
+  })
+})
+
+describe('the staff portal: what is left', () => {
+  const inv = (o: Record<string, unknown>) => ({ id: 'i1', code: 'INV-2026-00041', business_id: 'b1', business_name: 'Market Liria', total: 50, amount_paid: 0, amount_credited: 0, status: 'open', issue_date: '2026-09-01', due_date: '2026-09-15', overdue: true, ...o })
+
+  test('Finance: nothing owed (empty bars); a payment with no signal or no reason; a statement with no company name; leaving before the list loads', async () => {
+    let answer!: (v: unknown) => void
+    const list = vi.spyOn(api, 'invoices').mockImplementationOnce(() => new Promise((r) => { answer = r }) as never)
+    shell(staff('finance', ['fin.view', 'fin.payment']), [])
+    navTo(/Receivables/)
+    cleanup()
+    answer([])
+    list.mockResolvedValueOnce([inv({ status: 'paid' })] as never)
+    shell(staff('finance', ['fin.view', 'fin.payment']), [])
+    navTo(/Receivables/)
+    await waitFor(() => expect(document.querySelectorAll('.emp-ar-bucket')).toHaveLength(4))
+    expect([...document.querySelectorAll<HTMLElement>('.emp-ar-bucket .bar i')].map((i) => i.style.width)).toEqual(['0%', '0%', '0%', '0%'])
+    cleanup()
+    list.mockResolvedValue([inv({})] as never)
+    vi.spyOn(api, 'shopCredit').mockResolvedValue({ available: 0, movements: [] })
+    vi.spyOn(api, 'payInvoice').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'x')).mockRejectedValueOnce(new Error(''))
+    vi.spyOn(api, 'statement').mockReturnValue(new Promise(() => {}) as never)
+    shell(staff('finance', ['fin.view', 'fin.payment']), [])
+    navTo(/Receivables/)
+    const pay = (await screen.findAllByRole('button', { name: 'Record payment' }))[0]
+    fireEvent.click(pay)
+    const save = () => fireEvent.click([...document.querySelectorAll<HTMLButtonElement>('.modal button')].find((b) => b.textContent === 'Record payment')!)
+    save()
+    await waitFor(() => expect(toasts.at(-1)).toBe("Can't reach the server — try again when you're online."))
+    save()
+    await waitFor(() => expect(toasts.at(-1)).toBe('Payment failed'))
+    fireEvent.click(document.querySelector<HTMLElement>('.modal .btn')!)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Market Liria' })[0])
+    await waitFor(() => expect(document.querySelector('.modal')).toBeTruthy())
+  })
+
+  test('the manager: a step or a cancel refused with no reason says what failed', async () => {
+    vi.spyOn(api, 'invoices').mockResolvedValue([])
+    vi.spyOn(api, 'approve').mockRejectedValue(new Error(''))
+    vi.spyOn(api, 'cancel').mockRejectedValue(new Error(''))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    shell(staff('manager', ['ord.view', 'ord.approve', 'ord.create']), [order()])
+    fireEvent.click(document.querySelector<HTMLButtonElement>('tr.emp-row button.btn-accent')!)
+    await waitFor(() => expect(toasts.at(-1)).toBe('Action failed'))
+    fireEvent.click(document.querySelector<HTMLElement>('tr.emp-row')!)
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }))
+    await waitFor(() => expect(toasts.at(-1)).toBe('Could not cancel the order'))
   })
 })

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // api.test.ts — the HTTP client: what it sends, how errors come back, the
 // session-ended signal, server addresses, the wire → app adapters, and the
-// order list's delta sync. fetch is faked; no server is needed.
+// order list's delta sync, optional parts sent only when given, storage that
+// throws. fetch is faked; no server is needed.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import api, { ApiError, normalizeServer } from './api.ts'
 
@@ -336,5 +337,60 @@ describe('syncOrders', () => {
 
     serve({ body: { orders: [], cursor: 'c3', delta: true } })
     expect(await api.syncOrders(next)).toBe(next) // nothing changed: same list, no re-render
+  })
+})
+
+describe('the client: what is left', () => {
+  test('optional parts sent only when given: paid on a day, a standing order list for one shop, an empties note, an order with its date and channel and no key', async () => {
+    serve({ body: {} }, { body: { standingOrders: [] } }, { body: { balances: [] } }, { body: { order: {} } })
+    await api.markInvoicePaid('i1', '2026-11-01')
+    expect(sent(0).body).toEqual({ paidOn: '2026-11-01' })
+    await api.standingOrders('b 1')
+    expect(sent(1).url).toContain('/standing-orders?businessId=b%201')
+    await api.countEmpties('b1', 'p1', 4, 'counted at the door')
+    expect(sent(2).body).toEqual({ businessId: 'b1', productId: 'p1', count: 4, note: 'counted at the door' })
+    await api.placeOrder('b1', [{ productId: 'p1', qty: 1 }], undefined, 'back door', { deliveryDate: '2026-11-05', channel: 'Phone' })
+    expect(sent(3).body).toEqual({ businessId: 'b1', lines: [{ productId: 'p1', qty: 1 }], notes: 'back door', deliveryDate: '2026-11-05', channel: 'Phone' })
+    expect(sent(3).headers).not.toHaveProperty('idempotency-key')
+  })
+
+  test('an empty answer is an empty object; a refusal with no error body has no code', async () => {
+    serve({ status: 200, body: undefined }, { status: 409, body: {} })
+    expect(await api.get('/x')).toEqual({})
+    const err = await api.get('/y').catch((e) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err.status).toBe(409)
+  })
+
+  test('storage that throws: the token is kept in memory instead', () => {
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
+    try {
+      api._t = 'mem-token'
+      expect(api.token).toBe('mem-token')
+    } finally { get.mockRestore(); api._t = null }
+  })
+
+  test('ping: an empty address asks this site', async () => {
+    const fetch = vi.fn(async () => ({ ok: true, json: async () => ({ name: 'magazin-api' }) }))
+    vi.stubGlobal('fetch', fetch)
+    expect(await api.ping('')).toBe(true)
+    expect(fetch.mock.calls[0][0]).toBe('/health')
+  })
+
+  test('the order list answer without a cursor starts over next time', async () => {
+    serve({ body: { orders: [] } })
+    await api.syncOrders(null)
+    serve({ body: { orders: [] } })
+    await api.syncOrders([])
+    expect(calls[0].url).not.toContain('since=')
+  })
+
+  test('adapters: a product with no availability works it out; an order with no lines; a line placed yesterday', () => {
+    const { adaptProduct, adaptOrder } = api.adapters
+    expect(adaptProduct({ id: 'p', on_hand: '9', reserved: '4' }).available).toBe(5)
+    expect(adaptProduct({ id: 'p' }).available).toBe(0)
+    expect(adaptOrder({ id: 'u', code: 'ORD-5' }).lines).toEqual([])
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString()
+    expect(adaptOrder({ id: 'u', code: 'ORD-6', placed_at: yesterday, lines: [] }).placed).toBe('Yesterday')
   })
 })

@@ -5,7 +5,8 @@
 // data (not after a short switch away), and the Owner's step or cancel that the
 // server refuses is said in words. Opening the app with a saved session: the
 // server confirms it, or says it ended (back to sign-in), or can't be reached
-// (the saved session stays); a session ended while open says why.
+// (the saved session stays); a session ended while open says why. The Owner's
+// Orders: one shop only, every open order selected and moved on together.
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { App } from './app.tsx'
@@ -142,6 +143,42 @@ describe('opening the app with a saved session', () => {
     window.dispatchEvent(new CustomEvent('mz:session-ended', { detail: { message: 'Your account was deleted', kind: 'ok' } }))
     expect(await screen.findByText('Owner', { selector: '.portal-card *' })).toBeTruthy()
     expect(said).toEqual([['Your account was deleted', 'ok']])
+    off()
+  })
+})
+
+describe("the Owner's Orders screen", () => {
+  const o = (code: string, shop: string, stage: string) => ({ id: `id-${code}`, code, business_id: shop, business_name: shop === 'b1' ? 'Market Liria' : 'Kafe Diamond', city: 'Prishtinë', total: 20, stage, placed_at: new Date().toISOString(), lines: [{ sku: 'A', name: 'Birra Peja', qty: 2, price: 10, vat_rate: 18 }] })
+  const signIn = async () => {
+    render(<ErrorBoundary><App /></ErrorBoundary>)
+    fireEvent.click(await screen.findByText('Owner', { selector: '.portal-card *' }))
+    fireEvent.submit(document.querySelector('input[type=password]')!.closest('form')!)
+    await waitFor(() => expect(document.querySelector('.sb-nav')).toBeTruthy(), { timeout: 10_000 })
+    fireEvent.click([...document.querySelectorAll<HTMLElement>('.sb-item')].find((e) => e.textContent!.startsWith('Orders'))!)
+    await waitFor(() => expect(document.querySelectorAll('table.ord-table tbody tr').length).toBeGreaterThan(0))
+  }
+  const codes = () => [...document.querySelectorAll('table.ord-table tbody tr b.mono')].map((b) => b.textContent)
+
+  test('one shop only; every open order selected and moved on together; selection cleared', async () => {
+    const asked = server([o('ORD-1', 'b1', 'pending'), o('ORD-2', 'b2', 'delivered'), o('ORD-3', 'b2', 'pending'), o('ORD-4', 'b2', 'approved')])
+    const said: string[] = []
+    const off = registerToast((m: string) => { said.push(m); return 1 })
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await signIn()
+    fireEvent.change(screen.getByRole('combobox', { name: /Business/ }), { target: { value: 'Kafe Diamond' } })
+    expect(codes()).toEqual(['ORD-4', 'ORD-3', 'ORD-2'])
+    const all = screen.getByRole('checkbox', { name: 'Select all open orders' })
+    fireEvent.click(all)
+    expect((screen.getByRole('checkbox', { name: 'Select ORD-3' }) as HTMLInputElement).checked).toBe(true)
+    expect(screen.queryByRole('checkbox', { name: 'Select ORD-2' })).toBeNull()      // delivered: nothing to select
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select ORD-4' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select ORD-4' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Move to next step' }))
+    await waitFor(() => expect(said[0]).toBe('2 orders moved on'))
+    await waitFor(() => expect(asked).toEqual(expect.arrayContaining(['POST /orders/id-ORD-3/approve', 'POST /orders/id-ORD-4/invoice'])))
+    fireEvent.click(all)
+    fireEvent.click(all)
+    expect((screen.getByRole('checkbox', { name: 'Select ORD-3' }) as HTMLInputElement).checked).toBe(false)
     off()
   })
 })
