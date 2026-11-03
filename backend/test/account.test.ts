@@ -1,7 +1,8 @@
 // account.test.ts — "delete my account" (required by the App Store and Google
 // Play for apps that let people sign up). The owner's deletion removes the
 // whole workspace and nothing else; a staff or client deletion anonymises
-// that login and keeps the supplier's records intact.
+// that login and keeps the supplier's records intact. An owner who also works for
+// another company is disabled there, so nobody dispatches to a login that can't sign in.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
@@ -90,6 +91,18 @@ describe('delete account', () => {
     expect(row.email).not.toBe('marta@leon.es')
     expect(row.password_hash).toBe('!')
     expect((await login('marta@leon.es', 'demo1234')).status).toBe(401)
+  })
+
+  test('an owner who also works for another company: their login goes, and that company sees them as disabled, not active', async () => {
+    const su = await api('POST', '/auth/signup', { body: { email: 'twohats@newco.test', password: 'owner-pass-1', name: 'Dua', company: 'Two Hats' } })
+    const me = db.prepare("SELECT id FROM users WHERE email = 'twohats@newco.test'").get() as { id: string }
+    const leon = db.prepare("SELECT id FROM workspaces WHERE id != ? AND id IN (SELECT workspace_id FROM workspace_members WHERE role_key = 'manager') LIMIT 1").get((await api('GET', '/me', { tok: su.body.token })).body.workspace.id) as { id: string }
+    db.prepare("INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, status) VALUES (?, ?, ?, 'employee', 'finance', 'active')").run(`m2-${Date.now()}`, leon.id, me.id)
+    const del = await api('POST', '/auth/delete-account', { tok: su.body.token, body: { password: 'owner-pass-1', confirm: 'Two Hats' } })
+    expect(del.status).toBe(200)
+    expect((await login('twohats@newco.test', 'owner-pass-1', 'staff')).status).toBe(401)
+    expect(db.prepare('SELECT name, password_hash FROM users WHERE id = ?').get(me.id)).toEqual({ name: 'Deleted user', password_hash: '!' })
+    expect(db.prepare('SELECT status FROM workspace_members WHERE user_id = ? AND workspace_id = ?').get(me.id, leon.id)).toEqual({ status: 'disabled' })
   })
 
   test('a driver deletes their login; the deliveries they made stay on record', async () => {

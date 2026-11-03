@@ -305,7 +305,12 @@ export default async function authRoutes(app: FastifyInstance) {
           const elsewhere = db.prepare<[string], { c: number }>('SELECT COUNT(*) c FROM workspace_members WHERE user_id = ?').get(user_id)!.c
           if (elsewhere === 0) removeLogin(user_id)
         }
-        if (user.id && db.prepare('SELECT 1 FROM users WHERE id = ?').get(user.id)) anonymiseLogin(user.id)
+        // Their own login stays only when they also work for another company: it can no longer
+        // sign in, so that company sees them disabled (and dispatch gives them no deliveries).
+        if (db.prepare('SELECT 1 FROM users WHERE id = ?').get(user.id)) {
+          db.prepare("UPDATE workspace_members SET status = 'disabled' WHERE user_id = ?").run(user.id)
+          anonymiseLogin(user.id)
+        }
       })
       req.log.warn({ workspace: ws.id }, 'workspace deleted by its owner')
       return { ok: true, deleted: 'workspace' }

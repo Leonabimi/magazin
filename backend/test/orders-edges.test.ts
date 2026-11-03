@@ -1,7 +1,9 @@
 // orders-edges.test.ts — the order endpoints with unusual input: staff naming no
 // shop, a date that isn't a date, priority and notes, lines at zero or below, a
 // product taken off sale while an order holds it, a driver given where there was
-// none, and cancelling what can't be cancelled or without a reason.
+// none, and cancelling what can't be cancelled or without a reason. Notes of only
+// spaces, an empty delivery date, older lines with no list price, a deal kept on an
+// unchanged line, a driver set before picking, an exception that isn't one.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
@@ -97,5 +99,48 @@ describe('orders with unusual input', () => {
     const o = (await api('POST', '/orders', client, { lines: [{ productId: a.id, qty: 1 }] })).body.order
     expect((await api('POST', `/orders/${o.id}/cancel`, owner)).status).toBe(200)
     expect(db.prepare('SELECT cancel_reason FROM orders WHERE id = ?').get(o.id)).toEqual({ cancel_reason: 'cancelled' })
+  })
+  test('notes of only spaces are none; a delivery date sent empty is refused; a new product over the stock says what is there', async () => {
+    const o = (await api('POST', '/orders', manager, { businessId: shop.id, lines: [{ productId: a.id, qty: 1 }], notes: '   ' })).body.order
+    expect(o.notes).toBe('')
+    expect((await api('PATCH', `/orders/${o.id}`, manager, { deliveryDate: null })).status).toBe(400)
+    const short = await api('PATCH', `/orders/${o.id}`, manager, { lines: [{ productId: a.id, qty: 1 }, { productId: b.id, qty: 1_000_000 }] })
+    expect(short.status).toBe(409)
+    expect(short.body.error.details.shortages).toEqual([expect.objectContaining({ product_id: b.id, requested: 1_000_000, available: b.available })])
+    await api('POST', `/orders/${o.id}/cancel`, owner, { reason: 'test' })
+  })
+
+  test('a line from before list prices were kept: unchanged it keeps its price; either way its list price is what was paid', async () => {
+    const o = (await api('POST', '/orders', manager, { businessId: shop.id, lines: [{ productId: a.id, qty: 2 }, { productId: b.id, qty: 1 }] })).body.order
+    db.prepare('UPDATE order_lines SET list_price = NULL, unit_price = 3 WHERE order_id = ?').run(o.id)
+    const kept = await api('PATCH', `/orders/${o.id}`, manager, { lines: [{ productId: a.id, qty: 2 }, { productId: b.id, qty: 2 }] })
+    expect(kept.status).toBe(200)
+    const line = (pid: string) => db.prepare('SELECT unit_price, list_price, discount_pct FROM order_lines WHERE order_id = ? AND product_id = ?').get(o.id, pid)
+    expect(line(a.id)).toMatchObject({ unit_price: 3, list_price: 3 })                 // kept as placed; the list price is what was paid
+    expect(line(b.id)).toMatchObject({ list_price: 3 })                                  // priced from what was paid
+    await api('POST', `/orders/${o.id}/cancel`, owner, { reason: 'test' })
+  })
+
+  test('a line placed under a volume deal keeps it when another line changes', async () => {
+    const promo = (await api('POST', '/promotions', owner, { name: 'Two or more', productId: a.id, minQty: 2, discountPct: 10 })).body.promotion
+    try {
+      const o = (await api('POST', '/orders', manager, { businessId: shop.id, lines: [{ productId: a.id, qty: 2 }, { productId: b.id, qty: 1 }] })).body.order
+      await api('PATCH', `/promotions/${promo.id}`, owner, { active: false })
+      expect((await api('PATCH', `/orders/${o.id}`, manager, { lines: [{ productId: a.id, qty: 2 }, { productId: b.id, qty: 3 }] })).status).toBe(200)
+      const row = db.prepare('SELECT promotion_id, discount_pct FROM order_lines WHERE order_id = ? AND product_id = ?').get(o.id, a.id)
+      expect(row).toEqual({ promotion_id: promo.id, discount_pct: 10 })
+      await api('POST', `/orders/${o.id}/cancel`, owner, { reason: 'test' })
+    } finally { await api('DELETE', `/promotions/${promo.id}`, owner) }
+  })
+
+  test('an order that already has its driver keeps them at picking; a delivery exception that is not one is "none"', async () => {
+    const o = (await api('POST', '/orders', client, { lines: [{ productId: a.id, qty: 1 }] })).body.order
+    for (const [tok, step] of [[manager, 'approve'], [finance, 'invoice']] as const) expect((await api('POST', `/orders/${o.id}/${step}`, tok)).status).toBe(200)
+    const andreu = (await api('GET', '/team', owner)).body.members.find((m: Json) => m.email === 'andreu@leon.es')
+    db.prepare('UPDATE orders SET driver_user_id = ? WHERE id = ?').run(andreu.user_id, o.id)
+    expect((await api('POST', `/orders/${o.id}/pick`, wh)).status).toBe(200)
+    expect(db.prepare('SELECT driver_user_id FROM orders WHERE id = ?').get(o.id)).toEqual({ driver_user_id: andreu.user_id })
+    expect((await api('POST', `/orders/${o.id}/deliver`, owner, { exception: 'lost in space' })).status).toBe(200)
+    expect(db.prepare('SELECT exception, signed_by_name FROM deliveries WHERE order_id = ?').get(o.id)).toEqual({ exception: 'none', signed_by_name: 'Signed on delivery' })
   })
 })

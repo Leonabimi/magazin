@@ -41,6 +41,7 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `security.test.ts` | attacks as real logins: a shop on another shop's orders, lists, statement or Idempotency-Key; client-sent prices; bad quantities; forged tokens; staff above their role; the sign-in lockout with a forged X-Forwarded-For; SQL-ish ids; `__proto__`; security headers |
 | `server-shell.test.ts` | the HTTP shell: broken JSON and other client errors in the `{ error }` envelope, unknown paths, the CORS allow-list (phone and desktop apps always allowed), HSTS only over https behind a trusted proxy, the built web app at `/` (its caching and CSP) |
 | `errors.test.ts` | crashes kept for the operator and emailed at most hourly, those outside any request too (an uncaught one then restarts the server), the app's own reports, who may read them, 90-day pruning |
+| `no-body.test.ts` | every write endpoint sent no body, an id that names nothing, a real id, and bodies that are not an object: never a 500, always an error code |
 | `orders-edges.test.ts`, `auth-edges.test.ts`, `input-edges.test.ts`, `team-business-edges.test.ts`, `money-edges.test.ts`, `small-edges.test.ts` | each endpoint with what people leave out or get wrong: no shop, a date that isn't one, lines at zero, a product taken off sale, empty sign-ups and sign-ins, catalog import rows, van loads and sales, standing orders, invites, portal logins, paying a paid invoice, cancelling twice, purchase invoices, empties counts, a second cash handover |
 | `fiscal-edges.test.ts` | the fiscal register reporting a missing document and a chain broken by hand; an invoice from an older database still cancelled by a credit note; receipts stop when the workspace leaves Kosovo |
 | `push-transport.test.ts` | one notification through Firebase and Apple (stood in, throwaway keys): sent, the app gone, try later; Firebase's sign-in kept for the hour and a failed one reported |
@@ -59,7 +60,7 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `sales-book.test.ts` | the sales book: VAT split per rate, credit notes negative, totals, month/range validation, only `fin.vat` |
 | `margin.test.ts` | the dashboard's gross margin on prices without VAT: 18%, 8% and 0% lines at the rate they were sold at, products without a cost, cancelled orders; shops refused, other workspaces apart |
 | `empties.test.ts` | crates and kegs: deliveries add, the driver's count of returned empties takes away, counted corrections, history, permissions, shops see only their own |
-| `account.test.ts` | deleting an account: the owner's removes the workspace; staff/shop logins are anonymised, and so is a login another company's records still name (the deletion goes through) |
+| `account.test.ts` | deleting an account: the owner's removes the workspace; staff/shop logins are anonymised, and so is a login another company's records still name (the deletion goes through); an owner who also works elsewhere is disabled there |
 | `passwords.test.ts` | Argon2id hashing, legacy bcrypt logins upgraded on sign-in |
 | `signup.test.ts` | closed sign-up on production servers |
 | `push.test.ts` | who gets notified for each pipeline step, in which language; promotions announced once, by tier, on their start date |
