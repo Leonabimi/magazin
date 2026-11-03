@@ -2,8 +2,7 @@
 // van, he sells from it at three shops (paid in full; pay later at the shop's
 // own price; one with no signal that syncs later), the server refuses more than
 // is in the van, he comes back and the warehouse counts one crate missing.
-import { test, expect } from '@playwright/test'
-import { api, get, list, save, state, signIn, nav, watch, toast, modal, field, money, day, sql1 } from './lib.js'
+import { test, expect, api, get, list, save, state, signIn, nav, watch, toast, modal, field, money, day, sql1 } from './lib.js'
 
 test.describe.configure({ mode: 'serial' })
 

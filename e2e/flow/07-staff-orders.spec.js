@@ -2,8 +2,7 @@
 // WhatsApp message for an individual customer (an unknown line must be dealt
 // with first, delivery today is allowed for staff), and the General Manager
 // enters a phone order below the shops' minimum, which staff may do.
-import { test, expect } from '@playwright/test'
-import { api, list, save, state, signIn, nav, watch, toast, modal, field, day } from './lib.js'
+import { test, expect, api, list, save, state, signIn, nav, watch, toast, modal, field, day } from './lib.js'
 
 test.describe.configure({ mode: 'serial' })
 

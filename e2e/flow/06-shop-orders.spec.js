@@ -3,8 +3,7 @@
 // "add N more" nudge, savings), delivery days, notes, the minimum order, stock
 // caps, changing a pending order, a retry that must not double an order,
 // standing orders placed by the server, and shops never seeing each other.
-import { test, expect } from '@playwright/test'
-import { api, list, save, state, signIn, nav, watch, backendScript, sql, sql1, toast, toastText } from './lib.js'
+import { test, expect, api, list, save, state, signIn, nav, watch, backendScript, sql, sql1, toast, toastText } from './lib.js'
 import { disc, total } from './data.js'
 
 test.describe.configure({ mode: 'serial' })

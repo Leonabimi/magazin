@@ -55,3 +55,6 @@ http2.connect = (host) => {
   return session
 }
 syncBuiltinESMExports()
+
+// Measuring coverage (NODE_V8_COVERAGE): leave through exit so Node writes it.
+if (process.env.NODE_V8_COVERAGE) for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => process.exit(0))

@@ -4,9 +4,10 @@
 // language, a dead token forgotten, a new deal announced), the camera scanner
 // (Chromium's fake camera filming a real EAN-13 barcode: receiving stock and
 // the shop's Scan), and printing (the invoice, credit note and receipt as PDF).
-import { test, expect, chromium } from '@playwright/test'
+import { chromium } from '@playwright/test'
 import { join } from 'node:path'
-import { api, list, state, signIn, nav, watch, modal, pushes, pushTo, sql1, WEB } from './lib.js'
+import { test, expect, api, list, state, signIn, nav, watch, modal, pushes, pushTo, sql1, WEB, coverPage, uncoverPage } from './lib.js'
+import { COVERAGE } from './coverage.js'
 import { writeBarcodeVideo } from './barcode-video.js'
 
 test.describe.configure({ mode: 'serial' })
@@ -113,7 +114,9 @@ async function cameraBrowser(code) {
   const video = writeBarcodeVideo(join(import.meta.dirname, '../report/flow', `barcode-${code}.y4m`), code)
   const browser = await chromium.launch({ args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${video}`] })
   const context = await browser.newContext({ baseURL: WEB, viewport: { width: 1280, height: 900 }, permissions: ['camera'] })
-  return { browser, page: await context.newPage() }
+  const page = await context.newPage()
+  if (COVERAGE) await coverPage(page)
+  return { browser, page }
 }
 
 test('the camera reads a barcode: stock received, and a shop scans into its cart', async () => {
@@ -133,6 +136,7 @@ test('the camera reads a barcode: stock received, and a shop scans into its cart
   const added = Number((await m.getByLabel('Received').innerText()).match(/(\d+) × Ujë/)[1])
   expect((await list(await login(owner, 'owner'), '/products')).find((p) => p.sku === 'RUG-05').on_hand).toBe(before + added)
   w.check()
+  await uncoverPage(page)
   await browser.close()
 
   // The shop's catalog Scan: the camera sees Birra Peja's crate (2000000000015).
@@ -145,6 +149,7 @@ test('the camera reads a barcode: stock received, and a shop scans into its cart
   await page.locator('.modal-bg .modal').last().getByRole('button', { name: 'Close' }).click()
   await expect(page.locator('.cat-card', { hasText: 'PEJA-50' }).locator('.cat-card-incart')).toBeVisible()
   w.check()
+  await uncoverPage(page)
   await browser.close()
 })
 
@@ -153,6 +158,7 @@ test('printing: the invoice, a credit note and a receipt come out as PDF pages',
   const browser = await chromium.launch({ args: ['--no-sandbox'] })
   const context = await browser.newContext({ baseURL: WEB, viewport: { width: 1280, height: 900 } })
   const page = await context.newPage()
+  if (COVERAGE) await coverPage(page)
   const w = watch(page)
   // Keep what each Print button hands to the printer: printHtml writes it into a hidden frame.
   await page.addInitScript(() => {
@@ -209,5 +215,6 @@ test('printing: the invoice, a credit note and a receipt come out as PDF pages',
   expect(r.text).toContain('TEST')
   expect(r.text).toContain(state().company.nui)
   w.check()
+  await uncoverPage(page)
   await browser.close()
 })

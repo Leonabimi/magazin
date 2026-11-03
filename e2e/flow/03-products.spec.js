@@ -2,8 +2,7 @@
 // 18/8/0, decimal commas, returnable crates and kegs), a CSV import that is
 // checked first and all-or-nothing, receiving stock by code, edit, categories,
 // search without accents, export, and who sees purchase prices.
-import { test, expect } from '@playwright/test'
-import { api, list, save, state, signIn, nav, watch, toast, modal, clickFor, eur, money, sql, sql1, field } from './lib.js'
+import { test, expect, api, list, save, state, signIn, nav, watch, toast, modal, clickFor, eur, money, sql, sql1, field } from './lib.js'
 import { FORM_PRODUCTS, CSV_PRODUCTS, GM_PRODUCT, catalogCsv, net } from './data.js'
 
 test.describe.configure({ mode: 'serial' })

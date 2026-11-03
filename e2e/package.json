@@ -10,9 +10,12 @@
     "report": "playwright show-report",
     "flow": "playwright test -c flow.config.js",
     "flow:webkit": "FLOW_BROWSER=webkit playwright test -c flow.config.js",
+    "flow:coverage": "FLOW_COVERAGE=1 playwright test -c flow.config.js; node flow/coverage-report.mjs",
     "flow:report": "playwright show-report report/flow-html"
   },
   "devDependencies": {
-    "@playwright/test": "^1.49.1"
+    "@bcoe/v8-coverage": "^1.0.2",
+    "@playwright/test": "^1.49.1",
+    "monocart-coverage-reports": "^2.13.2"
   }
 }

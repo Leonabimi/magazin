@@ -3,8 +3,7 @@
 // one wrong Fanta missing), the month's returns report; crates and kegs each
 // shop holds, a counted correction, what the shop itself sees; and the
 // warehouse's inventory screen receiving a delivery from a supplier.
-import { test, expect } from '@playwright/test'
-import { api, get, list, state, signIn, nav, watch, toast, modal, field, money, sql, month } from './lib.js'
+import { test, expect, api, get, list, state, signIn, nav, watch, toast, modal, field, money, sql, month } from './lib.js'
 
 test.describe.configure({ mode: 'serial' })
 

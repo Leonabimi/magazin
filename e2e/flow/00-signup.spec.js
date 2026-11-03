@@ -1,8 +1,7 @@
 // flow/00-signup.spec.js — from nothing to a workspace: the sign-in screen's
 // three doors and language switch, sign-up checks, the new Owner's dashboard,
 // signing out and in again, wrong passwords and the sign-in lockout.
-import { test, expect } from '@playwright/test'
-import { API, api, get, save, signIn, signOut, openLogin, watch, sql1, navLabels, list } from './lib.js'
+import { test, expect, API, api, get, save, signIn, signOut, openLogin, watch, sql1, navLabels, list } from './lib.js'
 
 test.describe.configure({ mode: 'serial' })
 

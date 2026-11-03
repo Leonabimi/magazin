@@ -6,8 +6,7 @@
 //   credit note · the warehouse picks (scan to pick; drivers chosen by zone,
 //   else the least busy) · drivers deliver: proof, cash at the door, returns,
 //   empties, one delivery confirmed offline, a receipt for the individual.
-import { test, expect } from '@playwright/test'
-import { api, list, save, state, signIn, nav, watch, toast, toastText, modal, sql, sql1, day, money } from './lib.js'
+import { test, expect, api, list, save, state, signIn, nav, watch, toast, toastText, modal, sql, sql1, day, money } from './lib.js'
 
 test.describe.configure({ mode: 'serial' })
 

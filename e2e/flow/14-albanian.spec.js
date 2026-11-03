@@ -2,8 +2,7 @@
 // staff in Kosovo use it: every screen of every role, with this run's real
 // data. Any visible text that is still the English of a translated t() string
 // is reported; money reads "16,80 €" and "1.234,50 €", dates Albanian.
-import { test, expect } from '@playwright/test'
-import { state, watch } from './lib.js'
+import { test, expect, state, watch } from './lib.js'
 import { SQ } from '../../src/i18n-sq.ts'
 
 test.describe.configure({ mode: 'serial' })

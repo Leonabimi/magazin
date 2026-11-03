@@ -3,8 +3,7 @@
 // reason, the shop's account statement, shop credit paid back, drivers hand
 // over their door cash and Finance counts it (one short), the month's VAT books
 // with a supplier invoice, receivables, and a consumer receipt cancelled.
-import { test, expect } from '@playwright/test'
-import { api, get, list, save, state, signIn, nav, watch, toast, modal, field, day, month, money, sql1, eur } from './lib.js'
+import { test, expect, api, get, list, save, state, signIn, nav, watch, toast, modal, field, day, month, money, sql1, eur } from './lib.js'
 
 test.describe.configure({ mode: 'serial' })
 

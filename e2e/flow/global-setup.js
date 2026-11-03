@@ -1,6 +1,9 @@
 // flow/global-setup.js — before the full-flow run: the servers flow.config.js
 // started answer, and the hand-over state starts empty (kept with REUSE=1).
+import { rmSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { API, WEB, resetState } from './lib.js'
+import { COVERAGE, OUT } from './coverage.js'
 
 export default async function globalSetup() {
   for (const url of [API + '/health', WEB]) {
@@ -12,4 +15,6 @@ export default async function globalSetup() {
     throw new Error('the API must run with sign-up open, email on and van sales on: ' + JSON.stringify(health))
   }
   if (process.env.REUSE !== '1') resetState()
+  // Coverage is kept on disk as the run goes (the API writes its own when it stops): start from none.
+  if (COVERAGE) for (const dir of ['app', 'app-raw', 'api', 'api-v8']) rmSync(resolve(OUT, dir), { recursive: true, force: true })
 }

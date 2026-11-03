@@ -1,11 +1,10 @@
-// flow/19-integrity.spec.js — after everything the run did through the UI, the
+// flow/20-integrity.spec.js — after everything the run did through the UI, the
 // stored numbers must still agree with each other: the backend's own
 // `npm run db:check` (integrity.ts), and the invariants of ARCHITECTURE.md §4
 // read back here independently: stock = its movements = open orders, shop
 // balances = open invoices, numbers without gaps, every stage on the timeline,
 // no row pointing into another company, the fiscal register intact.
-import { test, expect } from '@playwright/test'
-import { api, get, list, state, dbCheck, sql, sql1, money } from './lib.js'
+import { test, expect, api, get, list, state, dbCheck, sql, sql1, money } from './lib.js'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -101,7 +100,8 @@ test('the fiscal register verifies, and the workspace summary is what the day di
     receipts: receipts.length,
   }
   console.log('Dardania after the run:', JSON.stringify(summary))
-  // 10 invoices from the day's orders and van sales, one from the phone order, one from the push test.
-  expect(summary).toMatchObject({ products: 10, shops: 5, invoices: 12, creditNotes: 4, receipts: 3 })
+  // 10 invoices from the day's orders and van sales, one from the phone order, one from the push
+  // test, and two from the corners (one cancelled, so its credit note).
+  expect(summary).toMatchObject({ products: 10, shops: 5, invoices: 14, creditNotes: 5, receipts: 3 })
 })
 

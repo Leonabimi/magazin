@@ -1,12 +1,63 @@
 // flow/lib.js — helpers shared by the full-flow specs: the API from Node, the
 // state one spec hands the next, signing in through the real doors, the
 // sidebars, the mail sink, and a watch on every page for errors.
-import { expect } from '@playwright/test'
+import { test as base, expect } from '@playwright/test'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { API_PORT, WEB_PORT, MAIL_HTTP } from './ports.js'
+import { COVERAGE, API_V8, addBrowserCoverage } from './coverage.js'
+
+/** Playwright's test, whose `page` also records code coverage under FLOW_COVERAGE=1 (coverage.js). */
+export const test = base.extend({
+  page: async ({ page, browserName }, use) => {
+    const on = COVERAGE && browserName === 'chromium'
+    if (on) await coverPage(page)
+    await use(page)
+    if (on) await uncoverPage(page)
+  },
+  // Pages a test opens itself (browser.newContext → newPage) are recorded too, until their context closes.
+  browser: [async ({ browser, browserName }, use) => {
+    if (!(COVERAGE && browserName === 'chromium')) return use(browser)
+    const newContext = browser.newContext.bind(browser)
+    browser.newContext = async (...args) => {
+      const ctx = await newContext(...args)
+      const pages = []
+      const newPage = ctx.newPage.bind(ctx)
+      ctx.newPage = async () => { const p = await newPage(); await coverPage(p); pages.push(p); return p }
+      const close = ctx.close.bind(ctx)
+      ctx.close = async (...a) => { for (const p of pages) await uncoverPage(p); return close(...a) }
+      return ctx
+    }
+    await use(browser)
+  }, { scope: 'worker' }],
+})
+/** Starts recording a Chromium page's coverage (once). */
+export async function coverPage(page) {
+  if (page.__covered) return
+  page.__covered = true
+  await page.coverage.startJSCoverage({ resetOnNavigation: false })
+  // A new document (sign-in, reload, an emailed link) drops what the old one ran,
+  // so it is kept first. (Not from a route: coverage can't be read mid-navigation.)
+  for (const name of ['goto', 'reload']) {
+    const go = page[name].bind(page)
+    page[name] = async (...args) => {
+      if (page.__covered) {
+        await addBrowserCoverage(await page.coverage.stopJSCoverage()).catch(() => {})
+        await page.coverage.startJSCoverage({ resetOnNavigation: false })
+      }
+      return go(...args)
+    }
+  }
+}
+/** Stops recording and keeps what the page ran. */
+export async function uncoverPage(page) {
+  if (!page.__covered || page.isClosed()) return
+  page.__covered = false
+  await addBrowserCoverage(await page.coverage.stopJSCoverage()).catch(() => {})
+}
+export { expect }
 
 export const API = `http://localhost:${API_PORT}`
 export const WEB = `http://localhost:${WEB_PORT}`
@@ -94,7 +145,8 @@ export function dbCheck() {
 /** Runs one of the backend's hand-run scripts against the test database. */
 export function backendScript(file, args = [], env = {}) {
   return execFileSync('node', [file, ...args], {
-    cwd: BACKEND, env: { ...process.env, DATABASE_PATH: DB_FILE, JWT_SECRET: 'e2e-flow-secret-0123456789abcdefghijkl', LOG_LEVEL: 'silent', ...env }, encoding: 'utf8',
+    cwd: BACKEND, encoding: 'utf8',
+    env: { ...process.env, DATABASE_PATH: DB_FILE, JWT_SECRET: 'e2e-flow-secret-0123456789abcdefghijkl', LOG_LEVEL: 'silent', ...(COVERAGE ? { NODE_V8_COVERAGE: API_V8 } : {}), ...env },
   })
 }
 

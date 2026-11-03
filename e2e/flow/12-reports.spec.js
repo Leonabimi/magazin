@@ -4,8 +4,7 @@
 // Analytics, the audit log, roles & permissions, the command palette, printing
 // an invoice, and each role's own report screens (team load, alerts, the
 // driver's route, the shop's dashboard, invoices and account).
-import { test, expect } from '@playwright/test'
-import { api, get, list, state, signIn, nav, navLabels, watch, money, sql, day } from './lib.js'
+import { test, expect, api, get, list, state, signIn, nav, navLabels, watch, money, sql, day } from './lib.js'
 
 test.describe.configure({ mode: 'serial' })
 

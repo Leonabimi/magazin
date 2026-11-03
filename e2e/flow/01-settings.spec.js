@@ -2,8 +2,7 @@
 // invoice prints (NUI, VAT number, address, IBAN with its checksum), the
 // delivery schedule (days, cut-off, minimum order → the next delivery dates),
 // test fiscal receipts, the fiscal register, and the getting-started list.
-import { test, expect } from '@playwright/test'
-import { api, get, save, state, signIn, nav, watch, toast, day } from './lib.js'
+import { test, expect, api, get, save, state, signIn, nav, watch, toast, day } from './lib.js'
 
 const workspace = async (tok) => (await get(tok, '/workspace')).workspace
 

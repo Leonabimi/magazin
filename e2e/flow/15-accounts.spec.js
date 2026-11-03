@@ -3,8 +3,7 @@
 // same answer and no email), changing a password from the menu, and deleting
 // accounts: a staff login, a shop login (anonymised, its orders kept) and the
 // whole second company (only after typing its name).
-import { test, expect } from '@playwright/test'
-import { api, list, state, signIn, nav, watch, toast, modal, mailTo, mailCount, linkIn, openLogin, sql1 } from './lib.js'
+import { test, expect, api, list, state, signIn, nav, watch, toast, modal, mailTo, mailCount, linkIn, openLogin, sql1 } from './lib.js'
 
 test.describe.configure({ mode: 'serial' })
 

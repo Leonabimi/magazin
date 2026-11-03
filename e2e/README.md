@@ -24,10 +24,20 @@ keep running:
 ```sh
 cd e2e
 npm install && npx playwright install chromium   # first time only
-npm run flow                                     # 112 tests, about 13 minutes
-npm run flow:webkit                              # the same in Safari's engine (about 18 minutes)
+npm run flow                                     # 122 tests, about 15 minutes
+npm run flow:webkit                              # the same in Safari's engine (about 20 minutes)
+npm run flow:coverage                            # the same, measuring which lines of the app and the API ran
 npm run flow:report                              # the HTML report, traces of any failure
 ```
+
+`flow:coverage` records Chromium's V8 coverage of the app (mapped back to
+`src/` through Vite's source maps, `flow/coverage.js`) and Node's coverage of
+the API (`NODE_V8_COVERAGE`). `flow/coverage-report.mjs` then prints line
+coverage for the full flow, for the unit tests and for both together, and the
+files with the most lines that neither ran (`LINES=1` adds the line numbers).
+For the unit tests' part, first run `npm run test:coverage --
+--coverage.reporter=json` in the repo and in `backend/`. Reports land in
+`report/flow/coverage/`.
 
 Push notifications are on in its API, to throwaway Firebase and Apple keys:
 `flow/push-sink.mjs` is loaded into the API (`node --import`), answers both
@@ -60,7 +70,8 @@ unexpected failed API call on the page.
 | `16-platform` | the operator (`create-owner`): every company, a monthly plan, its invoice, mark paid, read-only after 14 days late, app errors marked fixed |
 | `17-phones` | on a phone: the shop orders with the tab bar and the top-bar cart, the manager's open app picks it up by itself (live refresh), the driver delivers from an order card, the Owner's menu drawer |
 | `18-devices` | push notifications to Android and iPhone (Firebase and Apple answered by `flow/push-sink.mjs`): who is told at each step, in their phone's language, dead tokens forgotten, a deal announced once; the camera scanner reading a real EAN-13 from Chromium's fake camera (receiving stock, the shop's Scan); invoice, credit note and receipt printed to PDF |
-| `19-integrity` | `npm run db:check` and the invariants read back: stock = movements = open orders, balances = open invoices, numbering, timelines, tenancy, the register |
+| `19-corners` | what coverage showed was left: a session ended elsewhere, the weekly recap, activity feed and assistant, appearance tweaks, moving several orders at once, a checkout the server refuses, the offline banner and a delivery refused after an offline confirm, the catalog's filters, the app with no server (demo data), the 60-second tour, a backup copy, a standing order skipped for want of stock |
+| `20-integrity` | `npm run db:check` and the invariants read back: stock = movements = open orders, balances = open invoices, numbering, timelines, tenancy, the register |
 
 While writing a spec, `REUSE=1 npm run flow -- flow/08-pipeline.spec.js`
 re-runs one file against servers that are already up and the state the
@@ -133,7 +144,7 @@ and 6 orders spread across every pipeline stage (`pending → … → delivered`
 
 ```
 flow.config.js         the full-flow run: its own servers, fresh database, serial
-flow/                   00-signup … 19-integrity specs, lib.js (helpers), data.js (the catalog and shops), mail-sink.mjs (email and push recorder), push-sink.mjs (Firebase/Apple stand-ins, loaded into the API), barcode-video.js (fake camera), ports.js
+flow/                   00-signup … 20-integrity specs, lib.js (helpers), data.js (the catalog and shops), mail-sink.mjs (email and push recorder), push-sink.mjs (Firebase/Apple stand-ins, loaded into the API), barcode-video.js (fake camera), coverage.js + coverage-report.mjs (flow:coverage), ports.js
 playwright.config.js   1 chromium project, 1440×900, serial
 global-setup.js         checks both servers, resets the DB
 fixtures/dataset.js      the 3 magazines' data (names, roles, prices…)

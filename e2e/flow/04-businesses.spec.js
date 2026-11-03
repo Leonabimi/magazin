@@ -3,8 +3,7 @@
 // password and an invite email), drivers' delivery zones by city, prices agreed
 // with one shop, a hotel added by the General Manager whose credit Finance
 // sets, and what each person may see or change.
-import { test, expect } from '@playwright/test'
-import { api, list, save, state, signIn, nav, watch, toast, modal, clickFor, field, mailTo, mailCount, linkIn, signOut, shellReady } from './lib.js'
+import { test, expect, api, list, save, state, signIn, nav, watch, toast, modal, clickFor, field, mailTo, mailCount, linkIn, signOut, shellReady } from './lib.js'
 import { SHOPS, GM_SHOP } from './data.js'
 
 test.describe.configure({ mode: 'serial' })

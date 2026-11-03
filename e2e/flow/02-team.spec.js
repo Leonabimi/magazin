@@ -3,8 +3,7 @@
 // and lands in the staff portal with exactly their role's screens. Then: a
 // resent invite ends the old link, a reset password, removing someone, and who
 // may invite whom.
-import { test, expect } from '@playwright/test'
-import { api, list, save, state, signIn, signOut, nav, navLabels, watch, toast, modal, mailTo, mailCount, linkIn, sql1, clickFor } from './lib.js'
+import { test, expect, api, list, save, state, signIn, signOut, nav, navLabels, watch, toast, modal, mailTo, mailCount, linkIn, sql1, clickFor } from './lib.js'
 
 test.describe.configure({ mode: 'serial' })
 

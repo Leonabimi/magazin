@@ -13,6 +13,7 @@ import { defineConfig } from '@playwright/test'
 import { generateKeyPairSync } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { API_PORT, WEB_PORT, MAIL_SMTP, MAIL_HTTP } from './flow/ports.js'
+import { COVERAGE, API_V8 } from './flow/coverage.js'
 
 // Push notifications on, to throwaway keys: flow/push-sink.mjs answers Firebase
 // and Apple locally and records each message (18-devices checks them).
@@ -78,10 +79,12 @@ export default defineConfig({
     },
     {
       // A fresh database every run (unless REUSE=1 found the API already up).
-      command: 'rm -f data/e2e-flow.db data/e2e-flow.db-wal data/e2e-flow.db-shm && node src/server.ts',
+      // exec: the stop signal reaches node, which then writes its coverage (FLOW_COVERAGE=1).
+      command: 'rm -f data/e2e-flow.db data/e2e-flow.db-wal data/e2e-flow.db-shm && exec node src/server.ts',
       cwd: '../backend',
       url: `http://127.0.0.1:${API_PORT}/health`,
-      env: { ...apiEnv, ...pushEnv, DATABASE_PATH: 'data/e2e-flow.db' },
+      env: { ...apiEnv, ...pushEnv, DATABASE_PATH: 'data/e2e-flow.db', ...(COVERAGE ? { NODE_V8_COVERAGE: API_V8 } : {}) },
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 20_000 },
       reuseExistingServer: reuse,
       timeout: 60_000,
     },

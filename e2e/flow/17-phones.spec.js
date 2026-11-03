@@ -3,8 +3,7 @@
 // bar; the order goes through the office; the driver opens the stop from an
 // order card and confirms it with the cash; the Owner finds it from the menu
 // drawer. Touch, 390 × 844 (an iPhone 15), the phone layout (< 640 px).
-import { test, expect } from '@playwright/test'
-import { api, list, save, state, watch, openLogin, money, signIn, toast, recordToasts } from './lib.js'
+import { test, expect, api, list, save, state, watch, openLogin, money, signIn, toast, recordToasts } from './lib.js'
 import { disc } from './data.js'
 
 test.describe.configure({ mode: 'serial' })

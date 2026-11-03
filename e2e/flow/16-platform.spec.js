@@ -4,8 +4,7 @@
 // company sees it under Workspace settings, Mark paid), a company 14+ days late
 // becomes read-only (402) without losing anything, and app errors reported to
 // the server are listed and marked fixed. Nobody else sees Platform (404).
-import { test, expect } from '@playwright/test'
-import { api, get, list, save, state, signIn, nav, navLabels, watch, toast, field, backendScript, day } from './lib.js'
+import { test, expect, api, get, list, save, state, signIn, nav, navLabels, watch, toast, field, backendScript, day } from './lib.js'
 
 test.describe.configure({ mode: 'serial' })
 

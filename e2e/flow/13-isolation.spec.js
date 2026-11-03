@@ -2,8 +2,7 @@
 // It starts empty, sees nothing of Dardania's, and every way across answers 404:
 // reading, changing, approving, paying, ordering with the other's products,
 // inviting the other's people (EMAIL_IN_USE), and forged or stale tokens.
-import { test, expect } from '@playwright/test'
-import { api, list, save, state, nav, watch, openLogin } from './lib.js'
+import { test, expect, api, list, save, state, nav, watch, openLogin } from './lib.js'
 
 test.describe.configure({ mode: 'serial' })
 

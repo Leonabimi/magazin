@@ -3,8 +3,7 @@
 // What each shop is shown, the price example in the form, the server's checks
 // and who may manage them. (The prices they give are checked on real orders
 // in 06-shop-orders.)
-import { test, expect } from '@playwright/test'
-import { api, list, save, state, signIn, nav, watch, toast, modal, clickFor, field, day } from './lib.js'
+import { test, expect, api, list, save, state, signIn, nav, watch, toast, modal, clickFor, field, day } from './lib.js'
 
 test.describe.configure({ mode: 'serial' })
 
