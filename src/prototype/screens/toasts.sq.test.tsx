@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // toasts.sq.test.tsx — in Albanian the messages after saving or removing a product or a shop are
-// Albanian too (they were English sentences built by hand). The language is fixed when the
+// Albanian too (they were English sentences built by hand), and so are the offline Invoices
+// screen's tabs and heading (they were plain English). The language is fixed when the
 // modules load, so it is chosen before importing them.
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -10,6 +11,8 @@ let runtime: typeof import('../runtime.ts')
 let ProductsScreen: typeof import('./products.tsx').ProductsScreen
 let BusinessesScreen: typeof import('./businesses.tsx').BusinessesScreen
 let stageLabel: typeof import('../data.tsx').stageLabel
+let InvoicesScreen: typeof import('./invoices.tsx').InvoicesScreen
+let SEED_ORDERS: typeof import('../data.tsx').SEED_ORDERS
 const toasts: string[] = []
 
 beforeAll(async () => {
@@ -18,7 +21,8 @@ beforeAll(async () => {
   runtime = await import('../runtime.ts')
   ;({ ProductsScreen } = await import('./products.tsx'))
   ;({ BusinessesScreen } = await import('./businesses.tsx'))
-  ;({ stageLabel } = await import('../data.tsx'))
+  ;({ stageLabel, SEED_ORDERS } = await import('../data.tsx'))
+  ;({ InvoicesScreen } = await import('./invoices.tsx'))
   runtime.registerToast((msg: string) => { toasts.push(msg) })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks(); toasts.length = 0 })
@@ -52,4 +56,12 @@ test('shop removed', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Hiq Market Liria' }))
   fireEvent.click(screen.getByRole('button', { name: 'Hiq' }))
   await waitFor(() => expect(toasts).toContain('Market Liria u hoq'))
+})
+
+test('the offline Invoices screen: tabs and heading in Albanian', () => {
+  render(<InvoicesScreen orders={SEED_ORDERS} setOrders={() => {}} />)
+  const tabs = [...document.querySelectorAll('.seg button')].map((b) => b.textContent!.replace(/ \(\d+\)$/, ''))
+  expect(tabs).toEqual(['Të gjitha', 'Drafte', 'E hapur', 'Paguar'])
+  expect(document.body.textContent).toContain('pagesa brenda 30 ditëve')
+  expect(document.body.textContent).not.toMatch(/NET 30|invoices ·/)
 })

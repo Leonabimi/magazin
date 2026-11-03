@@ -439,9 +439,9 @@ function MockInvoices({ orders, setOrders }) {
   const totalDraft = invoices.filter(i => i.status === "draft").reduce((s, i) => s + i.order.total, 0);
 
   return (<>
-    <PageHead title={t("Invoices")} sub={`${invoices.length} invoice${invoices.length === 1 ? "" : "s"} · NET 30 terms`} actions={
+    <PageHead title={t("Invoices")} sub={`${tn(invoices.length, "1 invoice", "{n} invoices")} · ${t("pay within {n} days", { n: 30 })}`} actions={
       <>
-        <button className="btn" disabled={!invoices.length} onClick={() => downloadCsv("invoices.csv", [["Invoice", "Order", "Customer", "Issued", "Due", "Total", "Status"], ...invoices.map(i => [i.id, i.order.id, i.order.client?.name, i.issued, i.due, i.order.total, i.status])])}><Icon name="download" />{t("Export CSV")}</button>
+        <button className="btn" disabled={!invoices.length} onClick={() => downloadCsv("invoices.csv", [["Invoice", "Order", "Customer", "Issued", "Due", "Total", "Status"].map(h => t(h)), ...invoices.map(i => [i.id, i.order.id, i.order.client?.name, i.issued, i.due, i.order.total, i.status])])}><Icon name="download" />{t("Export CSV")}</button>
         <button className="btn-accent btn"><Icon name="bolt" />{t("Auto-invoice queue")}</button>
       </>
     } />
@@ -454,10 +454,10 @@ function MockInvoices({ orders, setOrders }) {
       </div>
 
       <div className="seg seg-pill" style={{ width: "fit-content" }}>
-        <button aria-pressed={tab==="all"} onClick={()=>setTab("all")}>All ({invoices.length})</button>
-        <button aria-pressed={tab==="draft"} onClick={()=>setTab("draft")}>Drafts ({invoices.filter(i=>i.status==="draft").length})</button>
-        <button aria-pressed={tab==="open"} onClick={()=>setTab("open")}>Open ({invoices.filter(i=>i.status==="open").length})</button>
-        <button aria-pressed={tab==="paid"} onClick={()=>setTab("paid")}>Paid ({invoices.filter(i=>i.status==="paid").length})</button>
+        <button aria-pressed={tab==="all"} onClick={()=>setTab("all")}>{t("All")} ({invoices.length})</button>
+        <button aria-pressed={tab==="draft"} onClick={()=>setTab("draft")}>{t("Drafts")} ({invoices.filter(i=>i.status==="draft").length})</button>
+        <button aria-pressed={tab==="open"} onClick={()=>setTab("open")}>{t("Open")} ({invoices.filter(i=>i.status==="open").length})</button>
+        <button aria-pressed={tab==="paid"} onClick={()=>setTab("paid")}>{t("Paid")} ({invoices.filter(i=>i.status==="paid").length})</button>
       </div>
 
       {/* Phones: one card per invoice, as on the live screen. */}

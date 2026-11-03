@@ -92,6 +92,8 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/csv.test.ts`, `data.test.ts`, `outbox.test.ts` | catalog import, demo pipeline/VAT (and the sample's orders never in the future, even just after midnight), offline deliveries |
 | `prototype/screens/route-plan.test.ts`, `warehouse-layout.test.ts` | delivery routes, pick walk |
 | `prototype/screens.smoke.test.tsx` | **every screen for every role** opens without a crash or React error, plus every order-detail tab and the Owner's main dialogs (uses the offline demo data) |
+| `prototype/screens.sparse.test.tsx` | every screen of every role again, with the sample's optional details taken away (no contact, email, limit, notes, driver, cost, par…): nothing may crash or log an error |
+| `prototype/screens/staff-states.test.tsx`, `invoice-states.test.tsx` | the staff portal and the Invoices screen in their less usual states: alerts, filters, stock levels, late invoices, credit payments, cancels that leave credit, credit notes, undone payments, failed prints |
 | `prototype/screens/new-order.test.tsx` | New order from a pasted message; Change order (staff and shop); volume discount pricing |
 | `prototype/invoice-print.test.ts` | the printed invoice and credit note carry what VAT law Art. 45 requires; text people typed prints as text, never as markup |
 | `prototype/receipt-print.test.ts` | the printed receipt has ATK's fields, TEST / OFFLINE / CANCELLATION; text prints as text |
