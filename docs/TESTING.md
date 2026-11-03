@@ -94,6 +94,7 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/screens/route-plan.test.ts`, `warehouse-layout.test.ts` | delivery routes, pick walk |
 | `prototype/screens.smoke.test.tsx` | **every screen for every role** opens without a crash or React error, plus every order-detail tab and the Owner's main dialogs (uses the offline demo data) |
 | `prototype/screens.sparse.test.tsx` | every screen of every role again, with the sample's optional details taken away (no contact, email, limit, notes, driver, cost, par…): nothing may crash or log an error |
+| `prototype/screens/order-detail-states.test.tsx` | the order drawer: discounts, short stock, a product no longer in the catalog, ticking pick lines, a shop with no city, a cancelled order's timeline, a receipt not yet reported whose print fails, a cancel called off |
 | `prototype/screens/businesses-states.test.tsx` | Businesses: no shops yet, tiers, search and Clear, each sort, credit near and over the warning lines, empties held, Portal logins (statuses, a password shown once, an invite, refusals) |
 | `prototype/screens/staff-states.test.tsx`, `invoice-states.test.tsx` | the staff portal and the Invoices screen in their less usual states: alerts, filters, stock levels, late invoices, credit payments, cancels that leave credit, credit notes, undone payments, failed prints |
 | `prototype/screens/new-order.test.tsx` | New order from a pasted message; Change order (staff and shop); volume discount pricing |

@@ -301,6 +301,7 @@ export const SQ: Record<string, string> = {
   "Try clearing filters or searching for something else.": "Hiqni filtrat ose kërkoni diçka tjetër.",
   "Out of stock": "Pa stok",
   "Low · {n} left": "Pak · kanë mbetur {n}",
+  "Not in the current catalog: {names}": "Nuk janë më në katalog: {names}",
   "Favorite": "E preferuar",
   "{n} in cart": "{n} në shportë",
   "Low stock": "Stok i ulët",

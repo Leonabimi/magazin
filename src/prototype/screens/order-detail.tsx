@@ -233,7 +233,7 @@ function LinesTab({ order, products }) {
                 <td style={{textAlign:"right"}} className="mono">{l.qty}</td>
                 <td style={{textAlign:"right"}} className="mono">{l.discountPct ? <><s style={{ color: "var(--ink-3)" }}>{eur(l.listPrice)}</s> {eur(l.price)}<div className="cart-save">−{l.discountPct}%</div></> : eur(l.price)}</td>
                 <td style={{textAlign:"right"}} className="mono"><b>{eur(l.price * l.qty)}</b></td>
-                <td>{!p ? "—" : low ? <Pill kind="warn" dot>Low · {p.stock}</Pill> : <Pill kind="ok" dot>{p.stock}</Pill>}</td>
+                <td>{!p ? "—" : low ? <Pill kind="warn" dot>{t("Low · {n} left", { n: p.stock })}</Pill> : <Pill kind="ok" dot>{p.stock}</Pill>}</td>
               </tr>
             );
           })}
@@ -337,7 +337,7 @@ function LayoutTab({ order, products }) {
           <li key={l.sku}><span className="wh-stop">{i + 1}</span><span className="mono wh-code">{l.slot.code}</span><span className="wh-name">{l.name}</span><b className="mono">×{l.qty}</b></li>
         ))}
       </ol>
-      {missing.length > 0 && <div className="fmeta">Not in the current catalog: {missing.map(l => l.name).join(", ")}</div>}
+      {missing.length > 0 && <div className="fmeta">{t("Not in the current catalog: {names}", { names: missing.map(l => l.name).join(", ") })}</div>}
     </div>
   );
 }
