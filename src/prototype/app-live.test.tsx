@@ -6,7 +6,9 @@
 // server refuses is said in words. Opening the app with a saved session: the
 // server confirms it, or says it ended (back to sign-in), or can't be reached
 // (the saved session stays); a session ended while open says why. The Owner's
-// Orders: one shop only, every open order selected and moved on together.
+// Orders: one shop only, every open order selected and moved on together. The
+// tour with a /me that says little; Team from the server; a session ended with
+// only a reason, or nothing said.
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { App } from './app.tsx'
@@ -179,6 +181,66 @@ describe("the Owner's Orders screen", () => {
     fireEvent.click(all)
     fireEvent.click(all)
     expect((screen.getByRole('checkbox', { name: 'Select ORD-3' }) as HTMLInputElement).checked).toBe(false)
+    off()
+  })
+})
+
+describe('the live app: the rest', () => {
+  /** A stand-in server whose /me and /team are given. */
+  function serverWith(me: Record<string, unknown>, members: unknown[] = []) {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { method?: string; body?: string }) => {
+      const path = new URL(url, 'http://x').pathname.replace(/^\/api/, '')
+      const body: Record<string, unknown> =
+        path === '/auth/login' ? { token: 'tok', user: { email: JSON.parse(init!.body!).email } }
+        : path === '/me' ? me
+        : path === '/team' ? { members }
+        : path === '/auth/signup-open' ? { open: false }
+        : path === '/orders' ? { orders: [], cursor: '1' }
+        : { orders: [], products: [], businesses: [], invoices: [], promotions: [], shopPrices: [], balances: [], activity: [] }
+      return { ok: true, status: 200, text: async () => JSON.stringify(body) }
+    }))
+  }
+
+  test('the tour with a server whose /me says little: the demo name and company fill in', async () => {
+    serverWith({ memberType: 'owner', role: 'owner' })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /tour|demo/i }))
+    expect((await screen.findAllByText('Dardania Pije sh.p.k.', {}, { timeout: 10_000 })).length).toBeGreaterThan(0)
+  })
+
+  test('Team from the server: owners and disabled logins left out; no phone or join date; a role the app does not know', async () => {
+    const saved = { type: 'owner', live: true, email: 'pronari@dardania-demo.com', name: 'Pronari', company: 'Dardania Pije', role: 'owner', permissions: [] }
+    localStorage.setItem('mz_token', 'tok-saved'); localStorage.setItem('mz_user', JSON.stringify(saved))
+    serverWith({ user: { name: 'Pronari', email: 'pronari@dardania-demo.com' }, workspace: { name: 'Dardania Pije' }, memberType: 'owner', role: 'owner', permissions: [] }, [
+      { id: 'm0', user_id: 'u0', name: 'Pronari', email: 'pronari@dardania-demo.com', member_type: 'owner', role_key: 'owner', status: 'active' },
+      { id: 'm1', user_id: 'u1', name: 'Valon Berisha', email: 'shoferi@dardania-demo.com', member_type: 'employee', role_key: 'driver', status: 'active', joined_at: '2026-09-01T08:00:00Z' },
+      { id: 'm2', user_id: 'u2', name: 'Arta Krasniqi', email: 'arta@dardania-demo.com', member_type: 'employee', role_key: 'auditor', status: 'invited', invited_at: 'not a date' },
+      { id: 'm3', user_id: 'u3', name: 'Ish Punonjës', email: 'ish@dardania-demo.com', member_type: 'employee', role_key: 'finance', status: 'disabled' },
+    ])
+    render(<App />)
+    await waitFor(() => expect(document.querySelector('.sb-nav')).toBeTruthy())
+    fireEvent.click([...document.querySelectorAll<HTMLElement>('.sb-item')].find((e) => e.textContent!.startsWith('Team'))!)
+    const cards = await waitFor(() => { const c = [...document.querySelectorAll<HTMLElement>('.emp-card:not(.emp-add)')]; expect(c).toHaveLength(2); return c })
+    expect(cards.map((c) => c.textContent!.includes('Valon Berisha') || c.textContent!.includes('Arta Krasniqi'))).toEqual([true, true])
+    expect(cards.find((c) => c.textContent!.includes('Arta'))!.textContent).toContain('auditor')
+    expect(cards.find((c) => c.textContent!.includes('Valon'))!.textContent).toMatch(/Sep(tember)? 2026/)
+  })
+
+  test('a session ended with only a reason, or with nothing said: signed out, in red; with no token it is ignored', async () => {
+    const saved = { type: 'owner', live: true, email: 'pronari@dardania-demo.com', name: 'Pronari', company: 'Dardania Pije', role: 'owner', permissions: [] }
+    const said: [string, string | undefined][] = []
+    const off = registerToast((m: string, o?: { kind?: string }) => { said.push([m, o?.kind]); return 1 })
+    for (const detail of ['password changed', undefined]) {
+      localStorage.setItem('mz_token', 'tok-saved'); localStorage.setItem('mz_user', JSON.stringify(saved))
+      serverWith({ user: { name: 'Pronari' }, workspace: { name: 'Dardania Pije' }, memberType: 'owner', role: 'owner', permissions: [] })
+      render(<App />)
+      await waitFor(() => expect(document.querySelector('.sb-nav')).toBeTruthy())
+      window.dispatchEvent(new CustomEvent('mz:session-ended', { detail }))
+      expect(await screen.findByText('Owner', { selector: '.portal-card *' })).toBeTruthy()
+      window.dispatchEvent(new CustomEvent('mz:session-ended', { detail: 'again' }))     // signed out already: nothing more
+      cleanup()
+    }
+    expect(said).toEqual([['password changed', 'danger'], ['Your session ended — sign in again', 'danger']])
     off()
   })
 })
