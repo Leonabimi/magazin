@@ -47,3 +47,12 @@ describe('the purchase book', () => {
     off()
   })
 })
+
+describe('the books will not load', () => {
+  test('the reason is shown', async () => {
+    vi.spyOn(api, 'salesBook').mockRejectedValue(new Error('only fin.vat may read the books'))
+    vi.spyOn(api, 'purchaseBook').mockResolvedValue(buys())
+    render(<SalesBookDialog onClose={() => {}} />)
+    expect(await screen.findByText(/only fin\.vat may read the books/)).toBeTruthy()
+  })
+})

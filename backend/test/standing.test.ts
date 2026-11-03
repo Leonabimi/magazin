@@ -2,7 +2,7 @@
 // short stock, shops on hold, and who sees what.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { describe, test, expect, beforeAll, afterAll } from 'vitest'
+import { describe, test, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
 import { db } from '../src/db.ts'
@@ -38,6 +38,19 @@ describe('standing orders', () => {
   afterAll(async () => { await app?.close(); reseed() })
 
   const ordersOf = (soId: string) => db.prepare('SELECT * FROM orders WHERE standing_order_id = ?').all(soId) as Json[]
+
+  test('the server checks every 5 minutes; a run that fails is logged, and the next one still comes', async () => {
+    const { scheduleStandingOrders } = await import('../src/routes/standing.ts')
+    const every = vi.spyOn(globalThis, 'setInterval')
+    const prepare = db.prepare.bind(db)
+    const broken = vi.spyOn(db, 'prepare').mockImplementation(((sql: string) => { if (/FROM standing_orders/.test(sql)) throw new Error('database is locked'); return prepare(sql) }) as typeof db.prepare)
+    const logs: string[] = []
+    try {
+      scheduleStandingOrders((m) => logs.push(m))
+      expect(logs).toEqual(['standing orders failed: database is locked'])
+      expect(every).toHaveBeenCalledWith(expect.any(Function), 5 * 60_000)
+    } finally { broken.mockRestore(); every.mockRestore() }
+  })
 
   test('a shop sets one up; it orders once for each matching delivery day', async () => {
     const r = await api('POST', '/standing-orders', client, { days: [3], lines: [{ productId: a.id, qty: 2 }, { productId: b.id, qty: 1 }], notes: 'Si us plau abans de les 10' })

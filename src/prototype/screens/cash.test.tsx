@@ -82,6 +82,8 @@ describe('Account statement dialog', () => {
     expect(screen.getByRole('link', { name: 'Email' }).getAttribute('href')).toMatch(/^mailto:liria%40example\.com\?subject=/)
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-09-01' } })
     await waitFor(() => expect(load).toHaveBeenLastCalledWith('b1', '2026-09-01', expect.any(String)))
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-09-30' } })
+    await waitFor(() => expect(load).toHaveBeenLastCalledWith('b1', '2026-09-01', '2026-09-30'))
   })
 })
 

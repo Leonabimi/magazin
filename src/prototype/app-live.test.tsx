@@ -3,7 +3,9 @@
 // signs in to the demo account when the server has it (the sample data otherwise),
 // an app brought back after more than a minute in the background pulls fresh
 // data (not after a short switch away), and the Owner's step or cancel that the
-// server refuses is said in words.
+// server refuses is said in words. Opening the app with a saved session: the
+// server confirms it, or says it ended (back to sign-in), or can't be reached
+// (the saved session stays); a session ended while open says why.
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { App } from './app.tsx'
@@ -95,6 +97,51 @@ describe("the Owner's orders against the server", () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel order' }))
     await waitFor(() => expect(said).toHaveLength(2))
     expect(asked).toContain('POST /orders/o1/cancel')
+    off()
+  })
+})
+
+describe('opening the app with a saved session', () => {
+  const saved = { type: 'owner', live: true, email: 'pronari@dardania-demo.com', name: 'Pronari', company: 'Dardania Pije (saved)', role: 'owner', permissions: [] }
+  const withSaved = () => { localStorage.setItem('mz_token', 'tok-saved'); localStorage.setItem('mz_user', JSON.stringify(saved)) }
+  afterEach(() => { localStorage.clear() })
+
+  test('the server confirms it: straight in', async () => {
+    withSaved()
+    server()
+    render(<App />)
+    await waitFor(() => expect(document.querySelector('.sb-nav')).toBeTruthy())
+    expect((await screen.findAllByText('Dardania Pije (server)', {}, { timeout: 10_000 })).length).toBeGreaterThan(0)
+  })
+
+  test('the server says it ended: back to the sign-in screen', async () => {
+    withSaved()
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 401, text: async () => JSON.stringify({ error: { code: 'UNAUTHORIZED', message: 'password changed' } }) })))
+    render(<App />)
+    expect(await screen.findByText('Owner', { selector: '.portal-card *' }, { timeout: 10_000 })).toBeTruthy()
+    expect(localStorage.getItem('mz_user')).toBeNull()
+  })
+
+  test('no network: the saved session stays, on the cached data', async () => {
+    withSaved()
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    render(<App />)
+    await waitFor(() => expect(document.querySelector('.sb-nav')).toBeTruthy())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(document.querySelector('.sb-nav')).toBeTruthy()
+    expect(localStorage.getItem('mz_user')).not.toBeNull()
+  })
+
+  test('a session the server ends while the app is open: signed out, and told why', async () => {
+    withSaved()
+    server()
+    const said: [string, string | undefined][] = []
+    const off = registerToast((m: string, o?: { kind?: string }) => { said.push([m, o?.kind]); return 1 })
+    render(<App />)
+    await waitFor(() => expect(document.querySelector('.sb-nav')).toBeTruthy())
+    window.dispatchEvent(new CustomEvent('mz:session-ended', { detail: { message: 'Your account was deleted', kind: 'ok' } }))
+    expect(await screen.findByText('Owner', { selector: '.portal-card *' })).toBeTruthy()
+    expect(said).toEqual([['Your account was deleted', 'ok']])
     off()
   })
 })

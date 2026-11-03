@@ -5,7 +5,7 @@
 // production server that can't be reached is said so, with the address to check.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { ServerSetting } from './login.tsx'
+import { ForgotByEmail, ServerSetting } from './login.tsx'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); localStorage.clear() })
 
@@ -71,5 +71,19 @@ describe('a production server that can not be reached', () => {
       fireEvent.click(screen.getByRole('button', { name: /Enter your workspace/ }))
       expect(await screen.findByText("You're offline. Connect to the internet and try again.")).toBeTruthy()
     } finally { delete (navigator as unknown as Record<string, unknown>).onLine }
+  })
+})
+
+describe('forgot password', () => {
+  test('Enter in the email box sends the link (and only with an email in it)', async () => {
+    const fetch = vi.fn(async () => ({ ok: true, status: 200, text: async () => '{"ok":true}' }))
+    vi.stubGlobal('fetch', fetch)
+    render(<ForgotByEmail email="" />)
+    const box = screen.getByLabelText('Email')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(fetch).not.toHaveBeenCalled()
+    fireEvent.change(box, { target: { value: 'arben@example.com' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(await screen.findByText('Check your email')).toBeTruthy()
   })
 })

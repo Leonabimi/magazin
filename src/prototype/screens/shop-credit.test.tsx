@@ -243,3 +243,24 @@ describe('shop credit: refusals', () => {
     off()
   })
 })
+
+describe('shop credit: which invoice', () => {
+  test('choosing another of the shop\'s invoices sets the amount to what it owes; a list that fails leaves nothing to pick', async () => {
+    signedIn({ type: 'owner' })
+    vi.spyOn(api, 'shopCredit').mockResolvedValue(credit(50))
+    const inv = vi.spyOn(api, 'invoices').mockResolvedValueOnce([
+      { id: 'i1', code: 'INV-2026-00050', business_id: 'b1', status: 'open', balance: 12 },
+      { id: 'i2', code: 'INV-2026-00051', business_id: 'b1', status: 'open', balance: 30 },
+    ]).mockRejectedValueOnce(new Error('offline'))
+    render(<ShopCreditDialog biz={{ id: 'b1', name: 'Market Liria' }} onClose={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Use on an invoice' }))
+    await screen.findByRole('option', { name: /INV-2026-00051/ })
+    fireEvent.change(screen.getByLabelText('Invoice'), { target: { value: 'i2' } })
+    expect((screen.getByLabelText('Credit to use') as HTMLInputElement).value).toBe('30.00')
+    cleanup()
+    render(<ShopCreditDialog biz={{ id: 'b1', name: 'Market Liria' }} onClose={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Use on an invoice' }))
+    await waitFor(() => expect(inv).toHaveBeenCalledTimes(2))
+    expect(screen.queryByRole('option', { name: /INV-/ })).toBeNull()
+  })
+})

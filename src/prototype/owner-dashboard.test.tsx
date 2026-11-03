@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 // owner-dashboard.test.tsx — the Owner's dashboard shows revenue without VAT (what is owed keeps it),
 // its 30-day chart covers 30 distinct local days on the night the clocks change, and
-// "Needs attention" lists the offline sample's low stock (products with a SKU and no id).
+// "Needs attention" lists the offline sample's low stock (products with a SKU and no id);
+// a margin without every cost is an estimate; the change against the previous 30 days;
+// shops to call (with their phone); the pipeline goes to Orders or Dispatch; the activity
+// that fails to load is left empty.
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import api from '../api.ts'
+import { mzApp } from './runtime.ts'
 import { OwnerDashboard } from './app.tsx'
 
 beforeAll(() => { process.env.TZ = 'Europe/Belgrade' })
@@ -58,5 +63,40 @@ describe('needs attention', () => {
     expect(rows).toEqual([expect.stringContaining('Ujë · out of stock'), expect.stringContaining('Birra · low stock')])
     expect(errors.mock.calls.filter(c => String(c[0]).includes('unique "key"'))).toEqual([])
     errors.mockRestore()
+  })
+})
+
+describe('more of the dashboard', () => {
+  afterEach(() => { vi.restoreAllMocks(); mzApp.current = null })
+  const DAY = 86_400_000
+  test('margin estimated when a product has no cost; change against the previous 30 days; shops to call; the pipeline links', () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-12T10:00:00Z'))
+    const now = Date.parse('2026-10-12T10:00:00Z')
+    const at = (d: number) => new Date(now - d * DAY).toISOString()
+    const ylli = { id: 'b2', name: 'Market Ylli', city: 'Gjilan', color: '#543', phone: '+383 44 123 456' }
+    const orders = [
+      order('ORD-1', 'delivered', at(5), [{ qty: 10, price: 11.8, vat: 18 }]),
+      order('ORD-2', 'delivered', at(40), [{ qty: 5, price: 11.8, vat: 18 }]),
+      ...[90, 76, 62, 48].map((d, i) => ({ ...order(`ORD-Y${i}`, 'delivered', at(d), [{ qty: 1, price: 10 }]), clientId: 'b2', client: ylli })),
+      order('ORD-D', 'delivery', at(1), [{ qty: 1, price: 10 }]),
+    ]
+    const nav = vi.fn()
+    render(<OwnerDashboard user={{ name: 'Agron Berisha', company: 'Dardania' }} businesses={[client, ylli]} employees={[]} products={[{ sku: 'A', vat: 18 }]} orders={orders} invoices={[]} onNav={nav} />)
+    expect(kpi('Gross margin (est.)')!.textContent).toContain('some products have no cost price')
+    expect(kpi('Revenue excl. VAT · 30 days')!.textContent).toMatch(/vs previous 30 days/)
+    expect(screen.getByRole('link', { name: /Call/ }).getAttribute('href')).toBe('tel:+38344123456')
+    const rows = [...document.querySelectorAll<HTMLElement>('.pipe-row')]
+    fireEvent.click(rows.find((r) => r.textContent!.includes('Out for delivery'))!)
+    fireEvent.click(rows.find((r) => r.textContent!.includes('Pending'))!)
+    expect(nav.mock.calls.map((c) => c[0])).toEqual(['deliveries', 'orders'])
+  })
+
+  test('live: the company details checked; recent activity that will not load is left empty', async () => {
+    mzApp.current = { live: true, reload: async () => {}, user: null } as never
+    vi.spyOn(api, 'workspace').mockResolvedValue({ name: 'Dardania', vat_id: '811', address: 'Prishtinë' } as never)
+    const activity = vi.spyOn(api, 'activity').mockRejectedValue(new Error('offline'))
+    render(<OwnerDashboard isLive user={{ name: 'Agron', company: 'Dardania' }} businesses={[client]} employees={[]} products={[]} orders={[]} invoices={[]} onNav={() => {}} />)
+    await waitFor(() => expect(activity).toHaveBeenCalled())
+    expect(screen.queryByText(/Add your address and tax ID/)).toBeNull()
   })
 })

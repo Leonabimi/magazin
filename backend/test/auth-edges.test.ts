@@ -51,6 +51,25 @@ describe('sign-in and account endpoints with things left out', () => {
     expect((await api('POST', '/auth/password', tok, {})).status).toBe(400)
   })
 
+  test('a shop login without a door named picks its shop by id', async () => {
+    const owner = await login('owner@leon.es', 'owner')
+    const bizId = (await api('GET', '/me', await login('orders@barcremat.com', 'client'))).body.business.id
+    void owner
+    const r = await api('POST', '/auth/login', undefined, { email: 'orders@barcremat.com', password: 'demo1234', businessId: bizId })
+    expect(r.status).toBe(200)
+    expect((await api('GET', '/me', r.body.token)).body.business.id).toBe(bizId)
+  })
+
+  test('an email the mail server refuses is logged and reported as not sent', async () => {
+    const { sendMail } = await import('../src/mail.ts')
+    Object.assign(process.env, { SMTP_URL: 'smtp://127.0.0.1:1', MAIL_FROM: 'Magazin <no-reply@magazin.test>', PUBLIC_URL: 'https://magazin.test' })
+    const errors: string[] = []
+    try {
+      expect(await sendMail({ to: 'a@b.test', subject: 'Hi', text: 'x', html: 'x' }, { error: (_o, m) => { errors.push(m) } })).toBe(false)
+      expect(errors).toEqual(['email not sent'])
+    } finally { for (const k of ['SMTP_URL', 'MAIL_FROM', 'PUBLIC_URL']) delete process.env[k] }
+  })
+
   test('a phone registered without a language gets English; forgetting without a token does nothing', async () => {
     const tok = await login('andreu@leon.es', 'staff')
     expect((await api('POST', '/push/devices', tok, { token: 'dev-no-lang-0123456789abcdef', platform: 'android' })).status).toBe(200)

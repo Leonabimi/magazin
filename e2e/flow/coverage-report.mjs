@@ -12,8 +12,12 @@
 //   TOP=40 node flow/coverage-report.mjs   more of them
 //   LINES=1 node flow/coverage-report.mjs  with the numbers of the lines not run
 import MCR from 'monocart-coverage-reports'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { mergeProcessCovs } from '@bcoe/v8-coverage'
+import v8ToIstanbul from 'ast-v8-to-istanbul'
+import { parse as parseJs } from 'acorn'
+import { stripTypeScriptTypes } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { relative, resolve } from 'node:path'
 import { appOptions, OUT, API_V8, ROOT } from './coverage.js'
 
@@ -29,25 +33,23 @@ const cache = resolve(OUT, 'app/.cache'), kept = resolve(OUT, 'app-raw')
 if (existsSync(cache)) cpSync(cache, kept, { recursive: true })
 else if (existsSync(kept)) cpSync(kept, cache, { recursive: true })
 await MCR(appOptions()).generate()
-const api = MCR({
-  name: 'Magazin API (full flow)', outputDir: resolve(OUT, 'api'), logging: 'error',
-  reports: [['json', { file: 'coverage-final.json' }], 'console-summary'],
-  entryFilter: (e) => e.url.includes('/backend/src/') && !e.url.includes('node_modules'),
-  sourceFilter: (p) => p.includes('backend/src/') && !SCRIPTS.test(p),
-  sourcePath: (p) => resolve(ROOT, p.replace(/^.*?(?=backend\/src\/)/, '')),
-})
 if (existsSync(API_V8)) {
   // The server and the scripts the specs run (backup, the standing-order runner) are separate
   // processes. V8 leaves out a block that ran as often as its function, so one process's data
-  // can lack a block another has at 0: merge them into one the way c8 does before the report.
-  const merged = resolve(OUT, 'api-v8-merged')
-  rmSync(merged, { recursive: true, force: true })
-  mkdirSync(merged, { recursive: true })
+  // can lack a block another has at 0: merge them into one the way c8 does.
   const processes = readdirSync(API_V8).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(resolve(API_V8, f), 'utf8')))
-  const result = mergeProcessCovs(processes).result
-  writeFileSync(resolve(merged, 'coverage-merged.json'), JSON.stringify({ result }))
-  await api.addFromDir(merged)
-  await api.generate()
+  const scripts = mergeProcessCovs(processes).result.filter((s) => /\/backend\/src\/.*\.ts$/.test(s.url) && !s.url.includes('node_modules') && !SCRIPTS.test(s.url))
+  // Then each file as the unit tests' converter (vitest's) reads it: Node ran the source with
+  // its types blanked out, which keeps every position, so no source map is needed.
+  const out = {}
+  for (const s of scripts) {
+    const file = fileURLToPath(s.url)
+    const code = stripTypeScriptTypes(readFileSync(file, 'utf8'))
+    const ast = parseJs(code, { ecmaVersion: 'latest', sourceType: 'module' })
+    Object.assign(out, await v8ToIstanbul({ code, ast, coverage: { url: s.url, functions: s.functions } }))
+  }
+  mkdirSync(resolve(OUT, 'api'), { recursive: true })
+  writeFileSync(resolve(OUT, 'api/coverage-final.json'), JSON.stringify(out))
 } else console.log('no API coverage: the API did not stop cleanly')
 
 /** Per file: the set of lines that have code, and those that ran. */

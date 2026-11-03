@@ -16,6 +16,8 @@
   "devDependencies": {
     "@bcoe/v8-coverage": "^1.0.2",
     "@playwright/test": "^1.49.1",
+    "acorn": "^8.19.0",
+    "ast-v8-to-istanbul": "^1.0.7",
     "monocart-coverage-reports": "^2.13.2"
   }
 }

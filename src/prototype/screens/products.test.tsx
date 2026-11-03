@@ -145,6 +145,18 @@ describe('products: offline sample and refusals', () => {
     expect(edited).toMatchObject({ sku: water.sku, reserved: 6 })
   })
 
+  test('a removal the server refuses (stock still reserved) is said in words', async () => {
+    signedIn()
+    const said: string[] = []
+    const off = registerToast((m: string) => { said.push(m); return 1 })
+    vi.spyOn(api, 'deleteProduct').mockRejectedValue(new ApiError(400, 'BAD_REQUEST', 'product has reserved stock on open orders — cancel those orders first'))
+    render(<ProductsScreen products={[water]} setProducts={() => {}} open={false} setOpen={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: `Remove ${water.name}` }))
+    fireEvent.click(document.querySelector('.prod-tile')!.querySelector<HTMLButtonElement>('.btn-danger') ?? screen.getAllByRole('button', { name: 'Remove' }).at(-1)!)
+    await waitFor(() => expect(said).toEqual(['product has reserved stock on open orders — cancel those orders first']))
+    off()
+  })
+
   test('a category rename the server refuses is said in words', async () => {
     signedIn()
     const said: string[] = []

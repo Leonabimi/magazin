@@ -48,6 +48,60 @@ describe('what each call sends', () => {
   })
 })
 
+describe('what the forms send', () => {
+  test('a product with every field, and one with only a name: blanks are not sent', async () => {
+    serve({ body: { product: {} } }, { body: { product: {} } }, { body: { product: {} } })
+    await api.createProduct({ name: 'Raki', sku: ' RAK-1 ', price: '9.5', vat: 18, stock: '12.4', cat: 'Spirits', supplier: 'Rrushi', description: 'Grape', unit: 'bottle',
+      abv: 45, image: 'https://img/raki.png', cost: '7', unitsPerCase: 6, minOrder: 2, reorderQty: 0, active: false, featured: true, perishable: false, requiresAge: true, returnable: false } as never)
+    expect(sent(0).body).toMatchObject({ name: 'Raki', sku: 'RAK-1', salePrice: 9.5, vatRate: 18, openingStock: 12, category: 'Spirits', supplier: 'Rrushi', description: 'Grape', unit: 'bottle',
+      abv: 45, imageUrl: 'https://img/raki.png', costPrice: 7, unitsPerCase: 6, minOrderQty: 2, reorderQty: 0, active: false, featured: true, perishable: false, ageRestricted: true, returnable: false })
+    await api.createProduct({ name: 'Ujë', price: '', stock: '-3', reorderQty: '' } as never)
+    expect(sent(1).body).toEqual(expect.objectContaining({ name: 'Ujë', salePrice: 0, openingStock: 0 }))
+    for (const k of ['vatRate', 'category', 'abv', 'costPrice', 'reorderQty', 'active']) expect(sent(1).body).not.toHaveProperty(k)
+    await api.updateProduct('p1', { brand: 'Peja', supplier: '', volume: '0.5L', description: '', unit: 'case', barcode: '123', abv: 0, image: '' } as never)
+    expect(sent(2).body).toMatchObject({ brand: 'Peja', supplier: '', volume: '0.5L', unit: 'case', barcode: '123', imageUrl: '' })
+    expect(sent(2).body).not.toHaveProperty('abv')
+  })
+
+  test('a shop: created with what is filled in; updated, a blank box clears the field and a missing one is left alone', async () => {
+    serve({ body: { business: {} } }, { body: { business: {} } }, { body: { business: {} } })
+    await api.createBusiness({ name: 'Market Liria', city: '  ', contact: ' Besnik ', email: 'b@l.test', phone: '', address: 'Rr. 1', kind: 'consumer', notes: ' back door ', paymentTerms: 14, vatId: '811' } as never)
+    expect(sent(0).body).toMatchObject({ name: 'Market Liria', city: '', tier: 'Silver', contactName: 'Besnik', address: 'Rr. 1', kind: 'consumer', notes: 'back door', paymentTermsDays: 14 })
+    expect(sent(0).body).not.toHaveProperty('phone')
+    await api.createBusiness({ name: 'Kiosk' } as never)
+    expect(sent(1).body).toMatchObject({ name: 'Kiosk', city: '', tier: 'Silver' })
+    await api.updateBusiness('b1', { contact: '', email: ' x@y.test ', vatId: null, city: '' } as never)
+    expect(sent(2).body).toEqual(expect.objectContaining({ contactName: '', email: 'x@y.test' }))
+    expect(sent(2).body).not.toHaveProperty('city')
+    expect(sent(2).body).not.toHaveProperty('vatId')
+  })
+
+  test('an invite with no role is a General Manager; a payment with no method is a transfer; the query strings', async () => {
+    serve(...Array.from({ length: 12 }, () => ({ body: { receipts: [], days: [], returns: [], movements: [], standingOrders: [], member: {}, payment: {}, invoice: {} } })))
+    await api.inviteEmployee({ name: 'Drita', email: 'd@x.test' } as never)
+    expect(sent(0).body).toMatchObject({ memberType: 'employee', roleKey: 'manager' })
+    await api.payInvoice('i1', '20')
+    expect(sent(1).body).toMatchObject({ amount: 20, method: 'transfer' })
+    await api.markInvoicePaid('s1')
+    expect(sent(2).body).toEqual({})
+    await api.fiscalReceipts()
+    await api.myCash()
+    await api.driverCash({ month: '2026-10' })
+    await api.driverCash({})
+    await api.standingOrders()
+    await api.returns({ month: '2026-10' })
+    await api.returns({})
+    await api.emptiesHistory('b 1', 'p 1')
+    await api.cancel('o1')
+    const urls = calls.slice(3).map((c) => new URL(c.url, 'http://x').pathname + new URL(c.url, 'http://x').search)
+    expect(urls.map((u) => u.replace(/^\/api/, ''))).toEqual([
+      '/fiscal/receipts', '/cash/mine', '/cash/drivers?month=2026-10', '/cash/drivers?day=', '/standing-orders',
+      '/returns?month=2026-10', '/returns', '/empties/history?businessId=b%201&productId=p%201', '/orders/o1/cancel',
+    ])
+    expect(sent(11).body).toEqual({ reason: 'cancelled' })
+  })
+})
+
 describe('requests', () => {
   test('JSON body and content-type only when there is a body; bearer token once signed in', async () => {
     serve({ body: { token: 'tok-1', user: {} } }, { body: {} })
