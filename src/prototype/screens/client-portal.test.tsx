@@ -217,3 +217,93 @@ describe('the rest of the portal', () => {
     expect(document.querySelector('.modal')!.textContent).toContain('Change password')
   })
 })
+
+describe('the portal in less usual states', () => {
+  test('My orders: each stage in words, with and without its times and driver; High priority and the delivery day', () => {
+    open({ orders: [
+      order('delivery', 20, { driver: 'Valon', pickedAt: '2026-08-12T10:00:00Z', priority: 'High', deliveryDate: '2026-08-13' }),
+      order('delivery', 20, { driver: null, pickedAt: null }),
+      order('picking', 20, { invoicedAt: '2026-08-12T09:30:00Z' }), order('picking', 20, { invoicedAt: null }),
+      order('approved', 20, { approvedAt: '2026-08-12T09:10:00Z' }), order('approved', 20, { approvedAt: null }),
+    ] })
+    nav(/My orders/)
+    const text = document.querySelector('main')!.textContent!
+    for (const s of ['On the way with Valon · left the warehouse', 'Invoiced 12 Aug · being picked', 'Invoiced · being picked', 'Approved 12 Aug', 'Approved · invoicing next', 'Late · due']) expect(text).toContain(s)
+    // Live tracking marks a High-priority delivery.
+    nav(/Live tracking/)
+    expect(document.querySelector('main')!.textContent).toContain('High')
+  })
+
+  test('Invoices: none yet; then paid, overdue, part-paid and open (one with no order); a list that will not load; a print that fails', async () => {
+    const list = vi.spyOn(api, 'invoices').mockResolvedValueOnce([])
+    open()
+    nav(/Invoices/)
+    expect(await screen.findByText('No invoices yet')).toBeTruthy()
+    cleanup()
+    const inv = (o: Record<string, unknown>) => ({ id: 'i1', code: 'INV-2026-00041', order_code: 'ORD-30101', due_date: '2026-11-30', total: 50, amount_paid: 0, balance: 50, status: 'open', overdue: false, ...o })
+    list.mockResolvedValueOnce([inv({ status: 'paid', balance: 0 }), inv({ id: 'i2', code: 'INV-2026-00042', overdue: true }), inv({ id: 'i3', code: 'INV-2026-00043', amount_paid: 20, balance: 30 }), inv({ id: 'i4', code: 'INV-2026-00044', order_code: null }), inv({ id: 'i5', status: 'void' })] as never)
+    printInvoice.mockRejectedValueOnce(new Error('The printer is offline'))
+    const said: string[] = []
+    const off = registerToast((m: string) => { said.push(m); return 1 })
+    open()
+    nav(/Invoices/)
+    await screen.findAllByText('INV-2026-00042')
+    const pills = [...document.querySelectorAll('table .pill')].map((p) => p.textContent)
+    expect(pills).toEqual(expect.arrayContaining(['Paid', 'Overdue', 'Part paid', 'Open']))
+    expect(document.querySelector('main')!.textContent).toContain('1 overdue')
+    fireEvent.click(screen.getAllByRole('button', { name: /Print \/ PDF/ })[0])
+    await waitFor(() => expect(said).toEqual(['The printer is offline']))
+    off()
+    cleanup()
+    list.mockRejectedValueOnce(new ApiError(500, 'INTERNAL', 'internal server error'))
+    open()
+    nav(/Invoices/)
+    expect(await screen.findByText("Couldn't load invoices")).toBeTruthy()
+  })
+
+  test('Account with little filled in: no limit, contact or email, no orders yet; the statement opens', async () => {
+    vi.spyOn(api, 'statement').mockReturnValue(new Promise(() => {}) as never)
+    const bare = { id: 'b1', name: 'Market Liria', city: 'Prishtinë', tier: 'Gold', color: '#A8552B' }
+    render(<ClientPortal user={{ ...user, biz: undefined }} businesses={[bare]} setBusinesses={() => {}} products={[icetea]} setProducts={() => {}} orders={[]} setOrders={() => {}} onSignOut={() => {}} />)
+    nav(/Account/)
+    const text = document.querySelector('main')!.textContent!
+    expect(text).toContain('Market Liria')
+    expect(text).toContain('—')
+    fireEvent.click(screen.getByRole('button', { name: /Account statement/ }))
+    expect(document.querySelector('.modal')).toBeTruthy()
+  })
+
+  test('the catalog: an item out of stock says so; stepping a line down to nothing takes it out', async () => {
+    const out = { ...icetea, id: 'p-out', sku: 'OUT-1', name: 'Lëng mbaruar', stock: 0, reserved: 0 }
+    open({ products: [out, wine], cart: [{ sku: 'VER-002', qty: 1 }] })
+    nav(/Catalog/)
+    const outCard = [...document.querySelectorAll<HTMLElement>('.cat-card')].find((c) => c.textContent!.includes('Lëng mbaruar'))!
+    const add = outCard.querySelector<HTMLButtonElement>('.cat-card-add')
+    if (add && !add.disabled) { fireEvent.click(add); await waitFor(() => expect(toast()).toBe('Lëng mbaruar is out of stock')) }
+    const wineCard = [...document.querySelectorAll<HTMLElement>('.cat-card')].find((c) => c.textContent!.includes('Verë'))!
+    fireEvent.click([...wineCard.querySelectorAll<HTMLButtonElement>('.cat-stepper button')].find((b) => b.textContent!.includes('−') || b.textContent!.includes('-'))!)
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('mz_cart_b1') || '{"lines":[]}').lines).toEqual([]))
+  })
+
+  test('checkout answers: a delivery day gone meanwhile; an order placed without a code or day; an error with no message', async () => {
+    vi.spyOn(api, 'placeOrder')
+      .mockRejectedValueOnce(new ApiError(422, 'DELIVERY_DATE', 'x'))
+      .mockRejectedValueOnce(Object.assign(new ApiError(500, 'INTERNAL', ''), { message: '' }))
+      .mockResolvedValueOnce({ order: {} } as never)
+    const uuid = globalThis.crypto.randomUUID
+    Object.defineProperty(globalThis.crypto, 'randomUUID', { value: undefined, configurable: true })
+    try {
+      open({ cart: [{ sku: 'VER-002', qty: 1 }] })
+      openCart()
+      const place = () => fireEvent.click(screen.getByRole('button', { name: /Place order/ }))
+      place()
+      await waitFor(() => expect(toast()).toBe('That delivery day is no longer available — pick another.'))
+      place()
+      await waitFor(() => expect(toast()).toBe('Could not place the order'))
+      place()
+      await waitFor(() => expect(toast()).toBe('Order  placed — stock reserved'))
+    } finally {
+      Object.defineProperty(globalThis.crypto, 'randomUUID', { value: uuid, configurable: true })
+    }
+  })
+})
