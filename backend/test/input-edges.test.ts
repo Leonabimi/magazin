@@ -97,4 +97,15 @@ describe('input the endpoints refuse', () => {
     expect(r.body.standingOrder).toMatchObject({ notes: '', days: [2] })
     expect((await api('PATCH', `/standing-orders/${so.id}`, client, {})).status).toBe(200)       // nothing to change
   })
+  test('company details too long are refused with the field named; cleared tax ids, VAT number and IBAN are stored as none', async () => {
+    const tooLong: [string, number, string][] = [['name', 121, 'the company name'], ['address', 301, 'the address'], ['phone', 41, 'the phone'], ['invoiceNote', 601, 'the invoice note'],
+      ['exemptNote', 301, 'the VAT exemption note'], ['fiscalUnit', 21, 'the unit number'], ['fiscalPos', 21, 'the POS number'], ['email', 161, 'the email'], ['vatId', 25, 'the tax id']]
+    for (const [field, n, label] of tooLong) {
+      const r = await api('PATCH', '/workspace', owner, { [field]: 'x'.repeat(n) })
+      expect(r.status, field).toBe(400)
+      expect(r.body.error.message).toBe(`${label} is too long (max ${n - 1} characters)`)
+    }
+    const cleared = (await api('PATCH', '/workspace', owner, { vatId: '', vatNumber: '  ', iban: '' })).body.workspace
+    expect(cleared).toMatchObject({ vat_id: null, vat_number: null, iban: null })
+  })
 })

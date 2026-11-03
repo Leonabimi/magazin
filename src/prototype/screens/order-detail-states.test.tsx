@@ -4,6 +4,7 @@
 // the catalog (on Lines and on the warehouse Layout); ticking a pick line on and
 // off; a shop with no city; the timeline of a cancelled order; a receipt still
 // waiting to be reported, whose print fails; and a cancel that is called off.
+// The shop's account with nothing overdue.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import api from '../../api.ts'
@@ -72,6 +73,23 @@ describe('the order drawer', () => {
     const text = document.querySelector('.od-drawer')!.textContent!
     expect(text).toContain('Cancelled')
     expect(text).toMatch(/Approved.*12 Oct/)
+  })
+
+  test("the shop's account with nothing overdue: None, and open invoices summed even with no balance given; a cancelled invoice left out", () => {
+    as('owner', ['fin.view'])
+    const invoices = [
+      { id: 'i1', code: 'INV-1', business_id: 'b1', order_id: 'a1', status: 'open', overdue: false, balance: 20 },
+      { id: 'i2', code: 'INV-2', business_id: 'b1', order_id: 'x', status: 'open', overdue: false },
+      { id: 'i3', code: 'INV-3', business_id: 'b1', order_id: 'y', status: 'void', overdue: true, balance: 99 },
+    ]
+    const o = { ...order({ stage: 'delivered', deliveredAt: '2026-10-12T12:00:00Z' }), clientId: undefined, client: { id: 'b1', name: 'Market Liria', city: 'Prishtinë', tier: 'Gold', color: '#345' } }
+    render(<OrderDetail order={o} role="manager" products={[{ ...products[0], available: undefined }, products[1]]} businesses={[{ id: 'b1', name: 'Market Liria', limit: 1000, balance: 0 }]} invoices={invoices} onClose={() => {}} />)
+    expect(document.querySelector('.od-drawer')!.textContent).toContain('No overdue invoices')
+    tab('Customer')
+    const text = document.querySelector('.od-drawer')!.textContent!
+    expect(text).toContain('Open invoices2 · €20.00')
+    expect(text).toContain('OverdueNone')
+    expect(text).toContain('TierGold')
   })
 
   test('a receipt still waiting to be reported (no NUIKF yet): OFFLINE; a print that fails says why', async () => {

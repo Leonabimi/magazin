@@ -4,7 +4,8 @@
 // "Needs attention" lists the offline sample's low stock (products with a SKU and no id);
 // a margin without every cost is an estimate; the change against the previous 30 days;
 // shops to call (with their phone); the pipeline goes to Orders or Dispatch; the activity
-// that fails to load is left empty.
+// that fails to load is left empty; the greeting by time of day, revenue down and a
+// thin margin flagged, company details missing.
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import api from '../api.ts'
@@ -89,6 +90,37 @@ describe('more of the dashboard', () => {
     fireEvent.click(rows.find((r) => r.textContent!.includes('Out for delivery'))!)
     fireEvent.click(rows.find((r) => r.textContent!.includes('Pending'))!)
     expect(nav.mock.calls.map((c) => c[0])).toEqual(['deliveries', 'orders'])
+  })
+
+  test('a greeting for the time of day; a name not given; revenue down on the previous 30 days and a thin margin are flagged', () => {
+    const at = (iso: string) => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(iso)) }
+    const now = Date.parse('2026-10-12T16:00:00Z')
+    const ago = (d: number) => new Date(now - d * DAY).toISOString()
+    const thin = [{ sku: 'A', cost: 11.5, vat: 18 }]                       // sold at 11.80 with VAT: almost no margin
+    const greet = () => document.querySelector('.page-hd h1')!.textContent
+    at('2026-10-12T06:00:00Z')
+    render(<OwnerDashboard user={{ name: '', company: 'Dardania' }} businesses={[client]} employees={[]} products={thin} orders={[]} invoices={[]} onNav={() => {}} />)
+    expect(greet()).toBe('Good morning, ')
+    cleanup()
+    at('2026-10-12T19:00:00Z')
+    render(<OwnerDashboard user={{ name: 'Agron', company: 'Dardania' }} businesses={[client]} employees={[]} products={thin}
+      orders={[order('ORD-1', 'delivered', ago(5), [{ qty: 1, price: 11.8, vat: 18 }]), order('ORD-2', 'delivered', ago(40), [{ qty: 10, price: 11.8, vat: 18 }])]} invoices={[]} onNav={() => {}} />)
+    expect(greet()).toBe('Good evening, Agron')
+    expect(kpi('Revenue excl. VAT · 30 days')!.querySelector('.kpi-val')!.className).toContain('is-warn')
+    expect(kpi('Gross margin')!.textContent).toContain('review pricing')
+  })
+
+  test('live: details missing are asked for; leaving before they load changes nothing', async () => {
+    mzApp.current = { live: true, reload: async () => {}, user: null } as never
+    let answer!: (w: unknown) => void
+    vi.spyOn(api, 'workspace').mockReturnValueOnce(new Promise((r) => { answer = r }) as never).mockResolvedValue({ name: 'Dardania', vat_id: null, address: '' } as never)
+    vi.spyOn(api, 'activity').mockResolvedValue([] as never)
+    const { unmount } = render(<OwnerDashboard isLive user={{ name: 'Agron', company: 'Dardania' }} businesses={[client]} employees={[]} products={[]} orders={[]} invoices={[]} onNav={() => {}} />)
+    unmount()
+    answer({ name: 'Dardania', vat_id: '811', address: 'Prishtinë' })
+    render(<OwnerDashboard isLive user={{ name: 'Agron', company: 'Dardania' }} businesses={[client]} employees={[]} products={[]} orders={[]} invoices={[]} onNav={() => {}} />)
+    await waitFor(() => expect(api.workspace).toHaveBeenCalledTimes(2))
+    expect(document.querySelector('.page-hd .sub')!.textContent).toContain('Finish setting up to start taking orders.')
   })
 
   test('live: the company details checked; recent activity that will not load is left empty', async () => {
