@@ -27,7 +27,8 @@ export function OfflineBanner() {
   React.useEffect(() => {
     const up = () => setOnline(true), down = () => setOnline(false);
     window.addEventListener('online', up); window.addEventListener('offline', down);
-    const off = onOutboxChange(() => { setWaiting(queued().length); setRefused(unsent().length); });
+    // The last one marked done closes the list, so the next refusal shows the button again.
+    const off = onOutboxChange(() => { const n = unsent().length; setWaiting(queued().length); setRefused(n); if (!n) setOpen(false); });
     return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); off(); };
   }, []);
   const pending = waiting ? tn(waiting, '1 delivery waiting to sync', '{n} deliveries waiting to sync') : '';
@@ -59,7 +60,6 @@ const count = (v: unknown) => Math.round(Number(v) || 0);
 function UnsentDeliveries({ onClose }: { onClose: () => void }) {
   const [items, setItems] = React.useState(unsent);
   React.useEffect(() => onOutboxChange(() => setItems(unsent())), []);
-  React.useEffect(() => { if (!items.length) onClose(); }, [items.length, onClose]);
   return (
     <Modal onClose={onClose} title={t("Deliveries that couldn't be sent")} sub={t("The server refused these, so nothing in them was recorded. Hand over what each one holds, then mark it done.")}>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>

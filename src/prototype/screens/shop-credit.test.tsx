@@ -3,7 +3,8 @@
 // dialog offering the shop's credit (never choosing it, booking once), the credit dialog (use it on an invoice,
 // pay it back), the shop's own Account panel, Finance's list of shops in
 // credit, a statement that ends in credit, and correcting door cash entered by mistake;
-// each of them refused by the server, said in words.
+// each of them refused by the server, said in words. Also every kind of movement,
+// a credit that won't load, Use / Refund closed again, and leaving mid-load.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import api, { ApiError } from '../../api.ts'
@@ -262,5 +263,103 @@ describe('shop credit: which invoice', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Use on an invoice' }))
     await waitFor(() => expect(inv).toHaveBeenCalledTimes(2))
     expect(screen.queryByRole('option', { name: /INV-/ })).toBeNull()
+  })
+})
+
+describe('shop credit: the rest of its states', () => {
+  const mv = (o: Partial<ShopCredit['movements'][number]>) => ({ id: 'x', kind: 'return', amount: 10, on: '2026-10-12', at: '2026-10-12 10:00:00', invoice_code: null, credit_note_code: null, order_code: null, method: null, reference: null, by_name: null, ...o }) as ShopCredit['movements'][number]
+
+  test('each kind of movement in words, with its note; door cash with nothing to correct has no Correct', async () => {
+    signedIn({ type: 'owner' })
+    vi.spyOn(api, 'shopCredit').mockResolvedValue({ available: 40, movements: [
+      mv({ id: 'a', kind: 'cancel', invoice_code: 'INV-2026-00041' }),
+      mv({ id: 'b', kind: 'unapplied', amount: 5, invoice_code: 'INV-2026-00049', note: 'paid twice by mistake' }),
+      mv({ id: 'c', kind: 'refund', amount: -20, method: 'transfer', reference: 'TRF-77' }),
+      mv({ id: 'd', kind: 'overpaid', order_code: 'ORD-30170' }),
+    ] })
+    render(<ShopCreditDialog biz={{ id: 'b1', name: 'Market Liria' }} onClose={() => {}} />)
+    expect(await screen.findByText('Paid invoice cancelled · INV-2026-00041')).toBeTruthy()
+    expect(screen.getByText('Given back: payment undone · INV-2026-00049')).toBeTruthy()
+    expect(screen.getByText('Paid back · Bank transfer · TRF-77')).toBeTruthy()
+    expect(screen.getByText(/· paid twice by mistake$/)).toBeTruthy()
+    expect(screen.getByText('−€20.00')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Correct' })).toBeNull()
+  })
+
+  test("a credit that won't load says why, or \"Could not load\" with no reason", async () => {
+    signedIn({ type: 'owner' })
+    vi.spyOn(api, 'shopCredit').mockRejectedValueOnce(new Error('business not found')).mockRejectedValueOnce(new Error(''))
+    render(<ShopCreditDialog biz={{ id: 'b1', name: 'Market Liria' }} onClose={() => {}} />)
+    expect((await screen.findByRole('alert')).textContent).toBe('business not found')
+    cleanup()
+    render(<ShopCreditDialog biz={{ id: 'b1', name: 'Market Liria' }} onClose={() => {}} />)
+    expect((await screen.findByRole('alert')).textContent).toBe('Could not load')
+  })
+
+  test('Use and Refund close again on a second press; leaving before the invoices load; cash then transfer', async () => {
+    signedIn({ type: 'owner' })
+    vi.spyOn(api, 'shopCredit').mockResolvedValue(credit(20))
+    const answers: ((v: unknown) => void)[] = []
+    const fails: ((e: Error) => void)[] = []
+    vi.spyOn(api, 'invoices').mockImplementation(() => new Promise((ok, no) => { answers.push(ok); fails.push(no) }) as never)
+    const refund = vi.spyOn(api, 'refundCredit').mockResolvedValue({} as never)
+    render(<ShopCreditDialog biz={{ id: 'b1', name: 'Market Liria' }} onClose={() => {}} />)
+    const use = await screen.findByRole('button', { name: 'Use on an invoice' })
+    fireEvent.click(use)
+    expect(screen.getByText('Loading invoices…')).toBeTruthy()
+    fireEvent.click(use)
+    expect(use.getAttribute('aria-pressed')).toBe('false')
+    answers[0]([{ id: 'i1', code: 'INV-2026-00050', business_id: 'b1', status: 'open', balance: 12 }])
+    fireEvent.click(use)
+    fireEvent.click(use)
+    fails[1](new Error('offline'))
+    await new Promise((r) => setTimeout(r, 10))
+    expect(screen.queryByText('Loading invoices…')).toBeNull()
+    const back = screen.getByRole('button', { name: 'Refund' })
+    fireEvent.click(back)
+    fireEvent.click(back)
+    expect(screen.queryByRole('button', { name: 'Pay back' })).toBeNull()
+    fireEvent.click(back)
+    const method = screen.getByLabelText('Method')
+    fireEvent.change(method, { target: { value: 'cash' } })
+    fireEvent.change(method, { target: { value: 'transfer' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Pay back' }))
+    await waitFor(() => expect(refund).toHaveBeenCalledWith('b1', { amount: 20, method: 'transfer', reference: '', note: '' }))
+  })
+
+  test('refusals with no reason: "Payment failed", "Could not save"; door cash with no order code says —', async () => {
+    signedIn({ type: 'owner' })
+    const said: string[] = []
+    const off = registerToast((m: string) => { said.push(m); return 1 })
+    vi.spyOn(api, 'shopCredit').mockResolvedValue({ available: 30, movements: [mv({ id: 'o1', kind: 'overpaid', amount: 30, correctable: 30 })] })
+    vi.spyOn(api, 'invoices').mockResolvedValue([{ id: 'i1', code: 'INV-2026-00050', business_id: 'b1', status: 'open', balance: 12 }])
+    vi.spyOn(api, 'payInvoice').mockRejectedValue(new Error(''))
+    vi.spyOn(api, 'refundCredit').mockRejectedValue(new Error(''))
+    vi.spyOn(api, 'correctCredit').mockRejectedValue(new Error(''))
+    render(<ShopCreditDialog biz={{ id: 'b1', name: 'Market Liria' }} onClose={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Use on an invoice' }))
+    await screen.findByRole('option', { name: /INV-2026-00050/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Use credit' }))
+    await waitFor(() => expect(said).toEqual(['Payment failed']))
+    fireEvent.click(screen.getByRole('button', { name: 'Refund' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pay back' }))
+    await waitFor(() => expect(said).toEqual(['Payment failed', 'Could not save']))
+    fireEvent.click(screen.getByRole('button', { name: 'Correct' }))
+    expect(screen.getByRole('group', { name: 'Correct cash entered by mistake' }).textContent).toContain('Cash on — was entered')
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'typed twice' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Take back' }))
+    await waitFor(() => expect(said).toHaveLength(3))
+    expect(said[2]).toBe('Could not save')
+    off()
+  })
+
+  test("the shop's Account panel left before its credit loads shows nothing", async () => {
+    let answer!: (c: ShopCredit) => void
+    vi.spyOn(api, 'shopCredit').mockReturnValue(new Promise((r) => { answer = r }))
+    const { container, unmount } = render(<ShopCreditPanel businessId="b1" />)
+    unmount()
+    answer(credit(20))
+    await new Promise((r) => setTimeout(r, 10))
+    expect(container.textContent).toBe('')
   })
 })

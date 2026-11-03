@@ -96,6 +96,9 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/screens.sparse.test.tsx` | every screen of every role again, with the sample's optional details taken away (no contact, email, limit, notes, driver, cost, par…): nothing may crash or log an error |
 | `prototype/screens/statement.test.tsx` | the account statement: an empty period, dates the wrong way round, a load or print that fails, credit used, Email only with an address |
 | `prototype/screens/order-detail-states.test.tsx` | the order drawer: discounts, short stock, a product no longer in the catalog, ticking pick lines, a shop with no city, a cancelled order's timeline, a receipt not yet reported whose print fails, a cancel called off |
+| `prototype/screens/platform-states.test.tsx` | the operator's Platform: each kind of client, search by name or email, Plan opened and closed, Print, a free plan, errors with some details, refusals with no reason |
+| `prototype/screens/settings-states.test.tsx` | Workspace settings: a new workspace's defaults, leaving mid-load, a save offline or refused, Spain → Kosovo, the fiscal register (intact, changed, refused), receipt settings |
+| `prototype/screens/employees-states.test.tsx` | Team: a temporary password from an empty or full team, an invite email not sent, refusals with no reason, an unknown role, a driver's zones (none, unticked, no cities, Owner only) |
 | `prototype/screens/businesses-states.test.tsx` | Businesses: no shops yet, tiers, search and Clear, each sort, credit near and over the warning lines, empties held, Portal logins (statuses, a password shown once, an invite, refusals) |
 | `prototype/screens/staff-states.test.tsx`, `invoice-states.test.tsx` | the staff portal and the Invoices screen in their less usual states: alerts, filters, stock levels, late invoices, credit payments, cancels that leave credit, credit notes, undone payments, failed prints |
 | `prototype/screens/new-order.test.tsx` | New order from a pasted message; Change order (staff and shop); volume discount pricing |
@@ -108,11 +111,11 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/barcode.test.ts` | check digits, code → product (barcode, SKU, UPC vs EAN), scanner keystrokes vs typing, the camera with the browser's own detector (each code once, unreadable frames skipped, stop) |
 | `prototype/screens/scanner.test.tsx` | scan to pick (hardware scanner and dialog), receive stock |
 | `prototype/screens/empties.test.tsx` | the empties list and the count dialog |
-| `prototype/screens/demo-tour.test.tsx` | the product tour: plays and pauses, steps by button, step bar and keys, the way out in demo and production builds |
+| `prototype/screens/demo-tour.test.tsx` | the product tour: plays and pauses, steps by button, step bar and keys, the way out in demo and production builds; the spotlight on a computer and a phone |
 | `prototype/sales-book.test.ts` | the sales and purchase book CSV columns and rows |
 | `prototype/screens/promotions.test.tsx` | the Owner's Promotions screen: list, pause, create (exact payload, price example), edit a whole-catalog one (opens as the whole catalog) |
 | `prototype/screens/products.test.tsx` | the product form: cost without VAT, sale price with VAT, the margin preview |
-| `prototype/screens/product-import.test.tsx` | catalog export and template without the cost column for Warehouse; a file with costs stopped before it is sent |
+| `prototype/screens/product-import.test.tsx` | catalog export and template without the cost column for Warehouse; a file with costs stopped before it is sent; files too big, without SKU or rows; over 50 wrong rows; an import turned down, refused, or done |
 | `prototype/app-live.test.tsx` | the whole app against a stand-in server: the tour signs in to the demo account, a return from the background after a minute reloads, the Owner's refused step and cancel |
 | `prototype/screens/refusals.test.tsx` | what the smaller dialogs say when the server refuses: a shop's special price, an empties count, a return checked back, stock received by scanning |
 | `prototype/screens/account.test.tsx` | Send invite again and Reset password on a person's row: asked first, the temporary password shown once, refusals in words |
@@ -122,8 +125,8 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/live.test.ts` | who an open order waits on, by role; what is new announced as a toast, and as a system notification when the app is behind (a click brings it forward) |
 | `prototype/screens/delivery-ui.test.tsx` | Workspace settings → Deliveries, the Late badge, standing orders list |
 | `prototype/screens/invoices.test.tsx` | Invoices: overdue follows the server, a double press cancels once; undoing a payment (the button only where allowed, why not otherwise, a reason required, once, the refusal in words); payments from a phone card and refusals |
-| `prototype/screens/shop-credit.test.tsx` | Record payment offering the shop's credit, the credit dialog (use on an invoice, refund), the shop's Account panel, a statement in credit; correcting door cash entered by mistake |
-| `prototype/app-chrome.test.tsx` | the offline banner (no signal; deliveries the server refused, listed until done), Install the app (browser prompt, iPhone help), the crash screen (reported, try again, reload), pull to refresh, the subscription banners |
+| `prototype/screens/shop-credit.test.tsx` | Record payment offering the shop's credit, the credit dialog (use on an invoice, refund), the shop's Account panel, a statement in credit; correcting door cash entered by mistake; every kind of movement, refusals with no reason |
+| `prototype/app-chrome.test.tsx` | the offline banner (no signal; deliveries the server refused, listed until done, then the button again), Install the app (browser prompt, iPhone help), the crash screen (reported, try again, reload), pull to refresh, the subscription banners |
 | `prototype/lazy.test.ts` | a screen whose file is gone after a release reloads the app once (not offline, not in a loop); idle-time preloading |
 | `pwa.test.ts` | the web app's service worker: an update reloads once (not on the first visit), a new version offered with Reload; installing through the browser's prompt or iPhone's Add to Home Screen, nothing inside the apps |
 | `native.test.ts`, `native-push.test.ts` | the phone app with Capacitor's plugins stood in: platform hooks, status bar, keyboard, splash, haptics, Android's back button closing the top sheet; push asked for only when the server can reach that platform, Android's channel, the token with the language, a tapped notification opening its order, the token forgotten at sign-out |

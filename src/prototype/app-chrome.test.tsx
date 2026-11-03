@@ -2,12 +2,16 @@
 // app-chrome.test.tsx — the offline banner (no signal; a delivery the server
 // refused turns it into a button that lists what each one held, until the
 // driver marks it done), the install button, the crash screen, pull to refresh,
-// and the Magazin subscription banners.
+// and the Magazin subscription banners. Also: the list closes after the last
+// one is done (the next refusal shows the button), names found elsewhere, a
+// thrown non-Error, and a scrolled list that does not pull.
+import type * as React from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ApiError } from '../api.ts'
 import { ErrorBoundary, InstallButton, OfflineBanner, PullToRefresh, SubscriptionBanner } from './app-chrome.tsx'
 import { clearOutbox, keepUnsent, unsent } from './outbox.ts'
+import * as runtime from './runtime.ts'
 import { mzApp } from './runtime.ts'
 import { registerPWA } from '../pwa.ts'
 
@@ -162,6 +166,89 @@ describe('the Magazin subscription', () => {
     expect(onOpen).toHaveBeenCalled()
     rerender(<SubscriptionBanner owner={false} billing={{ state: 'locked', dueOn: null, lockOn: null }} />)
     expect(screen.getByRole('alert').textContent).toContain('Ask the owner.')
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
+describe('refused deliveries: the rest of their states', () => {
+  const refuse = (u: Record<string, unknown>) => keepUnsent({ at: '2026-10-12T08:30:00.000Z', ...u } as never, new ApiError(404, 'NOT_FOUND', 'order not found'))
+
+  test('once the last is done the list closes: the next refusal shows the button, not the list', () => {
+    refuse({ apiId: 'a1', code: 'ORD-1' })
+    render(<OfflineBanner />)
+    fireEvent.click(screen.getByRole('button', { name: "1 delivery couldn't be sent" }))
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    act(() => { refuse({ apiId: 'a2', code: 'ORD-2' }) })
+    expect(document.querySelector('.modal')).toBeNull()
+    expect(screen.getByRole('button', { name: "1 delivery couldn't be sent" })).toBeTruthy()
+  })
+
+  test('refused while offline: both said on the button', () => {
+    refuse({ apiId: 'a1', code: 'ORD-1' })
+    render(<OfflineBanner />)
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    expect(screen.getByRole('button').textContent).toBe("1 delivery couldn't be sent · Offline — showing the last synced data")
+    act(() => { window.dispatchEvent(new Event('online')) })
+  })
+
+  test('names from the order and the catalog when not kept; unknown ones by code; empty amounts left out; no shop name', () => {
+    const { current } = runtime
+    const saved = { ORDERS: current.ORDERS, PRODUCTS: current.PRODUCTS }
+    current.ORDERS = [{ apiId: 'a1', client: { name: 'Kafe Diamond' }, lines: [{ sku: 'BIR-001', name: 'Birra Peja' }] }] as never
+    current.PRODUCTS = [{ id: 'p-crate', name: 'Arkë Peja' }] as never
+    refuse({ apiId: 'a1', code: 'ORD-1', returns: { 'BIR-001': { qty: 2, reason: 'damaged' }, 'XYZ-9': { qty: 1, reason: 'expired' }, 'NIL-1': null, 'ZERO-1': { qty: 'abc' } }, empties: { 'p-crate': 3, 'p-gone': 4, 'p-none': 0 } })
+    refuse({ apiId: 'a9', code: 'ORD-9' })
+    try {
+      render(<OfflineBanner />)
+      fireEvent.click(screen.getByRole('button', { name: "2 deliveries couldn't be sent" }))
+      const [first, second] = [...document.querySelectorAll<HTMLElement>('.modal .od-section')]
+      expect(first.textContent).toContain('ORD-1 · Kafe Diamond')
+      expect(first.textContent).toContain('2 × Birra Peja (Damaged), 1 × XYZ-9 (Expired)')
+      expect(first.textContent).toContain('3 × Arkë Peja, 4')
+      expect(second.querySelector('.mono')!.parentElement!.textContent).toBe('ORD-9')
+    } finally { Object.assign(current, saved) }
+  })
+})
+
+describe('the crash screen: something thrown that is not an Error', () => {
+  test('it is shown and reported as text', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    function Screen(): React.ReactNode { throw 'stock was undefined' }
+    render(<ErrorBoundary><Screen /></ErrorBoundary>)
+    expect(screen.getByText('stock was undefined')).toBeTruthy()
+    expect(reportError).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'stock was undefined' }))
+  })
+})
+
+describe('pull to refresh inside a list scrolled down', () => {
+  test('a list that is not at its top scrolls instead of reloading', () => {
+    const reload = vi.fn(async () => {})
+    mzApp.current = { live: true, reload, user: null }
+    render(<PullToRefresh />)
+    const list = document.body.appendChild(document.createElement('div'))
+    list.style.overflowY = 'auto'
+    Object.defineProperty(list, 'scrollHeight', { value: 900 })
+    Object.defineProperty(list, 'clientHeight', { value: 300 })
+    list.scrollTop = 120
+    const row = list.appendChild(document.createElement('p'))
+    const touch = (type: string, y?: number) => {
+      const e = new Event(type, { bubbles: true })
+      Object.defineProperty(e, 'touches', { value: y == null ? [] : [{ clientY: y }] })
+      act(() => { row.dispatchEvent(e) })
+    }
+    touch('touchstart', 100); touch('touchmove', 400); touch('touchend')
+    expect(reload).not.toHaveBeenCalled()
+    list.scrollTop = 0
+    touch('touchstart', 100); touch('touchmove', 400); touch('touchend')
+    expect(reload).toHaveBeenCalledTimes(1)
+    list.remove()
+  })
+})
+
+describe('the Magazin subscription: read-only before an invoice is known', () => {
+  test('the Owner is told, with no invoice number', () => {
+    render(<SubscriptionBanner owner billing={{ state: 'locked', dueOn: null, lockOn: null }} />)
+    expect(screen.getByRole('alert').textContent).toMatch(/^Read-only: the Magazin invoice +is unpaid\./)
     expect(screen.queryByRole('button')).toBeNull()
   })
 })
