@@ -105,6 +105,9 @@ describe('delivery schedule in the API', () => {
 
   test('PATCH /workspace validates the schedule', async () => {
     expect((await api('PATCH', '/workspace', owner, { deliveryDays: [] })).status).toBe(400)
+    expect((await api('PATCH', '/workspace', owner, { deliveryDays: 'Mon-Fri' })).body.error.message).toBe('pick at least one delivery day')
+    // An IBAN of the wrong shape (too short, or not starting with a country) is refused before its checksum.
+    for (const iban of ['XK05', '1234 5678 9012 3456', 'KX05 1212 0123 4567 8906']) expect((await api('PATCH', '/workspace', owner, { iban })).status).toBe(400)
     expect((await api('PATCH', '/workspace', owner, { orderCutoff: '25:00' })).status).toBe(400)
     expect((await api('PATCH', '/workspace', owner, { minOrder: -5 })).status).toBe(400)
     const ok = await api('PATCH', '/workspace', owner, { deliveryDays: [5, 1, 3], orderCutoff: '14:30' })

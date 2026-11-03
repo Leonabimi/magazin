@@ -37,6 +37,8 @@ describe('zones', () => {
   test('cleanZones keeps one of each, trimmed', () => {
     expect(cleanZones(['Prishtinë', ' prishtine ', '', 'Pejë'])).toEqual(['Prishtinë', 'Pejë'])
     expect(cleanZones('Gjilan, Ferizaj')).toEqual(['Gjilan', 'Ferizaj'])
+    expect(cleanZones(Array.from({ length: 60 }, (_, i) => `City ${i}`))).toHaveLength(50)
+    expect(cleanZones([null, '  ', 'Pejë'])).toEqual(['Pejë'])
     expect(cleanZones(null)).toEqual([])
   })
 })

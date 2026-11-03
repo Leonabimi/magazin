@@ -150,4 +150,26 @@ describe('the data agrees with itself after every flow', () => {
     db.prepare("INSERT INTO shop_credits (id, workspace_id, business_id, amount, kind, on_date) VALUES ('sc-balance', ?, ?, 999, 'unapplied', date('now'))").run(ws, shopRow.id)
     clean()
   })
+
+  test('the checker also sees: stock below zero, an order total that is not its lines, an overpaid invoice, a negative balance, a van that sold more than it had', () => {
+    const order = db.prepare("SELECT id, total FROM orders WHERE workspace_id = ? AND stage != 'cancelled' LIMIT 1").get(ws) as { id: string; total: number }
+    const paid = db.prepare("SELECT id, amount_paid FROM invoices WHERE workspace_id = ? AND status = 'paid' LIMIT 1").get(ws) as { id: string; amount_paid: number }
+    const vanLine = db.prepare('SELECT l.id, l.counted FROM van_load_lines l JOIN van_loads v ON v.id = l.load_id WHERE v.workspace_id = ? LIMIT 1').get(ws) as { id: string; counted: number | null }
+    const before = (db.prepare('SELECT on_hand, balance FROM products, businesses WHERE products.id = ? AND businesses.id = ?').get(water.id, shopRow.id)) as { on_hand: number; balance: number }
+    db.prepare('UPDATE products SET on_hand = -1 WHERE id = ?').run(water.id)
+    db.prepare('UPDATE orders SET total = total + 1 WHERE id = ?').run(order.id)
+    db.prepare('UPDATE invoices SET amount_paid = amount_paid + 50 WHERE id = ?').run(paid.id)
+    db.prepare('UPDATE businesses SET balance = -5 WHERE id = ?').run(shopRow.id)
+    db.prepare('UPDATE van_load_lines SET counted = qty + 1 WHERE id = ?').run(vanLine.id)
+    try {
+      expect(checkIntegrity(ws).map((p) => p.check)).toEqual(expect.arrayContaining(['stock.negative', 'order.total', 'invoice.overpaid', 'business.balance', 'van.stock']))
+    } finally {
+      db.prepare('UPDATE products SET on_hand = ? WHERE id = ?').run(before.on_hand, water.id)
+      db.prepare('UPDATE orders SET total = ? WHERE id = ?').run(order.total, order.id)
+      db.prepare('UPDATE invoices SET amount_paid = ? WHERE id = ?').run(paid.amount_paid, paid.id)
+      db.prepare('UPDATE businesses SET balance = ? WHERE id = ?').run(before.balance, shopRow.id)
+      db.prepare('UPDATE van_load_lines SET counted = ? WHERE id = ?').run(vanLine.counted, vanLine.id)
+    }
+    clean()
+  })
 })

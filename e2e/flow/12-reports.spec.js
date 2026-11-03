@@ -147,9 +147,10 @@ test('Ctrl+K finds an order; Print / PDF prepares the invoice with the company d
   // Printing goes through a hidden frame holding the full invoice.
   await page.evaluate(() => { window.print = () => {}; HTMLIFrameElement.prototype.focus = () => {} })
   await doc.getByRole('button', { name: 'Print / PDF' }).click()
-  await expect.poll(async () => page.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => f.contentDocument?.body?.innerText || '').join(' ')), { timeout: 10_000 }).toContain(inv.o1.code)
+  // Read inside the poll: the frame goes once the print dialog closes.
   const frames = () => page.evaluate(() => [...document.querySelectorAll('iframe')].map((f) => f.contentDocument?.body?.innerText || '').join(' '))
-  let printed = await frames()
+  let printed = ''
+  await expect.poll(async () => (printed = await frames()), { timeout: 10_000 }).toContain(inv.o1.code)
   for (const s of [company.nui, company.vatNumber, '810000001', 'PAID', 'volume discount 8%', 'Taxable at 18%', 'Taxable at 8%', 'BKT-1001', company.footer]) expect(printed, s).toContain(s)
   // Paid in full: no payment instructions.
   expect(printed).not.toContain('Please pay by bank transfer')
@@ -158,8 +159,7 @@ test('Ctrl+K finds an order; Print / PDF prepares the invoice with the company d
   // The unpaid one asks to be paid to the company's IBAN, quoting its number.
   await page.locator('tr.emp-row', { hasText: inv.o2.code }).filter({ visible: true }).click()
   await page.locator('.inv-doc').getByRole('button', { name: 'Print / PDF' }).click()
-  await expect.poll(frames, { timeout: 10_000 }).toContain(inv.o2.code)
-  printed = await frames()
+  await expect.poll(async () => (printed = await frames()), { timeout: 10_000 }).toContain(inv.o2.code)
   expect(printed).toContain(`Please pay by bank transfer to IBAN XK05 1212 0123 4567 8906, quoting ${inv.o2.code}.`)
   w.check()
 })

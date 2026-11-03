@@ -160,6 +160,11 @@ describe('a Kosovo workspace used for real', () => {
       expect(buckets['90+']).toBeCloseTo(before['90+'] + each, 2)
       expect(buckets['0-30']).toBeCloseTo(before['0-30'], 2)
       expect(outstanding).toBeCloseTo(Object.values(buckets as Record<string, number>).reduce((a, b) => a + b, 0), 2)
+      // The shop's own statement ages the same invoices the same way.
+      const st = await ok(api('GET', `/businesses/${shop.id}/statement?from=2026-01-01&to=${daysAgo(0)}`, owner))
+      expect(st.statement?.aging ?? st.aging).toMatchObject({ d31_60: expect.any(Number), d61_90: expect.any(Number), d90: expect.any(Number) })
+      const aging = st.statement?.aging ?? st.aging
+      for (const k of ['d31_60', 'd61_90', 'd90']) expect(aging[k]).toBeGreaterThanOrEqual(each - 0.01)
     } finally {
       invs.forEach((i) => set.run(i.due_date, i.id))     // issued invoices are not changed for real
     }

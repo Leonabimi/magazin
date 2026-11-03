@@ -35,9 +35,11 @@ npm run flow:report                              # the HTML report, traces of an
 the API (`NODE_V8_COVERAGE`). `flow/coverage-report.mjs` then prints line
 coverage for the full flow, for the unit tests and for both together, and the
 files with the most lines that neither ran (`LINES=1` adds the line numbers).
-For the unit tests' part, first run `npm run test:coverage --
---coverage.reporter=json` in the repo and in `backend/`. Reports land in
-`report/flow/coverage/`.
+It counts lines and branches (each path of each `if`, `?:`, `&&` / `||` and
+default argument). The app is measured without the React Compiler (its memo
+checks would count as branches): for the unit tests' part, first run `npm run
+test:coverage:source` in the repo and `npm run test:coverage --
+--coverage.reporter=json` in `backend/`. Reports land in `report/flow/coverage/`.
 
 Push notifications are on in its API, to throwaway Firebase and Apple keys:
 `flow/push-sink.mjs` is loaded into the API (`node --import`), answers both

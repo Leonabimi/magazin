@@ -26,7 +26,9 @@ const csp = {
 // A /api proxy is also provided for same-origin setups.
 export default defineConfig({
   // React Compiler (stable Babel build): automatic memoization at build time.
-  plugins: [react(), babel({ presets: [reactCompilerPreset()] }), csp],
+  // MZ_NO_COMPILER=1 leaves it out, to measure the branches of the code as written
+  // (its memo checks would count as branches too): npm run flow:coverage.
+  plugins: [react(), ...(process.env.MZ_NO_COMPILER === '1' ? [] : [babel({ presets: [reactCompilerPreset()] })]), csp],
   // App unit and component tests: npm test (vitest). Logic modules run in
   // node; screen tests opt into a browser DOM with `// @vitest-environment jsdom`.
   test: {

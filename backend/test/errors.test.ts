@@ -147,10 +147,11 @@ describe('error reports', () => {
       const log = { error: (_o: object, msg: string) => { logged.push(msg) } }
       watchProcess(log)
       handlers.unhandledRejection('the nightly job gave up')
+      handlers.unhandledRejection(new Error('the backup timer failed'))
       handlers.uncaughtException(new Error('a timer blew up'))
-      expect(logged).toEqual(['unhandled rejection', 'uncaught exception'])
+      expect(logged).toEqual(['unhandled rejection', 'unhandled rejection', 'uncaught exception'])
       const background = errors().filter((e) => e.path === 'background')
-      expect(background.map((e) => e.message).sort()).toEqual(['a timer blew up', 'the nightly job gave up'])
+      expect(background.map((e) => e.message).sort()).toEqual(['a timer blew up', 'the backup timer failed', 'the nightly job gave up'])
       expect(outbox.map((m) => m.subject)).toEqual(expect.arrayContaining([expect.stringContaining('a timer blew up')]))
       // The server stays up a moment for the alert email, then exits for Docker to restart it.
       expect(exit).not.toHaveBeenCalled()

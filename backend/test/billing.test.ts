@@ -186,5 +186,18 @@ describe('billing through the API', () => {
     expect((await api('PATCH', `/ops/clients/${wsId}`, { tok: op, body: { trialEndsOn: '31/12/2026' } })).status).toBe(400)
     expect((await api('PATCH', `/ops/clients/${wsId}`, { tok: op, body: {} })).status).toBe(400)
     expect((await api('PATCH', '/ops/clients/nope', { tok: op, body: { price: 1 } })).status).toBe(404)
+    // Marking paid or voiding: a date that isn't one, an unknown invoice, one that isn't open.
+    const inv = db.prepare('SELECT id, status FROM platform_invoices ORDER BY issued_on DESC LIMIT 1').get() as { id: string; status: string }
+    expect((await api('POST', `/ops/invoices/${inv.id}/paid`, { tok: op, body: { paidOn: 'yesterday' } })).body.error.message).toBe('paidOn must be a date (YYYY-MM-DD)')
+    expect((await api('POST', '/ops/invoices/nope/paid', { tok: op, body: {} })).status).toBe(404)
+    expect((await api('POST', '/ops/invoices/nope/void', { tok: op, body: { reason: 'x' } })).status).toBe(404)
+    expect((await api('POST', `/ops/invoices/${inv.id}/void`, { tok: op, body: {} })).body.error.message).toBe('a reason is required')
+    const closed = db.prepare("SELECT id, status FROM platform_invoices WHERE status != 'open' LIMIT 1").get() as { id: string; status: string }
+    const again = await api('POST', `/ops/invoices/${closed.id}/void`, { tok: op, body: { reason: 'twice' } })
+    expect(again.status).toBe(409)
+    expect(again.body.error.message).toBe(`this invoice is already ${closed.status}`)
+    // A client's invoices, for the operator.
+    const list = await api('GET', `/ops/invoices?workspaceId=${wsId}`, { tok: op })
+    expect(list.status).toBe(200)
   })
 })

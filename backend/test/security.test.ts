@@ -80,6 +80,18 @@ describe('attacks stay refused', () => {
     for (const qty of [-5, 0, 1e9, 'NaN', null]) expect((await api('POST', '/orders', shopA, { lines: [{ productId: product.id, qty }] })).status, String(qty)).toBeGreaterThanOrEqual(400)
   })
 
+  test('a token signed with the real key but with no member, or pointing at another workspace, is refused', async () => {
+    const secret = process.env.JWT_SECRET!
+    const claims = jwt.decode(owner) as Record<string, unknown>
+    delete claims.iat; delete claims.exp                  // re-signed below with their own times
+    expect((await api('GET', '/me', jwt.sign({ wid: claims.wid }, secret, { algorithm: 'HS256' }))).status).toBe(401)
+    expect((await api('GET', '/me', jwt.sign({ ...claims, mid: 42 }, secret, { algorithm: 'HS256' }))).status).toBe(401)
+    const elsewhere = jwt.sign({ ...claims, wid: 'another-workspace' }, secret, { algorithm: 'HS256', expiresIn: '1h' })
+    const r = await api('GET', '/me', elsewhere)
+    expect(r.status).toBe(401)
+    expect(r.body.error.message).toBe('token/workspace mismatch')
+  })
+
   test('forged tokens are refused: alg none, and one signed with the default development secret', async () => {
     expect((await api('GET', '/me', jwt.sign({ mid: 'x' }, '', { algorithm: 'none' as never }))).status).toBe(401)
     expect((await api('GET', '/me', jwt.sign(jwt.decode(owner) as object, 'magazin-dev-secret-change-me'))).status).toBe(401)

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
+import { db } from '../src/db.ts'
 import { checkIntegrity } from '../src/integrity.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
@@ -126,6 +127,21 @@ describe('van sales', () => {
     expect((await ok(api('GET', `/van/sales/${sale.order.id}/invoice`, driver))).invoice.code).toBe(sale.invoice.invoice.code)
     expect((await api('GET', `/van/sales/${sale.order.id}/invoice`, driver2)).status).toBe(404)
     expect((await api('GET', `/van/sales/${sale.order.id}/invoice`, finance)).status).toBe(403)
+  })
+
+  test('an Idempotency-Key longer than 200 characters is refused; a sale whose invoice is gone has none to print', async () => {
+    const long = await api('POST', '/van/sales', driver, { loadId: load.id, businessId: shop.id, lines: [{ productId: a.id, qty: 1 }] }, { 'idempotency-key': 'k'.repeat(201) })
+    expect(long.status).toBe(400)
+    expect(long.body.error.message).toBe('Idempotency-Key is too long')
+    db.pragma('foreign_keys = OFF')
+    const inv = db.prepare('SELECT id, order_id FROM invoices WHERE order_id = ?').get(sale.order.apiId ?? sale.order.id) as { id: string; order_id: string } | undefined
+    try {
+      if (inv) db.prepare('UPDATE invoices SET order_id = NULL WHERE id = ?').run(inv.id)
+      expect((await api('GET', `/van/sales/${sale.order.apiId ?? sale.order.id}/invoice`, driver)).status).toBe(404)
+    } finally {
+      if (inv) db.prepare('UPDATE invoices SET order_id = ? WHERE id = ?').run(inv.order_id, inv.id)
+      db.pragma('foreign_keys = ON')
+    }
   })
 
   test('a product held by open orders can\'t be deleted until those orders are done', async () => {

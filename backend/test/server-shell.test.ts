@@ -57,6 +57,8 @@ describe('client errors', () => {
       expect(r.json().error.code).toBe('NOT_FOUND')
     }
     expect((await a.inject({ method: 'GET', url: '/' })).json()).toEqual({ name: 'magazin-api', status: 'ok' })
+    // /api on its own, or with a query, is the API's root too.
+    for (const url of ['/api', '/api?probe=1']) expect((await a.inject({ method: 'GET', url })).json()).toEqual({ name: 'magazin-api', status: 'ok' })
   })
 })
 

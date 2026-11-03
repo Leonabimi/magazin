@@ -92,7 +92,8 @@ export default defineConfig({
       command: `npx vite --port ${WEB_PORT} --strictPort --host 127.0.0.1`,
       cwd: '..',
       url: `http://localhost:${WEB_PORT}`,
-      env: { VITE_API_URL: `http://localhost:${API_PORT}` },
+      // Measuring: the code as written, without the React Compiler's memo checks (vite.config.js).
+      env: { VITE_API_URL: `http://localhost:${API_PORT}`, ...(COVERAGE ? { MZ_NO_COMPILER: '1' } : {}) },
       reuseExistingServer: reuse,
       timeout: 120_000,
     },
