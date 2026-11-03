@@ -1,14 +1,15 @@
 // errors.test.ts — crashes are kept for the operator and emailed at most hourly
-// (errors.ts), the app reports its own (POST /errors), and only the logins in
+// (errors.ts), those outside any request too (then an uncaught one restarts the
+// server), the app reports its own (POST /errors), and only the logins in
 // OPERATOR_EMAILS read the list (routes/ops.ts).
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { describe, test, expect, beforeAll, afterAll, beforeEach } from 'vitest'
+import { describe, test, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
 import { db } from '../src/db.ts'
 import { outbox } from '../src/mail.ts'
-import { fingerprint, pruneErrors, recordError } from '../src/errors.ts'
+import { fingerprint, pruneErrors, recordError, watchProcess } from '../src/errors.ts'
 import { requireAuth } from '../src/auth.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
@@ -133,6 +134,45 @@ describe('error reports', () => {
     await api('GET', '/boom/9', { tok: owner })
     expect((await api('GET', '/ops/errors', { tok: owner })).body.errors.find((e: Json) => e.id === id).resolved_at).toBeNull()
     expect((await api('POST', '/ops/errors/nope/resolve', { tok: owner })).status).toBe(404)
+  })
+
+  test('crashes outside any request are kept; after an uncaught one the server exits; recording never throws', () => {
+    // The handlers watchProcess installs, called directly (not raised in the test runner's own process).
+    const handlers: Record<string, (e: unknown) => void> = {}
+    const on = vi.spyOn(process, 'on').mockImplementation(((event: string, f: (e: unknown) => void) => { handlers[event] = f; return process }) as typeof process.on)
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as typeof process.exit)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
+    try {
+      const logged: string[] = []
+      const log = { error: (_o: object, msg: string) => { logged.push(msg) } }
+      watchProcess(log)
+      handlers.unhandledRejection('the nightly job gave up')
+      handlers.uncaughtException(new Error('a timer blew up'))
+      expect(logged).toEqual(['unhandled rejection', 'uncaught exception'])
+      const background = errors().filter((e) => e.path === 'background')
+      expect(background.map((e) => e.message).sort()).toEqual(['a timer blew up', 'the nightly job gave up'])
+      expect(outbox.map((m) => m.subject)).toEqual(expect.arrayContaining([expect.stringContaining('a timer blew up')]))
+      // The server stays up a moment for the alert email, then exits for Docker to restart it.
+      expect(exit).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(3000)
+      expect(exit).toHaveBeenCalledWith(1)
+
+      // No ALERT_EMAIL: kept, nobody emailed.
+      const mails = outbox.length
+      delete process.env.ALERT_EMAIL
+      recordError({ source: 'app', message: 'kept quietly' }, log)
+      process.env.ALERT_EMAIL = 'ops@magazin.test'
+      expect(errors().some((e) => e.message === 'kept quietly')).toBe(true)
+      expect(outbox).toHaveLength(mails)
+
+      // A report that can't be stored is logged; the caller carries on.
+      expect(recordError({ source: 'neither' as 'app', message: 'x' }, log)).toBeNull()
+      expect(logged.at(-1)).toBe('could not record an error')
+    } finally {
+      vi.useRealTimers()
+      on.mockRestore()
+      exit.mockRestore()
+    }
   })
 
   test('errors not seen for 90 days are deleted; a deleted workspace leaves its errors without a name', () => {

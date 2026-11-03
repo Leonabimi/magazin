@@ -140,10 +140,14 @@ describe('the data agrees with itself after every flow', () => {
   test('the checker sees broken data', () => {
     db.prepare('UPDATE products SET reserved = reserved + 1 WHERE id = ?').run(beer.id)
     db.prepare('UPDATE businesses SET balance = balance + 7 WHERE id = ?').run(shopRow.id)
+    // Credit used that the shop never had.
+    db.prepare("INSERT INTO shop_credits (id, workspace_id, business_id, amount, kind, on_date) VALUES ('sc-broken', ?, ?, -999, 'applied', date('now'))").run(ws, shopRow.id)
     const found = checkIntegrity(ws).map((p) => p.check)
-    expect(found).toEqual(expect.arrayContaining(['stock.reserved', 'stock.ledger', 'business.balance']))
+    expect(found).toEqual(expect.arrayContaining(['stock.reserved', 'stock.ledger', 'business.balance', 'credit.negative']))
     db.prepare('UPDATE products SET reserved = reserved - 1 WHERE id = ?').run(beer.id)
     db.prepare('UPDATE businesses SET balance = balance - 7 WHERE id = ?').run(shopRow.id)
+    // The ledger is append-only: balanced by an entry the other way.
+    db.prepare("INSERT INTO shop_credits (id, workspace_id, business_id, amount, kind, on_date) VALUES ('sc-balance', ?, ?, 999, 'unapplied', date('now'))").run(ws, shopRow.id)
     clean()
   })
 })

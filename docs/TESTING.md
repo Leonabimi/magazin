@@ -19,8 +19,8 @@ Coverage gates (CI fails below them, so raise them as tests are added):
 
 | Suite | Lines | Statements | Functions | Branches | Configured in |
 |---|---|---|---|---|---|
-| API (`npm run test:coverage` in `backend/`) | 85 | 80 | 82 | 70 | `backend/vitest.config.ts` |
-| App (`npm run test:coverage`) | 55 | 50 | 40 | 40 | `vite.config.js` |
+| API (`npm run test:coverage` in `backend/`) | 96 | 92 | 94 | 83 | `backend/vitest.config.ts` |
+| App (`npm run test:coverage`) | 89 | 84 | 73 | 75 | `vite.config.js` |
 
 At the time of writing, the API covers 91% of lines and the app 58%. The API's
 hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
@@ -39,6 +39,11 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `tenancy.test.ts` | workspace A can't see or touch B (404); token forgery; shops can't see each other |
 | `staff-scope.test.ts` | Warehouse and Drivers: no purchase price or shop credit terms in any reply they can read; no setting a cost (create, edit even unchanged, import); Owner, Manager and Finance keep both |
 | `security.test.ts` | attacks as real logins: a shop on another shop's orders, lists, statement or Idempotency-Key; client-sent prices; bad quantities; forged tokens; staff above their role; the sign-in lockout with a forged X-Forwarded-For; SQL-ish ids; `__proto__`; security headers |
+| `server-shell.test.ts` | the HTTP shell: broken JSON and other client errors in the `{ error }` envelope, unknown paths, the CORS allow-list (phone and desktop apps always allowed), HSTS only over https behind a trusted proxy, the built web app at `/` (its caching and CSP) |
+| `errors.test.ts` | crashes kept for the operator and emailed at most hourly, those outside any request too (an uncaught one then restarts the server), the app's own reports, who may read them, 90-day pruning |
+| `ratelimit.test.ts` | the sign-in lockout: 8 failures per address and login, cleared by a success, ended with its 15 minutes; a long list of failures drops the stale ones |
+| `config.test.ts` | settings read at start-up: a weak `JWT_SECRET` stops a production server (a warning in development); push on for the platforms whose keys are set (a message for one without keys is not tried), keys as file paths, a broken service account turns Android off |
+| `backup.test.ts` | database copies: complete and readable, only the newest `BACKUP_KEEP` kept, `npm run backup` as a command, the daily schedule logs a failure instead of crashing |
 | `integrity.test.ts` | a workspace built through the API runs every money and stock flow, then `integrity.ts` finds stock, balances, payments, tenancy and the fiscal register consistent; the checker catches broken data |
 | `delivery.test.ts` | delivery days, cut-off in the workspace time zone, shop vs staff dates, minimum order, settings validation |
 | `edit.test.ts` | changing an order: reservation deltas, kept prices, who may edit when; no cancel once out for delivery |
@@ -51,7 +56,7 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `sales-book.test.ts` | the sales book: VAT split per rate, credit notes negative, totals, month/range validation, only `fin.vat` |
 | `margin.test.ts` | the dashboard's gross margin on prices without VAT: 18%, 8% and 0% lines at the rate they were sold at, products without a cost, cancelled orders; shops refused, other workspaces apart |
 | `empties.test.ts` | crates and kegs: deliveries add, the driver's count of returned empties takes away, counted corrections, history, permissions, shops see only their own |
-| `account.test.ts` | deleting an account: the owner's removes the workspace; staff/shop logins are anonymised |
+| `account.test.ts` | deleting an account: the owner's removes the workspace; staff/shop logins are anonymised, and so is a login another company's records still name (the deletion goes through) |
 | `passwords.test.ts` | Argon2id hashing, legacy bcrypt logins upgraded on sign-in |
 | `signup.test.ts` | closed sign-up on production servers |
 | `push.test.ts` | who gets notified for each pipeline step, in which language; promotions announced once, by tier, on their start date |
@@ -77,21 +82,22 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | File | Covers |
 |---|---|
 | `api.test.ts` | headers, `ApiError`, offline (`status 0`), session-ended on 401, idempotency key, server address, adapters, delta order sync |
-| `i18n.sq.test.ts` | Albanian translations, counts, activity entries, `1.234,50 €`, Albanian dates |
+| `i18n.sq.test.ts` | Albanian translations, counts, activity entries, `1.234,50 €`, Albanian dates, switching language |
 | `prototype/format.test.ts` | money, dates, `dayLabel`, names, accent-free search |
 | `prototype/order-parse.test.ts` | WhatsApp/Viber messages → order lines |
 | `prototype/insights.test.ts` | shops that stopped ordering |
 | `prototype/margin.test.ts` | gross margin without VAT: VAT taken out, one product's margin, the dashboard figure and its cut-offs |
-| `prototype/csv.test.ts`, `data.test.ts`, `live.test.ts`, `outbox.test.ts` | catalog import, demo pipeline/VAT, who an order waits on, offline deliveries |
+| `prototype/csv.test.ts`, `data.test.ts`, `outbox.test.ts` | catalog import, demo pipeline/VAT (and the sample's orders never in the future, even just after midnight), offline deliveries |
 | `prototype/screens/route-plan.test.ts`, `warehouse-layout.test.ts` | delivery routes, pick walk |
 | `prototype/screens.smoke.test.tsx` | **every screen for every role** opens without a crash or React error, plus every order-detail tab and the Owner's main dialogs (uses the offline demo data) |
 | `prototype/screens/new-order.test.tsx` | New order from a pasted message; Change order (staff and shop); volume discount pricing |
 | `prototype/invoice-print.test.ts` | the printed invoice and credit note carry what VAT law Art. 45 requires; text people typed prints as text, never as markup |
 | `prototype/receipt-print.test.ts` | the printed receipt has ATK's fields, TEST / OFFLINE / CANCELLATION; text prints as text |
 | `server-policy.test.ts` | server addresses (plain http only for local ones), the Content-Security-Policy, and where the build puts it |
-| `prototype/screens/login.test.tsx` | the sign-in screen's server address: public http refused before anything is sent; local http and https tried |
+| `prototype/screens/login.test.tsx` | the sign-in screen's server address: public http refused before anything is sent; local http and https tried; the server row in the apps; a production server that can't be reached (or no connection at all) said so |
+| `prototype/screens/permissions.test.tsx` | Roles & permissions: a role opened by click or keyboard, permission counts, the policy exported as JSON, no server / load failure |
 | `prototype/screens/leaflet-map.test.tsx` | shop names on the delivery map show as text, never as HTML |
-| `prototype/barcode.test.ts` | check digits, code → product (barcode, SKU, UPC vs EAN), scanner keystrokes vs typing |
+| `prototype/barcode.test.ts` | check digits, code → product (barcode, SKU, UPC vs EAN), scanner keystrokes vs typing, the camera with the browser's own detector (each code once, unreadable frames skipped, stop) |
 | `prototype/screens/scanner.test.tsx` | scan to pick (hardware scanner and dialog), receive stock |
 | `prototype/screens/empties.test.tsx` | the empties list and the count dialog |
 | `prototype/screens/demo-tour.test.tsx` | the product tour: plays and pauses, steps by button, step bar and keys, the way out in demo and production builds |
@@ -99,9 +105,23 @@ Call `reseed()` in `beforeAll` and `afterAll`. For every new endpoint, test:
 | `prototype/screens/promotions.test.tsx` | the Owner's Promotions screen: list, pause, create (exact payload, price example), edit a whole-catalog one (opens as the whole catalog) |
 | `prototype/screens/products.test.tsx` | the product form: cost without VAT, sale price with VAT, the margin preview |
 | `prototype/screens/product-import.test.tsx` | catalog export and template without the cost column for Warehouse; a file with costs stopped before it is sent |
+| `prototype/app-live.test.tsx` | the whole app against a stand-in server: the tour signs in to the demo account, a return from the background after a minute reloads, the Owner's refused step and cancel |
+| `prototype/screens/refusals.test.tsx` | what the smaller dialogs say when the server refuses: a shop's special price, an empties count, a return checked back, stock received by scanning |
+| `prototype/screens/account.test.tsx` | Send invite again and Reset password on a person's row: asked first, the temporary password shown once, refusals in words |
+| `prototype/screens/sales-book.test.tsx` | the VAT books: a supplier invoice added to and removed from the purchase book, refusals keep what was typed |
+| `prototype/screens/print-and-audit.test.tsx` | Magazin's own invoice printed from Subscription (the phone app's print dialog); the audit log closed before it loads |
+| `prototype/screens/dispatch.test.tsx` | Dispatch: a driver picked for a waiting order, on the device and through the server (an order that moved on meanwhile is reported) |
+| `prototype/live.test.ts` | who an open order waits on, by role; what is new announced as a toast, and as a system notification when the app is behind (a click brings it forward) |
 | `prototype/screens/delivery-ui.test.tsx` | Workspace settings → Deliveries, the Late badge, standing orders list |
-| `prototype/screens/invoices.test.tsx` | Invoices: overdue follows the server, a double press cancels once; undoing a payment (the button only where allowed, why not otherwise, a reason required, once, the refusal in words) |
+| `prototype/screens/invoices.test.tsx` | Invoices: overdue follows the server, a double press cancels once; undoing a payment (the button only where allowed, why not otherwise, a reason required, once, the refusal in words); payments from a phone card and refusals |
 | `prototype/screens/shop-credit.test.tsx` | Record payment offering the shop's credit, the credit dialog (use on an invoice, refund), the shop's Account panel, a statement in credit; correcting door cash entered by mistake |
+| `prototype/app-chrome.test.tsx` | the offline banner (no signal; deliveries the server refused, listed until done), Install the app (browser prompt, iPhone help), the crash screen (reported, try again, reload), pull to refresh, the subscription banners |
+| `prototype/lazy.test.ts` | a screen whose file is gone after a release reloads the app once (not offline, not in a loop); idle-time preloading |
+| `pwa.test.ts` | the web app's service worker: an update reloads once (not on the first visit), a new version offered with Reload; installing through the browser's prompt or iPhone's Add to Home Screen, nothing inside the apps |
+| `native.test.ts`, `native-push.test.ts` | the phone app with Capacitor's plugins stood in: platform hooks, status bar, keyboard, splash, haptics, Android's back button closing the top sheet; push asked for only when the server can reach that platform, Android's channel, the token with the language, a tapped notification opening its order, the token forgotten at sign-out |
+| `prototype/command-palette.test.tsx`, `improvements.test.tsx` | Ctrl/⌘+K: an order opens on Orders, a shop goes to Businesses, accent-free search, arrows/Enter/Escape; toasts with Undo or an action; the activity feed live and offline; the Owner's weekly recap |
+| `prototype/owner-dashboard.test.tsx` | the Owner's dashboard: revenue without VAT, the 30-day chart across a clock change, low stock of the offline sample |
+| `prototype/tweaks-panel.test.tsx` | the appearance panel: opened and closed by the host, every control's value and its accessible name, dragging inside the window, the slide-deck rail switch |
 
 **Writing one.**
 - For pure logic, import the function and assert.
@@ -121,12 +141,17 @@ logins, promotions and prices per shop, shop and staff orders, the whole
 pipeline (offline delivery included), payments, VAT books, returns, empties,
 van sales, reports, Albanian, phones, accounts, a second company that must see
 nothing, the operator's billing, push notifications, the camera scanner,
-printing, and finally `npm run db:check`. It starts its
+printing, the corners that coverage found untouched (a session ended
+elsewhere, a checkout the server refuses, the app with no server, the tour),
+and finally `npm run db:check`. It starts its
 own mail sink, API (fresh `backend/data/e2e-flow.db`) and web app on spare
-ports; about 13 minutes. Push notifications are on in that API, to throwaway
+ports; about 15 minutes. Push notifications are on in that API, to throwaway
 keys: `e2e/flow/push-sink.mjs` answers Firebase and Apple and records every
 message, so who is told what is checked too. `npm run flow:webkit` runs it in
-Safari's engine. What each spec covers: [`e2e/README.md`](../e2e/README.md#full-flow-run-flow).
+Safari's engine. `npm run flow:coverage` measures which lines of the app and
+the API the run executed and adds the unit tests' coverage, listing the files
+with the most lines nothing ran: the place to look for the next test. What each
+spec covers: [`e2e/README.md`](../e2e/README.md#full-flow-run-flow).
 Run it before a release, and after changing a flow that touches money or stock.
 
 ## Browser checks (`e2e/`)

@@ -100,6 +100,9 @@ function anonymiseLogin(userId: string) {
 
 /** Deletes a login outright, or anonymises it when another workspace's records still point at it. */
 function removeLogin(userId: string) {
+  // After deleteWorkspace the checks wait for the commit, where this one would undo the
+  // whole deletion: check it now, so a login still named elsewhere is anonymised instead.
+  db.pragma('defer_foreign_keys = OFF')
   try { db.prepare('DELETE FROM users WHERE id = ?').run(userId) }
   catch { anonymiseLogin(userId) }
 }

@@ -436,21 +436,6 @@ button { font: inherit; color: inherit; }
   flex-shrink: 0;
 }
 
-/* Stock bar */
-.stockbar {
-  width: 84px; height: 5px; border-radius: 3px;
-  background: var(--surface-3);
-  overflow: hidden;
-  display: inline-block;
-  vertical-align: middle;
-}
-.stockbar > i {
-  display: block; height: 100%;
-  background: var(--ok);
-}
-.stockbar.warn > i { background: var(--warn); }
-.stockbar.danger > i { background: var(--danger); }
-
 /* Kanban board */
 .board {
   display: grid;

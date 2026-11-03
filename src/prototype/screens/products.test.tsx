@@ -5,8 +5,8 @@
 // General Manager, Finance); Warehouse edits products without them.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import api from '../../api.ts'
-import { mzApp } from '../runtime.ts'
+import api, { ApiError } from '../../api.ts'
+import { mzApp, registerToast } from '../runtime.ts'
 import { ProductForm, ProductsScreen } from './products.tsx'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); mzApp.current = null })
@@ -132,5 +132,29 @@ describe('a refused save', () => {
     const patch = vi.spyOn(api, 'patch').mockResolvedValue({})
     await api.updateProduct('p1', onSubmit.mock.calls[0][0])
     expect(patch.mock.calls[0][1]).not.toHaveProperty('costPrice')
+  })
+})
+
+describe('products: offline sample and refusals', () => {
+  test('offline, an edit changes the product on the device and keeps what is reserved', () => {
+    const set = vi.fn()
+    render(<ProductsScreen products={[{ ...water, reserved: 6 }]} setProducts={set} open={water} setOpen={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Reorder qty'), { target: { value: '50' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    const [edited] = set.mock.calls[0][0]([{ ...water, reserved: 6 }])
+    expect(edited).toMatchObject({ sku: water.sku, reserved: 6 })
+  })
+
+  test('a category rename the server refuses is said in words', async () => {
+    signedIn()
+    const said: string[] = []
+    const off = registerToast((m: string) => { said.push(m); return 1 })
+    vi.spyOn(api, 'updateProduct').mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'missing permission inv.edit'))
+    render(<ProductsScreen products={[water]} setProducts={() => {}} open={false} setOpen={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Categories' }))
+    fireEvent.change(screen.getByLabelText(`Rename ${water.cat}`), { target: { value: 'Ujëra' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(said).toEqual(['missing permission inv.edit']))
+    off()
   })
 })

@@ -8,7 +8,7 @@ import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
 import { db } from '../src/db.ts'
-import { vatLetter } from '../src/fiscal-receipts.ts'
+import { flushReceipts, vatLetter } from '../src/fiscal-receipts.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
 const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
@@ -123,5 +123,29 @@ describe('fiscal receipts', () => {
     const mine = (await api('GET', '/fiscal/receipts', client)).body.receipts
     expect(mine.length).toBeGreaterThan(0)
     expect(mine.every((r: Json) => r.business_id === biz.id)).toBe(true)
+  })
+
+  test('one receipt by its id: Finance and the consumer it was issued to; another shop gets 404', async () => {
+    const [r] = (await api('GET', '/fiscal/receipts', client)).body.receipts
+    expect((await api('GET', `/fiscal/receipts/${r.id}`, finance)).body.receipt.id).toBe(r.id)
+    expect((await api('GET', `/fiscal/receipts/${r.id}`, client)).body.receipt.number).toBe(r.number)
+    const xamp = (await api('GET', '/businesses', owner)).body.businesses.find((b: Json) => b.name === 'El Xampanyet')
+    await api('POST', `/businesses/${xamp.id}/contacts`, owner, { name: 'Rosa', email: 'rosa.receipts@xampanyet.cat', password: 'demo1234' })
+    const other = await login('rosa.receipts@xampanyet.cat', 'client')
+    expect((await api('GET', `/fiscal/receipts/${r.id}`, other)).status).toBe(404)
+    expect((await api('GET', '/fiscal/receipts/no-such-id', finance)).status).toBe(404)
+    expect((await api('GET', `/fiscal/receipts/${r.id}`, wh)).status).toBe(403)
+  })
+
+  test('a receipt that can\'t be reported stays pending with the reason, and is tried again', () => {
+    // Only reachable once live ATK reporting exists; until then its driver refuses.
+    const pending = db.prepare("SELECT id FROM fiscal_receipts WHERE status = 'fiscalized' ORDER BY number DESC LIMIT 1").get() as { id: string }
+    db.prepare("UPDATE fiscal_receipts SET status = 'pending', mode = 'atk' WHERE id = ?").run(pending.id)
+    const out = flushReceipts()
+    expect(out).toEqual([{ id: pending.id, status: 'pending', error: expect.stringContaining('certified') }])
+    const row = db.prepare('SELECT status, attempts, last_error FROM fiscal_receipts WHERE id = ?').get(pending.id) as Json
+    expect(row).toMatchObject({ status: 'pending', last_error: expect.stringContaining('certified') })
+    flushReceipts()
+    expect((db.prepare('SELECT attempts FROM fiscal_receipts WHERE id = ?').get(pending.id) as Json).attempts).toBe(row.attempts + 1)
   })
 })

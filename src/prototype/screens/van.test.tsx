@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // van.test.tsx — van sales as people use them: the driver sells from the van at
 // the shop's price and prints the invoice; without signal the sale is kept and
-// the shop gets a delivery note; the warehouse loads a van and counts it back.
+// the shop gets a delivery note; the warehouse loads a van and counts it back;
+// what each says when the server refuses.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import api, { ApiError } from '../../api.ts'
@@ -142,5 +143,61 @@ describe('Vans (warehouse)', () => {
     render(<VansScreen products={products} canLoad={false} canCheck={false} embedded />)
     expect(await screen.findByText('On the road')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Save the count' })).toBeNull()
+  })
+})
+
+describe('when the server refuses', () => {
+  let said: string[]
+  let off: () => void
+  beforeEach(() => { said = []; off = registerToast((m: string) => { said.push(m); return 1 }) })
+  afterEach(() => off())
+  const sale = { id: 'ORD-7', apiId: 'o7', vanLoadId: 'L1', client: { name: 'Market Liria' }, total: 43.2 } as unknown as Order
+
+  test('the driver: a sold invoice printed again, or not; back at the warehouse refused', async () => {
+    vi.spyOn(api, 'myVan').mockResolvedValue({ load: load(), pricing })
+    vi.spyOn(api, 'vanSaleInvoice').mockResolvedValueOnce({ invoice: { code: 'INV-2026-00042', status: 'open' }, lines: [], payments: [], supplier: { name: 'Dardania Pije' } })
+      .mockRejectedValueOnce(new ApiError(404, 'NOT_FOUND', 'invoice not found'))
+    vi.spyOn(api, 'vanBack').mockRejectedValue(new ApiError(422, 'WRONG_STATE', 'This van was already counted'))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<MyVan businesses={shops} orders={[sale]} driverName="Valon Berisha" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Invoice' }))
+    await waitFor(() => expect(printed[0]).toContain('INV-2026-00042'))
+    fireEvent.click(screen.getByRole('button', { name: 'Invoice' }))
+    await waitFor(() => expect(said).toEqual(['invoice not found']))
+    fireEvent.click(screen.getByRole('button', { name: /Back at the warehouse/ }))
+    await waitFor(() => expect(said).toEqual(['invoice not found', 'This van was already counted']))
+  })
+
+  test('a sale the van can no longer cover; any other refusal in words', async () => {
+    const myVan = vi.spyOn(api, 'myVan').mockResolvedValue({ load: load(), pricing })
+    vi.spyOn(api, 'sellFromVan').mockRejectedValueOnce(new ApiError(409, 'VAN_SHORTAGE', 'short'))
+      .mockRejectedValueOnce(new ApiError(403, 'READ_ONLY', 'The workspace is read-only'))
+    render(<MyVan businesses={shops} orders={[]} driverName="Valon Berisha" />)
+    await sellTo('shop2', { 'Birra Peja': '2' })
+    const calls = myVan.mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm sale' }))
+    await waitFor(() => expect(said).toEqual(["There isn't that much in the van any more."]))
+    expect(myVan.mock.calls.length).toBeGreaterThan(calls)          // what is in the van, again
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm sale' }))
+    await waitFor(() => expect(said.at(-1)).toBe('The workspace is read-only'))
+  })
+
+  const products = [{ id: 'a', sku: 'A', name: 'Birra Peja', active: true, available: 40 }] as unknown as Product[]
+  test('the warehouse: a count refused; a van loaded again before it was counted', async () => {
+    vi.spyOn(api, 'vanLoads').mockResolvedValue([load({ status: 'back' })])
+    vi.spyOn(api, 'checkVan').mockRejectedValue(new ApiError(422, 'WRONG_STATE', 'Already counted'))
+    vi.spyOn(api, 'team').mockResolvedValue([{ user_id: 'd1', name: 'Valon Berisha', role_key: 'driver', status: 'active' }])
+    vi.spyOn(api, 'loadVan').mockRejectedValueOnce(new ApiError(422, 'VAN_NOT_COUNTED', 'x')).mockRejectedValueOnce(new ApiError(500, 'INTERNAL', 'internal server error'))
+    render(<VansScreen products={products} canLoad canCheck embedded />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Save the count' }))
+    await waitFor(() => expect(said).toEqual(['Already counted']))
+    fireEvent.click(screen.getByRole('button', { name: 'Load a van' }))
+    await screen.findByRole('option', { name: 'Valon Berisha' })
+    fireEvent.change(screen.getByLabelText('Driver'), { target: { value: 'd1' } })
+    fireEvent.change(screen.getByLabelText('Quantity: Birra Peja'), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Load the van' }))
+    await waitFor(() => expect(said.at(-1)).toBe('Count what came back on this van before loading it again.'))
+    fireEvent.click(screen.getByRole('button', { name: 'Load the van' }))
+    await waitFor(() => expect(said.at(-1)).toBe('internal server error'))
   })
 })

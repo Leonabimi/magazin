@@ -126,3 +126,18 @@ describe('product drawer', () => {
     expect(onClose).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('favorites', () => {
+  test('the heart marks a product (pressed, counted on the Favorites filter) and unmarks it, without opening it', () => {
+    const openProduct = vi.fn()
+    render(<ClientCatalog products={[p({}), p({ id: 'p2', sku: 'UJE-001', name: 'Ujë' })]} addToCart={() => {}} cart={[]} biz={biz} onOpenProduct={openProduct} promos={[]} />)
+    const heart = screen.getAllByRole('button', { name: 'Favorite' })[0]
+    expect(heart.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(heart)
+    expect(heart.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: /Favorites 1/ })).toBeTruthy()
+    fireEvent.click(heart)
+    expect(heart.getAttribute('aria-pressed')).toBe('false')
+    expect(openProduct).not.toHaveBeenCalled()
+  })
+})

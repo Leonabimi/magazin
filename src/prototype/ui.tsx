@@ -76,12 +76,6 @@ const Avatar = ({ name, color, size = 24 }: { name: string; color?: string | nul
   return <span className="av-c" style={{ width: size, height: size, background: color || "var(--ink-3)", fontSize: size * 0.42 }}>{ini}</span>;
 };
 
-const StockBar = ({ qty, par }: { qty: number; par: number }) => {
-  const pct = Math.max(2, Math.min(100, (qty / par) * 100));
-  const cls = qty < par * 0.25 ? "danger" : qty < par * 0.6 ? "warn" : "";
-  return <span className={`stockbar ${cls}`}><i style={{ width: `${pct}%` }} /></span>;
-};
-
 const Pill = ({ kind, children, dot }: { kind?: string; children?: ReactNode; dot?: boolean }) => (
   <span className={`pill ${kind || ""}`}>{dot && <span className="dot" />}{children}</span>
 );
@@ -105,4 +99,4 @@ const Pipeline = ({ stage }: { stage: string }) => {
 };
 
 
-export { Icon, Avatar, StockBar, Pill, StagePill, Pipeline };
+export { Icon, Avatar, Pill, StagePill, Pipeline };

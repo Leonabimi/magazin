@@ -7,7 +7,7 @@ import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
 import { db } from '../src/db.ts'
-import { cleanZones, zoneKey } from '../src/dispatch.ts'
+import { cleanZones, parseZones, zoneKey } from '../src/dispatch.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
 const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
@@ -27,6 +27,12 @@ describe('zones', () => {
   test('a zone is the city, whatever the accents, case or spacing', () => {
     expect(zoneKey(' Fushë  Kosovë ')).toBe(zoneKey('fushe kosove'))
     expect(zoneKey('Prishtinë')).not.toBe(zoneKey('Prizren'))
+  })
+  test('zones read back from the database: a list of names; anything else is no zone', () => {
+    expect(parseZones('["Prishtinë"," ",3,"Pejë"]')).toEqual(['Prishtinë', 'Pejë'])
+    expect(parseZones('{"city":"Prishtinë"}')).toEqual([])
+    expect(parseZones('Prishtinë, Pejë')).toEqual([])      // not JSON
+    expect(parseZones(null)).toEqual([])
   })
   test('cleanZones keeps one of each, trimmed', () => {
     expect(cleanZones(['Prishtinë', ' prishtine ', '', 'Pejë'])).toEqual(['Prishtinë', 'Pejë'])
@@ -123,6 +129,16 @@ describe('a picked order gets a driver', () => {
     // The same driver again changes nothing and adds nothing to the history.
     expect((await api('POST', `/orders/${o.id}/assign-driver`, owner, { driverUserId: other.user_id })).status).toBe(200)
     expect((db.prepare("SELECT COUNT(*) c FROM order_events WHERE order_id = ? AND kind = 'driver_assigned'").get(o.id) as { c: number }).c).toBe(evs.length)
+  })
+
+  test('a driver is given only to an order that has been picked', async () => {
+    const biz = businesses[0]
+    const prod = products.slice().sort((x, y) => y.available - x.available)[0]
+    const o = (await api('POST', '/orders', owner, { businessId: biz.id, lines: [{ productId: prod.id, qty: 1 }] })).body.order
+    const r = await api('POST', `/orders/${o.id}/assign-driver`, owner, { driverUserId: member('andreu@leon.es').user_id })
+    expect(r.status).toBe(422)
+    expect(r.body.error.code).toBe('WRONG_STAGE')
+    expect((await api('POST', `/orders/${o.id}/cancel`, owner, { reason: 'test' })).status).toBe(200)
   })
 
   test("another workspace's Owner can't touch the order or the driver (404)", async () => {

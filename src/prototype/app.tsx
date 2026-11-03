@@ -720,7 +720,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
     ...pendingOrders.slice(0, 3).map(o => ({ key: o.id, tone: "warn", icon: "cart", title: tr("Approve {code}", { code: o.id }), sub: `${displayName(o.client.name)} · ${eur(o.total)}`, route: "orders" })),
     ...overdueInv.slice(0, 3).map(i => ({ key: i.id, tone: "bad", icon: "invoice", title: tr("{code} overdue", { code: i.code }), sub: `${displayName(i.business_name)} · ${tr("{amount} due {date}", { amount: eur(due(i)), date: fmtDate(i.due_date) })}`, route: "invoices" })),
     ...(unassigned.length ? [{ key: "dispatch", tone: "warn", icon: "truck", title: tn(unassigned.length, "1 order needs a driver", "{n} orders need a driver"), sub: unassigned.map(o => o.client.city).filter((c, i, a) => a.indexOf(c) === i).join(", "), route: "deliveries" }] : []),
-    ...low.slice(0, 3).map(p => ({ key: p.id, tone: p.stock === 0 ? "bad" : "warn", icon: "alert", title: `${displayName(p.name)} · ${p.stock === 0 ? tr("out of stock") : tr("low stock")}`, sub: tr("{n} on hand · par {par}", { n: p.stock, par: p.par }), route: "inventory" })),
+    ...low.slice(0, 3).map(p => ({ key: p.id ?? p.sku, tone: p.stock === 0 ? "bad" : "warn", icon: "alert", title: `${displayName(p.name)} · ${p.stock === 0 ? tr("out of stock") : tr("low stock")}`, sub: tr("{n} on hand · par {par}", { n: p.stock, par: p.par }), route: "inventory" })),
   ];
   // Shops that stopped ordering (insights.ts): worth a call before they buy elsewhere.
   const quiet = atRiskShops(orders, now).flatMap(r => { const b = businesses.find(x => x.id === r.clientId); return b ? [{ ...r, b }] : []; });

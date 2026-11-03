@@ -1,13 +1,20 @@
 // @vitest-environment jsdom
-// app-chrome.test.tsx — the offline banner: a delivery the server refused turns
-// it into a button that lists what each one held, until the driver marks it done.
-import { afterEach, describe, expect, test } from 'vitest'
+// app-chrome.test.tsx — the offline banner (no signal; a delivery the server
+// refused turns it into a button that lists what each one held, until the
+// driver marks it done), the install button, the crash screen, pull to refresh,
+// and the Magazin subscription banners.
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ApiError } from '../api.ts'
-import { OfflineBanner } from './app-chrome.tsx'
+import { ErrorBoundary, InstallButton, OfflineBanner, PullToRefresh, SubscriptionBanner } from './app-chrome.tsx'
 import { clearOutbox, keepUnsent, unsent } from './outbox.ts'
+import { mzApp } from './runtime.ts'
+import { registerPWA } from '../pwa.ts'
 
-afterEach(() => { cleanup(); clearOutbox(); localStorage.clear() })
+const reportError = vi.hoisted(() => vi.fn())
+vi.mock('./error-report.ts', () => ({ reportError }))
+
+afterEach(() => { cleanup(); clearOutbox(); localStorage.clear(); vi.restoreAllMocks(); mzApp.current = null })
 
 describe('deliveries that could not be sent', () => {
   test('the banner opens their list: order, shop, reason, cash, returns, empties; Done clears each', () => {
@@ -33,5 +40,128 @@ describe('deliveries that could not be sent', () => {
     expect(document.querySelector('.offline-banner')).toBeNull()
     act(() => { keepUnsent({ apiId: 'a2', code: 'ORD-2', at: '2026-10-12T09:00:00.000Z' }, new ApiError(404, 'NOT_FOUND', 'order not found')) })
     expect(screen.getByRole('button', { name: "1 delivery couldn't be sent" })).toBeTruthy()
+  })
+})
+
+describe('no signal', () => {
+  test('the banner says the data shown is the last synced; it goes when the signal is back', () => {
+    render(<OfflineBanner />)
+    expect(document.querySelector('.offline-banner')).toBeNull()
+    act(() => { window.dispatchEvent(new Event('offline')) })
+    expect(screen.getByRole('status').textContent).toBe('Offline — showing the last synced data')
+    act(() => { window.dispatchEvent(new Event('online')) })
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
+describe('Install the app', () => {
+  test('nothing until the browser offers it; then its own prompt', async () => {
+    registerPWA()
+    render(<InstallButton />)
+    expect(screen.queryByText('Install the app')).toBeNull()
+    const prompt = vi.fn().mockResolvedValue(undefined)
+    act(() => { window.dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt, userChoice: Promise.resolve({ outcome: 'accepted' }) })) })
+    expect(screen.getByText('works offline · opens full-screen')).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Install the app/ })) })
+    expect(prompt).toHaveBeenCalled()
+    expect(screen.queryByText('Install the app')).toBeNull()      // used up
+  })
+
+  test('on iPhone Safari it shows how to add it to the Home Screen', () => {
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', configurable: true })
+    try {
+      render(<InstallButton compact />)
+      const btn = screen.getByRole('button', { name: /Install the app/ })
+      expect(screen.queryByText('works offline · opens full-screen')).toBeNull()
+      fireEvent.click(btn)
+      expect(document.querySelector('.install-ios')!.textContent).toContain('Add to Home Screen')
+      fireEvent.click(btn)
+      expect(document.querySelector('.install-ios')).toBeNull()
+    } finally { delete (navigator as unknown as Record<string, unknown>).userAgent }
+  })
+})
+
+describe('the crash screen', () => {
+  test('a screen that throws shows it instead of a blank app, reports it, and can try again or reload', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let broken = true
+    function Screen() { if (broken) throw new Error('cannot read stock of undefined'); return <p>Orders</p> }
+    render(<ErrorBoundary><Screen /></ErrorBoundary>)
+    expect(screen.getByText('Something went wrong')).toBeTruthy()
+    expect(screen.getByText('cannot read stock of undefined')).toBeTruthy()
+    expect(reportError).toHaveBeenCalledWith(expect.objectContaining({ message: 'cannot read stock of undefined', stack: expect.stringContaining('Components:') }))
+    const reload = vi.fn()
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Reload app' }))
+    expect(reload).toHaveBeenCalled()
+    broken = false
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(screen.getByText('Orders')).toBeTruthy()
+  })
+})
+
+describe('pull to refresh', () => {
+  const touch = (type: string, y?: number, target: Element = document.body) => {
+    const e = new Event(type, { bubbles: true })
+    Object.defineProperty(e, 'touches', { value: y == null ? [] : [{ clientY: y }] })
+    act(() => { target.dispatchEvent(e) })
+  }
+  test('pulled far enough at the top it reloads the live data; a short pull or an open dialog does nothing', async () => {
+    let done = () => {}
+    const reload = vi.fn(() => new Promise<void>((r) => { done = r }))
+    mzApp.current = { live: true, reload, user: null }
+    render(<PullToRefresh />)
+    touch('touchstart', 100); touch('touchmove', 150); touch('touchend')
+    expect(reload).not.toHaveBeenCalled()                       // 50 px is not enough
+    touch('touchstart', 100); touch('touchmove', 90)
+    expect(document.querySelector('.ptr')).toBeNull()           // upwards: nothing
+    touch('touchmove', 300)
+    expect(screen.getByText('Release to refresh')).toBeTruthy()
+    touch('touchend')
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('status').textContent).toBe('Refreshing…')
+    await act(async () => { done() })
+    expect(document.querySelector('.ptr')).toBeNull()
+
+    // A dialog open, a text box, or the offline demo: no pull.
+    const dialog = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'modal-bg' }))
+    touch('touchstart', 100); touch('touchmove', 400); touch('touchend')
+    dialog.remove()
+    const input = document.body.appendChild(document.createElement('input'))
+    touch('touchstart', 100, input); touch('touchmove', 400, input); touch('touchend', undefined, input)
+    input.remove()
+    mzApp.current = { live: false, reload, user: null }
+    touch('touchstart', 100); touch('touchmove', 400); touch('touchend')
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the Magazin subscription', () => {
+  const invoice = { number: 'MZ-2026-0042', amount: 99, dueOn: '2026-11-10' }
+  test('due soon and overdue: the Owner only, with View', () => {
+    const onOpen = vi.fn()
+    const { rerender, container } = render(<SubscriptionBanner owner onOpen={onOpen} billing={{ state: 'due_soon', dueOn: '2026-11-10', lockOn: '2026-11-24', invoice }} />)
+    expect(container.textContent).toContain('Your Magazin invoice MZ-2026-0042 (€99.00) is due on 10 Nov 2026.')
+    fireEvent.click(screen.getByRole('button', { name: 'View' }))
+    expect(onOpen).toHaveBeenCalled()
+    rerender(<SubscriptionBanner owner billing={{ state: 'overdue', dueOn: '2026-11-10', lockOn: '2026-11-24', invoice }} />)
+    expect(container.textContent).toContain('Unpaid on 24 Nov 2026, the workspace becomes read-only.')
+    expect(container.querySelector('.sub-banner.warn')).toBeTruthy()
+    rerender(<SubscriptionBanner owner={false} billing={{ state: 'overdue', dueOn: '2026-11-10', lockOn: '2026-11-24', invoice }} />)
+    expect(container.textContent).toBe('')
+    rerender(<SubscriptionBanner owner billing={{ state: 'ok', dueOn: null, lockOn: null }} />)
+    expect(container.textContent).toBe('')
+    rerender(<SubscriptionBanner owner billing={null} />)
+    expect(container.textContent).toBe('')
+  })
+  test('read-only: everyone is told, the Owner how to pay', () => {
+    const onOpen = vi.fn()
+    const { rerender } = render(<SubscriptionBanner owner onOpen={onOpen} billing={{ state: 'locked', dueOn: null, lockOn: null, invoice }} />)
+    expect(screen.getByRole('alert').textContent).toContain('the Magazin invoice MZ-2026-0042 is unpaid')
+    fireEvent.click(screen.getByRole('button', { name: 'How to pay' }))
+    expect(onOpen).toHaveBeenCalled()
+    rerender(<SubscriptionBanner owner={false} billing={{ state: 'locked', dueOn: null, lockOn: null }} />)
+    expect(screen.getByRole('alert').textContent).toContain('Ask the owner.')
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })

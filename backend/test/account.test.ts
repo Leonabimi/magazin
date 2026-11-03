@@ -72,6 +72,26 @@ describe('delete account', () => {
     expect((await login('andreu@leon.es', 'demo1234', 'staff')).status).toBe(200)
   })
 
+  test("a deleted workspace's login that another company's records still name is anonymised, not deleted", async () => {
+    const su = await api('POST', '/auth/signup', { body: { email: 'gone2@newco.test', password: 'owner-pass-1', name: 'Gent', company: 'Gone Two' } })
+    const wsId = (await api('GET', '/me', { tok: su.body.token })).body.workspace.id
+    // Marta approved orders at Leon, left Leon, and now works only for Gone Two.
+    const marta = db.prepare("SELECT id FROM users WHERE email = 'marta@leon.es'").get() as { id: string }
+    db.prepare('DELETE FROM workspace_members WHERE user_id = ?').run(marta.id)
+    db.prepare("INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, status) VALUES (?, ?, ?, 'employee', 'manager', 'active')").run(`m-${Date.now()}`, wsId, marta.id)
+    const approvedByHer = count('SELECT COUNT(*) c FROM orders WHERE approved_by = ?', marta.id)
+    expect(approvedByHer).toBeGreaterThan(0)
+    const del = await api('POST', '/auth/delete-account', { tok: su.body.token, body: { password: 'owner-pass-1', confirm: 'Gone Two' } })
+    expect(del.status).toBe(200)                       // was a 500: the deferred check undid the whole deletion
+    expect(count('SELECT COUNT(*) c FROM workspaces WHERE id = ?', wsId)).toBe(0)
+    // Leon's order still says who approved it; the login itself can't be used and says nothing about her.
+    expect(count('SELECT COUNT(*) c FROM orders WHERE approved_by = ?', marta.id)).toBe(approvedByHer)
+    const row = db.prepare('SELECT email, name, password_hash FROM users WHERE id = ?').get(marta.id) as { email: string; name: string; password_hash: string }
+    expect(row.email).not.toBe('marta@leon.es')
+    expect(row.password_hash).toBe('!')
+    expect((await login('marta@leon.es', 'demo1234')).status).toBe(401)
+  })
+
   test('a driver deletes their login; the deliveries they made stay on record', async () => {
     const owner = (await login('owner@leon.es', 'demo1234', 'owner')).body.token
     const ivet = (await login('ivet@leon.es', 'demo1234', 'staff')).body.token

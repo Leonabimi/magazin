@@ -5,7 +5,7 @@
 // of theirs that carries costs is stopped before anything is sent.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import api from '../../api.ts'
+import api, { ApiError } from '../../api.ts'
 import type { Product } from '../../api.ts'
 import { mzApp } from '../runtime.ts'
 
@@ -58,5 +58,23 @@ describe('catalog export and import, by role', () => {
     expect(check).not.toHaveBeenCalled()
     upload('sku,name,cost excl. vat\nBEV-1,Birra Peja,\n')
     await waitFor(() => expect(check).toHaveBeenCalledWith([expect.objectContaining({ sku: 'BEV-1' })], true))
+  })
+})
+
+describe('catalog import refused', () => {
+  test('a check the server refuses, then an import with no signal, are said in the dialog', async () => {
+    as(owner)
+    vi.spyOn(api, 'importProducts')
+      .mockRejectedValueOnce(new ApiError(413, 'TOO_LARGE', 'The file has more than 5,000 rows'))
+      .mockResolvedValueOnce({ applied: false, created: 1, updated: 0, errors: [] })
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'cannot reach API'))
+    const close = vi.fn()
+    render(<ImportProductsModal onClose={close} />)
+    upload('sku,name,price incl. vat\nBEV-9,Raki,9.50\n')
+    expect(await screen.findByText('The file has more than 5,000 rows')).toBeTruthy()
+    upload('sku,name,price incl. vat\nBEV-9,Raki,9.50\n')
+    fireEvent.click(await screen.findByRole('button', { name: /Import 1 product/ }))
+    expect(await screen.findByText("Can't reach the server — try again when you're online.")).toBeTruthy()
+    expect(close).not.toHaveBeenCalled()
   })
 })

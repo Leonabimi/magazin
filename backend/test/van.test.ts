@@ -128,8 +128,25 @@ describe('van sales', () => {
     expect((await api('GET', `/van/sales/${sale.order.id}/invoice`, finance)).status).toBe(403)
   })
 
+  test('a product held by open orders can\'t be deleted until those orders are done', async () => {
+    expect((await stock(b.id)).reserved).toBeGreaterThan(0)
+    const r = await api('DELETE', `/products/${b.id}`, owner)
+    expect(r.status).toBe(400)
+    expect(r.body.error.message).toBe('product has reserved stock on open orders — cancel those orders first')
+  })
+
   test('a product in a van can\'t be deleted until the van is counted', async () => {
-    expect((await api('DELETE', `/products/${b.id}`, owner)).status).toBe(400)
+    // A product of its own, in Ivet's van (nothing ordered of it, so only the van holds it).
+    const ivet = (await ok(api('GET', '/team', wh))).members.find((m: Json) => m.email === 'ivet@leon.es')
+    const fresh = (await ok(api('POST', '/products', owner, { name: 'Lëng mollë 1L', sku: 'VAN-ONLY', salePrice: 2, openingStock: 10 }))).product
+    const ivetVan = (await ok(api('POST', '/van/loads', wh, { driverUserId: ivet.user_id, lines: [{ productId: fresh.id, qty: 4 }] }))).load
+    const r = await api('DELETE', `/products/${fresh.id}`, owner)
+    expect(r.status).toBe(400)
+    expect(r.body.error.message).toBe('this product is in a van — count the van at the warehouse first')
+    // Back and counted: now it can go.
+    await ok(api('POST', '/van/mine/back', driver2))
+    await ok(api('POST', `/van/loads/${ivetVan.id}/check`, wh, { counts: { [fresh.id]: 4 } }))
+    expect((await api('DELETE', `/products/${fresh.id}`, owner)).status).toBe(200)
   })
 
   test('back at the warehouse: no new load until the van is counted', async () => {

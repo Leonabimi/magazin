@@ -23,7 +23,7 @@ export default defineConfig({
     coverage: {
       include: ['src/**/*.ts'],
       exclude: ['src/server.ts', 'src/migrate.ts', 'src/seed.ts', 'src/demo-kosovo.ts', 'src/create-owner.ts', 'src/reset-password.ts', 'src/db-view.ts', 'src/db-check.ts', 'src/routes/db-viewer.ts'],
-      thresholds: { lines: 85, statements: 80, functions: 82, branches: 70 },
+      thresholds: { lines: 96, statements: 92, functions: 94, branches: 83 },
     },
   },
 })

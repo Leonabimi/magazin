@@ -4,9 +4,10 @@
 // and the shop statement dialog.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import api from '../../api.ts'
+import api, { ApiError } from '../../api.ts'
 import type { CashDay, Statement } from '../../api.ts'
-import { mzApp } from '../runtime.ts'
+import { mzApp, registerToast } from '../runtime.ts'
+import { localDay } from '../format.ts'
 import { DriverCash, MyCash } from './cash.tsx'
 import { StatementDialog } from './statement.tsx'
 
@@ -75,10 +76,46 @@ describe('Account statement dialog', () => {
     const load = vi.spyOn(api, 'statement').mockResolvedValue(st)
     render(<StatementDialog biz={{ id: 'b1', name: 'Market Liria' }} supplier="Dardania" email="liria@example.com" onClose={() => {}} />)
     expect((await screen.findAllByText('Credit note for INV-2026-00041')).length).toBe(2)   // phone card + wide table
-    expect(load).toHaveBeenCalledWith('b1', `${new Date().getFullYear()}-01-01`, new Date().toISOString().slice(0, 10))
+    // Up to today where the shop is (not the UTC date, a day behind just after midnight).
+    expect(load).toHaveBeenCalledWith('b1', `${new Date().getFullYear()}-01-01`, localDay())
     expect(screen.getByText('Closing balance').parentElement!.textContent).toMatch(/294[.,]40/)
     expect(screen.getByRole('link', { name: 'Email' }).getAttribute('href')).toMatch(/^mailto:liria%40example\.com\?subject=/)
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-09-01' } })
     await waitFor(() => expect(load).toHaveBeenLastCalledWith('b1', '2026-09-01', expect.any(String)))
+  })
+})
+
+describe('cash: another day, and refusals', () => {
+  test('the driver picks another day; a handover the server refuses is said in words', async () => {
+    const said: string[] = []
+    const off = registerToast((m: string) => { said.push(m); return 1 })
+    const days = vi.spyOn(api, 'myCash').mockResolvedValue({ day: '2026-10-10', payments: [{ id: 'p1', order_code: 'ORD-1', business_name: 'Market Ylli', amount: 20, at: '2026-10-10 09:00:00' }], total: 20, handover: dayRow({ total: 20 }) })
+    vi.spyOn(api, 'handOverCash').mockRejectedValue(new ApiError(422, 'ALREADY_COUNTED', 'Finance has already counted this day'))
+    render(<MyCash />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Hand over' }))
+    await waitFor(() => expect(said).toEqual(['Finance has already counted this day']))
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2026-10-09' } })
+    await waitFor(() => expect(days).toHaveBeenLastCalledWith('2026-10-09'))
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '' } })      // cleared: back to today
+    await waitFor(() => expect(days).toHaveBeenLastCalledWith(localDay()))
+    off()
+  })
+
+  test('Finance: back from the month to a day, another day, and a count refused', async () => {
+    mzApp.current = { live: true, reload: vi.fn() } as never
+    const said: string[] = []
+    const off = registerToast((m: string) => { said.push(m); return 1 })
+    const list = vi.spyOn(api, 'driverCash').mockResolvedValue([dayRow({ declared: 197.4, declaredAt: '2026-10-10 17:00:00' })])
+    vi.spyOn(api, 'confirmCash').mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'missing permission fin.payment'))
+    render(<DriverCash canConfirm />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }))
+    await waitFor(() => expect(said).toEqual(['missing permission fin.payment']))
+    fireEvent.click(screen.getByRole('button', { name: 'Month' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Day' }))
+    fireEvent.change(await screen.findByLabelText('Day'), { target: { value: '2026-10-09' } })
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ day: '2026-10-09' }))
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '' } })
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ day: localDay() }))
+    off()
   })
 })

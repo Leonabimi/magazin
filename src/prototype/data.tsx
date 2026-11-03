@@ -98,8 +98,12 @@ const SEED_PRODUCTS = [
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 const placedAt = (daysAgo: number, hour: number, min: number) => {
-  const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(hour, min, 0, 0);
-  return d;
+  const now = new Date();
+  const d = new Date(now); d.setDate(d.getDate() - daysAgo); d.setHours(hour, min, 0, 0);
+  if (d <= now) return d;
+  // Early in the day, today's later orders haven't happened yet: spread them over the hours so far.
+  const midnight = new Date(now); midnight.setHours(0, 0, 0, 0);
+  return new Date(midnight.getTime() + (now.getTime() - midnight.getTime()) * (hour * 60 + min) / (24 * 60));
 };
 const shown = (d: Date) => {
   const today = new Date();
@@ -123,7 +127,8 @@ const ord = (ci: number, lines: [sku: string, qty: number][], stage: string, cha
   const total = expanded.reduce((s, l) => s + l.price * l.qty, 0);
   const driver = driverIdx != null ? SEED_EMPLOYEES.filter(e => e.role === "driver")[driverIdx]?.name : null;
   const at = placedAt(daysAgo, hour, min);
-  const steps: Record<string, string> = Object.fromEntries(STEP_AT[stage].map((k, i) => [k, new Date(at.getTime() + (i + 1) * 2 * HOUR).toISOString()]));
+  // Each step a couple of hours after the last, but not later than now.
+  const steps: Record<string, string> = Object.fromEntries(STEP_AT[stage].map((k, i) => [k, new Date(Math.min(at.getTime() + (i + 1) * 2 * HOUR, Date.now())).toISOString()]));
   return {
     id: "", clientId: c.id, client: c, total: Math.round(total * 100) / 100, items: expanded.reduce((s, l) => s + l.qty, 0),
     // Delivered the day it was ordered; still open: due today (a new one tomorrow), so none shows as late.

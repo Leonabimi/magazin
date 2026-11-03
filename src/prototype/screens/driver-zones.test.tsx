@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // driver-zones.test.tsx — the Owner gives drivers their delivery zones in Team,
 // Dispatch's Auto-assign sends a zone's orders to its driver, and the Owner moves
-// a delivery to another driver from the route card.
+// a delivery to another driver from the route card. Team's refusals (an invite,
+// a removal) in words, and its edits on the device with the offline sample.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import api from '../../api.ts'
@@ -79,5 +80,36 @@ describe('Dispatch', () => {
     fireEvent.change(pick, { target: { value: 'Besnik Hoxha' } })
     await waitFor(() => expect(assign).toHaveBeenCalledWith('o1', 'u2'))
     expect(toasts).toContainEqual(['ORD-1 moved to Besnik Hoxha', 'ok'])
+  })
+})
+
+describe('Team: refusals, and the offline sample', () => {
+  test('an invite or a removal the server refuses is said in words', async () => {
+    const { ApiError } = await import('../../api.ts')
+    vi.spyOn(api, 'inviteEmployee').mockRejectedValue(new ApiError(409, 'EMAIL_IN_USE', 'That email already has a login'))
+    vi.spyOn(api, 'removeMember').mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'You cannot remove the owner'))
+    render(<EmployeesScreen employees={[arben]} setEmployees={() => {}} businesses={shops} />)
+    fireEvent.click(screen.getByRole('button', { name: /Invite employee/ }))
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Drita Krasniqi' } })
+    fireEvent.change(screen.getByLabelText('Work email'), { target: { value: 'arben@x.test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send invite' }))
+    await waitFor(() => expect(toasts).toContainEqual(['That email already has a login', 'danger']))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Arben Gashi' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(toasts).toContainEqual(['You cannot remove the owner', 'danger']))
+  })
+
+  test('with the offline sample, removing someone and setting zones happen on the device', () => {
+    mzApp.current = null
+    const setEmployees = vi.fn()
+    render(<EmployeesScreen employees={[arben, besnik]} setEmployees={setEmployees} businesses={shops} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Besnik Hoxha' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(setEmployees.mock.calls[0][0]([arben, besnik])).toEqual([arben])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0])
+    fireEvent.click(within(screen.getByRole('group', { name: 'Delivery zones' })).getByRole('button', { name: 'Prizren' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save zones' }))
+    expect(setEmployees.mock.calls[1][0]([arben, besnik])[0].zones).toEqual(['Prishtinë', 'Prizren'])
+    expect(screen.queryByRole('button', { name: 'Save zones' })).toBeNull()
   })
 })

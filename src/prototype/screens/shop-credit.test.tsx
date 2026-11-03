@@ -2,12 +2,13 @@
 // shop-credit.test.tsx — money we owe a shop, as people use it: the payment
 // dialog offering the shop's credit (never choosing it, booking once), the credit dialog (use it on an invoice,
 // pay it back), the shop's own Account panel, Finance's list of shops in
-// credit, a statement that ends in credit, and correcting door cash entered by mistake.
+// credit, a statement that ends in credit, and correcting door cash entered by mistake;
+// each of them refused by the server, said in words.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import api from '../../api.ts'
+import api, { ApiError } from '../../api.ts'
 import type { ShopCredit, Statement } from '../../api.ts'
-import { mzApp } from '../runtime.ts'
+import { mzApp, registerToast } from '../runtime.ts'
 import { PaymentModal } from './invoices.tsx'
 import { ShopCreditDialog, ShopCreditPanel, ShopsInCredit } from './shop-credit.tsx'
 import { StatementDialog } from './statement.tsx'
@@ -211,5 +212,34 @@ describe('Correcting door cash entered by mistake', () => {
     render(<ShopCreditDialog biz={{ id: 'b1', name: 'Market Ylli' }} onClose={() => {}} />)
     expect(await screen.findByText('Cash above what was due · ORD-30170')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Correct' })).toBeNull()
+  })
+})
+
+describe('shop credit: refusals', () => {
+  test('using it, paying it back and correcting it, each refused, are said in words; the dialog stays', async () => {
+    signedIn({ type: 'owner' })
+    const said: string[] = []
+    const off = registerToast((m: string) => { said.push(m); return 1 })
+    const movements: ShopCredit['movements'] = [{ id: 'o1', kind: 'overpaid', amount: 30, on: '2026-10-12', at: '2026-10-12 10:00:00', invoice_code: null, credit_note_code: null, order_code: 'ORD-30170', method: null, reference: null, by_name: 'Valon', correctable: 30 }]
+    vi.spyOn(api, 'shopCredit').mockResolvedValue({ available: 30, movements })
+    vi.spyOn(api, 'invoices').mockResolvedValue([{ id: 'i1', code: 'INV-2026-00050', business_id: 'b1', status: 'open', balance: 12 }])
+    vi.spyOn(api, 'payInvoice').mockRejectedValue(new ApiError(422, 'OVERPAID', 'That invoice is already paid'))
+    vi.spyOn(api, 'refundCredit').mockRejectedValue(new ApiError(422, 'NO_CREDIT', 'There is no credit left'))
+    vi.spyOn(api, 'correctCredit').mockRejectedValue(new ApiError(422, 'DAY_COUNTED', 'That day was already counted'))
+    render(<ShopCreditDialog biz={{ id: 'b1', name: 'Market Liria' }} onClose={() => {}} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Use on an invoice' }))
+    await screen.findByRole('option', { name: /INV-2026-00050/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Use credit' }))
+    await waitFor(() => expect(said).toEqual(['That invoice is already paid']))
+    fireEvent.click(screen.getByRole('button', { name: 'Refund' }))
+    fireEvent.change(screen.getByLabelText('Amount to pay back'), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Pay back' }))
+    await waitFor(() => expect(said).toEqual(['That invoice is already paid', 'There is no credit left']))
+    fireEvent.click(screen.getByRole('button', { name: 'Correct' }))
+    fireEvent.change(screen.getByLabelText('Reason'), { target: { value: 'typed twice' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Take back' }))
+    await waitFor(() => expect(said.at(-1)).toBe('That day was already counted'))
+    expect(screen.getByRole('button', { name: 'Take back' })).toBeTruthy()
+    off()
   })
 })

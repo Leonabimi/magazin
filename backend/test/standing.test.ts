@@ -86,6 +86,15 @@ describe('standing orders', () => {
     expect(runStandingOrders(new Date('2026-10-09T08:00:00Z')).find((d) => d.standingOrderId === paused.id)).toBeUndefined()
   })
 
+  test('the shop changes what it orders each time; an empty list is refused', async () => {
+    const so = (await api('POST', '/standing-orders', client, { days: [2], lines: [{ productId: a.id, qty: 1 }] })).body.standingOrder
+    const r = await api('PATCH', `/standing-orders/${so.id}`, client, { lines: [{ productId: a.id, qty: 4 }] })
+    expect(r.status).toBe(200)
+    expect(r.body.standingOrder.lines).toEqual([expect.objectContaining({ productId: a.id, qty: 4 })])
+    expect((await api('PATCH', `/standing-orders/${so.id}`, client, { lines: [] })).status).toBe(400)
+    expect((await api('DELETE', `/standing-orders/${so.id}`, client)).status).toBe(200)
+  })
+
   test('days must be delivery days; lines must be real products', async () => {
     expect((await api('POST', '/standing-orders', client, { days: [7], lines: [{ productId: a.id, qty: 1 }] })).status).toBe(400)
     expect((await api('POST', '/standing-orders', client, { days: [], lines: [{ productId: a.id, qty: 1 }] })).status).toBe(400)

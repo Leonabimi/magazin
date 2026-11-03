@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
 // client-portal.test.tsx — the shop's portal as a shop uses it: a cart that can hold all
-// the stock that is available (not half of it), and cancelled orders that say so in
-// My orders, on the phone cards and on the Account page.
+// the stock that is available (not half of it), checkouts that fail (nothing orderable,
+// no connection, the repeat refused), ordering in the offline sample, cancelled orders
+// that say so in My orders, on the phone cards and on the Account page; invoices on a
+// phone; Change password from the menu.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import api from '../../api.ts'
-import { mzApp } from '../runtime.ts'
+import api, { ApiError } from '../../api.ts'
+import { mzApp, registerToast } from '../runtime.ts'
 import { ClientPortal } from './client-portal.tsx'
+
+const printInvoice = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('../invoice-print.ts', async (orig) => ({ ...(await orig<object>()), printInvoice }))
 
 const biz = { id: 'b1', code: 'C-001', name: 'Market Liria', city: 'Prishtinë', tier: 'Gold', color: '#A8552B', limit: 6000, balance: 0, email: 'liria@shop.test', contact: 'Besnik' }
 const user = { name: 'Besnik', email: 'liria@shop.test', company: 'Dardania Pije', type: 'client', live: true, biz }
@@ -139,4 +144,76 @@ test('the portal opens on the dashboard without errors', async () => {
   open({ orders: [order('delivered', 48)] })
   await act(async () => { await new Promise(r => setTimeout(r, 0)) })
   expect(screen.getByText(/Hello, Market Liria/)).toBeTruthy()
+})
+
+describe('checkouts that do not go through', () => {
+  test('nothing in the cart can be ordered (not in the catalog any more)', async () => {
+    const place = vi.spyOn(api, 'placeOrder')
+    open({ cart: [{ sku: 'PIJ-003', qty: 1 }], products: [{ ...icetea, id: undefined }] })
+    openCart()
+    fireEvent.click(screen.getByRole('button', { name: /Place order/ }))
+    await waitFor(() => expect(toast()).toBe("These items aren't available to order right now."))
+    expect(place).not.toHaveBeenCalled()
+  })
+
+  test('no connection, or another refusal: said in words, the cart kept', async () => {
+    vi.spyOn(api, 'placeOrder').mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'cannot reach API'))
+      .mockRejectedValueOnce(new ApiError(403, 'READ_ONLY', 'The workspace is read-only'))
+    open({ cart: [{ sku: 'VER-002', qty: 1 }] })
+    openCart()
+    fireEvent.click(screen.getByRole('button', { name: /Place order/ }))
+    await waitFor(() => expect(toast()).toBe("Can't reach the server — try again when you're online."))
+    fireEvent.click(screen.getByRole('button', { name: /Place order/ }))
+    await waitFor(() => expect(toast()).toBe('The workspace is read-only'))
+    expect(document.querySelector('.cp-cart-pnl')).toBeTruthy()
+  })
+
+  test('the order is placed but its repeat is refused: the shop is told the order stands', async () => {
+    vi.mocked(api.workspace).mockResolvedValue({ deliveryDates: ['2026-11-04'], minOrder: 0, orderCutoff: '', deliveryDays: [3] } as never)
+    vi.spyOn(api, 'placeOrder').mockResolvedValue({ order: { code: 'ORD-31010' } } as never)
+    vi.spyOn(api, 'createStanding').mockRejectedValue(new Error('A standing order already exists for these days'))
+    const said: string[] = []
+    registerToast((m: string) => { said.push(m) })
+    open({ cart: [{ sku: 'VER-002', qty: 2 }] })
+    openCart()
+    fireEvent.click(await screen.findByRole('button', { name: 'Wed' }))
+    fireEvent.click(screen.getByRole('button', { name: /Place order/ }))
+    await waitFor(() => expect(said).toEqual(["The order was placed, but the repeat couldn't be saved: A standing order already exists for these days"]))
+    await waitFor(() => expect(toast()).toBe('Order ORD-31010 placed — stock reserved'))
+  })
+})
+
+describe('the offline sample (no server)', () => {
+  test('an order is kept on the device and its stock reserved', async () => {
+    mzApp.current = null
+    const setOrders = vi.fn(), setProducts = vi.fn()
+    localStorage.setItem('mz_cart_b1', JSON.stringify({ lines: [{ sku: 'VER-002', qty: 3 }], note: 'Pas orës 10' }))
+    render(<ClientPortal user={{ ...user, live: false }} businesses={[biz]} setBusinesses={() => {}} products={[icetea, wine]} setProducts={setProducts} orders={[]} setOrders={setOrders} onSignOut={() => {}} />)
+    openCart()
+    fireEvent.click(screen.getByRole('button', { name: /Place order/ }))
+    await waitFor(() => expect(toast()).toBe('Order ORD-30201 placed — stock reserved'))
+    const [added] = setOrders.mock.calls[0][0]([])
+    expect(added).toMatchObject({ id: 'ORD-30201', clientId: 'b1', total: 68.4, items: 3, stage: 'pending', channel: 'Portal', notes: 'Pas orës 10' })
+    expect(setProducts.mock.calls[0][0]([icetea, wine]).map((p: { reserved: number }) => p.reserved)).toEqual([0, 5])
+  })
+})
+
+describe('the rest of the portal', () => {
+  test('on a phone, an invoice card prints its PDF (the card or its button)', async () => {
+    vi.spyOn(api, 'invoices').mockResolvedValue([{ id: 'i1', code: 'INV-2026-00041', order_code: 'ORD-30157', due_date: '2026-11-30', total: 57.6, balance: 57.6, status: 'open' }] as never)
+    open()
+    nav(/Invoices/)
+    const card = (await screen.findAllByText('INV-2026-00041')).map(e => e.closest('.ocard')).find(Boolean) as HTMLElement
+    fireEvent.click(card)
+    fireEvent.keyDown(card, { key: 'Enter' })
+    fireEvent.click(within(card).getByRole('button', { name: /Print \/ PDF/ }))
+    await waitFor(() => expect(printInvoice).toHaveBeenCalledTimes(3))
+    expect(printInvoice).toHaveBeenCalledWith('i1', 'Dardania Pije')
+  })
+
+  test('Change password from the menu', () => {
+    open()
+    fireEvent.click(screen.getByRole('button', { name: 'Change password' }))
+    expect(document.querySelector('.modal')!.textContent).toContain('Change password')
+  })
 })

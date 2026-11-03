@@ -37,7 +37,7 @@ export default defineConfig({
     // npm run test:coverage; CI fails below these. Raise them as tests grow.
     coverage: {
       include: ['src/**/*.{ts,tsx}'], exclude: ['src/**/*.test.*', 'src/i18n-sq.ts', 'src/main.tsx'],
-      thresholds: { lines: 55, statements: 50, functions: 40, branches: 40 },
+      thresholds: { lines: 89, statements: 84, functions: 73, branches: 75 },
     },
   },
   server: {

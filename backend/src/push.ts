@@ -119,11 +119,13 @@ function sendApns(c: ApnsConfig, token: string, msg: PushMessage): Promise<'ok' 
   })
 }
 
-let transport: Transport = async (platform, token, msg) => {
+/** Sends one message through Firebase or Apple; a platform without its keys is not tried. */
+export const deliver: Transport = async (platform, token, msg) => {
   if (platform === 'android' && fcm) return sendFcm(fcm, token, msg)
   if (platform === 'ios' && apns) return sendApns(apns, token, msg)
   return 'error'
 }
+let transport: Transport = deliver
 /** Tests replace the network with a recorder. */
 export function setTransport(t: Transport, platforms?: Platform[]) { transport = t; if (platforms) testPlatforms = platforms }
 let testPlatforms: Platform[] | null = null

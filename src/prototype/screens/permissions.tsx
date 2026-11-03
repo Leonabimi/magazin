@@ -83,7 +83,9 @@ function PermissionsScreen({ onNav }: { onNav?: (route: string) => void } = {}) 
             {roles.map(r => {
               const n = members(r.key).length;
               return (
-                <div key={r.key} onClick={() => { setSelected(r.key); setView("perms"); }} className="role-item" data-sel={r.key === role.key}>
+                <div key={r.key} onClick={() => { setSelected(r.key); setView("perms"); }} className="role-item" data-sel={r.key === role.key}
+                  role="button" tabIndex={0} aria-pressed={r.key === role.key}
+                  onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelected(r.key); setView("perms"); } }}>
                   <div className="role-av" style={{ background: ROLE_META[r.key]?.color }}>{initials2(r.name)}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 550, fontSize: 13.5 }}>{t(r.name)}</div>

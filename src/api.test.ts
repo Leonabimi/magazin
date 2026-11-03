@@ -22,6 +22,32 @@ const sent = (i = 0) => ({ url: calls[i].url, method: calls[i].init.method, head
 beforeEach(() => { localStorage.clear(); api.logout() })
 afterEach(() => vi.unstubAllGlobals())
 
+describe('what each call sends', () => {
+  // The calls the browser flow doesn't reach (phone push, corrections, the operator's void…): method, path, body.
+  test.each([
+    ['resendInvite', () => api.resendInvite('m1'), 'POST', '/members/m1/invite', undefined],
+    ['voidSubscriptionInvoice', () => api.voidSubscriptionInvoice('i1', 'paid twice'), 'POST', '/ops/invoices/i1/void', { reason: 'paid twice' }],
+    ['registerPush', () => api.registerPush('tok', 'android', 'sq'), 'POST', '/push/devices', { token: 'tok', platform: 'android', lang: 'sq' }],
+    ['forgetPush', () => api.forgetPush('tok'), 'POST', '/push/devices/forget', { token: 'tok' }],
+    ['deletePurchase', () => api.deletePurchase('p1'), 'DELETE', '/purchases/p1', undefined],
+    ['cancelReceipt', () => api.cancelReceipt('r1', 'wrong amount'), 'POST', '/fiscal/receipts/r1/cancel', { reason: 'wrong amount' }],
+    ['vanSaleInvoice', () => api.vanSaleInvoice('ORD 1'), 'GET', '/van/sales/ORD%201/invoice', undefined],
+    ['correctCredit', () => api.correctCredit('b 1', { creditId: 'c1', amount: 5, note: 'typo' }), 'POST', '/businesses/b%201/credit/correct', { creditId: 'c1', amount: 5, note: 'typo' }],
+    ['deleteShopPrice', () => api.deleteShopPrice('sp1'), 'DELETE', '/shop-prices/sp1', undefined],
+    ['assignDriver', () => api.assignDriver('o1', 'u1'), 'POST', '/orders/o1/assign-driver', { driverUserId: 'u1' }],
+  ] as const)('%s', async (_name, call, method, path, body) => {
+    serve({ body: { receipt: {}, credit: { id: 'c2', amount: 5 } } })
+    await call()
+    expect(sent()).toMatchObject({ method, body })
+    expect(new URL(sent().url, 'http://x').pathname.replace(/^\/api/, '')).toBe(path)
+  })
+
+  test('ping: a server that does not answer is not a Magazin server', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    expect(await api.ping('https://nowhere.test')).toBe(false)
+  })
+})
+
 describe('requests', () => {
   test('JSON body and content-type only when there is a body; bearer token once signed in', async () => {
     serve({ body: { token: 'tok-1', user: {} } }, { body: {} })

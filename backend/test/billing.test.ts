@@ -171,6 +171,16 @@ describe('billing through the API', () => {
     expect((await api('GET', '/billing', { tok: owner })).body.invoices.some((i: Json) => i.status === 'void')).toBe(false)
   })
 
+  test('a first price with no trial and nothing paid starts today: due tomorrow, not for the months since sign-up', async () => {
+    const fresh = (await api('POST', '/auth/signup', { body: { email: `plan-${Date.now()}@t.test`, password: 'owner-pass-1', name: 'Nora', company: `New Co ${Date.now()}` } })).body
+    const id = (await api('GET', '/me', { tok: fresh.token })).body.workspace.id
+    const r = await api('PATCH', `/ops/clients/${id}`, { tok: op, body: { price: 29 } })
+    expect(r.status).toBe(200)
+    const row = db.prepare('SELECT trial_ends_on, paid_until FROM workspaces WHERE id = ?').get(id) as Json
+    expect(row).toEqual({ trial_ends_on: today, paid_until: null })
+    expect(r.body.subscription.dueOn).toBe(addDays(today, 1))
+  })
+
   test('bad input is refused', async () => {
     expect((await api('PATCH', `/ops/clients/${wsId}`, { tok: op, body: { price: -5 } })).status).toBe(400)
     expect((await api('PATCH', `/ops/clients/${wsId}`, { tok: op, body: { trialEndsOn: '31/12/2026' } })).status).toBe(400)

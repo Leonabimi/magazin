@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // owner-dashboard.test.tsx — the Owner's dashboard shows revenue without VAT (what is owed keeps it),
-// and its 30-day chart covers 30 distinct local days on the night the clocks change.
+// its 30-day chart covers 30 distinct local days on the night the clocks change, and
+// "Needs attention" lists the offline sample's low stock (products with a SKU and no id).
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { OwnerDashboard } from './app.tsx'
@@ -45,5 +46,17 @@ describe('the 30-day chart', () => {
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-10-30T22:30:00Z'))
     show([])
     expect([...document.querySelectorAll('.ac-ticks span')].map(s => s.textContent)).toEqual(['1 Oct', '8 Oct', '15 Oct', '22 Oct', '30 Oct'])
+  })
+})
+
+describe('needs attention', () => {
+  test('a low-stock product of the offline sample (a SKU, no id) is listed without a React key warning', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<OwnerDashboard user={{ name: 'Agron', company: 'Dardania' }} businesses={[client]} employees={[]} onNav={() => {}} orders={[]} invoices={[]}
+      products={[{ sku: 'A', name: 'Birra', stock: 2, par: 10 }, { sku: 'B', name: 'Ujë', stock: 0, par: 10 }]} />)
+    const rows = [...document.querySelectorAll('.att-row')].map(r => r.textContent)
+    expect(rows).toEqual([expect.stringContaining('Ujë · out of stock'), expect.stringContaining('Birra · low stock')])
+    expect(errors.mock.calls.filter(c => String(c[0]).includes('unique "key"'))).toEqual([])
+    errors.mockRestore()
   })
 })
