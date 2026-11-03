@@ -129,11 +129,18 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
 
   const placeOrder = async () => {
     if (placingRef.current) return;            // synchronous guard vs. double-tap
+    // A saved cart can hold a product the supplier has since taken out of the catalog.
+    const gone = cart.find(l => !products.some(p => p.sku === l.sku));
+    if (gone) {
+      setToast(t("{sku} is no longer in the catalog — remove it from your cart.", { sku: gone.sku }));
+      setTimeout(() => setToast(null), 2600);
+      return;
+    }
     // Final stock check
     const shortage = cart.find(l => l.qty > stockOf(l.sku));
     if (shortage) {
       const p = products.find(p => p.sku === shortage.sku);
-      setToast(t("Only {n} left of {name}", { n: stockOf(shortage.sku), name: p?.name }));
+      setToast(t("Only {n} left of {name}", { n: stockOf(shortage.sku), name: p.name }));
       setTimeout(() => setToast(null), 2600);
       return;
     }
@@ -279,13 +286,15 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
                   <div key={l.sku} className="cp-cart-row">
                     <div className="cp-cart-sw" style={{ background: `linear-gradient(135deg, ${biz.color}, color-mix(in srgb, ${biz.color} 40%, #000))` }}>{p?.cat?.[0] || "·"}</div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 500, fontSize: 13 }}>{p?.name}</div>
-                      <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{l.sku} · {promo || own ? <><s>{eur(p?.price)}</s> {eur(unit)}</> : eur(p?.price)}/u</div>
+                      <div style={{ fontWeight: 500, fontSize: 13 }}>{p ? p.name : t("No longer in the catalog")}</div>
+                      <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{l.sku}{p && <> · {promo || own ? <><s>{eur(p.price)}</s> {eur(unit)}</> : eur(p.price)}/u</>}</div>
                       {own && <div className="cart-save">{t("Your price · you save {amount}", { amount: eur((p.price - unit) * l.qty) })}</div>}
                       {promo && <div className="cart-save">{t("{rule} · you save {amount}", { rule: promoLabel(promo), amount: eur((p.price - unit) * l.qty) })}</div>}
                       {next && <button type="button" className="linkbtn cart-next" onClick={() => updateQty(l.sku, l.qty + next.more)}>{t("Add {n} more for −{pct}%", { n: next.more, pct: next.promo.discountPct })}</button>}
                     </div>
-                    <div className="qty"><button onClick={() => updateQty(l.sku, l.qty - 1)}>−</button><span>{l.qty}</span><button onClick={() => updateQty(l.sku, l.qty + 1)}>+</button></div>
+                    {p
+                      ? <div className="qty"><button onClick={() => updateQty(l.sku, l.qty - 1)}>−</button><span>{l.qty}</span><button onClick={() => updateQty(l.sku, l.qty + 1)}>+</button></div>
+                      : <button type="button" className="btn btn-sm" onClick={() => updateQty(l.sku, 0)}>{t("Remove")}</button>}
                     <div className="mono" style={{ width: 70, textAlign: "right", fontWeight: 600 }}>{eur(unit * l.qty)}</div>
                   </div>
                 );

@@ -620,7 +620,9 @@ details from the right: price, stock (in stock / low / out of stock), how it is
 sold, the shop's own history with it, and more from the same category, with a
 quantity stepper and **Add to cart**. The
 cart offers the next delivery days and shows how far the order is from the
-supplier's minimum. **Repeat every…** turns the cart into a **standing order**
+supplier's minimum. The cart is kept on the phone; a product the supplier has
+since taken out of the catalog shows as **No longer in the catalog** with a
+**Remove** button, and the order waits until it is removed. **Repeat every…** turns the cart into a **standing order**
 (`backend/src/routes/standing.ts`): the server checks every 5 minutes and
 places a pending order whenever the next delivery day is one of its weekdays
 (once per day, capped at available stock, skipped for shops on hold), so the

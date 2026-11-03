@@ -255,6 +255,8 @@ export const SQ: Record<string, string> = {
   'Item': 'Artikulli',
   'Added to cart': 'U shtua në shportë',
   'Only {n} left of {name}': 'Kanë mbetur vetëm {n} nga {name}',
+  'No longer in the catalog': 'Nuk është më në katalog',
+  '{sku} is no longer in the catalog — remove it from your cart.': '{sku} nuk është më në katalog — hiqeni nga shporta.',
   "These items aren't available to order right now.": 'Këta artikuj nuk mund të porositen tani.',
   'Order {code} placed — stock reserved': 'Porosia {code} u dërgua — stoku u rezervua',
   'Some items are out of stock — adjust your cart.': 'Disa artikuj nuk janë në stok — ndryshoni shportën.',
