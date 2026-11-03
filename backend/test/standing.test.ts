@@ -1,5 +1,6 @@
 // standing.test.ts — standing orders: set up, run once per delivery day,
-// short stock, shops on hold, and who sees what.
+// short stock, shops on hold, and who sees what; products taken off sale or
+// removed named as short, an archived shop skipped, the 5-minute log line.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll, vi } from 'vitest'
@@ -148,5 +149,31 @@ describe('standing orders', () => {
       expect(JSON.stringify(shown)).not.toMatch(/Secret Lager|77\.7/)
     }
     expect((await api('DELETE', `/standing-orders/${so.id}`, client)).status).toBe(200)
+  })
+  test('a product taken off sale, or removed, is named as short; a shop archived is skipped and says so; a run that places one logs its code', async () => {
+    const off = (await api('POST', '/products', owner, { name: 'Lëng sezonal', sku: 'SEZ-1', salePrice: 3, openingStock: 50 })).body.product
+    const gone = (await api('POST', '/products', owner, { name: 'Lëng i vjetër', sku: 'OLD-1', salePrice: 3, openingStock: 50 })).body.product
+    const so = (await api('POST', '/standing-orders', manager, { businessId: biz.id, days: [5], lines: [{ productId: a.id, qty: 1 }, { productId: off.id, qty: 2 }, { productId: gone.id, qty: 3 }] })).body.standingOrder
+    db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(off.id)
+    db.prepare("UPDATE products SET deleted_at = datetime('now') WHERE id = ?").run(gone.id)
+    const THU_10AM = new Date('2026-10-08T08:00:00Z')      // → next delivery Friday
+    const { scheduleStandingOrders } = await import('../src/routes/standing.ts')
+    const every = vi.spyOn(globalThis, 'setInterval').mockReturnValue({ unref() {} } as never)
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(THU_10AM)
+    const logs: string[] = []
+    try { scheduleStandingOrders((m) => logs.push(m)) } finally { vi.useRealTimers(); every.mockRestore() }
+    const mine = logs.find((m) => m.startsWith(`standing order ${so.id}`))!
+    expect(mine).toMatch(/→ partial for 2026-10-09 \(\S+\)$/)
+    const [o] = ordersOf(so.id)
+    expect(o.notes).toContain('Lëng sezonal (0/2)')
+    expect(o.notes).toContain('a removed product (0/3)')
+
+    const later = (await api('POST', '/standing-orders', manager, { businessId: biz.id, days: [6], lines: [{ productId: a.id, qty: 1 }] })).body.standingOrder
+    db.prepare("UPDATE businesses SET status = 'archived' WHERE id = ?").run(biz.id)
+    try {
+      expect(runStandingOrders(new Date('2026-10-09T08:00:00Z')).find((d) => d.standingOrderId === later.id)?.status).toBe('skipped')
+      const note = db.prepare("SELECT message FROM activity_log WHERE kind = 'standing.skipped' ORDER BY rowid DESC LIMIT 1").get() as { message: string }
+      expect(note.message).toMatch(/the shop is archived$/)
+    } finally { db.prepare("UPDATE businesses SET status = 'active' WHERE id = ?").run(biz.id) }
   })
 })
