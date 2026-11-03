@@ -5,6 +5,8 @@
 // order too; a payment from shop credit; an invoice cancelled by a credit note
 // or with returns, whose prints fail; undoing a credit payment, or one undone
 // meanwhile; and the offline list's tabs, cards and a product it doesn't know.
+// Also an invoice with little known, refusals with no reason, payments that may
+// not be undone, closing before details load, and Driver cash.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import api, { ApiError } from '../../api.ts'
@@ -142,5 +144,104 @@ describe('the offline Invoices screen', () => {
       const doc = document.querySelector('.inv-doc')
       if (doc) { expect(doc.textContent).toBeTruthy(); fireEvent.click(document.querySelector('.modal-bg')!) }
     }
+  })
+})
+
+describe('the live Invoices screen: the rest', () => {
+  test('an invoice with little known: no totals, an order with no code, a status the app does not know; a company with no details; the email is plain', async () => {
+    live()
+    vi.mocked(api.workspace).mockResolvedValue({} as never)
+    mzApp.current = { live: true, reload: vi.fn(async () => {}), user: { type: 'owner' } } as never
+    vi.spyOn(api, 'invoice').mockResolvedValue({} as never)
+    render(<InvoicesScreen live invoices={[inv('INV-X', { order_code: null, total: '', subtotal: null, vat_total: undefined, status: 'draft' })]} orders={[]} setOrders={() => {}} onRefresh={() => {}} />)
+    const row = rowOf('INV-X')
+    expect(row.textContent).toContain('Open')                       // any status still owed reads as open
+    expect(row.querySelectorAll('td')[2].textContent).toBe('—')
+    fireEvent.click(row)
+    const doc = await waitFor(() => { const d = document.querySelector<HTMLElement>('.inv-doc'); expect(d).toBeTruthy(); return d! })
+    expect(doc.textContent).toContain('Your company')
+    expect(doc.textContent).toContain('Add your address and tax ID in Workspace settings')
+    const mail = decodeURIComponent(within(doc).getByRole('link', { name: 'Email customer' }).getAttribute('href')!)
+    expect(mail).toContain('Here are the details of invoice INV-X:')
+  })
+
+  test('refusals with no reason: cancelling, paying, printing, a credit note; a cancel answered without its credit note code', async () => {
+    live()
+    vi.spyOn(api, 'invoice').mockResolvedValue({ payments: [] } as never)
+    vi.spyOn(window, 'prompt').mockReturnValue('wrong shop')
+    vi.spyOn(api, 'voidInvoice').mockRejectedValueOnce(new Error('')).mockResolvedValueOnce({ credited: 0 } as never)
+    vi.spyOn(api, 'payInvoice').mockRejectedValue(new Error(''))
+    print.invoice.mockRejectedValueOnce(new Error(''))
+    print.creditNote.mockRejectedValueOnce(new Error('')).mockRejectedValueOnce(new Error(''))
+    const cn = { id: 'cn1', code: 'CN-2026-00003', issue_date: '2026-08-05', reason: 'wrong shop' }
+    render(<InvoicesScreen live invoices={[inv('INV-A'), inv('INV-C', { status: 'void', credit_note: cn, returns: [{ id: 'cn2', code: 'CN-2026-00004' }] })]} orders={[]} setOrders={() => {}} onRefresh={() => {}} />)
+    fireEvent.click(rowOf('INV-A'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Print / PDF' }))
+    await waitFor(() => expect(said).toEqual(['Could not print the invoice']))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel with credit note' }))
+    await waitFor(() => expect(said).toEqual(['Could not print the invoice', 'Void failed']))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel with credit note' }))
+    await waitFor(() => expect(said.at(-1)).toBe('INV-A cancelled by credit note '))
+    fireEvent.click(rowOf('INV-A'))
+    const doc1 = await waitFor(() => { const d = document.querySelector<HTMLElement>('.inv-doc'); expect(d).toBeTruthy(); return d! })
+    fireEvent.click(within(doc1).getByRole('button', { name: 'Record payment' }))
+    fireEvent.click([...document.querySelectorAll<HTMLButtonElement>('.modal button')].find((b) => b.textContent === 'Record payment')!)
+    await waitFor(() => expect(said.at(-1)).toBe('Payment failed'))
+    fireEvent.click(document.querySelector<HTMLElement>('.modal .btn')!)   // Cancel
+    fireEvent.click(screen.getByRole('button', { name: /^All \(/ }))
+    fireEvent.click(rowOf('INV-C'))
+    const doc = await waitFor(() => { const d = document.querySelector<HTMLElement>('.inv-doc'); expect(d).toBeTruthy(); return d! })
+    for (const b of [...doc.querySelectorAll<HTMLButtonElement>('.inv-credit button')]) fireEvent.click(b)
+    await waitFor(() => expect(said.filter((m) => m === 'Could not print')).toHaveLength(2))
+  })
+
+  test('payments: one undone with no reason or name; one that may not be undone says why; an undo refused for a reason the app knows, or none', async () => {
+    live()
+    const payments = [
+      { id: 'p1', method: 'cash', amount: 10, received_on: '2026-08-02', undone_on: '2026-08-03', undo_blocked: null },
+      { id: 'p2', method: 'transfer', amount: 20, received_on: '2026-08-02', undone_on: null, undo_blocked: 'CASH_COUNTED' },
+      { id: 'p3', method: 'transfer', amount: 30, reference: 'TRF-9', received_on: '2026-08-02', undone_on: null, undo_blocked: null },
+    ]
+    vi.spyOn(api, 'invoice').mockResolvedValue({ payments } as never)
+    vi.spyOn(window, 'prompt').mockReturnValueOnce('no').mockReturnValue('booked twice')
+    vi.spyOn(api, 'undoPayment').mockRejectedValueOnce(new ApiError(422, 'UNDO_TOO_LATE', 'x')).mockRejectedValueOnce(new Error(''))
+    render(<InvoicesScreen live invoices={[inv('INV-P', { amount_paid: 50 })]} orders={[]} setOrders={() => {}} onRefresh={() => {}} />)
+    fireEvent.click(rowOf('INV-P'))
+    const pays = await waitFor(() => { const p = [...document.querySelectorAll<HTMLElement>('.inv-pay')]; expect(p).toHaveLength(3); return p })
+    expect(pays[0].querySelector('small')!.textContent).toMatch(/^Undone \d+ Aug 2026$/)
+    expect(pays[1].textContent).toContain("The driver's cash for that day is counted")
+    const undo = within(pays[2]).getByRole('button', { name: 'Undo' })
+    fireEvent.click(undo)
+    await waitFor(() => expect(said).toEqual(['Say why the payment is being undone']))
+    fireEvent.click(undo)
+    await waitFor(() => expect(said.at(-1)).toBe('Only the Owner can undo it after the day it was recorded'))
+    fireEvent.click(undo)
+    await waitFor(() => expect(said.at(-1)).toBe('Could not undo the payment'))
+  })
+
+  test('closing an invoice before its details load; the payment dialog for a manual invoice asks no credit; an amount over the balance says so', async () => {
+    live()
+    let answer!: (v: unknown) => void
+    vi.spyOn(api, 'invoice').mockReturnValue(new Promise((r) => { answer = r }) as never)
+    render(<InvoicesScreen live invoices={[inv('INV-M', { order_id: null, order_code: null, business_id: null })]} orders={[]} setOrders={() => {}} onRefresh={() => {}} />)
+    fireEvent.click(rowOf('INV-M'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Close' }))
+    answer({ payments: [] })
+    const card = [...document.querySelectorAll<HTMLElement>('.ocards .ocard')].find((c) => c.textContent!.includes('INV-M'))!
+    fireEvent.keyDown(card, { key: 'Tab' })
+    expect(document.querySelector('.inv-doc')).toBeNull()
+    fireEvent.click(within(card).getByRole('button', { name: /Record payment/ }))
+    const dialog = document.querySelector('.modal') as HTMLElement
+    expect(api.shopCredit).not.toHaveBeenCalled()
+    fireEvent.change(within(dialog).getByDisplayValue('100.00'), { target: { value: '150' } })
+    expect(dialog.textContent).toContain('Amount must be between 0 and the balance')
+  })
+
+  test('Driver cash opens from the header', async () => {
+    live()
+    vi.spyOn(api, 'driverCash').mockReturnValue(new Promise(() => {}) as never)
+    render(<InvoicesScreen live invoices={[inv('INV-A')]} orders={[]} setOrders={() => {}} onRefresh={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: /Driver cash/ }))
+    expect(document.querySelector('.modal')!.textContent).toContain("Count each driver's cash against what they took at the door")
   })
 })
