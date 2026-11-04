@@ -44,6 +44,10 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   }, [cartKey, cart, note]);
   const [cartOpen, setCartOpen] = React.useState(false);
   const [toast, setToast] = React.useState(null);
+  // One message at a time: a new one cancels the old one's timer, which would otherwise hide it early.
+  const toastTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flash = (text, ms) => { clearTimeout(toastTimer.current); setToast(text); toastTimer.current = setTimeout(() => setToast(null), ms); };
+  React.useEffect(() => () => clearTimeout(toastTimer.current), []);
   const [openOrder, setOpenOrder] = React.useState(null);
   const [editing, setEditing] = React.useState(null);
   useOrderFromPush(orders, setOpenOrder);
@@ -101,7 +105,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
       const avail = roomFor(sku);
       if (avail <= 0) {
         const p = products.find(p => p.sku === sku);
-        setToast(t("{name} is out of stock", { name: p?.name || t("Item") })); setTimeout(() => setToast(null), 1800);
+        flash(t("{name} is out of stock", { name: p?.name || t("Item") }), 1800);
         return;
       }
       qty = Math.min(qty, avail);
@@ -118,7 +122,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
       if (qty <= 0) return c;
       return [...c, { sku, qty }];
     });
-    if (qty > 0) { setToast(t("Added to cart")); setTimeout(() => setToast(null), 1400); }
+    if (qty > 0) { flash(t("Added to cart"), 1400); }
   };
 
   const updateQty = (sku, qty) => setCart(c => qty <= 0 ? c.filter(x => x.sku !== sku) : c.map(x => x.sku === sku ? { ...x, qty } : x));
@@ -132,16 +136,14 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
     // A saved cart can hold a product the supplier has since taken out of the catalog.
     const gone = cart.find(l => !products.some(p => p.sku === l.sku));
     if (gone) {
-      setToast(t("{sku} is no longer in the catalog — remove it from your cart.", { sku: gone.sku }));
-      setTimeout(() => setToast(null), 2600);
+      flash(t("{sku} is no longer in the catalog — remove it from your cart.", { sku: gone.sku }), 2600);
       return;
     }
     // Final stock check
     const shortage = cart.find(l => l.qty > stockOf(l.sku));
     if (shortage) {
       const p = products.find(p => p.sku === shortage.sku);
-      setToast(t("Only {n} left of {name}", { n: stockOf(shortage.sku), name: p.name }));
-      setTimeout(() => setToast(null), 2600);
+      flash(t("Only {n} left of {name}", { n: stockOf(shortage.sku), name: p.name }), 2600);
       return;
     }
     if (mzApp.current?.live) {
@@ -151,8 +153,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         const apiLines = cart.map(l => ({ productId: products.find(p => p.sku === l.sku)?.id, qty: l.qty }))
           .filter(l => l.productId);
         if (apiLines.length === 0) {
-          setToast(t("These items aren't available to order right now."));
-          setTimeout(() => setToast(null), 2600);
+          flash(t("These items aren't available to order right now."), 2600);
           return;
         }
         // Stable idempotency key for this checkout — a retry of the same cart
@@ -171,17 +172,16 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         await mzApp.current.reload();
         setCart([]); setNote(""); setCartOpen(false); setRoute("orders");
         const when = r.order?.delivery_date ? dayLabel(r.order.delivery_date) : "";
-        setToast((when ? t("Order {code} placed — delivery {when}", { code: r.order?.code || "", when }) : t("Order {code} placed — stock reserved", { code: r.order?.code || "" })) + repeatMsg); setTimeout(() => setToast(null), 3200);
+        flash((when ? t("Order {code} placed — delivery {when}", { code: r.order?.code || "", when }) : t("Order {code} placed — stock reserved", { code: r.order?.code || "" })) + repeatMsg, 3200);
       } catch (ex) {
-        if (ex.code === "STOCK_SHORTAGE") { setToast(t("Some items are out of stock — adjust your cart.")); idemKeyRef.current = null; }
+        if (ex.code === "STOCK_SHORTAGE") { flash(t("Some items are out of stock — adjust your cart."), 2800); idemKeyRef.current = null; }
         else if (ex.code === "BELOW_MINIMUM" || ex.code === "DELIVERY_DATE") {
           // The supplier changed the schedule since the cart opened: show the new one.
           idemKeyRef.current = null;
           api.workspace().then(w => setSched({ dates: w.deliveryDates || [], minOrder: Number(w.minOrder) || 0, cutoff: w.orderCutoff || "", days: w.deliveryDays || [] })).catch(() => {});
-          setToast(ex.code === "BELOW_MINIMUM" ? t("This order is below the supplier's minimum.") : t("That delivery day is no longer available — pick another."));
+          flash(ex.code === "BELOW_MINIMUM" ? t("This order is below the supplier's minimum.") : t("That delivery day is no longer available — pick another."), 2800);
         }
-        else setToast(ex?.status === 0 ? t("Can't reach the server — try again when you're online.") : t(ex.message || "Could not place the order"));
-        setTimeout(() => setToast(null), 2800);
+        else flash(ex?.status === 0 ? t("Can't reach the server — try again when you're online.") : t(ex.message || "Could not place the order"), 2800);
       } finally {
         placingRef.current = false;
         setPlacing(false);
@@ -203,7 +203,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
       return { ...p, reserved: (p.reserved || 0) + line.qty };
     }));
     setCart([]); setNote(""); setCartOpen(false); setRoute("orders");
-    setToast(t("Order {code} placed — stock reserved", { code: id })); setTimeout(() => setToast(null), 2600);
+    flash(t("Order {code} placed — stock reserved", { code: id }), 2600);
   };
 
   const NAV = [

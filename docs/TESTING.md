@@ -19,11 +19,14 @@ Coverage gates (CI fails below them, so raise them as tests are added):
 
 | Suite | Lines | Statements | Functions | Branches | Configured in |
 |---|---|---|---|---|---|
-| API (`npm run test:coverage` in `backend/`) | 96 | 92 | 94 | 83 | `backend/vitest.config.ts` |
-| App (`npm run test:coverage`) | 89 | 84 | 73 | 75 | `vite.config.js` |
+| API (`npm run test:coverage` in `backend/`) | 99 | 98 | 98 | 93 | `backend/vitest.config.ts` |
+| App (`npm run test:coverage`) | 94 | 90 | 83 | 85 | `vite.config.js` |
 
-At the time of writing, the API covers 91% of lines and the app 58%. The API's
-hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
+At the time of writing (2026-11-04) the unit tests alone cover 99.8% of the API's
+lines (93% of branch paths) and 95% of the app's (86%; 89% measured without the
+React Compiler). Together with the full flow (`npm run flow:coverage`) both reach
+100% of lines. The API's hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…)
+are excluded.
 
 ## API tests (`backend/test/`)
 

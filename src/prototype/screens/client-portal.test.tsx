@@ -416,3 +416,19 @@ describe('the portal: what is left', () => {
     expect(document.querySelector('.port-shell')!.getAttribute('data-nav')).toBe('open')
   })
 })
+
+describe('messages one after another', () => {
+  test('"Added to cart" just before a refused checkout does not hide the refusal when its own time is up', async () => {
+    vi.spyOn(api, 'placeOrder').mockRejectedValue(new ApiError(409, 'STOCK_SHORTAGE', 'one or more lines exceed available stock'))
+    open({ cart: [{ sku: 'VER-002', qty: 1 }] })
+    nav(/Catalog/)
+    const wineCard = [...document.querySelectorAll<HTMLElement>('.cat-card')].find((c) => c.textContent!.includes('Verë'))!
+    fireEvent.click([...wineCard.querySelectorAll<HTMLButtonElement>('.cat-stepper button')].find((b) => b.textContent!.includes('+'))!)
+    expect(toast()).toBe('Added to cart')
+    openCart()
+    fireEvent.click(screen.getByRole('button', { name: /Place order/ }))
+    await waitFor(() => expect(toast()).toBe('Some items are out of stock — adjust your cart.'))
+    await new Promise((r) => setTimeout(r, 1600))            // past "Added to cart"'s 1.4 s
+    expect(toast()).toBe('Some items are out of stock — adjust your cart.')
+  })
+})
