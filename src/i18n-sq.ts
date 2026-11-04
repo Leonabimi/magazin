@@ -854,6 +854,7 @@ export const SQ: Record<string, string> = {
   "Keep": "Mbaj",
   "Remove": "Hiq",
   "Remove {name}": "Hiq {name}",
+  "Main navigation": "Navigimi kryesor",
   "No businesses match these filters.": "Asnjë biznes nuk përputhet me këto filtra.",
   "Bar, restaurant, hotel, market…": "Bar, restorant, hotel, market…",
   "Login created for {name}": "U krijua llogaria për {name}",

@@ -116,7 +116,7 @@ function TabBar({ items, active, onSelect, onMore, max = 4, badges = [] }: { ite
   const moreActive = !fits && !shown.some(i => i.id === active);
   const tap = (fn: () => void) => () => { haptic("tap"); fn(); };
   return (
-    <nav className="tabbar" aria-label="Main">
+    <nav className="tabbar" aria-label={t("Main navigation")}>
       {shown.map(i => (
         <button key={i.id} type="button" className="tab" aria-current={i.id === active ? "page" : undefined} onClick={tap(() => onSelect(i.id))}>
           <span className="tab-ic"><Icon name={i.icon} size={20} />{i.badge ? <span className="tab-badge">{i.badge > 99 ? "99+" : i.badge}</span> : null}</span>
