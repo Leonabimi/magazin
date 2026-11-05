@@ -34,6 +34,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # The repo's default token is read-only; attaching to the release
+    # (v* tags) needs write access to the repo contents.
+    permissions:
+      contents: write
     env:
       VITE_API_URL: ${{ vars.MZ_API_URL }}
       VITE_DEMO: ${{ vars.MZ_DEMO || '1' }}
