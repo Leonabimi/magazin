@@ -158,7 +158,7 @@ missing, `pendingChanges`), `migrate()` first copies it whole to
 
 | Table | Holds | Notes |
 |---|---|---|
-| `workspaces` | a distributor | legal details for invoices; `country`; delivery schedule (`delivery_days`, `order_cutoff`, `min_order`); `terms_version` / `terms_accepted_at` / `terms_accepted_by` (the Owner's acceptance, `routes/legal.ts`); the subscription plan `plan_price` (0 = free), `trial_ends_on`, `paid_until`, `billing_note` (`billing.ts`); `deletion_requested_at` / `deletion_requested_by` (the Owner asked to delete it, `workspace-data.ts`) |
+| `workspaces` | a distributor | legal details for invoices; `country`; delivery schedule (`delivery_days`, `order_cutoff`, `min_order`); `terms_version` / `terms_accepted_at` / `terms_accepted_by` (the Owner's acceptance, `routes/legal.ts`); the subscription plan `plan_price` (0 = free), `trial_ends_on`, `paid_until`, `staff_limit` (NULL = no limit), `billing_note` (`billing.ts`); `deletion_requested_at` / `deletion_requested_by` (the Owner asked to delete it, `workspace-data.ts`) |
 | `users` | a login (email + password) | `token_version` for sign-out-everywhere |
 | `workspace_members` | user ↔ workspace | `member_type` owner/employee/client_user, `role_key`, `business_id` for shops, `status` (`invited` until the invite link is opened) |
 | `platform_invoices` | Magazin's monthly invoices to each distributor (`billing.ts`) | `MZ-<year>-NNNN`, `buyer_json` frozen, period, `amount` (VAT incl.), `due_on`, `status` open/paid/void (+ `void_reason`), `reminded_on`; no foreign key: the operator's records outlive a deleted workspace |
@@ -438,6 +438,10 @@ leaves out `log.van`, and the app hides Vans and My van (`GET /health` →
   operator's routes. Nothing is deleted. `plan_price = 0` is free: never
   invoiced or locked. The operator sets plans and marks invoices paid on
   Platform → Clients; the Owner sees it in Workspace settings → Magazin subscription.
+  `staff_limit` caps active + invited staff (not the Owner or shop logins):
+  `assertStaffRoom()` refuses a new invite, or turning a disabled login back on,
+  with 409 `STAFF_LIMIT` (`details: { limit, staff }`). A lower limit switches
+  nobody off.
 - `legal.ts` / `routes/legal.ts`: the Privacy Policy and Terms at `/privacy` and
   `/terms` (public, Albanian then English, operator details from `OPERATOR_*`).
   The Owner accepts the current `LEGAL_VERSION` once per workspace (sign-up

@@ -100,6 +100,13 @@ which screens that person gets in the Staff portal (see §2). The email must not
 have a Magazin login already (one login belongs to one workspace); inviting
 someone you removed earlier brings their login back.
 
+The plan sets how many staff logins a company may have (Start 10, Biznes 30,
+Pro no limit). Active and invited staff count; the Owner, shop logins and
+removed staff don't. When the plan is full, a new invite (or bringing a removed
+login back) is refused with "Your plan allows 10 staff logins": remove someone
+first or ask for a bigger plan. Nobody is switched off when a plan is smaller
+than the team. The Owner sees "7 of 10 staff logins" under **Magazin subscription**.
+
 When the server sends email (`SMTP_URL`, `docs/DEPLOY.md`), the new person gets
 an email (Albanian and English) with a link to set their own password. It works
 for 7 days. Their card says **Invite sent** until they open it, with **Send
@@ -451,8 +458,9 @@ Logins named in `OPERATOR_EMAILS` see **Platform** at the bottom of the
 sidebar. **Clients** lists every company with its plan and state (free, trial,
 paid, due soon, overdue, read-only), its owner, how many staff, shops and
 orders it has, and the open invoice: **Print**, **Mark paid** when the bank
-transfer arrives, or **Plan** to set the monthly price (VAT included), the end
-of the free trial, how far it is paid, a private note, or void an invoice
+transfer arrives, or **Plan** to set the monthly price (VAT included), the staff logins it
+allows (the **Start**, **Biznes** and **Pro** buttons fill both; empty means no
+limit), the end of the free trial, how far it is paid, a private note, or void an invoice
 issued by mistake (with a reason). **Errors** lists every crash on the server and in the apps (web,
 phones, desktop): what broke, how many times, when last, for which company and
 login, with the technical details. The same error is one line with a count.

@@ -82,6 +82,7 @@ export const ADDED_COLUMNS: readonly (readonly [table: string, column: string, d
   ['workspaces', 'trial_ends_on', 'TEXT'],
   ['workspaces', 'paid_until', 'TEXT'],
   ['workspaces', 'billing_note', 'TEXT'],
+  ['workspaces', 'staff_limit', 'INTEGER'],
   ['workspace_members', 'zones', 'TEXT'],
   // Deleting a workspace waits 30 days (workspace-data.ts)
   ['workspaces', 'deletion_requested_at', 'TEXT'],

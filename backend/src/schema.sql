@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
   trial_ends_on TEXT,                     -- last day of the free trial
   paid_until    TEXT,                     -- last day already paid for
   billing_note  TEXT,                     -- the operator's own note
+  staff_limit   INTEGER,                  -- staff logins the plan allows (active + invited); NULL = no limit
   deletion_requested_at TEXT,             -- the Owner asked to delete it: gone 30 days later unless cancelled (workspace-data.ts)
   deletion_requested_by TEXT,
   owner_user_id TEXT,
