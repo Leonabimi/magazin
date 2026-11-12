@@ -34,3 +34,6 @@ coverage
 *.jks
 *.keystore
 keystore.properties
+
+# Screenshots from the Playwright browser tools (agent team)
+.playwright-mcp/
