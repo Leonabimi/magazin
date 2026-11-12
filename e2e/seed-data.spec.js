@@ -79,7 +79,7 @@ for (const mag of MAGAZINES) {
     expect(prodList.length, 'products created').toBe(mag.products.length)
     expect(staffCount, 'employees invited').toBe(mag.employees.length)
 
-    rec.businesses = bizList.map((b) => ({ code: b.code, name: b.name, city: b.city, tier: b.tier, credit_limit: b.credit_limit, terms: b.payment_terms_days }))
+    rec.businesses = bizList.map((b) => ({ code: b.code, name: b.name, city: b.city, terms: b.payment_terms_days }))
     rec.products = prodList.map((p) => ({ sku: p.sku, name: p.name, category: p.category, price: p.sale_price, vat: p.vat_rate, on_hand: p.on_hand, par: p.par_level }))
 
     bag[mag.tag] = { ownerToken, workspaceId: rec.workspaceId, bizList, prodList, teamList, rec, mag }
@@ -252,13 +252,6 @@ test('write report/', async () => {
         + 'which were also dropped). Backend PATCH now also accepts abv.',
     },
     {
-      area: 'tier options mismatch',
-      finding: 'The Add business form offers Silver / Gold / Platinum, but the DB (and the old demo '
-        + 'seed) also used a "Bronze" tier — not selectable in the UI.',
-      fix: 'Dataset avoids Bronze. Flagged for the team to either add Bronze to the form or drop it '
-        + 'from the allowed set.',
-    },
-    {
       area: 'client provisioning',
       finding: 'The owner UI has no screen to create a client-portal login for a business — '
         + 'businesses could be added but their contacts could never sign in.',
@@ -315,9 +308,9 @@ function renderSummary(r) {
     for (const e of m.employees) L.push(`| ${e.name} | ${e.email} | ${e.role} | \`${e.tempPassword || '—'}\` |`)
     L.push('')
     L.push('### Client companies')
-    L.push('| Code | Name | City | Tier | Credit | Terms |')
-    L.push('| --- | --- | --- | --- | --- | --- |')
-    for (const b of m.businesses) L.push(`| ${b.code} | ${b.name} | ${b.city} | ${b.tier} | €${b.credit_limit} | NET ${b.terms} |`)
+    L.push('| Code | Name | City | Terms |')
+    L.push('| --- | --- | --- | --- |')
+    for (const b of m.businesses) L.push(`| ${b.code} | ${b.name} | ${b.city} | NET ${b.terms} |`)
     L.push('')
     L.push('### Products')
     L.push('| SKU | Name | Category | Price | VAT | On hand |')

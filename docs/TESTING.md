@@ -42,7 +42,7 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `delivery.test.ts` | delivery days, cut-off in the workspace time zone, shop vs staff dates, minimum order, settings validation |
 | `edit.test.ts` | changing an order: reservation deltas, kept prices, who may edit when; no cancel once out for delivery |
 | `standing.test.ts` | standing orders: once per delivery day, short stock, shop on hold, paused, validation, isolation |
-| `promotions.test.ts` | volume discounts: best-one-wins, tiers, dates, "add N more", order and invoice prices, re-pricing on change, what a shop sees, validation, permissions; the app's copy of the rules is identical |
+| `promotions.test.ts` | volume discounts: best-one-wins, for every shop (old tiers ignored), dates, "add N more", order and invoice prices, re-pricing on change, what a shop sees, validation, permissions; the app's copy of the rules is identical |
 | `fiscal.test.ts` | invoice numbers without gaps, frozen parties, credit notes (void and cancel), the register detects changes and refuses edits, shops see only their own credit notes |
 | `receipts.test.ts` | consumer receipts: VAT letters, ATK fields, signature verifies, numbering, cancellation, the register, ATK mode refused, isolation |
 | `cash.test.ts` | cash collected at the door becomes a payment |
@@ -53,7 +53,7 @@ hand-run scripts (`demo-kosovo`, `create-owner`, `seed`…) are excluded.
 | `account.test.ts` | deleting an account: the owner's removes the workspace; staff/shop logins are anonymised |
 | `passwords.test.ts` | Argon2id hashing, legacy bcrypt logins upgraded on sign-in |
 | `signup.test.ts` | closed sign-up on production servers |
-| `push.test.ts` | who gets notified for each pipeline step, in which language; promotions announced once, by tier, on their start date |
+| `push.test.ts` | who gets notified for each pipeline step, in which language; promotions announced once, to every shop, on their start date |
 | `shop-credit.test.ts` | shop credit: prepaid returns, a paid order cancelled, a paid invoice voided, cash above what was due (and the driver's day), credit used and paid back, the statement's running balance through it all, refusals (amount, role, other shop or workspace), the ledger can't be changed |
 | `credit-correction.test.ts` | door cash entered by mistake: the credit, the driver's day and its count, the statement, what may be corrected and by whom, the shop's view, an old ledger rebuilt |
 | `undo-payment.test.ts` | undoing a payment: the invoice, order, shop balance, statement, events and activity; the same-day rule (Finance) and the Owner; shop credit given back; door cash until the day is counted; refused on a fiscal receipt, a cancelled invoice, twice, without a reason, for the wrong role or workspace; the shop's view |

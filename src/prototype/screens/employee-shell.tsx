@@ -10,7 +10,7 @@ import { OrderDetail } from './order-detail.tsx'
 import { DeliveryDay, OrderCards } from './order-cards.tsx'
 import { NewOrderModal } from './new-order.tsx'
 import { ReceiveStockDialog } from './scanner.tsx'
-import { atRiskShops, nearCreditLimit } from '../insights.ts'
+import { atRiskShops } from '../insights.ts'
 import { ChangePasswordModal } from './account.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
@@ -150,7 +150,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
     ...(vanSales && me.role === "driver" && can(user, "log.van") ? [{ id: "van", label: t("My van"), short: t("Van"), icon: "boxes" }] : []),
     ...(vanSales && me.role !== "driver" && can(user, "inv.adjust", "inv.receive") ? [{ id: "vans", label: t("Vans"), icon: "truck" }] : []),
     ...(me.role === "finance"   ? [{ id: "drivercash", label: t("Driver cash"), short: t("Cash"), icon: "truck" }] : []),
-    // Shops: the General Manager adds them and their logins, Finance sets credit (backend/src/routes/businesses.ts).
+    // Shops: the General Manager adds them and their logins, Finance sets payment terms (backend/src/routes/businesses.ts).
     ...(can(user, "adm.users", "ord.approve", "fin.credit") ? [{ id: "shops", label: t("Businesses"), icon: "company" }] : []),
     { id: "history", label: t("Activity"), icon: "history" },
   ];
@@ -214,7 +214,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
 
         {route === "tasks" && (
           <>
-            {me.role === "manager" && <ManagerAttention orders={orders} products={products} businesses={businesses} onJump={(o) => setOpen(o)} />}
+            {me.role === "manager" && <ManagerAttention orders={orders} products={products} onJump={(o) => setOpen(o)} />}
             <section className="emp-kpi-grid" style={{ gridTemplateColumns: `repeat(${kpis.length}, 1fr)` }}>
               {kpis.map((k, i) => (
                 <div key={i} className="emp-kpi">
@@ -248,7 +248,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
                     <tr key={o.id} onClick={() => setOpen(o)} className="emp-row">
                       <td onClick={e => e.stopPropagation()}><label className="row-check"><input type="checkbox" aria-label={t("Select {code}", { code: o.id })} checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} /></label></td>
                       <td><b className="mono">{o.id}</b><div style={{ fontSize: 12, color: "var(--ink-3)", display: "flex", gap: 8, alignItems: "center" }}>{o.placed}<DeliveryDay order={o} /></div></td>
-                      <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={26} /><div><div style={{ fontWeight: 500, fontSize: 13 }}>{o.client.name}</div><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{[o.client.city, o.client.tier && t(o.client.tier)].filter(Boolean).join(" · ")}</div></div></div></td>
+                      <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={26} /><div><div style={{ fontWeight: 500, fontSize: 13 }}>{o.client.name}</div><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{[o.client.city].filter(Boolean).join(" · ")}</div></div></div></td>
                       <td className="num">{o.items}</td>
                       <td className="num"><b>{eur(o.total)}</b></td>
                       <td>{o.priority === "High" ? <Pill kind="warn">{t("High")}</Pill> : <Pill>{t("Normal")}</Pill>}</td>
@@ -331,7 +331,7 @@ function routeSub(r, role, q, d) {
   if (r === "van") return t("What is in your van, and selling from it at the shop");
   if (r === "vans") return t("Load drivers' vans in the morning, count what comes back in the evening");
   if (r === "drivercash") return t("Count each driver's cash against what they took at the door");
-  if (r === "shops") return role === "finance" ? t("Credit limits and payment terms of the shops you supply") : t("The shops you supply, and their portal logins");
+  if (r === "shops") return role === "finance" ? t("Payment terms of the shops you supply") : t("The shops you supply, and their portal logins");
   if (r === "returns") return t("Goods shops gave back: count them, and refused goods go back into stock");
   if (r === "route") return t("Shortest loop from the warehouse, with live road directions");
   // Without the audit log (adm.audit) the server sends only the role's own areas.
@@ -371,17 +371,15 @@ function roleKpis(role, queue, done, products) {
 }
 function tabIcon(role) { return role === "driver" ? "truck" : role === "warehouse" ? "boxes" : role === "finance" ? "invoice" : "cart"; }
 
-function ManagerAttention({ orders, products, businesses, onJump }) {
+function ManagerAttention({ orders, products, onJump }) {
   const pending = orders.filter(o => o.stage === "pending");
   const inFlight = orders.filter(o => o.stage === "delivery");
   const lowStock = products.filter(p => p.par && p.stock <= p.par);
-  const nearLimit = nearCreditLimit(businesses);
 
   const tiles = [
     { kind: pending.length > 3 ? "danger" : pending.length > 0 ? "warn" : "", icon: "cart", label: t("Awaiting approval"), val: pending.length, sub: pending.length ? t("Next: {name} · {amount}", { name: displayName(pending[0].client?.name || "—"), amount: eur0(pending[0].total || 0) }) : t("All clear"), onClick: () => pending[0] && onJump(pending[0]) },
     { kind: lowStock.length ? "warn" : "", icon: "alert", label: t("Low stock products"), val: lowStock.length, sub: lowStock.length ? lowStock.slice(0, 2).map(p => displayName(p.name)).join(", ") : t("all at or above par") },
     { kind: "", icon: "truck", label: t("Out for delivery"), val: inFlight.length, sub: inFlight.length ? tn(inFlight.length, "1 active stop", "{n} active stops") : t("No active routes") },
-    { kind: nearLimit.length ? "warn" : "", icon: "invoice", label: t("Near credit limit"), val: nearLimit.length, sub: nearLimit.length ? displayName(nearLimit[0].name) : t("All clients in good standing") },
   ];
 
   if (tiles.every(tile => !tile.val)) return null;
@@ -430,8 +428,6 @@ function managerAlerts(orders, products, businesses) {
   if (out.length) alerts.push({ kind: "warn", title: t("Out of stock"), body: names(out) });
   const low = products.filter(p => p.stock > 0 && p.par && p.stock <= p.par);
   if (low.length) alerts.push({ kind: "info", title: t("Low stock — reorder soon"), body: names(low) });
-  const nearLimit = nearCreditLimit(businesses || []);
-  if (nearLimit.length) alerts.push({ kind: "warn", title: t("Near credit limit"), body: names(nearLimit) });
   const quiet = atRiskShops(orders).map(r => ({ ...r, b: (businesses || []).find(x => x.id === r.clientId) })).filter(r => r.b);
   if (quiet.length) alerts.push({ kind: "warn", title: t("Shops that stopped ordering"), body: quiet.slice(0, 3).map(r => t("{shop}: usually every {n} days, nothing for {d}", { shop: displayName(r.b.name), n: r.everyDays, d: r.silentDays })).join(" · ") + (quiet.length > 3 ? ` +${quiet.length - 3}` : "") });
   if (!alerts.length) alerts.push({ kind: "ok", title: t("All clear"), body: t("Nothing needs your attention right now.") });

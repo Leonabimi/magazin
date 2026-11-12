@@ -129,11 +129,9 @@ export function vanLoads(workspaceId: string, days = 14): VanLoad[] {
 
 /**
  * What the driver's phone keeps to sell from the van, also without signal: the
- * load with prices, the promotions and every shop's agreed prices. `overLimit`:
- * the shops already at or over their credit limit, without any amounts (drivers
- * don't see shops' money), so "pay later" warns.
+ * load with prices, the promotions and every shop's agreed prices.
  */
-export function myVan(auth: Auth): { load: VanLoad | null; pricing: { promotions: Promo[]; shopPrices: (ShopPrice & { businessId: string })[]; overLimit: string[] } | null } {
+export function myVan(auth: Auth): { load: VanLoad | null; pricing: { promotions: Promo[]; shopPrices: (ShopPrice & { businessId: string })[] } | null } {
   const v = currentLoadRow(auth.workspaceId, auth.userId)
   if (!v) return { load: null, pricing: null }
   const load = shape(loadRow(auth.workspaceId, v.id)!, true)
@@ -142,9 +140,7 @@ export function myVan(auth: Auth): { load: VanLoad | null; pricing: { promotions
   const shopPrices = db.prepare<[string], Row>('SELECT id, business_id, product_id, kind, value, ends_on FROM shop_prices WHERE workspace_id = ?').all(auth.workspaceId)
     .filter((r) => !r.product_id || ids.has(r.product_id))
     .map((r) => ({ id: r.id, businessId: r.business_id, productId: r.product_id || null, kind: r.kind, value: r.value, endsOn: r.ends_on || null }))
-  const overLimit = db.prepare<[string], { id: string }>('SELECT id FROM businesses WHERE workspace_id = ? AND deleted_at IS NULL AND credit_limit > 0 AND balance >= credit_limit')
-    .all(auth.workspaceId).map((r) => r.id)
-  return { load, pricing: { promotions: activePromos(auth.workspaceId), shopPrices, overLimit } }
+  return { load, pricing: { promotions: activePromos(auth.workspaceId), shopPrices } }
 }
 
 /** { productId: qty } from [{ productId, qty }], whole positive quantities only. */
@@ -302,7 +298,7 @@ export function sellFromVan(auth: Auth, b: VanSaleBody): { orderId: string; invo
   let subtotal = 0, vatTotal = 0, total = 0
   const lines = [...want].map(([pid, qty]) => {
     const p = inVan.get(pid)!
-    const priced = linePriceFor(promos, rules, { productId: p.id, category: p.category, list: p.sale_price, qty }, { tier: biz.tier, date: day })
+    const priced = linePriceFor(promos, rules, { productId: p.id, category: p.category, list: p.sale_price, qty }, { date: day })
     const lineTotal = money(priced.unit * qty)
     const sub = lineTotal / (1 + p.vat_rate / 100)
     subtotal += sub; vatTotal += lineTotal - sub; total += lineTotal

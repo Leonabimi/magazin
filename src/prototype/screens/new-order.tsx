@@ -112,12 +112,11 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
   // price when that is cheaper (prototype/promotions.ts, prototype/shop-prices.ts).
   const today = localDay();
   const priced = (p: Product, qty: number) => {
-    const lp = linePriceFor(promos, shopRules.filter(r => r.businessId === biz?.id), { productId: p.id, category: p.cat, list: p.price, qty }, { tier: biz?.tier, date: today });
+    const lp = linePriceFor(promos, shopRules.filter(r => r.businessId === biz?.id), { productId: p.id, category: p.cat, list: p.price, qty }, { date: today });
     return { unit: lp.unit, promo: lp.promo, own: lp.by === "shop" };
   };
   const total = ready.reduce((s, l) => { const p = byId.get(l.productId!); return s + (p ? priced(p, l.qty).unit * l.qty : 0); }, 0);
   const short = ready.filter(l => { const p = byId.get(l.productId!); return !p || l.qty > availableOf(p); });
-  const overCredit = !asShop && biz && biz.limit > 0 && biz.balance + total - (editing?.total || 0) > biz.limit;
 
   const submit = async () => {
     if (!biz || !ready.length || busy) return;
@@ -227,13 +226,12 @@ export function NewOrderModal({ products, businesses, onClose, onPlaced, editing
           <FormField label={t("Note (shown to the warehouse and driver)")}><input value={note} onChange={e => setNote(e.target.value)} maxLength={500} placeholder={t("Optional — e.g. deliver before 10:00")} /></FormField>
         </div>
 
-        {(unresolved > 0 || toCheck > 0 || overCredit) && (
+        {(unresolved > 0 || toCheck > 0) && (
           <div className="hint-box">
             <Icon name="alert" size={14} />
             <div style={{ fontSize: 13 }}>
               {unresolved > 0 && <div>{tn(unresolved, "1 line has no product — pick one or remove it.", "{n} lines have no product — pick one or remove them.")}</div>}
               {toCheck > 0 && <div>{tn(toCheck, "1 line is a best guess — check it.", "{n} lines are best guesses — check them.")}</div>}
-              {overCredit && <div>{t("This order takes {shop} over its credit limit of {limit}.", { shop: biz!.name, limit: eur(biz!.limit) })}</div>}
             </div>
           </div>
         )}

@@ -157,9 +157,9 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /products` · `GET /products/:id` | `inv.view` | `cost_price` only for `fin.view` (a shop gets no `supplier` either) |
 | `POST /products` · `PATCH/DELETE /products/:id` · `POST /products/import` | `inv.edit` | import is checked first, all-or-nothing (`dryRun`); a cost (`costPrice`) needs `fin.view`, else 403, even unchanged |
 | `POST /products/:id/receive` | `inv.receive` | adds stock |
-| `GET /businesses` · `GET /businesses/:id` | `ord.view` | `credit`: the shop credit it has now (money we owe it); `credit_limit`, `balance`, `payment_terms_days`, `credit` and `notes` only for `fin.view` (a shop's own login: all but `notes`) |
-| `POST /businesses` · `DELETE /businesses/:id` · `GET/POST /businesses/:id/contacts` | `adm.users` or `ord.approve` | contacts = the shop's portal logins; a new shop keeps credit 0 and 30 days unless the caller has `fin.credit` (else 403); a contact email that has a login outside this workspace → 409 `EMAIL_IN_USE` |
-| `PATCH /businesses/:id` | `adm.users`, `ord.approve` or `fin.credit` | checked per field: `creditLimit` / `paymentTermsDays` need `fin.credit`, the rest `adm.users` or `ord.approve`; unchanged values pass; a refused change → 403 and nothing is saved |
+| `GET /businesses` · `GET /businesses/:id` | `ord.view` | `credit`: the shop credit it has now (money we owe it); `balance`, `payment_terms_days`, `credit` and `notes` only for `fin.view` (a shop's own login: all but `notes`) |
+| `POST /businesses` · `DELETE /businesses/:id` · `GET/POST /businesses/:id/contacts` | `adm.users` or `ord.approve` | contacts = the shop's portal logins; a new shop gets 30 days unless the caller has `fin.credit` (else 403); no tiers or credit limits (sent ones are ignored); a contact email that has a login outside this workspace → 409 `EMAIL_IN_USE` |
+| `PATCH /businesses/:id` | `adm.users`, `ord.approve` or `fin.credit` | checked per field: `paymentTermsDays` needs `fin.credit`, the rest `adm.users` or `ord.approve`; unchanged values pass; a refused change → 403 and nothing is saved |
 | `GET /orders` | `ord.view` | `?since=<cursor>` delta; shops see their own |
 | `GET /orders/:id` | `ord.view` | with its events |
 | `POST /orders` | `ord.create` | `Idempotency-Key`; `deliveryDate`, `channel`; shops get the minimum |
@@ -172,7 +172,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /standing-orders` | `ord.view` | shops see their own; staff `?businessId=` |
 | `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days; lines must be this workspace's products (POST 400, PATCH 404) |
 | `GET /promotions` | signed in | staff: all; a shop: only those that apply to it today |
-| `POST /promotions` · `PATCH/DELETE /promotions/:id` | `ord.discount` | product / category / all, `minQty`, `discountPct` (≤ 90), `tiers`, dates |
+| `POST /promotions` · `PATCH/DELETE /promotions/:id` | `ord.discount` | product / category / all, `minQty`, `discountPct` (≤ 90), dates; every deal is for every shop (`tiers` is ignored) |
 | `GET /shop-prices` | `ord.discount`, `ord.create` with `?businessId=`, or the shop's own | drivers / warehouse / finance get 403; a shop sees only its own |
 | `POST /shop-prices` · `DELETE /shop-prices/:id` | `ord.discount` | `{ businessId, productId \| null, kind: 'price' \| 'pct', value, endsOn? }`; one per shop and product (replaces); a fixed price needs a product and must be below its catalog price |
 | `GET /shop-prices/report?month=` | `ord.discount` | per shop: its prices, orders and the discount they gave |
@@ -190,7 +190,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /empties/adjust` | `inv.receive` | `{ businessId, productId, count }` (the counted balance) or `qty` (a change), optional `note` |
 | `GET /returns` | `ord.view` | `?open=1` (not yet checked) or `?month=` / `from`/`to`; a shop sees only its own |
 | `POST /returns/:id/receive` | `inv.receive` | `{ qty }` counted on the truck; refused/wrong goods go back into stock; `ALREADY_CHECKED` |
-| `GET /van/mine` | `log.van` | the driver's van not counted yet (`load`: lines with `loaded`, `sold`, `in_van`, `list_price`, `vat_rate`) and `pricing` (`promotions`, every shop's `shopPrices` for what is in it, `overLimit`: shop ids at or over their credit limit, no amounts); `{ load: null }` when empty |
+| `GET /van/mine` | `log.van` | the driver's van not counted yet (`load`: lines with `loaded`, `sold`, `in_van`, `list_price`, `vat_rate`) and `pricing` (`promotions`, every shop's `shopPrices` for what is in it); `{ load: null }` when empty |
 | `POST /van/mine/back` | `log.van` | the driver is back: the load waits for the count (`status: 'back'`) |
 | `POST /van/sales` | `log.van` | `{ loadId, businessId, lines, cash?, emptiesReturned?, signedByName?, notes?, at? }` from the driver's own load: a delivered order (`van_load_id`) with its invoice, cash and empties at once → `{ order, invoice }` (the printable invoice). `Idempotency-Key` replays a resend. `at` (within 7 days): a sale made offline, with that day as the date of supply and the cash day. `VAN_SHORTAGE` (`details.shortages`), `VAN_CLOSED` (counted, and the sale isn't from before the count) |
 | `GET /van/sales/:id/invoice` | `log.van` | the printable invoice of one of the driver's own van sales (the Owner: any) |

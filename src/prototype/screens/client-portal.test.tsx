@@ -8,7 +8,7 @@ import api from '../../api.ts'
 import { mzApp } from '../runtime.ts'
 import { ClientPortal } from './client-portal.tsx'
 
-const biz = { id: 'b1', code: 'C-001', name: 'Market Liria', city: 'Prishtinë', tier: 'Gold', color: '#A8552B', limit: 6000, balance: 0, email: 'liria@shop.test', contact: 'Besnik' }
+const biz = { id: 'b1', code: 'C-001', name: 'Market Liria', city: 'Prishtinë', color: '#A8552B', balance: 0, email: 'liria@shop.test', contact: 'Besnik' }
 const user = { name: 'Besnik', email: 'liria@shop.test', company: 'Dardania Pije', type: 'client', live: true, biz }
 const icetea = { id: 'p-ice', sku: 'PIJ-003', name: 'Ice tea pjeshkë 0.5L × 12', cat: 'Soft drinks', price: 9.6, vat: 18, stock: 12, reserved: 0, par: 30, minOrder: 1, unitsPerCase: 12, active: true }
 const wine = { id: 'p-wine', sku: 'VER-002', name: 'Verë e bardhë 0.75L × 6', cat: 'Wine', price: 22.8, vat: 18, stock: 160, reserved: 2, par: 20, minOrder: 1, unitsPerCase: 6, active: true }

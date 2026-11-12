@@ -36,7 +36,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos =
     setScanned({ ok: true, text: t("{name} — added to the cart", { name: p.name }) });
   };
   // A deal is only worth a badge when it beats the price this shop already pays.
-  const dealOf = (p) => promosFor(promos, { productId: p.id, category: p.cat }, { tier: biz?.tier, date: today })
+  const dealOf = (p) => promosFor(promos, { productId: p.id, category: p.cat }, { date: today })
     .filter(d => p.ownPrice == null || discounted(p.price, d.discountPct) < p.ownPrice)
     .sort((a, b) => b.discountPct - a.discountPct)[0];
   const [q, setQ] = React.useState("");

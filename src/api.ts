@@ -85,8 +85,8 @@ export interface ProductInput {
 }
 /** Form fields the business editor sends. */
 export interface BusinessInput {
-  name?: string; city?: string; tier?: string; contact?: string; email?: string; phone?: string
-  address?: string; vatId?: string; vatNumber?: string; kind?: 'business' | 'consumer'; notes?: string; limit?: number | string; paymentTerms?: number | string
+  name?: string; city?: string; contact?: string; email?: string; phone?: string
+  address?: string; vatId?: string; vatNumber?: string; kind?: 'business' | 'consumer'; notes?: string; paymentTerms?: number | string
 }
 /** The supplier's own details (Workspace settings); they head every invoice. */
 export interface WorkspaceInfo {
@@ -108,7 +108,7 @@ export interface OrderLineInput { productId: string; qty: number }
 /** A volume discount (backend/src/routes/promotions.ts; rules in prototype/promotions.ts). */
 export interface Promotion {
   id: string; name: string; productId: string | null; productName?: string | null; category: string | null
-  minQty: number; discountPct: number; tiers: string[]; startsOn: string | null; endsOn: string | null; active: boolean
+  minQty: number; discountPct: number; startsOn: string | null; endsOn: string | null; active: boolean
 }
 /** A price agreed with one shop (backend/src/routes/shop-prices.ts; rules in prototype/shop-prices.ts). */
 export interface ShopPriceRow {
@@ -139,7 +139,7 @@ export interface VanLoad {
   lines: VanLine[]; in_van: number; missing: number
 }
 /** What prices a van sale on the phone, also without signal: promotions and every shop's agreed prices. */
-export interface VanPricing { promotions: Promotion[]; shopPrices: (ShopPrice & { businessId: string })[]; /** Shops at or over their credit limit (no amounts): "pay later" warns. */ overLimit: string[] }
+export interface VanPricing { promotions: Promotion[]; shopPrices: (ShopPrice & { businessId: string })[] }
 /** One sale from the van, as the phone sends it (and keeps it while offline). */
 export interface VanSaleInput {
   loadId: string; businessId: string; lines: OrderLineInput[]; cash?: number
@@ -633,10 +633,7 @@ const api = {
   createBusiness(b: BusinessInput) {
     const s = (v: unknown) => { const str = (v == null ? '' : String(v)).trim(); return str || undefined }
     const terms = Number(b.paymentTerms)
-    const body: Body = {
-      name: b.name, city: s(b.city) || '', tier: b.tier || 'Silver',
-      creditLimit: Number(b.limit) || 0,
-    }
+    const body: Body = { name: b.name, city: s(b.city) || '' }
     if (s(b.contact)) body.contactName = s(b.contact)
     if (s(b.email)) body.email = s(b.email)
     if (s(b.phone)) body.phone = s(b.phone)
@@ -655,7 +652,6 @@ const api = {
     const body: Body = {}
     if (b.name != null) body.name = b.name
     if (s(b.city)) body.city = s(b.city)
-    if (b.tier != null) body.tier = b.tier
     if (b.contact != null) body.contactName = s(b.contact) ?? ''
     if (b.email != null) body.email = s(b.email) ?? ''
     if (b.phone != null) body.phone = s(b.phone) ?? ''
@@ -664,7 +660,6 @@ const api = {
     if (b.vatNumber != null) body.vatNumber = s(b.vatNumber) ?? ''
     if (b.kind) body.kind = b.kind
     if (b.notes != null) body.notes = s(b.notes) ?? ''
-    if (b.limit != null) body.creditLimit = Number(b.limit)
     const terms = Number(b.paymentTerms)
     if ([0, 7, 14, 30, 60, 90].includes(terms)) body.paymentTermsDays = terms
     return this.patch(`/businesses/${id}`, body)
@@ -737,12 +732,11 @@ function adaptProduct(r: Json) {
 function adaptBusiness(r: Json) {
   return {
     id: r.id, code: r.code, name: r.name, city: r.city,
-    tier: r.tier, contact: r.contactName || r.contact_name || '',
+    contact: r.contactName || r.contact_name || '',
     address: r.address || '', vatId: r.vat_id || '', vatNumber: r.vat_number || '', kind: (r.kind || 'business') as 'business' | 'consumer', terms: Number(r.paymentTermsDays ?? r.payment_terms_days ?? 30),
     email: r.email || '', phone: r.phone || '',
     /** The supplier's internal notes (staff only; a shop's own login never gets them). */
     notes: r.notes || '',
-    limit: Number(r.creditLimit ?? r.credit_limit ?? 0),
     balance: Number(r.balance ?? 0),
     /** Shop credit: what we owe it (backend/src/shop-credit.ts); balance is what it owes. */
     credit: Number(r.credit ?? 0) || 0,
@@ -761,7 +755,7 @@ function adaptOrder(r: Json) {
     id: r.code,            // human code for display + matching in the UI
     apiId: r.id,           // real uuid for API calls
     clientId: r.business_id,
-    client: { id: r.business_id, name: r.business_name, city: r.city, tier: r.tier || '', color: r.color || colorFor(r.business_id) },
+    client: { id: r.business_id, name: r.business_name, city: r.city, color: r.color || colorFor(r.business_id) },
     total: Number(r.total),
     /** Still to pay on its invoice (null before invoicing): what the driver collects. */
     amountDue: r.amount_due == null ? null : Number(r.amount_due),

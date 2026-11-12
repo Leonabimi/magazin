@@ -66,7 +66,7 @@ describe('the sample workspace', () => {
   test('is the Kosovo demo: the same staff and shops as the one-click demo logins', () => {
     expect(SEED_EMPLOYEES.map((e) => e.email)).toEqual(DEMO_ACCOUNTS.staff.map((a) => a.email))
     const shops = new Map(SEED_CLIENTS.map((c) => [c.email, c]))
-    for (const a of DEMO_ACCOUNTS.client) expect(shops.get(a.email)).toMatchObject({ name: a.name, city: a.place, tier: a.role })
+    for (const a of DEMO_ACCOUNTS.client) expect(shops.get(a.email)).toMatchObject({ name: a.name, city: a.place })
     expect(SEED_PRODUCTS.every((p) => p.vat === 18 || p.vat === 8)).toBe(true)
   })
   test('every step of the pipeline has orders today, and the last 30 days have sales for the dashboard', () => {

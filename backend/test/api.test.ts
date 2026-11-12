@@ -121,12 +121,12 @@ describe("API integration", () => {
   test("businesses", async () => {
     eq((await api('GET', '/businesses', { tok: owner })).body.businesses.length, 12, 'owner sees 12 businesses')
     eq((await api('GET', '/businesses', { tok: client })).body.businesses.length, 1, 'client sees only its own business')
-    bcre = await api('POST', '/businesses', { tok: owner, body: { name: 'Cafè Prova', city: 'Girona', tier: 'Gold', creditLimit: 9000, contactName: 'Ona', email: 'ona@prova.cat', paymentTermsDays: 14 } })
+    bcre = await api('POST', '/businesses', { tok: owner, body: { name: 'Cafè Prova', city: 'Girona', contactName: 'Ona', email: 'ona@prova.cat', paymentTermsDays: 14 } })
     eq(bcre.status, 200, 'create business -> 200')
     eq(bcre.body.business.code, 'C-013', 'business code sequence continues')
     ok(bcre.body.business.color, 'business gets a colour')
     bId = bcre.body.business.id
-    eq((await api('PATCH', `/businesses/${bId}`, { tok: owner, body: { tier: 'Platinum', creditLimit: 20000 } })).body.business.tier, 'Platinum', 'patch business tier')
+    eq((await api('PATCH', `/businesses/${bId}`, { tok: owner, body: { city: 'Figueres' } })).body.business.city, 'Figueres', 'patch business city')
     eq((await api('DELETE', `/businesses/${bId}`, { tok: owner })).status, 200, 'delete business -> 200')
     eq((await api('POST', '/businesses', { tok: driver, body: { name: 'no' } })).status, 403, 'driver cannot create business -> 403')
   })

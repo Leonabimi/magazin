@@ -9,7 +9,7 @@ import { ClientCatalog, ProductDrawer } from './client-catalog.tsx'
 beforeAll(() => { process.env.TZ = 'Europe/Belgrade' })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
 
-const biz = { id: 'b1', tier: 'Gold' }
+const biz = { id: 'b1' }
 const p = (over: Record<string, unknown>) => ({ id: 'p1', sku: 'VER-002', name: 'Verë e bardhë', cat: 'Wine', price: 22.8, stock: 160, reserved: 2, ...over })
 const catalog = (products: unknown[], promos: unknown[] = []) =>
   render(<ClientCatalog products={products} addToCart={() => {}} cart={[]} biz={biz} onOpenProduct={() => {}} promos={promos as never} />)
@@ -53,7 +53,7 @@ describe('the product drawer', () => {
 })
 
 describe('deals on the shop\'s own day', () => {
-  const promo = (over: Record<string, unknown>) => ({ id: 'd1', name: 'Deal', productId: 'p1', category: null, tier: null, minQty: 1, discountPct: 10, tiers: [], startsOn: null, endsOn: null, active: true, ...over })
+  const promo = (over: Record<string, unknown>) => ({ id: 'd1', name: 'Deal', productId: 'p1', category: null, minQty: 1, discountPct: 10, startsOn: null, endsOn: null, active: true, ...over })
   // 00:30 on 12 Oct in Kosovo is still 11 Oct in UTC
   const at = (iso: string) => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(iso)) }
 

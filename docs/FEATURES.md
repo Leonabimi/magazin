@@ -99,8 +99,7 @@ Each feature says what it does and who can use it.
   own order until it is approved. Staff can change it until it is invoiced.
   Lines already ordered keep their original price.
 - **Approval checks.** Before approving, the order shows whether stock is
-  available, whether the shop is within its credit limit, whether it has
-  overdue invoices and whether its area is covered for delivery.
+  available, whether the shop has overdue invoices and whether its area is covered for delivery.
 - **Cancel an order.** The stock it reserved is released. If an invoice was
   already issued, a credit note cancels it.
 - **Saved views.** All, Awaiting approval, High priority, In flight, Delivered.
@@ -144,11 +143,10 @@ Each feature says what it does and who can use it.
 ### Shops (customers)
 
 - **Businesses.** Every shop the distributor supplies, with its city, contact,
-  tax number (NUI), tier, credit limit and current balance.
-- **Tiers.** Bronze, Silver, Gold and Platinum. A shop's tier sets its prices
-  and which promotions it gets.
-- **Credit limit and terms.** How much a shop may owe, and how many days it
-  has to pay.
+  tax number (NUI) and what it owes (**Outstanding**). There are no shop tiers
+  and no credit limits: every shop gets the same deals, and an order is never
+  held back for what the shop owes.
+- **Payment terms.** How many days a shop has to pay.
 - **Portal logins.** Give a shop's staff their own Client logins and reset
   their passwords.
 - **Individual (final consumer).** Mark a customer as a private person; they
@@ -160,10 +158,9 @@ Each feature says what it does and who can use it.
 
 ### Prices and promotions
 
-- **Tier prices.** Each shop sees the prices for its tier.
 - **Promotions.** Volume discounts, for example "10 or more cases of Birra
   Peja: 8% off". A promotion applies to one product, a category or the whole
-  catalog, and can be limited to some tiers and to a date range. Each order
+  catalog, can be limited to a date range, and is for every shop. Each order
   line gets its single best promotion; promotions do not add up. Shops see a
   badge on each discounted product, and the cart shows the saving and nudges
   "Add 2 more for −8%". Shops get one push notification when a promotion
@@ -245,7 +242,7 @@ Each feature says what it does and who can use it.
 - **Team load (Manager).** How many orders, and how much value, wait at each
   step, so you can see where work is piling up.
 - **Alerts (Manager).** Orders waiting for approval, low stock, deliveries
-  under way, shops near their credit limit, and shops that stopped ordering.
+  under way, and shops that stopped ordering.
 - **Activity.** A live feed of what happened to orders. Drivers and Warehouse
   see only the part that concerns them.
 - **Audit log (Owner).** Who changed what and when, across the whole
@@ -294,7 +291,7 @@ permissions · Audit log · Workspace settings.
 **What they do:**
 - Everything in Part 2, including every step of the order journey.
 - Set up the business: company details, delivery days, cut-off, minimum order.
-- Add shops, set their tier and credit, and give them portal logins.
+- Add shops, set their payment terms, and give them portal logins.
 - Invite staff and choose their roles.
 - Manage the catalog, prices and promotions.
 - See all the money: invoices, payments, receivables, VAT books, margins.
@@ -314,8 +311,8 @@ Returns · Activity.
 **What they do:**
 - **My tasks:** orders waiting for approval. Check the approval checks and
   press **Approve**, or cancel. High-priority orders are marked.
-- A "Needs your attention" strip: approvals waiting, low stock, orders out for
-  delivery and shops near their credit limit.
+- A "Needs your attention" strip: approvals waiting, low stock and orders out
+  for delivery.
 - Enter orders for shops (**New order**, including pasting a message) and
   change them until they are invoiced.
 - Manage the catalog and receive stock.
@@ -330,8 +327,8 @@ managing promotions, managing team contacts and reading the audit log, but
 the screens for those (Dispatch, Promotions, Team, Audit log) are only in the
 Owner's menu today.
 
-**Cannot:** issue invoices, record payments, run VAT reports, set credit
-limits, issue refunds or credit notes, move stock between warehouses, change
+**Cannot:** issue invoices, record payments, run VAT reports, set payment
+terms, issue refunds or credit notes, move stock between warehouses, change
 roles or permissions, or change workspace settings.
 
 ### Finance (Staff)
@@ -350,7 +347,7 @@ roles or permissions, or change workspace settings.
   receipt if needed.
 
 Finance also holds permissions for cancelling invoices with a credit note,
-running VAT reports, setting credit limits and reading the audit log, but
+running VAT reports, setting payment terms and reading the audit log, but
 those screens (Invoices, VAT books, Businesses, Audit log) are only in the
 Owner's menu today.
 
@@ -405,10 +402,10 @@ shop**; another shop's data does not exist for it.
 Account.
 
 **What they do:**
-- **Dashboard:** spending this month, orders placed, average order, savings
-  from its tier, a 12-week spending trend, top categories, its most-ordered
+- **Dashboard:** spending this month, orders placed, average order, a 12-week
+  spending trend, top categories, its most-ordered
   products, and **Reorder last** to refill the cart in one tap.
-- **Catalog:** the supplier's products at its tier price, with promotion
+- **Catalog:** the supplier's products at its prices, with promotion
   badges, favourites, search and categories. **Scan** adds products by
   barcode.
 - **Cart:** choose a delivery day, see how far the order is from the minimum
@@ -453,7 +450,7 @@ roles and permissions.
 | Issue & void invoices | ✓ | | ✓ | | | |
 | Record payments | ✓ | | ✓ | | | |
 | Run VAT reports | ✓ | | ✓ | | | |
-| Set credit limits & terms | ✓ | | ✓ | | | |
+| Set payment terms | ✓ | | ✓ | | | |
 | **Logistics** | | | | | | |
 | View dispatch & deliver orders | ✓ | ✓ | | ✓ | ✓ | |
 | Assign drivers | ✓ | ✓ | | | ✓ | |

@@ -24,7 +24,7 @@ beforeAll(async () => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); toasts.length = 0 })
 
 const prod = { id: 'p1', sku: 'PIJ-001', name: 'Coca-Cola', cat: 'Soft drinks', unit: 'case', price: 14.4, cost: 10, vat: 18, stock: 5, reserved: 0, par: 2, reorderQty: 3, minOrder: 1, unitsPerCase: 24 }
-const shop = { id: 'b1', code: 'C-1', name: 'Market Liria', city: 'Prishtinë', tier: 'Gold', contact: '', email: '', phone: '', address: '', vatId: '', vatNumber: '', kind: 'business', notes: '', terms: 30, limit: 1000, balance: 0, color: '#A8552B' }
+const shop = { id: 'b1', code: 'C-1', name: 'Market Liria', city: 'Prishtinë', contact: '', email: '', phone: '', address: '', vatId: '', vatNumber: '', kind: 'business', notes: '', terms: 30, balance: 0, color: '#A8552B' }
 const live = () => { runtime.mzApp.current = { live: true, reload: vi.fn(async () => {}), user: { type: 'owner', permissions: [] } } as never }
 
 test('a stage that is not a pipeline step is named in Albanian', () => {

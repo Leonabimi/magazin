@@ -53,7 +53,7 @@ describe('what a login can see and change', () => {
     expect((await api('GET', '/businesses', shop)).body.businesses[0]).not.toHaveProperty('notes')
     const one = (await api('GET', `/businesses/${own.id}`, shop)).body.business
     expect(one).not.toHaveProperty('notes')
-    expect(one.credit_limit).toBeGreaterThan(0) // its own terms stay visible
+    expect(one.payment_terms_days).toBeGreaterThan(0) // its own terms stay visible
   })
 
   test("a shop's login can't be given a staff role", async () => {

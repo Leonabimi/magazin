@@ -55,7 +55,7 @@ export function priceLine(list: number, promoPct: number | null, rule: ShopPrice
 /**
  * Everything that prices one order line, in one place (the server's orders and
  * the app's cart, catalog and New order all call this): the best promotion for
- * the quantity and the shop's tier, the shop's own rule, and the cheaper of the
+ * the quantity, the shop's own rule, and the cheaper of the
  * two. `promo` / `rule` are the one that set the price, or null.
  */
 export function linePriceFor(promos: Promo[], rules: ShopPrice[], item: { productId: string; category?: string | null; list: number; qty: number }, ctx: PromoContext): LinePrice & { promo: Promo | null; rule: ShopPrice | null } {

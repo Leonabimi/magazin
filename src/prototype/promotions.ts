@@ -1,5 +1,5 @@
 // promotions.ts — volume discounts: "10 or more cases of Peja → 8% off",
-// optionally only for some shop tiers (Gold, Platinum…) and between two dates.
+// for every shop, optionally between two dates.
 // A promotion targets one product, a whole category, or (neither) the whole
 // catalog. Each order line gets the single best promotion it qualifies for —
 // they don't stack. Keep this file and backend/src/promotions.ts identical:
@@ -14,8 +14,6 @@ export interface Promo {
   minQty: number
   /** Percent off the list price, 0–90. */
   discountPct: number
-  /** Shop tiers it applies to; empty = every shop. */
-  tiers: string[]
   /** "YYYY-MM-DD", inclusive; null = open-ended. */
   startsOn: string | null
   endsOn: string | null
@@ -23,14 +21,13 @@ export interface Promo {
 }
 
 export interface PromoLine { productId: string; category?: string | null; qty: number }
-export interface PromoContext { tier?: string | null; date: string }
+export interface PromoContext { date: string }
 
 /** Promotions this shop can use today for this product, ignoring quantity. */
 export function promosFor(promos: Promo[], line: Omit<PromoLine, 'qty'>, ctx: PromoContext): Promo[] {
   return promos.filter((p) =>
     p.active &&
     (!p.startsOn || p.startsOn <= ctx.date) && (!p.endsOn || ctx.date <= p.endsOn) &&
-    (!p.tiers.length || (!!ctx.tier && p.tiers.includes(ctx.tier))) &&
     (p.productId ? p.productId === line.productId : p.category ? p.category === (line.category ?? null) : true))
 }
 
