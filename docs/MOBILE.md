@@ -60,6 +60,8 @@ It isn't run on every push, to save GitHub minutes.
 
 1. Open **GitHub → Actions → Android app → the latest run**.
 2. Download `magazin-android-…` from the **Artifacts** section and unzip it.
+   GitHub keeps these files for 7 days. A release tag's files stay on the
+   **Releases** page.
 3. Copy the `.apk` to the phone and open it. Android asks once to allow
    installs from that source.
 

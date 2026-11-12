@@ -1,6 +1,7 @@
 # Desktop app — Windows installer (.exe), macOS disk image (.dmg) and Linux
 # AppImage + .deb, built from desktop/ (Electron). Download them from the
-# run's "Artifacts" section; a v* tag also attaches them to the GitHub release.
+# run's "Artifacts" section (kept 7 days, to stay inside the free storage);
+# a v* tag also attaches them to the GitHub release, which keeps them.
 #
 # Optional repository settings (same as the Android build):
 #   vars.MZ_API_URL   server the app connects to out of the box
@@ -33,9 +34,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # The repo's default token is read-only; attaching to the release
+    # (v* tags) needs write access to the repo contents.
+    permissions:
+      contents: write
     env:
       VITE_API_URL: ${{ vars.MZ_API_URL }}
-      VITE_DEMO: ${{ vars.MZ_DEMO || '1' }}
+      VITE_DEMO: ${{ vars.MZ_DEMO || '0' }}
       MZ_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || format('v1.0.{0}', github.run_number) }}
     steps:
       - uses: actions/checkout@v7
@@ -90,11 +95,24 @@ jobs:
           (cd e2e && npm ci)
           xvfb-run -a node e2e/desktop-smoke.mjs
 
+      # Before the uploads: a release must not depend on the artifact storage
+      # quota (a full quota fails the upload step).
+      - name: Attach to the GitHub release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.AppImage
+            desktop/release/*.deb
+
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux' && always()
         with:
           name: desktop-screenshots
           path: e2e/desktop-shots/
+          retention-days: 7
 
       - uses: actions/upload-artifact@v7
         with:
@@ -105,13 +123,4 @@ jobs:
             desktop/release/*.AppImage
             desktop/release/*.deb
           if-no-files-found: error
-
-      - name: Attach to the GitHub release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
-        with:
-          files: |
-            desktop/release/*.exe
-            desktop/release/*.dmg
-            desktop/release/*.AppImage
-            desktop/release/*.deb
+          retention-days: 7

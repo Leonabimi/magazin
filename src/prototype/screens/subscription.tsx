@@ -8,7 +8,7 @@ import type { Subscription, SubscriptionInvoice } from '../../api.ts'
 import { Icon, Pill } from '../ui.tsx'
 import { eur, fmtDate, groupIban } from '../format.ts'
 import { printSubscriptionInvoice } from '../invoice-print.ts'
-import { t } from '../../i18n.ts'
+import { t, tn } from '../../i18n.ts'
 
 const STATE_LABEL: Record<string, string> = { free: "Free", trial: "Trial", active: "Paid", due_soon: "Due soon", overdue: "Overdue", locked: "Read-only" };
 const STATE_KIND: Record<string, string> = { free: "", trial: "accent", active: "ok", due_soon: "warn", overdue: "danger", locked: "danger" };
@@ -32,6 +32,7 @@ export function SubscriptionPanel() {
       <div className="sub-row">
         <BillingPill state={s.state} />
         <span>{s.price > 0 ? t("{amount} a month", { amount: eur(s.price) }) : t("No subscription to pay")}</span>
+        <span className="sub-muted">{s.staffLimit ? t("{n} of {limit} staff logins", { n: s.staff, limit: s.staffLimit }) : tn(s.staff, "1 staff login", "{n} staff logins")}</span>
         {s.coveredUntil && <span className="sub-muted">{onTrial ? t("free trial until {date}", { date: fmtDate(s.coveredUntil) }) : t("paid until {date}", { date: fmtDate(s.coveredUntil) })}</span>}
       </div>
       {inv && (

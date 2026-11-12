@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // subscription.test.tsx — what the Owner sees about the Magazin subscription
-// (Settings and the banner), and the operator's Clients tab: plan, Mark paid.
+// (Settings and the banner, with its staff logins), and the operator's Clients tab:
+// plan buttons with their staff limit, Mark paid.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { SubscriptionPanel } from './subscription.tsx'
@@ -32,6 +33,12 @@ describe('the Owner', () => {
     expect(screen.getByText(/becomes read-only until it is paid/)).toBeTruthy()
     // Its last trial week: still "free trial", not "paid".
     expect(screen.getByText(/free trial until/)).toBeTruthy()
+  })
+
+  test('sees how many staff logins the plan allows', async () => {
+    serve(() => ({ subscription: { state: 'active', dueOn: '2026-12-01', lockOn: '2026-12-16', price: 49, trialEndsOn: null, paidUntil: '2026-11-30', coveredUntil: '2026-11-30', openInvoice: null, payTo: PAY_TO, staff: 7, staffLimit: 10 }, invoices: [] }))
+    render(<SubscriptionPanel />)
+    expect(await screen.findByText('7 of 10 staff logins')).toBeTruthy()
   })
 
   test('the banner: a reminder before it is due, a warning when read-only, nothing while paid', () => {
@@ -78,5 +85,36 @@ describe('Platform → Clients', () => {
     fireEvent.click(screen.getByRole('button', { name: /Mark paid/ }))
     await waitFor(() => expect(screen.getByText('Paid')).toBeTruthy())
     expect(calls).toContain('POST /ops/invoices/i1/paid')
+  })
+
+  test('a plan button fills the price and the staff limit, and Save sends both', async () => {
+    const sent: unknown[] = []
+    serve((url, init) => {
+      if (init?.method === 'PATCH') { sent.push(JSON.parse(init.body!)); return { subscription: null } }
+      return {
+        payTo: PAY_TO,
+        clients: [{
+          id: 'w1', name: 'Dardania Pije', created_at: '2026-09-01 10:00:00', plan_price: 0, trial_ends_on: null, paid_until: null, staff_limit: 10, billing_note: null,
+          owner_email: 'pronari@dardania-demo.com', owner_name: 'Agron', staff: 12, shops: 6, orders30: 40, last_order: null,
+          state: 'free', dueOn: null, lockOn: null, coveredUntil: null, openInvoice: null,
+        }],
+      }
+    })
+    render(<PlatformScreen />)
+    // Over the limit shows as it is: nobody was switched off.
+    expect(await screen.findByText(/12 of 10 staff · 6 shops/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Plan$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Biznes/ }))
+    expect((screen.getByLabelText('Staff logins allowed') as HTMLInputElement).value).toBe('30')
+    expect(screen.getByRole('button', { name: /Biznes/ }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }))
+    await waitFor(() => expect(sent).toHaveLength(1))
+    expect(sent[0]).toMatchObject({ price: 99, staffLimit: 30 })
+    // Pro has no limit.
+    fireEvent.click(await screen.findByRole('button', { name: /^Plan$/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Pro/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }))
+    await waitFor(() => expect(sent).toHaveLength(2))
+    expect(sent[1]).toMatchObject({ price: 199, staffLimit: null })
   })
 })

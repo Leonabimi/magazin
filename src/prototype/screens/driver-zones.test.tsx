@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// driver-zones.test.tsx — the Owner gives drivers their delivery zones in Team,
-// Dispatch's Auto-assign sends a zone's orders to its driver, and the Owner moves
+// driver-zones.test.tsx — the Owner gives drivers their delivery zones in Team
+// (and an invite the plan refuses says why), Dispatch's Auto-assign sends a zone's orders to its driver, and the Owner moves
 // a delivery to another driver from the route card.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -56,6 +56,20 @@ describe('Team: delivery zones', () => {
   })
 })
 
+describe('Team: the plan is full', () => {
+  test('an invite refused by the plan says how many staff it allows', async () => {
+    const { ApiError } = await import('../../api.ts')
+    vi.spyOn(api, 'inviteEmployee').mockRejectedValue(new ApiError(409, 'STAFF_LIMIT', 'your plan allows 10 staff logins', { limit: 10, staff: 10 }))
+    render(<EmployeesScreen employees={[arben]} setEmployees={() => {}} businesses={shops} />)
+    fireEvent.click(screen.getByRole('button', { name: /Invite employee/ }))
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Drita Krasniqi' } })
+    fireEvent.change(screen.getByLabelText('Work email'), { target: { value: 'drita@x.test' } })
+    fireEvent.click(screen.getByRole('button', { name: /Send invite/ }))
+    await waitFor(() => expect(toasts).toContainEqual(['Your plan allows 10 staff logins. Remove someone first, or ask Magazin for a bigger plan.', 'danger']))
+    expect(reload).not.toHaveBeenCalled()
+  })
+})
+
 describe('Dispatch', () => {
   test("Auto-assign gives a zone's order to its driver, even when that driver is busier", async () => {
     const assign = vi.spyOn(api, 'assignDriver').mockResolvedValue({} as never)
@@ -75,8 +89,8 @@ describe('Dispatch', () => {
     const assign = vi.spyOn(api, 'assignDriver').mockResolvedValue({} as never)
     render(<DeliveriesScreen orders={[order({ driver: 'Arben Gashi' })]} setOrders={() => {}} employees={[arben, besnik]} businesses={shops} />)
     const pick = screen.getByRole('combobox', { name: 'Driver for ORD-1' }) as HTMLSelectElement
-    expect(pick.value).toBe('Arben Gashi')
-    fireEvent.change(pick, { target: { value: 'Besnik Hoxha' } })
+    expect(pick.selectedOptions[0].textContent).toBe('Arben Gashi')
+    fireEvent.change(pick, { target: { value: besnik.id } })   // drivers are picked by login, not by name
     await waitFor(() => expect(assign).toHaveBeenCalledWith('o1', 'u2'))
     expect(toasts).toContainEqual(['ORD-1 moved to Besnik Hoxha', 'ok'])
   })

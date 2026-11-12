@@ -58,8 +58,8 @@
 .port-nav-item[aria-current="page"] .port-badge { background: var(--accent); color: white; }
 
 .port-cart-mini {
-  display: flex; align-items: center; gap: 10px;
-  padding: 10px 12px;
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 10px 12px; border: 0; font: inherit; text-align: left;
   background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #000));
   color: white;
   border-radius: 12px;

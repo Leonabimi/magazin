@@ -13,6 +13,7 @@ import { newLoginPassword, sendInvite } from '../auth-links.ts'
 import { logActivity } from '../events.ts'
 import { ROLE_GRANTS, isRoleKey } from '../permissions.ts'
 import { cleanZones, parseZones } from '../dispatch.ts'
+import { assertStaffRoom } from '../billing.ts'
 
 const EMP_ROLES = ['manager', 'finance', 'warehouse', 'driver']
 const ROLE_COLOR = {
@@ -87,6 +88,7 @@ export default async function teamRoutes(app: FastifyInstance) {
       const existing = existingLogin(req.auth.workspaceId, email)?.member
       if (existing && existing.status !== 'disabled') throw badRequest('this person is already on the team')
       if (existing && !mayManage(req.auth, roleOf(existing))) throw beyondYou()
+      assertStaffRoom(req.auth.workspaceId)
       let temp = null
       let invite = false
       let userId = existing?.user_id
@@ -187,6 +189,8 @@ export default async function teamRoutes(app: FastifyInstance) {
       if (req.auth.memberType !== 'owner') throw forbidden('only the owner sets delivery zones')
       if ((roleKey || m.role_key) !== 'driver') throw badRequest('delivery zones are for drivers')
     }
+    // Turning a disabled login back on takes a place on the plan, like a new invite.
+    if (b.status && b.status !== 'disabled' && m.status === 'disabled') assertStaffRoom(req.auth.workspaceId)
     if (roleKey) db.prepare('UPDATE workspace_members SET role_key = ? WHERE id = ?').run(roleKey, m.id)
     if (b.zones !== undefined) db.prepare('UPDATE workspace_members SET zones = ? WHERE id = ?').run(JSON.stringify(cleanZones(b.zones)), m.id)
     if (b.status && oneOf(['active', 'invited', 'disabled'], b.status)) {

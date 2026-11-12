@@ -3,6 +3,8 @@
 // pop-up, no inline script, so it passes pop-up blockers and the server's
 // CSP). Phone app: the web view can't print, so the native MagazinPrint
 // plugin hands the same HTML to Android's print service / the iOS print sheet.
+// Also saves CSV and JSON files (downloadCsv, downloadJson): a download, or the
+// share sheet in the phone app.
 
 import { registerPlugin } from '@capacitor/core'
 import api from '../api.ts'
@@ -194,9 +196,19 @@ export function downloadCsv(filename: string, rows: (string | number | null | un
     if (typeof v === 'string' && (/^[=+@\t\r]/.test(s) || /^-(?!\d)/.test(s))) s = `'${s}`
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }).join(',')).join('\r\n')
-  if (isNative()) { NativeFiles.share({ name: filename, mime: 'text/csv', text: '\uFEFF' + csv }).catch(() => {}); return }
+  saveText(filename, 'text/csv;charset=utf-8', '\uFEFF' + csv)
+}
+
+/** Download data as a JSON file (the workspace export, screens/settings.tsx). */
+export function downloadJson(filename: string, data: unknown) {
+  saveText(filename, 'application/json', JSON.stringify(data, null, 1))
+}
+
+// Browser and desktop: a download. Phone app: the share sheet (save to Files or Drive, email it).
+function saveText(filename: string, mime: string, text: string) {
+  if (isNative()) { NativeFiles.share({ name: filename, mime: mime.split(';')[0], text }).catch(() => {}); return }
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }))
+  a.href = URL.createObjectURL(new Blob([text], { type: mime }))
   a.download = filename; a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }

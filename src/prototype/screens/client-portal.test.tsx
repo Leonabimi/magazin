@@ -25,7 +25,8 @@ function open(opts: { cart?: { sku: string; qty: number }[]; products?: unknown[
   render(<ClientPortal user={user} businesses={[biz]} setBusinesses={() => {}} products={opts.products ?? [icetea, wine]} setProducts={() => {}} orders={opts.orders ?? []} setOrders={() => {}} onSignOut={() => {}} />)
 }
 const nav = (label: RegExp | string) => fireEvent.click(screen.getAllByRole('button', { name: label }).find(b => b.classList.contains('port-nav-item'))!)
-const openCart = () => fireEvent.click(document.querySelector<HTMLElement>('.port-cart-mini')!)
+// The cart opener is a real button (keyboard, screen readers).
+const openCart = () => fireEvent.click(document.querySelector<HTMLButtonElement>('button.port-cart-mini')!)
 const toast = () => document.querySelector('.cp-toast')?.textContent ?? ''
 
 beforeEach(() => {

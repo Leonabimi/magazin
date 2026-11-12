@@ -11,12 +11,17 @@
 // the "couldn't be sent" list on the phone (`unsent()`), with the reason, so the
 // cash, returns and empties it held reach Finance. The banner shows that list
 // (app-chrome.tsx) until the driver marks each one done.
+//
+// A phone whose storage is full makes room by dropping its copies of server data
+// (session.ts → keepOnDevice). If the delivery still doesn't fit, queueDelivery
+// answers false and the driver is told it was not saved: never "saved" when it wasn't.
 
 import api from '../api.ts'
 import { mzApp, toast } from './runtime.ts'
 import { t, tn } from '../i18n.ts'
 import { eur } from './format.ts'
 import { returnsOf } from './returns.ts'
+import { keepOnDevice } from './session.ts'
 import type { ReturnDraft } from './returns.ts'
 
 const KEY = 'mz_outbox'
@@ -53,15 +58,17 @@ const emit = () => listeners.forEach((fn) => fn())
 export function onOutboxChange(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn) } }
 
 const read = <T>(key: string): T[] => { try { return JSON.parse(localStorage.getItem(key) || '[]') } catch { return [] } }
-const write = (key: string, list: unknown[]) => {
-  try { localStorage.setItem(key, JSON.stringify(list)) } catch { /* storage full/blocked */ }
+const write = (key: string, list: unknown[]): boolean => {
+  const kept = keepOnDevice(key, list)
   emit()
+  return kept
 }
 export const queued = (): QueuedDelivery[] => read<QueuedDelivery>(KEY)
 const save = (list: QueuedDelivery[]) => write(KEY, list)
 const signedIn = () => (mzApp.current?.user?.email as string | undefined) || undefined
-export function queueDelivery(d: QueuedDelivery) {
-  save([...queued().filter((q) => q.apiId !== d.apiId), { by: signedIn(), ...d }])
+/** False when the phone could not keep it (storage full): the delivery was not saved. */
+export function queueDelivery(d: QueuedDelivery): boolean {
+  return save([...queued().filter((q) => q.apiId !== d.apiId), { by: signedIn(), ...d }])
 }
 
 /** Deliveries the server refused, oldest first; they stay until the driver marks them done. */
@@ -83,9 +90,10 @@ export function whyUnsent(u: Pick<UnsentDelivery, 'code' | 'error'>): string {
 
 /**
  * The server said no for good: keep the delivery in the "couldn't be sent" list
- * and tell the driver, naming the order and the cash they hold.
+ * and tell the driver, naming the order and the cash they hold. False when the
+ * phone could not keep it in the list (storage full); the driver is told that too.
  */
-export function keepUnsent(d: QueuedDelivery, ex: { status?: unknown; code?: unknown; message?: unknown; details?: unknown } | null | undefined) {
+export function keepUnsent(d: QueuedDelivery, ex: { status?: unknown; code?: unknown; message?: unknown; details?: unknown } | null | undefined): boolean {
   const details = (ex?.details || {}) as { stage?: unknown }
   const u: UnsentDelivery = {
     ...d,
@@ -97,10 +105,11 @@ export function keepUnsent(d: QueuedDelivery, ex: { status?: unknown; code?: unk
     },
     refusedAt: new Date().toISOString(),
   }
-  write(UNSENT_KEY, [...unsent().filter((x) => !same(x, d)), u])
+  const kept = write(UNSENT_KEY, [...unsent().filter((x) => !same(x, d)), u])
   const cash = Number(d.cash) || 0
   const msg = cash > 0 ? `${whyUnsent(u)} ${t("The {amount} you collected wasn't recorded: hand it to Finance.", { amount: eur(cash) })}` : whyUnsent(u)
-  toast(msg, { kind: 'danger', ttl: 15000 })
+  toast(kept ? msg : `${msg} ${t("This phone's storage is full, so it isn't kept in the list: write it down.")}`, { kind: 'danger', ttl: 15000 })
+  return kept
 }
 
 /** Worth trying again later: no connection, the server or a gateway down, too many
@@ -144,7 +153,7 @@ export async function flushOutbox() {
         synced++
       } catch (ex) {
         if (retryLater(ex)) break // keep it, and the rest, for the next try
-        keepUnsent(d, ex) // refused for good: kept with the reason, never dropped
+        if (!keepUnsent(d, ex)) continue // refused for good, but the list is full: it stays queued, never dropped
       }
       left++
       save(queued().filter((q) => q.apiId !== d.apiId))

@@ -13,7 +13,7 @@ jobs:
     runs-on: macos-15
     env:
       VITE_API_URL: ${{ vars.MZ_API_URL }}
-      VITE_DEMO: ${{ vars.MZ_DEMO || '1' }}
+      VITE_DEMO: ${{ vars.MZ_DEMO || '0' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -35,3 +35,4 @@ jobs:
         with:
           name: magazin-ios-simulator
           path: magazin-ios-simulator.zip
+          retention-days: 7

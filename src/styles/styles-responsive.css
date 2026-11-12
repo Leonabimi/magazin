@@ -435,13 +435,15 @@ button.offline-banner { border: 0; font-family: inherit; text-align: left; curso
 .settings-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .settings-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .settings-col .od-section { display: flex; flex-direction: column; gap: 10px; }
-.settings-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* minmax(0, …) lets the fields shrink: in the narrow right column "POS number" ran past its card. */
+.settings-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.settings-pair > .form-field, .settings-pair .form-field > input { min-width: 0; width: 100%; }
 .settings-preview { position: sticky; top: 12px; }
 .settings-inv { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
 .settings-inv b { font-size: 15px; color: var(--ink); }
 .settings-inv small { color: var(--ink-3); margin-top: 6px; white-space: pre-line; }
 @media (max-width: 900px) { .settings-grid { grid-template-columns: 1fr; } .settings-preview { position: static; } }
-@media (max-width: 640px) { .settings-pair { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .settings-pair { grid-template-columns: minmax(0, 1fr); } }
 .inv-doc-party { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; font-size: 12px; color: var(--ink-3); line-height: 1.45; }
 .import-pick { justify-content: center; height: 44px; border-style: dashed !important; cursor: pointer; }
 .import-errors { margin: 6px 0 0; padding-left: 18px; max-height: 180px; overflow: auto; }
@@ -454,6 +456,10 @@ button.offline-banner { border: 0; font-family: inherit; text-align: left; curso
 .login-lang-m { display: none; }
 @media (max-width: 1100px) { .login-lang-m { display: inline-flex; align-self: flex-end; margin: 0 0 10px; } }
 
+/* A table row's checkbox sits in a label, so the target is bigger than the box
+   without making the row taller. */
+.row-check { display: inline-grid; place-items: center; min-width: 28px; min-height: 28px; margin: -4px; cursor: pointer; }
+
 /* Touch screens (phones, tablets, touch laptops): controls at least 40px
    high. Apple asks for 44pt and Material for 48dp; 40 keeps dense tables
    readable on a tablet. The desktop look stays compact for a mouse.
@@ -465,6 +471,14 @@ button.offline-banner { border: 0; font-family: inherit; text-align: left; curso
   .qty button { min-width: 36px; min-height: 36px; }
   input[type=checkbox], input[type=radio] { width: 20px; height: 20px; }
   .leaflet-control-zoom a { width: 40px !important; height: 40px !important; line-height: 40px !important; }
+  /* Text buttons (a shop name in Receivables, "Clear filters", "Forgot
+     password?", "Sign out on all devices"), a table row's
+     checkbox (its label is the target), the map's stops and its credits. */
+  .linkbtn, .login-link { min-height: 40px; }
+  .row-check { min-width: 40px; min-height: 40px; margin: -10px; }
+  .rm-pin { width: 40px; height: 40px; font-size: 15px; }
+  .rm-pin-depot { width: 28px; height: 28px; margin: 6px; }
+  .leaflet-container .leaflet-control-attribution a { display: inline-block; line-height: 32px; }
 }
 .settings-days { display: flex; gap: 6px; flex-wrap: wrap; }
 .settings-days button { min-width: 48px; min-height: 36px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--ink-3); font: 550 13px/1 var(--font); cursor: pointer; }

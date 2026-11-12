@@ -188,6 +188,7 @@ export function VanSaleDialog({ load, pricing, businesses, driverName, onClose, 
       await onSold()
     } catch (ex) {
       if (ex?.code === 'VAN_SHORTAGE') { toast(t("There isn't that much in the van any more."), { kind: 'danger' }); await onSold() }
+      else if (ex?.code === 'NOT_KEPT') toast(t("No signal, and this phone's storage is full: the sale was not saved. Try again where there is signal."), { kind: 'danger', ttl: 15000 })
       else toast(t(ex?.message || 'Could not save'), { kind: 'danger' })
     }
     setBusy(false)
