@@ -78,6 +78,9 @@ export function anonymiseLogin(userId: string) {
 
 /** Deletes a login outright, or anonymises it when another workspace's records still point at it. */
 function removeLogin(userId: string) {
+  // After the workspace row goes the checks wait for the commit, where this one would undo the
+  // whole deletion: check it now, so a login still named elsewhere is anonymised instead.
+  db.pragma('defer_foreign_keys = OFF')
   try { db.prepare('DELETE FROM users WHERE id = ?').run(userId) }
   catch { anonymiseLogin(userId) }
 }
@@ -89,7 +92,8 @@ function removeLogin(userId: string) {
  * later included. Rows inside it point at each other (a credit note at an invoice,
  * a return at a business), so foreign keys are checked once, at commit. The fiscal
  * register refuses deletes only while its workspace exists. Logins that belonged
- * only to it go too, and the Owner's login is anonymised if it is still there.
+ * only to it go too, and the Owner's login is anonymised (and disabled in any other
+ * workspace) if it is still there.
  */
 export function deleteWorkspaceNow(workspaceId: string) {
   tx(() => {
@@ -105,7 +109,12 @@ export function deleteWorkspaceNow(workspaceId: string) {
       const elsewhere = db.prepare<[string], { c: number }>('SELECT COUNT(*) c FROM workspace_members WHERE user_id = ?').get(user_id)!.c
       if (elsewhere === 0) removeLogin(user_id)
     }
-    if (owner && db.prepare('SELECT 1 FROM users WHERE id = ?').get(owner)) anonymiseLogin(owner)
+    // The Owner's login stays only when they also work for another company: it can no longer
+    // sign in, so that company sees them disabled (and dispatch gives them no deliveries).
+    if (owner && db.prepare('SELECT 1 FROM users WHERE id = ?').get(owner)) {
+      db.prepare("UPDATE workspace_members SET status = 'disabled' WHERE user_id = ?").run(owner)
+      anonymiseLogin(owner)
+    }
   })
 }
 

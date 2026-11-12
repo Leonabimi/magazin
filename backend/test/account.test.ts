@@ -2,8 +2,9 @@
 // Play for apps that let people sign up) and "download all my data". The owner's
 // deletion waits 30 days, can be cancelled, then removes the whole workspace and
 // nothing else; a staff or client deletion anonymises that login at once and
-// keeps the supplier's records intact. The export holds the workspace's own data
-// and no secrets, for the Owner only.
+// keeps the supplier's records intact. An owner who also works for another
+// company is disabled there, so nobody dispatches to a login that can't sign in.
+// The export holds the workspace's own data and no secrets, for the Owner only.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
@@ -104,6 +105,40 @@ describe('delete account', () => {
     // The other workspace is untouched, and so is the login it shares.
     expect(count('SELECT COUNT(*) c FROM orders WHERE workspace_id != ?', wsId)).toBe(leonOrders)
     expect((await login('andreu@leon.es', 'demo1234', 'staff')).status).toBe(200)
+  })
+
+  test("a deleted workspace's login that another company's records still name is anonymised, not deleted", async () => {
+    const su = await api('POST', '/auth/signup', { body: { email: 'gone2@newco.test', password: 'owner-pass-1', name: 'Gent', company: 'Gone Two' } })
+    const wsId = (await api('GET', '/me', { tok: su.body.token })).body.workspace.id
+    // Marta approved orders at Leon, left Leon, and now works only for Gone Two.
+    const marta = db.prepare("SELECT id FROM users WHERE email = 'marta@leon.es'").get() as { id: string }
+    db.prepare('DELETE FROM workspace_members WHERE user_id = ?').run(marta.id)
+    db.prepare("INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, status) VALUES (?, ?, ?, 'employee', 'manager', 'active')").run(`m-${Date.now()}`, wsId, marta.id)
+    const approvedByHer = count('SELECT COUNT(*) c FROM orders WHERE approved_by = ?', marta.id)
+    expect(approvedByHer).toBeGreaterThan(0)
+    expect((await api('POST', '/auth/delete-account', { tok: su.body.token, body: { password: 'owner-pass-1', confirm: 'Gone Two' } })).body.deleted).toBe('scheduled')
+    // Was a foreign-key failure at commit: the deferred check undid the whole deletion, every hour.
+    expect(runScheduledDeletions(daysFromNow(31))).toEqual([wsId])
+    expect(count('SELECT COUNT(*) c FROM workspaces WHERE id = ?', wsId)).toBe(0)
+    // Leon's order still says who approved it; the login itself can't be used and says nothing about her.
+    expect(count('SELECT COUNT(*) c FROM orders WHERE approved_by = ?', marta.id)).toBe(approvedByHer)
+    const row = db.prepare('SELECT email, name, password_hash FROM users WHERE id = ?').get(marta.id) as { email: string; name: string; password_hash: string }
+    expect(row.email).not.toBe('marta@leon.es')
+    expect(row.password_hash).toBe('!')
+    expect((await login('marta@leon.es', 'demo1234')).status).toBe(401)
+  })
+
+  test('an owner who also works for another company: their login goes, and that company sees them as disabled, not active', async () => {
+    const su = await api('POST', '/auth/signup', { body: { email: 'twohats@newco.test', password: 'owner-pass-1', name: 'Dua', company: 'Two Hats' } })
+    const wsId = (await api('GET', '/me', { tok: su.body.token })).body.workspace.id
+    const me = db.prepare("SELECT id FROM users WHERE email = 'twohats@newco.test'").get() as { id: string }
+    const leon = db.prepare("SELECT id FROM workspaces WHERE id != ? AND id IN (SELECT workspace_id FROM workspace_members WHERE role_key = 'manager') LIMIT 1").get(wsId) as { id: string }
+    db.prepare("INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, status) VALUES (?, ?, ?, 'employee', 'finance', 'active')").run(`m2-${Date.now()}`, leon.id, me.id)
+    expect((await api('POST', '/auth/delete-account', { tok: su.body.token, body: { password: 'owner-pass-1', confirm: 'Two Hats' } })).body.deleted).toBe('scheduled')
+    expect(runScheduledDeletions(daysFromNow(31))).toEqual([wsId])
+    expect((await login('twohats@newco.test', 'owner-pass-1', 'staff')).status).toBe(401)
+    expect(db.prepare('SELECT name, password_hash FROM users WHERE id = ?').get(me.id)).toEqual({ name: 'Deleted user', password_hash: '!' })
+    expect(db.prepare('SELECT status FROM workspace_members WHERE user_id = ? AND workspace_id = ?').get(me.id, leon.id)).toEqual({ status: 'disabled' })
   })
 
   test('a driver deletes their login; the deliveries they made stay on record', async () => {
