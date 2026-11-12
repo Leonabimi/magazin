@@ -35,3 +35,4 @@ jobs:
         with:
           name: magazin-ios-simulator
           path: magazin-ios-simulator.zip
+          retention-days: 7

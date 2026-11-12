@@ -20,6 +20,8 @@ It isn't run on every push: macOS minutes count 10× against GitHub's free minut
 
 1. Open **GitHub → Actions → Desktop app → the latest run**.
 2. Download `magazin-desktop-Windows-…`, `…-macOS-…` or `…-Linux-…` from **Artifacts** and unzip it.
+   GitHub keeps these files for 7 days. A release tag's files stay on the
+   **Releases** page.
 3. Install:
    - **Windows:** run `magazin-…-win-x64.exe`. Until the build is code-signed, Windows
      SmartScreen says "unknown publisher" → **More info → Run anyway**.

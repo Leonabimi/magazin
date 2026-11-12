@@ -26,6 +26,9 @@ Read only that range. Project skills in `.claude/skills/`:
 | `magazin-verify` | narrow tests first, then the CI gate; reading failures |
 | `magazin-review` | reviewing a diff against the bugs this repo has actually had |
 | `magazin-ship` | commit message, PR body (Why / What / Verification), stacked PRs, CI and reviews |
+| `team` | `/team <task>`: a task end to end by the agent team, in a sandboxed session (see [Agent team](#agent-team)) |
+| `decide` | inside a `/team` run: make and log a decision nobody is there to take |
+| `commit` | after a `/team` run: review it, rebuild `node_modules`, apply its commit plan |
 
 Cloud sessions run `.claude/hooks/session-start.sh` first: it installs Node 24
 (if needed) and both `node_modules`, so tests run without setup.
@@ -42,6 +45,7 @@ Cloud sessions run `.claude/hooks/session-start.sh` first: it installs Node 24
 | deploy / phones / desktop | [`docs/DEPLOY.md`](docs/DEPLOY.md), [`docs/MOBILE.md`](docs/MOBILE.md), [`docs/DESKTOP.md`](docs/DESKTOP.md) |
 | Kosovo tax invoices, credit notes, ATK fiscal receipts | [`docs/FISCAL.md`](docs/FISCAL.md) |
 | run it locally | [`README.md`](README.md) |
+| run a task with the agent team (`/team`), and why each guard exists | [`docs/TEAM.md`](docs/TEAM.md) |
 
 ## Repo map
 
@@ -61,7 +65,9 @@ desktop/             Electron wrapper     android/, ios/  Capacitor projects
 deploy/, Dockerfile  production: one container + Caddy
 docs/                guides; docs/screenshots/ for APP-GUIDE
 scripts/             mz.mjs (lookups), i18n-check.mjs, docs-check.mjs, build helpers
-.claude/skills/      project skills for agents (see above)
+.claude/skills/      project skills for agents (see above), plus team, decide, commit
+.claude/agents/      the twelve /team specialists; hooks/, scripts/, tests/ guard the runs
+docs/features/       one folder per /team task: requirements, designs, decisions, commit plan
 ```
 
 ## Commands
@@ -83,6 +89,13 @@ cd backend && npm run test:coverage
 node scripts/i18n-check.mjs          # every t() text has Albanian
 node scripts/docs-check.mjs          # file headers, README maps, Markdown links
 npm run build
+
+# the same gate in three commands, both packages (what /team and its commit skill run)
+npm run lint:all                     # eslint + i18n-check + docs-check
+npm run typecheck:all                # app + API
+npm run test:all                     # app + API, with coverage
+npm run test:guards                  # the /team guards, after changing anything they use
+npm run team                         # start a /team session (dev servers stopped, clean tree)
 
 # browser checks (app running, demo data loaded)
 cd e2e && WEB_URL=http://localhost:5173 node responsive-audit.mjs   # every screen × 5 sizes
@@ -156,6 +169,43 @@ caught one before.
 - Several sessions may share this folder. Check `git branch --show-current`
   before committing, and prefer a worktree (`git worktree add ../magazin-<topic>`).
 - PRs may be stacked: merge the oldest base first.
+
+## Agent team
+
+- **Who decides**: Leon makes every product and technical decision. Ask when a
+  task depends on an undecided one, except inside a `/team` run, which decides
+  with the `decide` skill and logs each decision in
+  `docs/features/<task>/decisions.md` for Leon's review.
+- **Specialists**: twelve subagents in `.claude/agents/` research, define,
+  design and review. Each writes only its own file under
+  `docs/features/<task>/`, and its shell is read-only (hooks enforce both); the
+  main session writes all code and tests. Call one directly with
+  `@agent-<name>`.
+- **`/team <task>`** runs a task on its own, the agents in dependency order
+  (`.claude/skills/team/SKILL.md`). Start the session from a terminal with
+  `npm run team` (`sh .claude/scripts/team.sh` does the same):
+  `.claude/autonomous.json` adds a sandbox, deny rules and hooks that keep it
+  inside the repo. Runs can't change the root `package.json`, so the script
+  stays the one you reviewed.
+  [`docs/TEAM.md`](docs/TEAM.md) explains how it works.
+- **Commits**: every run works on the one `autonomous` branch and commits
+  nothing; each plans its commits in `docs/features/<task>/commits.md`. When
+  Leon says commit, the `commit` skill first runs `.claude/scripts/after-run.ts`
+  (review the changes, then rebuild every `node_modules`) and then applies the
+  plan. The branch reaches `main` through a PR, like any other change.
+- **Routine**: runs work in this folder (`~/Desktop/magazin`), so no other
+  session may work here during a run. `npm run team` refuses to
+  start while dev servers run or an untracked `.env` file holds real keys
+  (`.claude/scripts/preflight.ts`); it then switches to `autonomous` and merges
+  your local `main` into it from a clean tree
+  (`.claude/scripts/sync-autonomous.ts`). Nothing from a run's work runs before
+  `after-run.ts`.
+- **Keys**: an outside service's key is left empty in `backend/.env.example`,
+  the code runs without it in development, and the task's README lists it for
+  Leon.
+- **Guards**: after changing anything in `.claude/hooks/`, `.claude/scripts/`,
+  `.claude/team.config.ts` or `.claude/autonomous.json`, run
+  `npm run test:guards`.
 
 ## Gotchas
 

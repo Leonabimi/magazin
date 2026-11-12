@@ -1,5 +1,6 @@
 # Android app — builds the app for v* tags and on demand. Download it from
-# the run's "Artifacts" section.
+# the run's "Artifacts" section (kept 7 days, to stay inside the free
+# storage); a v* tag also attaches it to the GitHub release, which keeps it.
 #
 # With the signing secrets: a signed release APK + AAB (Play Store), not
 # debuggable, https servers only. Without them: a debug APK named
@@ -33,6 +34,10 @@ concurrency:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    # The repo's default token is read-only; attaching to the release
+    # (v* tags) needs write access to the repo contents.
+    permissions:
+      contents: write
     env:
       VITE_API_URL: ${{ vars.MZ_API_URL }}
       VITE_DEMO: ${{ vars.MZ_DEMO || '0' }}
@@ -102,16 +107,19 @@ jobs:
           fi
           ls -la out
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ steps.files.outputs.name }}
-          path: out/*
-
+      # Before the upload: a release must not depend on the artifact storage
+      # quota (a full quota fails the upload step).
       - name: Attach to the GitHub release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
           files: out/*
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.files.outputs.name }}
+          path: out/*
+          retention-days: 7
 
   # Runs the real app on an Android emulator against a live API on the runner
   # (the emulator reaches the host as 10.0.2.2) and saves device screenshots.
@@ -187,3 +195,4 @@ jobs:
         with:
           name: android-emulator-screenshots
           path: e2e/android-shots/
+          retention-days: 7

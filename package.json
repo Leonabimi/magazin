@@ -17,7 +17,12 @@
     "app:ios": "npm run app:build && cap open ios",
     "app:apk": "npm run app:build && cd android && ./gradlew assembleDebug",
     "app:release": "npm run app:build && cd android && ./gradlew assembleRelease bundleRelease",
-    "typecheck": "node node_modules/typescript-7/bin/tsc -p tsconfig.json && node node_modules/typescript-7/bin/tsc -p tsconfig.strict.json"
+    "typecheck": "node node_modules/typescript-7/bin/tsc -p tsconfig.json && node node_modules/typescript-7/bin/tsc -p tsconfig.strict.json",
+    "lint:all": "eslint . && node scripts/i18n-check.mjs && node scripts/docs-check.mjs",
+    "typecheck:all": "npm run typecheck && npm --prefix backend run typecheck",
+    "test:all": "npm run test:coverage && npm --prefix backend run test:coverage",
+    "test:guards": "node .claude/tests/guards.ts",
+    "team": "/bin/sh .claude/scripts/team.sh"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.3",
