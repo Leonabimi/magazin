@@ -44,6 +44,7 @@ Auto mode still pauses and asks after 3 blocked actions in a row or 20 in one se
 ## What the sandbox changes for the repo's tools
 
 - **Temp folder and proxy**: build tools that filter env vars (Turborepo's strict mode, say) must pass `TMPDIR`, the proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` and lowercase forms) and `NODE_USE_ENV_PROXY` through, so tests write temp files where the sandbox allows and Node's `fetch` reaches the allowed domains through the sandbox's proxy.
+- **Linux placeholders**: on Linux the sandbox (bubblewrap) creates an empty file or folder for each protected path that doesn't exist (`.bashrc`, `.mcp.json`, `.husky`, `.claude/commands`, …) while a command runs. Inside a run, `git status` would list them and `/team` would stop at its pre-flight, so they are listed in `.git/info/exclude`: local to this clone, and read-only to runs (`.git/info` is in `denyWrite`). On a fresh clone, add them again: run `claude -p --settings .claude/autonomous.json "Run git status --porcelain --untracked-files=all and print the output"` and add each name it prints as `/<name>` to `.git/info/exclude`. A new Claude Code version can add a protected path; `/team` then stops and names it.
 - **macOS services**: the sandbox blocks them unless `allowMachLookup` lists them. `com.apple.trustd` checks HTTPS certificates (Next.js's font downloader needs it); `com.apple.FSEvents` lets dev servers watch files. `com.apple.SecurityServer` stays blocked on purpose: it is also the keychain.
 
 ## Known limits
