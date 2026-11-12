@@ -2,17 +2,19 @@
 import type { FastifyInstance } from 'fastify'
 import { db, tx } from '../db.ts'
 import {
-  uid, nowIso, badRequest, unauthorized, unprocessable, ApiError,
+  uid, nowIso, badRequest, unauthorized, unprocessable, forbidden, ApiError,
 } from '../util.ts'
 import {
-  hashPassword, verifyPassword, verifyLoginPassword, needsRehash, signToken, requireAuth, setPassword, MIN_PASSWORD, SIGNUP_OPEN, isOperator, refuseOperatorEmail,
+  hashPassword, verifyPasswordAsync, verifyLoginPasswordAsync, needsRehash, signToken, requireAuth, setPassword, MIN_PASSWORD, SIGNUP_OPEN, isOperator, refuseOperatorEmail,
+  revokeToken, bearerOf,
 } from '../auth.ts'
 import { permsFor, ROLE_NAMES, isRoleKey } from '../permissions.ts'
 import type { MemberRow, UserRow } from '../types.ts'
 import { logActivity } from '../events.ts'
 import { countryOf } from '../countries.ts'
 import { forgetDevice, forgetUserDevices, pushPlatforms, registerDevice } from '../push.ts'
-import { assertNotLocked, clearFailures, recordFailure } from '../ratelimit.ts'
+import { assertNotLocked, clearFailures, lockedFor, recordFailure, MAX_IP_FAILURES } from '../ratelimit.ts'
+import { anonymiseLogin, cancelDeletion, deletionOf, requestDeletion } from '../workspace-data.ts'
 import { findLink, issueLink, resetMail, useLink } from '../auth-links.ts'
 import { mailEnabled, sendMail } from '../mail.ts'
 import { acceptTerms, termsOf } from './legal.ts'
@@ -64,6 +66,8 @@ function meBundle(member: MemberRow) {
     // The Owner accepts the Terms and Privacy Policy for the workspace (routes/legal.ts).
     terms: member.member_type === 'owner' ? termsOf(workspace.id) : undefined,
     billing: billingNotice(workspace.id, member.member_type === 'owner'),
+    // The Owner asked to delete the workspace: when, and the day it goes (workspace-data.ts).
+    deletion: member.member_type === 'owner' ? deletionOf(workspace.id) : undefined,
   }
 }
 
@@ -73,36 +77,9 @@ interface LoginBody { email?: string; password?: string; portal?: 'owner' | 'sta
 
 const PORTAL_MEMBER_TYPE = { owner: 'owner', staff: 'employee', client: 'client_user' } as const
 
-/** Everything a workspace owns. Every table that holds its data points at the
- *  workspace with ON DELETE CASCADE (or at one of its orders or standing orders),
- *  so deleting the workspace row removes all of it, tables added later included.
- *  Rows inside it point at each other (a credit note at an invoice, a return at a
- *  business), so foreign keys are checked once, at commit. The fiscal register
- *  refuses deletes only while its workspace exists. Call inside tx(). */
-function deleteWorkspace(wsId: string) {
-  db.pragma('defer_foreign_keys = ON')
-  for (const sql of [
-    'DELETE FROM counters WHERE workspace_id = ?',
-    'DELETE FROM idempotency_keys WHERE workspace_id = ?',
-    'DELETE FROM workspaces WHERE id = ?',
-  ]) db.prepare(sql).run(wsId)
-}
-
-/** Strips a login of everything personal and makes it unusable (rows that point at it keep working). */
-function anonymiseLogin(userId: string) {
-  db.prepare(`
-    UPDATE users SET email = 'deleted-' || id || '@deleted.invalid', name = 'Deleted user', phone = NULL,
-      avatar_color = NULL, password_hash = '!', token_version = token_version + 1, last_login_at = NULL
-    WHERE id = ?
-  `).run(userId)
-  forgetUserDevices(userId)
-}
-
-/** Deletes a login outright, or anonymises it when another workspace's records still point at it. */
-function removeLogin(userId: string) {
-  try { db.prepare('DELETE FROM users WHERE id = ?').run(userId) }
-  catch { anonymiseLogin(userId) }
-}
+/** Reset emails one address may get per 15 minutes, whoever asks: nobody can fill a
+ *  person's inbox, or the server's daily email allowance, with them. */
+const MAX_RESET_EMAILS = 3
 
 /** An owner login and their new, empty workspace (sign-up and `npm run create-owner`). */
 export function createOwnerWorkspace(email: string, password: string, name: string, company: string) {
@@ -152,14 +129,20 @@ export default async function authRoutes(app: FastifyInstance) {
   app.post<{ Body: LoginBody }>('/auth/login', async (req) => {
     const { email, password, portal, businessId } = req.body || {}
     if (!email || !password) throw badRequest('email and password are required')
+    // A flood of guesses with made-up emails stops here, before any password is
+    // checked: failures are also counted per address, whatever the email.
+    assertNotLocked(req.ip, 'ip:login', MAX_IP_FAILURES)
     assertNotLocked(req.ip, `login:${email}`)
     const user = userByEmail.get(String(email).toLowerCase())
-    // Checked before `user` is: an unknown email costs the same hashing as a wrong password.
-    const ok = verifyLoginPassword(password, user?.password_hash)
+    // Checked before `user` is: an unknown email costs the same hashing as a wrong
+    // password. Off the main thread, so sign-ins never hold up anyone else.
+    const ok = await verifyLoginPasswordAsync(password, user?.password_hash)
     if (!user || !ok) {
       recordFailure(req.ip, `login:${email}`)
+      recordFailure(req.ip, 'ip:login')
       throw unauthorized('invalid email or password')
     }
+    // Only this email's count: the address's count keeps a burst of bad tries in view.
     clearFailures(req.ip, `login:${email}`)
 
     const members = membersForUser.all(user.id)
@@ -191,7 +174,9 @@ export default async function authRoutes(app: FastifyInstance) {
     assertNotLocked(req.ip, 'forgot')
     recordFailure(req.ip, 'forgot')
     const user = userByEmail.get(email)
-    if (user && !user.email.endsWith('@deleted.invalid') && membersForUser.all(user.id).length) {
+    const perEmail = `forgot:${email}`
+    if (user && !user.email.endsWith('@deleted.invalid') && membersForUser.all(user.id).length && !lockedFor('*', perEmail, MAX_RESET_EMAILS)) {
+      recordFailure('*', perEmail)
       const token = issueLink('reset', user.id)
       void sendMail(resetMail(user.email, token), req.log)
     }
@@ -261,7 +246,7 @@ export default async function authRoutes(app: FastifyInstance) {
     if (newPassword === currentPassword) throw badRequest('the new password must be different')
     assertNotLocked(req.ip, `pw:${req.auth.userId}`)
     const user = db.prepare<[string], UserRow>('SELECT * FROM users WHERE id = ?').get(req.auth.userId)
-    if (!user || !verifyPassword(currentPassword, user.password_hash)) {
+    if (!user || !(await verifyPasswordAsync(currentPassword, user.password_hash))) {
       recordFailure(req.ip, `pw:${req.auth.userId}`)
       throw badRequest('current password is incorrect')
     }
@@ -274,16 +259,18 @@ export default async function authRoutes(app: FastifyInstance) {
   })
 
   // ── POST /auth/delete-account ── the app-store "delete my account" path.
-  // Owner: deletes the whole workspace (everything in it) and their login;
-  // they must also type the workspace name. Staff / client: their login is
-  // anonymised and every membership disabled. Orders and invoices they handled
-  // stay with the supplier as business records, but no longer name them.
+  // Owner: the whole workspace (everything in it) and their login are deleted 30
+  // days later (workspace-data.ts), unless they cancel; they must also type the
+  // workspace name. Until then it works as before, and its data can be downloaded.
+  // Staff / client: their login is anonymised and every membership disabled at
+  // once. Orders and invoices they handled stay with the supplier as business
+  // records, but no longer name them.
   app.post<{ Body: { password?: string; confirm?: string } }>('/auth/delete-account', { preHandler: requireAuth }, async (req) => {
     const { password, confirm } = req.body || {}
     if (!password) throw badRequest('your password is required')
     assertNotLocked(req.ip, `pw:${req.auth.userId}`)
     const user = db.prepare<[string], UserRow>('SELECT * FROM users WHERE id = ?').get(req.auth.userId)
-    if (!user || !verifyPassword(password, user.password_hash)) {
+    if (!user || !(await verifyPasswordAsync(password, user.password_hash))) {
       recordFailure(req.ip, `pw:${req.auth.userId}`)
       throw badRequest('password is incorrect')
     }
@@ -294,18 +281,10 @@ export default async function authRoutes(app: FastifyInstance) {
       if (String(confirm || '').trim().toLowerCase() !== ws.name.trim().toLowerCase()) {
         throw badRequest('type the workspace name exactly to confirm')
       }
-      tx(() => {
-        const members = db.prepare<[string], { user_id: string }>('SELECT user_id FROM workspace_members WHERE workspace_id = ?').all(ws.id)
-        deleteWorkspace(ws.id)
-        // Logins that belonged only to this workspace go too.
-        for (const { user_id } of members) {
-          const elsewhere = db.prepare<[string], { c: number }>('SELECT COUNT(*) c FROM workspace_members WHERE user_id = ?').get(user_id)!.c
-          if (elsewhere === 0) removeLogin(user_id)
-        }
-        if (user.id && db.prepare('SELECT 1 FROM users WHERE id = ?').get(user.id)) anonymiseLogin(user.id)
-      })
-      req.log.warn({ workspace: ws.id }, 'workspace deleted by its owner')
-      return { ok: true, deleted: 'workspace' }
+      const deletion = requestDeletion(ws.id, user.id)
+      logActivity(req.auth, { kind: 'workspace.deletion_requested', severity: 'warning', message: `Deletion of the workspace requested by ${user.name}: it will be deleted on ${deletion.on}` })
+      req.log.warn({ workspace: ws.id, on: deletion.on }, 'workspace deletion requested by its owner')
+      return { ok: true, deleted: 'scheduled', on: deletion.on }
     }
 
     tx(() => {
@@ -316,8 +295,32 @@ export default async function authRoutes(app: FastifyInstance) {
     return { ok: true, deleted: 'login' }
   })
 
-  // ── POST /auth/logout ── (stateless JWT; client just drops the token)
-  app.post('/auth/logout', async () => ({ ok: true }))
+  // ── POST /auth/delete-account/cancel ── the Owner keeps the workspace after all.
+  // Under /auth/, so it works in a workspace that is read-only for an unpaid invoice.
+  app.post('/auth/delete-account/cancel', { preHandler: requireAuth }, async (req) => {
+    if (req.auth.memberType !== 'owner') throw forbidden('only the Owner can cancel the deletion')
+    if (deletionOf(req.auth.workspaceId)) {
+      cancelDeletion(req.auth.workspaceId)
+      logActivity(req.auth, { kind: 'workspace.deletion_cancelled', severity: 'ok', message: `Deletion of the workspace cancelled by ${req.auth.name}` })
+    }
+    return { ok: true, deletion: null }
+  })
+
+  // ── POST /auth/logout ── ends this session on the server too: its token is
+  // refused from now on (auth.ts → revokeToken). The same answer with or without one.
+  app.post('/auth/logout', async (req) => {
+    revokeToken(bearerOf(req))
+    return { ok: true }
+  })
+
+  // ── POST /auth/logout-everywhere ── every device has to sign in again, this one
+  // included (a lost phone, a former employee's laptop).
+  app.post('/auth/logout-everywhere', { preHandler: requireAuth }, async (req) => {
+    db.prepare('UPDATE users SET token_version = token_version + 1 WHERE id = ?').run(req.auth.userId)
+    forgetUserDevices(req.auth.userId)
+    logActivity(req.auth, { kind: 'account.signed_out_everywhere', message: `${req.auth.name} signed out on every device` })
+    return { ok: true }
+  })
 
   // ── GET /me ──
   app.get('/me', { preHandler: requireAuth }, async (req) => {

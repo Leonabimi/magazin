@@ -6,6 +6,7 @@ tests that need no server live next to the code (`npm test`); see
 
 | Script | Does |
 |---|---|
+| `golden-path.mjs` | one order through every role in the real UI, the driver on a phone: shop orders → approve → invoice → pick → deliver with cash → hand over → Finance counts → shop sees it paid. It places a real order: run it on a test server with the Kosovo demo data |
 | `seed-data.spec.js` (`npm run seed:data`) | builds 3 demo workspaces through the UI (below) |
 | `tour-screenshots.spec.js` | screenshots every screen for [`../docs/APP-GUIDE.md`](../docs/APP-GUIDE.md) |
 | `shot.mjs` | one screenshot of one screen as one demo role and size, with JS errors and failed API calls (`node shot.mjs driver "My cash" phone`) |
@@ -26,7 +27,11 @@ quicker one is `cd backend && npm run demo:kosovo`. (The app's own offline demo,
 
 ## Prerequisites
 
-Both servers running:
+Both servers running. The run signs up new owners, so sign-up must be open:
+it is on the dev server; a production build needs `SIGNUP=open`. Against one
+server that also serves the app, give `API_URL` with `/api`
+(`API_URL=http://host:port/api`): without it the app's service worker caches
+the test's reads as if they were static files.
 
 ```sh
 # terminal 1
@@ -84,6 +89,7 @@ global-setup.js         checks both servers, resets the DB
 fixtures/dataset.js      the 3 magazines' data (names, roles, prices…)
 lib/ui.js               page-object helpers (signup, invite, addBusiness, addProduct)
 seed-data.spec.js        the run: build ×3 → pipeline → screenshots → isolation → report
+golden-path.mjs          one order through every role, the driver on a phone
 tour-screenshots.spec.js docs/screenshots for the app guide
 responsive-audit.mjs     the responsive audit (writes report/responsive/, not committed)
 desktop-smoke.mjs        Electron smoke test      android-smoke.mjs   Android emulator smoke test

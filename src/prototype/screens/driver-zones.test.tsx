@@ -89,8 +89,8 @@ describe('Dispatch', () => {
     const assign = vi.spyOn(api, 'assignDriver').mockResolvedValue({} as never)
     render(<DeliveriesScreen orders={[order({ driver: 'Arben Gashi' })]} setOrders={() => {}} employees={[arben, besnik]} businesses={shops} />)
     const pick = screen.getByRole('combobox', { name: 'Driver for ORD-1' }) as HTMLSelectElement
-    expect(pick.value).toBe('Arben Gashi')
-    fireEvent.change(pick, { target: { value: 'Besnik Hoxha' } })
+    expect(pick.selectedOptions[0].textContent).toBe('Arben Gashi')
+    fireEvent.change(pick, { target: { value: besnik.id } })   // drivers are picked by login, not by name
     await waitFor(() => expect(assign).toHaveBeenCalledWith('o1', 'u2'))
     expect(toasts).toContainEqual(['ORD-1 moved to Besnik Hoxha', 'ok'])
   })

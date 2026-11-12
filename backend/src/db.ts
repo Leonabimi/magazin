@@ -3,7 +3,7 @@ import Database from 'better-sqlite3'
 import type { Statement } from 'better-sqlite3'
 import type { Row } from './types.ts'
 import { readFileSync, mkdirSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -23,76 +23,115 @@ export const db = new Database(DB_PATH) as unknown as TypedDatabase
 db.pragma('journal_mode = WAL')
 db.pragma('foreign_keys = ON')
 
+/** Columns added after a table first existed (CREATE TABLE IF NOT EXISTS leaves an
+ *  existing table alone): [table, column, declaration]. New ones go at the end. */
+export const ADDED_COLUMNS: readonly (readonly [table: string, column: string, decl: string])[] = [
+  ['users', 'token_version', 'INTEGER NOT NULL DEFAULT 0'],
+  ['workspaces', 'phone', 'TEXT'],
+  ['workspaces', 'email', 'TEXT'],
+  ['workspaces', 'invoice_note', 'TEXT'],
+  ['workspaces', 'country', "TEXT NOT NULL DEFAULT 'XK'"],
+  ['businesses', 'vat_id', 'TEXT'],
+  ['workspaces', 'delivery_days', "TEXT NOT NULL DEFAULT '1,2,3,4,5,6'"],
+  ['workspaces', 'order_cutoff', "TEXT NOT NULL DEFAULT '16:00'"],
+  ['workspaces', 'min_order', 'REAL NOT NULL DEFAULT 0'],
+  ['orders', 'delivery_date', 'TEXT'],
+  ['orders', 'standing_order_id', 'TEXT'],
+  // Van sales (van.ts): the load an order was sold from.
+  ['orders', 'van_load_id', 'TEXT'],
+  ['order_lines', 'list_price', 'REAL'],
+  ['order_lines', 'discount_pct', 'REAL NOT NULL DEFAULT 0'],
+  ['order_lines', 'promotion_id', 'TEXT'],
+  // Tax invoices (fiscal-docs.ts): VAT number next to the NUI, frozen parties, date of supply, seal.
+  ['workspaces', 'vat_number', 'TEXT'],
+  ['workspaces', 'exempt_note', 'TEXT'],
+  ['businesses', 'vat_number', 'TEXT'],
+  ['invoices', 'supply_date', 'TEXT'],
+  ['invoices', 'seller_json', 'TEXT'],
+  ['invoices', 'buyer_json', 'TEXT'],
+  ['invoices', 'hash', 'TEXT'],
+  // Consumer receipts (fiscal-receipts.ts)
+  ['businesses', 'kind', "TEXT NOT NULL DEFAULT 'business'"],
+  ['workspaces', 'fiscal_mode', "TEXT NOT NULL DEFAULT 'off'"],
+  ['workspaces', 'fiscal_unit', 'TEXT'],
+  ['workspaces', 'fiscal_pos', 'TEXT'],
+  ['workspaces', 'fiscal_key', 'TEXT'],
+  // Returnable crates and kegs (empties.ts)
+  ['products', 'returnable', 'INTEGER NOT NULL DEFAULT 0'],
+  ['products', 'deposit', 'REAL NOT NULL DEFAULT 0'],
+  // Promotion push (push.ts → announcePromotions): when it was announced to the shops
+  ['promotions', 'announced_at', 'TEXT'],
+  // Returns at delivery (returns.ts): partial credit notes
+  ['invoices', 'amount_credited', 'REAL NOT NULL DEFAULT 0'],
+  ['credit_notes', 'kind', "TEXT NOT NULL DEFAULT 'cancel'"],
+  // Prices per shop (shop-prices.ts): which shop price set a line
+  ['order_lines', 'shop_price_id', 'TEXT'],
+  // Driver cash (cash.ts): the order a cash payment was taken for at the door
+  ['payments', 'order_id', 'TEXT'],
+  // Undo payment (payments.ts → undoPayment): the row stays, marked undone
+  ['payments', 'undone_at', 'TEXT'],
+  ['payments', 'undone_on', 'TEXT'],
+  ['payments', 'undone_by', 'TEXT'],
+  ['payments', 'undo_reason', 'TEXT'],
+  // Terms and Privacy Policy (routes/legal.ts): the version the Owner accepted
+  ['workspaces', 'terms_version', 'TEXT'],
+  ['workspaces', 'terms_accepted_at', 'TEXT'],
+  ['workspaces', 'terms_accepted_by', 'TEXT'],
+  // Subscription billing (billing.ts): the plan of each workspace
+  ['workspaces', 'plan_price', 'REAL NOT NULL DEFAULT 0'],
+  ['workspaces', 'trial_ends_on', 'TEXT'],
+  ['workspaces', 'paid_until', 'TEXT'],
+  ['workspaces', 'billing_note', 'TEXT'],
+  ['workspaces', 'staff_limit', 'INTEGER'],
+  ['workspace_members', 'zones', 'TEXT'],
+  // Deleting a workspace waits 30 days (workspace-data.ts)
+  ['workspaces', 'deletion_requested_at', 'TEXT'],
+  ['workspaces', 'deletion_requested_by', 'TEXT'],
+]
+
+const tableNames = () => new Set(db.prepare<[], { name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => r.name))
+const columnsOf = (table: string) => db.prepare<[], { name: string }>(`PRAGMA table_info(${table})`).all().map((c) => c.name)
+const ledgerSql = () => db.prepare<[], { sql: string }>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'shop_credits'").get()?.sql
+
+/** What migrate() would change in this database: tables to create, columns to add, the
+ *  shop credit ledger to rebuild. Empty when it is up to date. */
+export function pendingChanges(schema: string): string[] {
+  const tables = tableNames()
+  const out: string[] = []
+  for (const m of schema.matchAll(/CREATE TABLE IF NOT EXISTS (\w+)/g)) if (!tables.has(m[1])) out.push(`table ${m[1]}`)
+  for (const [table, column] of ADDED_COLUMNS) if (tables.has(table) && !columnsOf(table).includes(column)) out.push(`${table}.${column}`)
+  const ledger = ledgerSql()
+  if (ledger && !ledger.includes("'unapplied'")) out.push('shop_credits ledger')
+  return out
+}
+
+/** A consistent copy of the database just before migrate() changes its structure, next
+ *  to the daily backups (pre-upgrade-<time>.db), so a bad upgrade can be undone to the
+ *  minute it started rather than to last night's backup. Only on a server that keeps
+ *  backups (BACKUP_DIR), and never for a new, empty database. Returns the file or null. */
+export function copyBeforeUpgrade(schema: string, dir = process.env.BACKUP_DIR): string | null {
+  if (!dir || !tableNames().has('workspaces')) return null
+  const pending = pendingChanges(schema)
+  if (!pending.length) return null
+  mkdirSync(dir, { recursive: true })
+  const file = join(dir, `pre-upgrade-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.db`)
+  db.exec(`VACUUM INTO '${file.replace(/'/g, "''")}'`)
+  console.log(`database copied before the upgrade (${pending.slice(0, 5).join(', ')}${pending.length > 5 ? ', …' : ''}): ${file}`)
+  return file
+}
+
 export function migrate() {
   const sql = readFileSync(resolve(__dirname, 'schema.sql'), 'utf8')
+  copyBeforeUpgrade(sql)
   db.exec(sql)
-  // Columns added after a database was first created (CREATE TABLE IF NOT EXISTS
-  // leaves existing tables alone).
-  addColumn('users', 'token_version', 'INTEGER NOT NULL DEFAULT 0')
-  addColumn('workspaces', 'phone', 'TEXT')
-  addColumn('workspaces', 'email', 'TEXT')
-  addColumn('workspaces', 'invoice_note', 'TEXT')
-  addColumn('workspaces', 'country', "TEXT NOT NULL DEFAULT 'XK'")
-  addColumn('businesses', 'vat_id', 'TEXT')
-  addColumn('workspaces', 'delivery_days', "TEXT NOT NULL DEFAULT '1,2,3,4,5,6'")
-  addColumn('workspaces', 'order_cutoff', "TEXT NOT NULL DEFAULT '16:00'")
-  addColumn('workspaces', 'min_order', 'REAL NOT NULL DEFAULT 0')
-  addColumn('orders', 'delivery_date', 'TEXT')
-  addColumn('orders', 'standing_order_id', 'TEXT')
-  // Van sales (van.ts): the load an order was sold from.
-  addColumn('orders', 'van_load_id', 'TEXT')
+  for (const [table, column, decl] of ADDED_COLUMNS) addColumn(table, column, decl)
   db.exec('CREATE INDEX IF NOT EXISTS idx_ord_van ON orders (van_load_id)')
-  addColumn('order_lines', 'list_price', 'REAL')
-  addColumn('order_lines', 'discount_pct', 'REAL NOT NULL DEFAULT 0')
-  addColumn('order_lines', 'promotion_id', 'TEXT')
-  // Tax invoices (fiscal-docs.ts): VAT number next to the NUI, frozen parties, date of supply, seal.
-  addColumn('workspaces', 'vat_number', 'TEXT')
-  addColumn('workspaces', 'exempt_note', 'TEXT')
-  addColumn('businesses', 'vat_number', 'TEXT')
-  addColumn('invoices', 'supply_date', 'TEXT')
-  addColumn('invoices', 'seller_json', 'TEXT')
-  addColumn('invoices', 'buyer_json', 'TEXT')
-  addColumn('invoices', 'hash', 'TEXT')
-  // Consumer receipts (fiscal-receipts.ts)
-  addColumn('businesses', 'kind', "TEXT NOT NULL DEFAULT 'business'")
-  addColumn('workspaces', 'fiscal_mode', "TEXT NOT NULL DEFAULT 'off'")
-  addColumn('workspaces', 'fiscal_unit', 'TEXT')
-  addColumn('workspaces', 'fiscal_pos', 'TEXT')
-  addColumn('workspaces', 'fiscal_key', 'TEXT')
-  // Returnable crates and kegs (empties.ts)
-  addColumn('products', 'returnable', 'INTEGER NOT NULL DEFAULT 0')
-  addColumn('products', 'deposit', 'REAL NOT NULL DEFAULT 0')
-  // Promotion push (push.ts → announcePromotions): when it was announced to the shops
-  addColumn('promotions', 'announced_at', 'TEXT')
-  // Returns at delivery (returns.ts): partial credit notes
-  addColumn('invoices', 'amount_credited', 'REAL NOT NULL DEFAULT 0')
-  addColumn('credit_notes', 'kind', "TEXT NOT NULL DEFAULT 'cancel'")
-  // Prices per shop (shop-prices.ts): which shop price set a line
-  addColumn('order_lines', 'shop_price_id', 'TEXT')
-  // Driver cash (cash.ts): the order a cash payment was taken for at the door
-  addColumn('payments', 'order_id', 'TEXT')
-  // Undo payment (payments.ts → undoPayment): the row stays, marked undone
-  addColumn('payments', 'undone_at', 'TEXT')
-  addColumn('payments', 'undone_on', 'TEXT')
-  addColumn('payments', 'undone_by', 'TEXT')
-  addColumn('payments', 'undo_reason', 'TEXT')
-  // Terms and Privacy Policy (routes/legal.ts): the version the Owner accepted
-  addColumn('workspaces', 'terms_version', 'TEXT')
-  addColumn('workspaces', 'terms_accepted_at', 'TEXT')
-  addColumn('workspaces', 'terms_accepted_by', 'TEXT')
-  // Subscription billing (billing.ts): the plan of each workspace
-  addColumn('workspaces', 'plan_price', 'REAL NOT NULL DEFAULT 0')
-  addColumn('workspaces', 'trial_ends_on', 'TEXT')
-  addColumn('workspaces', 'paid_until', 'TEXT')
-  addColumn('workspaces', 'billing_note', 'TEXT')
-  addColumn('workspaces', 'staff_limit', 'INTEGER')
-  addColumn('workspace_members', 'zones', 'TEXT')
   // Shop credit (shop-credit.ts) is a new table, shop_credits: schema.sql creates it on old databases too.
   // Corrections of door cash typed by mistake added the kind 'correction'. A CHECK can't
   // be altered in SQLite, so a ledger made before then is rebuilt with every row kept.
   // Undoing a payment made from credit added 'unapplied' the same way.
-  const ledger = db.prepare<[], { sql: string }>("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'shop_credits'").get()
-  if (ledger && !ledger.sql.includes("'unapplied'")) rebuildShopCredits(sql)
+  const ledger = ledgerSql()
+  if (ledger && !ledger.includes("'unapplied'")) rebuildShopCredits(sql)
   return db
 }
 
@@ -114,8 +153,7 @@ function rebuildShopCredits(schema: string) {
 }
 
 function addColumn(table: string, column: string, decl: string) {
-  const cols = db.prepare<[], { name: string }>(`PRAGMA table_info(${table})`).all()
-  if (!cols.some(c => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${decl}`)
+  if (!columnsOf(table).includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${decl}`)
 }
 
 // Apply the (idempotent) schema on open, so modules that prepare statements at

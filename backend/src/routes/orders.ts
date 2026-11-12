@@ -515,6 +515,9 @@ export default async function orderRoutes(app: FastifyInstance) {
     assertStage(o, 'delivery')
     const cash = money(Number(body.cashCollected) || 0)
     if (!Number.isFinite(cash)) throw badRequest('cashCollected must be an amount')
+    // Typed at the door: kept to a sensible length, and always text.
+    const signedBy = String(body.signedByName ?? '').trim().slice(0, 120) || 'Signed on delivery'
+    const deliveryNotes = String(body.notes ?? '').trim().slice(0, 500) || null
     tx(() => {
       const driver = o.driver_user_id || req.auth.userId
       db.prepare("UPDATE orders SET stage = 'delivered', driver_user_id = ?, delivered_at = COALESCE(?, datetime('now')) WHERE id = ?")
@@ -525,7 +528,7 @@ export default async function orderRoutes(app: FastifyInstance) {
         ON CONFLICT (order_id) DO UPDATE SET
           signed_by_name = excluded.signed_by_name, notes = excluded.notes,
           exception = excluded.exception, delivered_at = datetime('now')
-      `).run(o.id, body.signedByName || 'Signed on delivery', body.notes || null,
+      `).run(o.id, signedBy, deliveryNotes,
         oneOf(['none', 'damaged', 'refused', 'partial'], body.exception) ? body.exception : 'none', driver)
       // Goods the shop gave back are credited first (returns.ts), so the cash
       // below is paid against what the shop actually kept.
@@ -544,7 +547,7 @@ export default async function orderRoutes(app: FastifyInstance) {
       }
       orderEvent(o.id, req.auth, {
         kind: 'delivered', fromStage: 'delivery', toStage: 'delivered',
-        payload: { signed_by: body.signedByName || 'Signed on delivery' },
+        payload: { signed_by: signedBy },
       })
       logActivity(req.auth, {
         kind: 'order.delivered', message: `Order ${o.code} delivered`,

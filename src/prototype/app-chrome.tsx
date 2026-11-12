@@ -1,16 +1,18 @@
 // app-chrome.tsx — device-level UI that sits around every portal: the offline
-// banner (with the deliveries the server refused, outbox.ts) and the "install
-// the app" button.
+// banner (with the deliveries the server refused, outbox.ts), the "install
+// the app" button, and the subscription and workspace-deletion banners.
 
 import * as React from 'react'
+import api from '../api.ts'
 import { Icon } from './ui.tsx'
 import { installKind, onInstallChange, promptInstall } from '../pwa.ts'
 import { haptic } from '../native.ts'
-import { current, mzApp } from './runtime.ts'
+import { current, mzApp, toast } from './runtime.ts'
 import { dismissUnsent, onOutboxChange, queued, unsent, whyUnsent } from './outbox.ts'
 import type { UnsentDelivery } from './outbox.ts'
 import { reasonLabel } from './returns.ts'
 import { Modal } from './screens/shared.tsx'
+import { DownloadDataButton } from './screens/account.tsx'
 import { eur, fmtDate, hm } from './format.ts'
 import { reportError } from './error-report.ts'
 import { t, tn } from '../i18n.ts'
@@ -234,6 +236,35 @@ export function SubscriptionBanner({ billing, owner, onOpen }: {
         ? t("The Magazin invoice {code} ({amount}) was due on {date}. Unpaid on {lock}, the workspace becomes read-only.", { code: invoice.number, amount: eur(invoice.amount), date: fmtDate(invoice.dueOn), lock: fmtDate(billing.lockOn) })
         : t("Your Magazin invoice {code} ({amount}) is due on {date}.", { code: invoice.number, amount: eur(invoice.amount), date: fmtDate(invoice.dueOn) })}</span>
       {onOpen && <button type="button" className="btn btn-sm" onClick={onOpen}>{t("View")}</button>}
+    </div>
+  );
+}
+
+/**
+ * The Owner asked for the workspace to be deleted (screens/account.tsx →
+ * DeleteAccountModal; GET /me `deletion`): until the day it goes, the date, the
+ * data download, and a way to keep it.
+ */
+export function DeletionBanner({ deletion }: { deletion: { on: string } | null | undefined }) {
+  const [busy, setBusy] = React.useState(false);
+  if (!deletion) return null;
+  const keep = async () => {
+    setBusy(true);
+    try {
+      await api.cancelDeletion();
+      window.dispatchEvent(new CustomEvent("mz:deletion", { detail: null }));
+      toast(t("Deletion cancelled: the workspace stays."), { kind: "ok" });
+    } catch (ex) {
+      const e = ex as { status?: number; message?: string };
+      toast(e?.status === 0 ? t("Can't reach the server — try again when you're online.") : t(e?.message || "Could not cancel the deletion"), { kind: "danger" });
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="sub-banner danger" role="alert">
+      <Icon name="trash" size={14} />
+      <span>{t("This workspace and everything in it will be deleted on {date}. Download its data before then, or keep it.", { date: fmtDate(deletion.on) })}</span>
+      <DownloadDataButton small />
+      <button type="button" className="btn btn-sm" disabled={busy} onClick={keep}>{busy ? t("Saving…") : t("Keep the workspace")}</button>
     </div>
   );
 }

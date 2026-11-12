@@ -118,6 +118,7 @@ All of these need the app running. Most use the Kosovo demo data
 
 ```sh
 cd e2e
+WEB_URL=http://localhost:5173 node golden-path.mjs                      # one order through every role (places a real order)
 WEB_URL=http://localhost:5173 node responsive-audit.mjs                 # 6 roles × 5 sizes (360 → 1920 px)
 ONLY=phone,tablet ROLES=owner,client node responsive-audit.mjs          # a subset
 node shot.mjs driver "My cash" phone                                    # one screen, one role, one size → report/shots/
@@ -128,10 +129,13 @@ node android-smoke.mjs                                                  # the An
 KEEP_DB=1 npx playwright test tour-screenshots.spec.js                  # refresh docs/screenshots
 ```
 
+- `golden-path.mjs` prints PASS or FAIL for each of its 7 steps and exits
+  non-zero on any failure, page error or server error. Run it before merging
+  a change to the order flow.
 - `responsive-audit.mjs` reports, per screen:
   - sideways scrolling, with the elements that cause it;
   - JavaScript errors and failed API calls;
-  - touch targets under 32 px.
+  - touch targets under 32 px (a checkbox in a label counts as its label).
 - Screenshots land in `e2e/report/responsive/` (not committed). Expect 0
   problems before merging layout changes.
 

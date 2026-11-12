@@ -57,7 +57,11 @@ in the same change.
      only names a membership id (`mid`). Workspace, role, shop and status come
      from the current row.
    - It refuses tokens whose `tv` (token version) differs from `users.token_version`.
-     A password change or reset bumps that version, which signs out every device.
+     A password change or reset, or "Sign out on all devices"
+     (`POST /auth/logout-everywhere`), bumps that version, which signs out every device.
+   - It refuses a token ended by signing out (`POST /auth/logout` keeps its `jti`
+     in `revoked_tokens` until it would have expired anyway), and a shop login
+     whose membership names no shop.
    - It sets `req.auth = { userId, workspaceId, memberId, memberType, role, businessId, perms }`.
 4. The permission guard runs: `requirePerm('ord.approve')`, `requireStaff`, or the
    route-specific guards `canWrite` / `finViewOrOwn`.
@@ -129,7 +133,12 @@ in the same change.
   Signing in with an unknown email still runs one Argon2id check against a
   throwaway hash (`verifyLoginPassword`), so the response time doesn't tell
   which emails have an account.
-- Sign-in attempts: 8 failures per IP+email in 15 minutes lock that pair (`ratelimit.ts`).
+- Sign-in attempts: 8 failures per IP+email in 15 minutes lock that pair, and
+  30 failures from one IP, whatever the emails (`AUTH_MAX_IP_FAILURES`), lock
+  that IP's sign-ins (`ratelimit.ts`). Password checks run off the main thread,
+  two at a time (`auth.ts → verifyPasswordAsync`), so a flood of sign-ins
+  can't stall everyone else's requests. "Forgot password?" emails one address
+  at most 3 times in 15 minutes, whoever asks.
 - Email links (`auth-links.ts`, when the server sends email, `mail.ts`): "Forgot
   password?" emails a 30-minute link, and a new staff or shop login gets a 7-day
   invite link instead of a temporary password (status `invited`, no usable
@@ -141,17 +150,20 @@ in the same change.
 
 ### 2.3 Data model (`schema.sql`)
 
-Columns added after a table first existed are added in `db.ts → migrate()` with
-`addColumn(...)`. That file is the migration log. Never edit a column's meaning
-in place.
+Columns added after a table first existed are listed in `db.ts → ADDED_COLUMNS`,
+which `migrate()` adds. That list is the migration log. Never edit a column's
+meaning in place. Before an upgrade changes a database (a table or a column is
+missing, `pendingChanges`), `migrate()` first copies it whole to
+`BACKUP_DIR/pre-upgrade-<time>.db` (`copyBeforeUpgrade`, SQLite `VACUUM INTO`).
 
 | Table | Holds | Notes |
 |---|---|---|
-| `workspaces` | a distributor | legal details for invoices; `country`; delivery schedule (`delivery_days`, `order_cutoff`, `min_order`); `terms_version` / `terms_accepted_at` / `terms_accepted_by` (the Owner's acceptance, `routes/legal.ts`); the subscription plan `plan_price` (0 = free), `trial_ends_on`, `paid_until`, `staff_limit` (NULL = no limit), `billing_note` (`billing.ts`) |
+| `workspaces` | a distributor | legal details for invoices; `country`; delivery schedule (`delivery_days`, `order_cutoff`, `min_order`); `terms_version` / `terms_accepted_at` / `terms_accepted_by` (the Owner's acceptance, `routes/legal.ts`); the subscription plan `plan_price` (0 = free), `trial_ends_on`, `paid_until`, `staff_limit` (NULL = no limit), `billing_note` (`billing.ts`); `deletion_requested_at` / `deletion_requested_by` (the Owner asked to delete it, `workspace-data.ts`) |
 | `users` | a login (email + password) | `token_version` for sign-out-everywhere |
 | `workspace_members` | user ↔ workspace | `member_type` owner/employee/client_user, `role_key`, `business_id` for shops, `status` (`invited` until the invite link is opened) |
 | `platform_invoices` | Magazin's monthly invoices to each distributor (`billing.ts`) | `MZ-<year>-NNNN`, `buyer_json` frozen, period, `amount` (VAT incl.), `due_on`, `status` open/paid/void (+ `void_reason`), `reminded_on`; no foreign key: the operator's records outlive a deleted workspace |
 | `error_reports` | server and app crashes (`errors.ts`) | one row per `fingerprint` (message without numbers or ids + first stack frame + route), `count`, `first_at`/`last_at`, `emailed_at` (hourly alert), `resolved_at`; deleted after 90 days unseen |
+| `revoked_tokens` | sessions ended by signing out (`auth.ts → revokeToken`) | the token's `jti` and `expires_at`; rows go once the token would have expired |
 | `auth_links` | one-time links in emails (`auth-links.ts`) | `purpose` reset/invite, SHA-256 `token_hash`, `expires_at`, `used_at`; an invite's `member_id` |
 | `businesses` | shops the distributor supplies | tier, `credit_limit`, `balance` (open AR), `payment_terms_days`, `status` active/on_hold/archived |
 | `products` | catalog + stock | `on_hand`, `reserved` (held by open orders), `sale_price` **VAT-inclusive**, `cost_price` **without VAT**, `vat_rate`, `par_level` |
@@ -404,7 +416,17 @@ leaves out `log.van`, and the app hides Vans and My van (`GET /health` →
 
 ### 2.10 Operations
 
-- `backup.ts`: an online SQLite backup at start-up and every 24 h, keeping `BACKUP_KEEP` copies.
+- `backup.ts`: an online SQLite backup at start-up and every 24 h, keeping
+  `BACKUP_KEEP` copies. A backup that fails is recorded like a crash
+  (`errors.ts`), so the operator is emailed.
+- `workspace-data.ts`: a workspace as a whole. "Delete workspace and account"
+  (`POST /auth/delete-account` by the Owner) sets `deletion_requested_at`: the
+  workspace goes 30 days later. Until then it works as before and is not
+  invoiced; the Owner sees the date in a banner, can download everything
+  (`GET /workspace/export`: every table of the workspace as one JSON file,
+  without password hashes, tokens or keys) and can keep it
+  (`POST /auth/delete-account/cancel`). An hourly job (`runScheduledDeletions`)
+  deletes what is due, with the logins that belong to no other workspace.
 - `create-owner.ts`, `reset-password.ts`, `demo-kosovo.ts`: run by hand (`npm run …`).
 - `billing.ts` / `routes/billing.ts`: what each distributor pays for Magazin.
   The paid period ends on the later of `trial_ends_on` and `paid_until`. An
@@ -427,7 +449,9 @@ leaves out `log.van`, and the app hides Vans and My van (`GET /health` →
 - `errors.ts`: a 500 (`app.ts` error handler), an unhandled rejection or an
   uncaught exception (`watchProcess`), or an app crash (`POST /errors`, from
   `src/prototype/error-report.ts`) becomes one `error_reports` row per distinct
-  error, and an email to `ALERT_EMAIL` at most once an hour. The operators
+  error, and an email to `ALERT_EMAIL` at most once an hour per error and 10 an
+  hour in all (`ALERT_MAX_PER_HOUR`). Reports from apps not signed in are kept
+  (at most 100 new kinds an hour) but never emailed. The operators
   (`OPERATOR_EMAILS`, `auth.ts → isOperator`) read it on Platform → Errors
   (`routes/ops.ts`, 404 for everyone else). An operator is an Owner login with
   one of those emails. Sign-up and invites refuse those emails
@@ -493,8 +517,12 @@ main.tsx ─ mounts <ErrorBoundary><App/></ErrorBoundary> + toasts, offline bann
   cached on the phone, a sale is kept with its moment and sent later under its
   own `Idempotency-Key`; a definite refusal moves it to the "couldn't be sent"
   list (`mz_van_unsent`) with the reason and the cash to hand over.
-- **Demo mode** (`VITE_DEMO` not `0`, `session.ts → DEMO_MODE`): when the API
-  can't be reached, sign-in falls back to the seed data in `data.tsx`. The app
+- A phone whose storage is full makes room for a delivery or a sale by dropping
+  its copies of server data, the orders and the van last
+  (`session.ts → keepOnDevice`). One that still doesn't fit is never shown as
+  saved: the driver is told, and the delivery stays open with what was typed.
+- **Demo mode** (`VITE_DEMO=1`, `session.ts → DEMO_MODE`; off in any build
+  that doesn't set it): when the API can't be reached, sign-in falls back to the seed data in `data.tsx`. The app
   tests use this to render every screen without a server. The product tour
   (`demo-tour.tsx`) uses that seed data in every build; only demo builds sign
   it in to the demo account. The seed data is the Kosovo demo company
@@ -633,7 +661,7 @@ stock flow through the API and requires it to find nothing.
 
 **Add a column.**
 1. Add it to `CREATE TABLE` in `schema.sql` (for new databases) **and** to
-   `addColumn(...)` in `db.ts` (for existing ones).
+   `ADDED_COLUMNS` in `db.ts` (for existing ones).
 2. Expose it in the route's row shape and the app adapter.
 3. Set it in `demo-kosovo.ts` if the demo should show it.
 

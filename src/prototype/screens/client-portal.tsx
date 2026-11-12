@@ -234,14 +234,14 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
           ))}
         </nav>
 
-        <div className="port-cart-mini" onClick={() => setCartOpen(true)}>
-          <div className="port-cart-ic"><Icon name="cart" size={16} /></div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 600, fontSize: 12.5 }}>{t("Cart")}</div>
-            <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{tn(cartCount, "1 item", "{n} items")} · {eur(cartTotal)}</div>
-          </div>
+        <button type="button" className="port-cart-mini" onClick={() => setCartOpen(true)}>
+          <span className="port-cart-ic"><Icon name="cart" size={16} /></span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: "block", fontWeight: 600, fontSize: 12.5 }}>{t("Cart")}</span>
+            <span className="mono" style={{ display: "block", fontSize: 11, color: "var(--ink-3)" }}>{tn(cartCount, "1 item", "{n} items")} · {eur(cartTotal)}</span>
+          </span>
           <Icon name="chevron" size={12} />
-        </div>
+        </button>
 
         <div className="port-side-foot">
           {user.live && <button className="port-foot-btn" onClick={() => { setPwOpen(true); setNavOpen(false); }}><Icon name="lock" size={13} />{t("Change password")}</button>}
