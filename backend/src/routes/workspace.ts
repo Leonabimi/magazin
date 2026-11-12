@@ -11,6 +11,7 @@ import { requireAuth, requirePerm } from '../auth.ts'
 import { logActivity } from '../events.ts'
 import { COUNTRIES, countryOf } from '../countries.ts'
 import { deliveryDates, parseDays, validCutoff, type DeliveryRules } from '../delivery.ts'
+import { exportWorkspace } from '../workspace-data.ts'
 
 const FIELDS = 'id, name, vat_id, vat_number, address, phone, email, iban, invoice_note, exempt_note, country, fiscal_mode, fiscal_unit, fiscal_pos, updated_at'
 
@@ -52,6 +53,16 @@ function load(id: string) {
 export default async function workspaceRoutes(app: FastifyInstance) {
   app.get('/workspace', { preHandler: requireAuth }, async (req) => {
     return { workspace: load(req.auth.workspaceId) }
+  })
+
+  // ── GET /workspace/export ── "Download all my data": everything the workspace
+  // holds, as one JSON file (workspace-data.ts). The Owner's (adm.billing) only.
+  app.get('/workspace/export', { preHandler: requirePerm('adm.billing') }, async (req, reply) => {
+    const data = exportWorkspace(req.auth.workspaceId)
+    logActivity(req.auth, { kind: 'workspace.exported', message: `All workspace data downloaded by ${req.auth.name}` })
+    const day = new Date().toISOString().slice(0, 10)
+    reply.header('content-disposition', `attachment; filename="magazin-export-${day}.json"`)
+    return data
   })
 
   app.patch<{ Body: JsonBody }>('/workspace', { preHandler: requirePerm('adm.billing') }, async (req) => {

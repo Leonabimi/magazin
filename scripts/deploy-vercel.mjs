@@ -26,8 +26,8 @@ const root = new URL('..', import.meta.url).pathname
 // every run updates the same project.
 const out = new URL('../.vercel-deploy/magazin/', import.meta.url).pathname
 // Same-origin /api (no VITE_API_URL). Demo helpers (one-click demo logins,
-// the offline fallback, the tour) are on, like the other platforms' builds;
-// VITE_DEMO=0 turns them off.
+// the offline fallback, the tour) are on: this is the test link. Every other
+// build leaves them off unless VITE_DEMO=1; VITE_DEMO=0 turns them off here too.
 execFileSync('npm', ['run', 'build'], { cwd: root, stdio: 'inherit', env: { ...process.env, VITE_DEMO: process.env.VITE_DEMO ?? '1', VITE_API_URL: '' } })
 mkdirSync(out, { recursive: true })
 for (const f of readdirSync(out)) if (f !== '.vercel') rmSync(out + f, { recursive: true, force: true })

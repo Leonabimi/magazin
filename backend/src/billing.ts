@@ -65,14 +65,14 @@ export const kosovoToday = (now = new Date()) => localToday(now, TZ)
 
 // ── Database side ─────────────────────────────────────────────────────
 
-interface WsPlanRow extends Plan { id: string; name: string; address: string | null; vat_id: string | null; email: string | null; owner_email: string | null }
+interface WsPlanRow extends Plan { id: string; name: string; address: string | null; vat_id: string | null; email: string | null; owner_email: string | null; deletion_requested_at: string | null }
 const planRows = db.prepare<[], WsPlanRow>(`
-  SELECT w.id, w.name, w.address, w.vat_id, w.email, w.plan_price, w.trial_ends_on, w.paid_until,
+  SELECT w.id, w.name, w.address, w.vat_id, w.email, w.plan_price, w.trial_ends_on, w.paid_until, w.deletion_requested_at,
          substr(w.created_at, 1, 10) AS created_on, u.email AS owner_email
   FROM workspaces w LEFT JOIN users u ON u.id = w.owner_user_id
 `)
 const planOf = db.prepare<[string], WsPlanRow>(`
-  SELECT w.id, w.name, w.address, w.vat_id, w.email, w.plan_price, w.trial_ends_on, w.paid_until,
+  SELECT w.id, w.name, w.address, w.vat_id, w.email, w.plan_price, w.trial_ends_on, w.paid_until, w.deletion_requested_at,
          substr(w.created_at, 1, 10) AS created_on, u.email AS owner_email
   FROM workspaces w LEFT JOIN users u ON u.id = w.owner_user_id WHERE w.id = ?
 `)
@@ -104,6 +104,8 @@ export function payTo() {
 /** Issues the next month's invoice when it is due within REMIND_DAYS and none is open. Inside tx(). */
 function issueIfDue(w: WsPlanRow, today: string): PlatformInvoice | null {
   if (!(w.plan_price > 0)) return null
+  // Waiting to be deleted (workspace-data.ts): no new month is billed.
+  if (w.deletion_requested_at) return null
   const covered = coveredUntil(w)
   const from = addDays(covered, 1)
   if (today < addDays(from, -REMIND_DAYS)) return null

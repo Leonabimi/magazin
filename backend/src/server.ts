@@ -6,6 +6,7 @@ import { scheduleReceiptQueue } from './fiscal-receipts.ts'
 import { schedulePromotionPush } from './push.ts'
 import { watchProcess } from './errors.ts'
 import { scheduleBilling } from './billing.ts'
+import { scheduleDeletions } from './workspace-data.ts'
 
 const PORT = Number(process.env.PORT) || 3001
 const HOST = process.env.HOST || '0.0.0.0'
@@ -19,6 +20,7 @@ try {
   scheduleReceiptQueue((m) => app.log.warn(m))
   schedulePromotionPush((m) => app.log.info(m))
   scheduleBilling((m) => app.log.info(m))
+  scheduleDeletions((m) => app.log.warn(m))
 } catch (err) {
   app.log.error(err)
   process.exit(1)

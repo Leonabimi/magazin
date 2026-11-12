@@ -31,6 +31,8 @@ CREATE TABLE IF NOT EXISTS workspaces (
   trial_ends_on TEXT,                     -- last day of the free trial
   paid_until    TEXT,                     -- last day already paid for
   billing_note  TEXT,                     -- the operator's own note
+  deletion_requested_at TEXT,             -- the Owner asked to delete it: gone 30 days later unless cancelled (workspace-data.ts)
+  deletion_requested_by TEXT,
   owner_user_id TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
@@ -63,6 +65,13 @@ CREATE TABLE IF NOT EXISTS workspace_members (
   UNIQUE (workspace_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_members_ws ON workspace_members (workspace_id, member_type, status);
+
+-- Sessions ended by "Sign out" (POST /auth/logout): the token's id until the
+-- token would have expired anyway (expires_at, Unix seconds). auth.ts refuses them.
+CREATE TABLE IF NOT EXISTS revoked_tokens (
+  jti        TEXT PRIMARY KEY,
+  expires_at INTEGER NOT NULL
+);
 
 -- One-time links in emails (auth-links.ts): "Forgot password?" and invites.
 -- Only a SHA-256 of the token is kept; a link works once, until expires_at.

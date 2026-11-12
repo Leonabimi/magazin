@@ -48,10 +48,12 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
   const theme = ROLE_THEME[me.role] || ROLE_THEME.manager;
   const [newOpen, setNewOpen] = React.useState(false);
   const [editing, setEditing] = React.useState(null);
-  // Drivers see their own stops plus ones dispatch hasn't assigned yet.
-  const mine = (o) => me.role !== "driver" || !o.driver || o.driver === me.name;
+  // Drivers see their own stops plus ones dispatch hasn't assigned yet. By login,
+  // since two drivers can share a name; the offline demo has names only.
+  const drivenByMe = (o) => me.id && o.driverId ? o.driverId === me.id : o.driver === me.name;
+  const mine = (o) => me.role !== "driver" || !(o.driverId || o.driver) || drivenByMe(o);
   const myQueue = orders.filter(o => o.stage === theme.from && mine(o));
-  const myDone  = orders.filter(o => STAGES.findIndex(s => s.id === o.stage) > STAGES.findIndex(s => s.id === theme.from) && (me.role !== "driver" || o.driver === me.name));
+  const myDone  = orders.filter(o => STAGES.findIndex(s => s.id === o.stage) > STAGES.findIndex(s => s.id === theme.from) && (me.role !== "driver" || drivenByMe(o)));
   // Today's progress: this step done today (the workspace's day), against what still waits.
   const today = localDay(new Date(), timeZone());
   const doneToday = myDone.filter(o => o.pendingSync || localDay(o[STEP_AT[me.role] || "approvedAt"], timeZone()) === today);
@@ -84,13 +86,18 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         signedByName: proof?.signedByName || order.client?.contact, notes: proof?.notes, cash: Number(proof?.cash) || 0, empties: proof?.empties, returns: proof?.returns,
       } : null;
       mark(id, true);
+      let notSaved = false;
       try { await api.advanceOrder(order, kept ? { ...proof, at } : proof); await mzApp.current.reload(); toast(`${order.id} · ${theme.done}`, { kind: "ok" }); }
       catch (ex) {
         if ((ex?.status === 0 || ex?.status >= 500) && kept) {
           // No signal at the door, or the server can't be reached: keep the delivery
           // on the phone and sync it later.
-          queueDelivery(kept);
-          toast(t("{code} saved on this phone — it will sync when you're back online", { code: order.id }), { kind: "ok", ttl: 7000 });
+          if (queueDelivery(kept)) toast(t("{code} saved on this phone — it will sync when you're back online", { code: order.id }), { kind: "ok", ttl: 7000 });
+          else {
+            // The phone is full: say so, and leave the delivery open with what was typed.
+            notSaved = true;
+            toast(t("No signal, and this phone's storage is full: {code} was not saved. Confirm it again where there is signal.", { code: order.id }), { kind: "danger", ttl: 15000 });
+          }
         } else if (ex?.status === 0) {
           toast(t("You're offline — try again when you have a connection"), { kind: "warn" });
         } else if (ex?.code === "WRONG_STAGE") {
@@ -104,7 +111,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
           toast(ex.code === "FORBIDDEN" ? t("Your role can't perform this step") : t(ex.message || "Action failed"), { kind: "danger" });
         }
       } finally { mark(id, false); }
-      setOpen(null); setSel(new Set());
+      if (!notSaved) { setOpen(null); setSel(new Set()); }
       return;
     }
     const actorName = me.role === "driver" ? me.name : null;
@@ -233,13 +240,13 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
               <OrderCards orders={filteredQueue} onOpen={setOpen} actionLabel={theme.action} onAction={o => advance(o.id)} />
               <div className="tbl-scroll only-wide"><table className="emp-table">
                 <thead><tr>
-                  <th style={{ width: 36 }}><input type="checkbox" onChange={e => setSel(e.target.checked ? new Set(filteredQueue.map(o => o.id)) : new Set())} /></th>
+                  <th style={{ width: 36 }}><label className="row-check"><input type="checkbox" aria-label={t("Select all")} onChange={e => setSel(e.target.checked ? new Set(filteredQueue.map(o => o.id)) : new Set())} /></label></th>
                   <th>{t("Order")}</th><th>{t("Business")}</th><th className="num">{t("Items")}</th><th className="num">{t("Total")}</th><th>{t("Priority")}</th><th style={{ width: 170 }}></th>
                 </tr></thead>
                 <tbody>
                   {filteredQueue.map(o => (
                     <tr key={o.id} onClick={() => setOpen(o)} className="emp-row">
-                      <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} /></td>
+                      <td onClick={e => e.stopPropagation()}><label className="row-check"><input type="checkbox" aria-label={t("Select {code}", { code: o.id })} checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} /></label></td>
                       <td><b className="mono">{o.id}</b><div style={{ fontSize: 12, color: "var(--ink-3)", display: "flex", gap: 8, alignItems: "center" }}>{o.placed}<DeliveryDay order={o} /></div></td>
                       <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={26} /><div><div style={{ fontWeight: 500, fontSize: 13 }}>{o.client.name}</div><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{[o.client.city, o.client.tier && t(o.client.tier)].filter(Boolean).join(" · ")}</div></div></div></td>
                       <td className="num">{o.items}</td>

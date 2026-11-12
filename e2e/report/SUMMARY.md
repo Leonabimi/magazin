@@ -5,17 +5,17 @@ Built 3 magazines · 18 employees · 24 client companies · 35 products · 18 cl
 Every account password: `<TAG>-pass-2026` for owners, `<tag>client-2026` for client logins, and the app-generated temp password shown below for staff.
 
 ## NW — Northwind Drinks  (Barcelona)
-- **Owner:** Olivia Marín — `owner@northwind.test` / `NW-pass-2026`  ·  workspace `24ec3841-4066-47c4-8834-39c2fa726af8`
+- **Owner:** Olivia Marín — `owner@northwind.test` / `NW-pass-2026`  ·  workspace `b68328c0-4b38-4002-8897-3a055a869791`
 
 ### Employees
 | Name | Email | Role | Temp password |
 | --- | --- | --- | --- |
-| Marc Talló | marc@northwind.test | General Manager | `grove-4299` |
-| Júlia Serra | julia@northwind.test | General Manager | `harbor-3596` |
-| Pau Ferrer | pau@northwind.test | Finance | `cedar-1220` |
-| Nadia Gómez | nadia@northwind.test | Warehouse | `grove-6198` |
-| Ismael Ruiz | ismael@northwind.test | Driver | `amber-3830` |
-| Berta Lloret | berta@northwind.test | Driver | `amber-6689` |
+| Marc Talló | marc@northwind.test | General Manager | `sage-flint-3433` |
+| Júlia Serra | julia@northwind.test | General Manager | `kelp-river-8154` |
+| Pau Ferrer | pau@northwind.test | Finance | `ginger-ember-2996` |
+| Nadia Gómez | nadia@northwind.test | Warehouse | `nectar-river-4829` |
+| Ismael Ruiz | ismael@northwind.test | Driver | `kelp-quartz-4063` |
+| Berta Lloret | berta@northwind.test | Driver | `lemon-thyme-2896` |
 
 ### Client companies
 | Code | Name | City | Tier | Credit | Terms |
@@ -32,18 +32,18 @@ Every account password: `<TAG>-pass-2026` for owners, `<tag>client-2026` for cli
 ### Products
 | SKU | Name | Category | Price | VAT | On hand |
 | --- | --- | --- | --- | --- | --- |
-| NW-P02 | [NW] Amber Ale 33cl x24 | Beer | €22.1 | 21% | 300 |
-| NW-P01 | [NW] Pilsner Lager 33cl x24 | Beer | €18.4 | 21% | 480 |
-| NW-P03 | [NW] Stout 44cl x12 | Beer | €25 | 21% | 120 |
-| NW-P12 | [NW] Ground Coffee 1kg | Coffee & Tea | €18.9 | 10% | 96 |
-| NW-P10 | [NW] Tonic Water 20cl x24 | Mixers | €12.4 | 21% | 432 |
-| NW-P11 | [NW] Cola 33cl x24 | Soft drinks | €14.8 | 10% | 600 |
-| NW-P07 | [NW] Dry Gin 70cl | Spirits | €19.8 | 21% | 96 |
-| NW-P08 | [NW] Vermouth Rojo 1L | Spirits | €9.4 | 21% | 150 |
-| NW-P09 | [NW] Sparkling Water 50cl x24 | Water | €6.2 | 10% | 720 |
-| NW-P04 | [NW] Cava Brut Nature 75cl | Wine | €16.5 | 21% | 180 |
-| NW-P05 | [NW] Red Reserva 75cl | Wine | €12.9 | 21% | 210 |
-| NW-P06 | [NW] White Verdejo 75cl | Wine | €11.4 | 21% | 168 |
+| NW-P02 | [NW] Amber Ale 33cl x24 | Beer | €22.1 | 18% | 300 |
+| NW-P01 | [NW] Pilsner Lager 33cl x24 | Beer | €18.4 | 18% | 480 |
+| NW-P03 | [NW] Stout 44cl x12 | Beer | €25 | 18% | 120 |
+| NW-P12 | [NW] Ground Coffee 1kg | Coffee & Tea | €18.9 | 8% | 96 |
+| NW-P10 | [NW] Tonic Water 20cl x24 | Mixers | €12.4 | 18% | 432 |
+| NW-P11 | [NW] Cola 33cl x24 | Soft drinks | €14.8 | 8% | 600 |
+| NW-P07 | [NW] Dry Gin 70cl | Spirits | €19.8 | 18% | 96 |
+| NW-P08 | [NW] Vermouth Rojo 1L | Spirits | €9.4 | 18% | 150 |
+| NW-P09 | [NW] Sparkling Water 50cl x24 | Water | €6.2 | 8% | 720 |
+| NW-P04 | [NW] Cava Brut Nature 75cl | Wine | €16.5 | 18% | 180 |
+| NW-P05 | [NW] Red Reserva 75cl | Wine | €12.9 | 18% | 210 |
+| NW-P06 | [NW] White Verdejo 75cl | Wine | €11.4 | 18% | 168 |
 
 ### Client-portal logins
 | Business | Email | Password |
@@ -66,17 +66,17 @@ Every account password: `<TAG>-pass-2026` for owners, `<tag>client-2026` for cli
 | ORD-30106 | [NW] Hotel Miramar | 4 | €69 | pending |
 
 ## IB — Iberia Beverages  (Madrid)
-- **Owner:** Diego Salas — `owner@iberia.test` / `IB-pass-2026`  ·  workspace `331d91e1-56b0-4bae-b167-c6d83ee71f1c`
+- **Owner:** Diego Salas — `owner@iberia.test` / `IB-pass-2026`  ·  workspace `b6e142ec-96ee-4a74-af57-bfeecd03ae9d`
 
 ### Employees
 | Name | Email | Role | Temp password |
 | --- | --- | --- | --- |
-| Lucía Prieto | lucia@iberia.test | General Manager | `ember-7078` |
-| Hugo Cano | hugo@iberia.test | Finance | `ember-7237` |
-| Elsa Moreno | elsa@iberia.test | Finance | `harbor-9366` |
-| Omar Haddad | omar@iberia.test | Warehouse | `basil-3125` |
-| Rubén Vega | ruben@iberia.test | Warehouse | `delta-1282` |
-| Tania Ortiz | tania@iberia.test | Driver | `grove-9399` |
+| Lucía Prieto | lucia@iberia.test | General Manager | `juniper-acorn-5130` |
+| Hugo Cano | hugo@iberia.test | Finance | `grove-yarrow-4683` |
+| Elsa Moreno | elsa@iberia.test | Finance | `linen-ember-5702` |
+| Omar Haddad | omar@iberia.test | Warehouse | `yarrow-nectar-3900` |
+| Rubén Vega | ruben@iberia.test | Warehouse | `cedar-fern-4000` |
+| Tania Ortiz | tania@iberia.test | Driver | `birch-cedar-9789` |
 
 ### Client companies
 | Code | Name | City | Tier | Credit | Terms |
@@ -92,17 +92,17 @@ Every account password: `<TAG>-pass-2026` for owners, `<tag>client-2026` for cli
 ### Products
 | SKU | Name | Category | Price | VAT | On hand |
 | --- | --- | --- | --- | --- | --- |
-| IB-P02 | [IB] Doble Malta 33cl x24 | Beer | €23 | 21% | 260 |
-| IB-P01 | [IB] Lager Especial 33cl x24 | Beer | €19.5 | 21% | 420 |
-| IB-P11 | [IB] Café en grano 1kg | Coffee & Tea | €20.5 | 10% | 90 |
-| IB-P09 | [IB] Tónica 20cl x24 | Mixers | €12.9 | 21% | 360 |
-| IB-P10 | [IB] Naranjada 33cl x24 | Soft drinks | €13.2 | 10% | 300 |
-| IB-P07 | [IB] Ginebra Premium 70cl | Spirits | €24.9 | 21% | 84 |
-| IB-P06 | [IB] Vermut Reserva 1L | Spirits | €10.4 | 21% | 132 |
-| IB-P08 | [IB] Agua Mineral 1L x12 | Water | €8.7 | 10% | 540 |
-| IB-P05 | [IB] Albariño 75cl | Wine | €13.5 | 21% | 150 |
-| IB-P04 | [IB] Ribera Roble 75cl | Wine | €14.6 | 21% | 180 |
-| IB-P03 | [IB] Rioja Crianza 75cl | Wine | €12.2 | 21% | 240 |
+| IB-P02 | [IB] Doble Malta 33cl x24 | Beer | €23 | 18% | 260 |
+| IB-P01 | [IB] Lager Especial 33cl x24 | Beer | €19.5 | 18% | 420 |
+| IB-P11 | [IB] Café en grano 1kg | Coffee & Tea | €20.5 | 8% | 90 |
+| IB-P09 | [IB] Tónica 20cl x24 | Mixers | €12.9 | 18% | 360 |
+| IB-P10 | [IB] Naranjada 33cl x24 | Soft drinks | €13.2 | 8% | 300 |
+| IB-P07 | [IB] Ginebra Premium 70cl | Spirits | €24.9 | 18% | 84 |
+| IB-P06 | [IB] Vermut Reserva 1L | Spirits | €10.4 | 18% | 132 |
+| IB-P08 | [IB] Agua Mineral 1L x12 | Water | €8.7 | 8% | 540 |
+| IB-P05 | [IB] Albariño 75cl | Wine | €13.5 | 18% | 150 |
+| IB-P04 | [IB] Ribera Roble 75cl | Wine | €14.6 | 18% | 180 |
+| IB-P03 | [IB] Rioja Crianza 75cl | Wine | €12.2 | 18% | 240 |
 
 ### Client-portal logins
 | Business | Email | Password |
@@ -125,17 +125,17 @@ Every account password: `<TAG>-pass-2026` for owners, `<tag>client-2026` for cli
 | ORD-30106 | [IB] Terraza Sur | 3 | €69 | pending |
 
 ## CW — Costa Wholesale  (Valencia)
-- **Owner:** Nerea Camps — `owner@costa.test` / `CW-pass-2026`  ·  workspace `61c677a1-44d8-4683-8b5d-d0abe5621d9c`
+- **Owner:** Nerea Camps — `owner@costa.test` / `CW-pass-2026`  ·  workspace `7f4acf5d-5bcb-463a-842d-0bc987b5d79a`
 
 ### Employees
 | Name | Email | Role | Temp password |
 | --- | --- | --- | --- |
-| Vicent Alós | vicent@costa.test | General Manager | `cedar-9406` |
-| Paula Server | paula@costa.test | General Manager | `harbor-6661` |
-| Aitana Broch | aitana@costa.test | Finance | `ember-7808` |
-| Youssef Alami | youssef@costa.test | Warehouse | `delta-8757` |
-| Marina Gil | marina@costa.test | Driver | `amber-1296` |
-| Bruno Pastor | bruno@costa.test | Driver | `flint-5474` |
+| Vicent Alós | vicent@costa.test | General Manager | `olive-sage-2978` |
+| Paula Server | paula@costa.test | General Manager | `hazel-acorn-3102` |
+| Aitana Broch | aitana@costa.test | Finance | `river-flint-9626` |
+| Youssef Alami | youssef@costa.test | Warehouse | `linen-basil-8646` |
+| Marina Gil | marina@costa.test | Driver | `kelp-olive-1497` |
+| Bruno Pastor | bruno@costa.test | Driver | `yarrow-thyme-1080` |
 
 ### Client companies
 | Code | Name | City | Tier | Credit | Terms |
@@ -153,18 +153,18 @@ Every account password: `<TAG>-pass-2026` for owners, `<tag>client-2026` for cli
 ### Products
 | SKU | Name | Category | Price | VAT | On hand |
 | --- | --- | --- | --- | --- | --- |
-| CW-P01 | [CW] Cerveza Mediterránea 33cl x24 | Beer | €18.9 | 21% | 500 |
-| CW-P02 | [CW] IPA Costera 33cl x24 | Beer | €24 | 21% | 240 |
-| CW-P12 | [CW] Té Frío 33cl x24 | Coffee & Tea | €12.8 | 10% | 288 |
-| CW-P06 | [CW] Agua de Valencia mix 1L | Mixers | €12 | 21% | 108 |
-| CW-P07 | [CW] Horchata 1L x8 | Soft drinks | €15.6 | 10% | 200 |
-| CW-P08 | [CW] Refresco Limón 33cl x24 | Soft drinks | €13.6 | 10% | 336 |
-| CW-P11 | [CW] Ron Añejo 70cl | Spirits | €21.5 | 21% | 90 |
-| CW-P10 | [CW] Vermut de Valencia 1L | Spirits | €9.9 | 21% | 144 |
-| CW-P09 | [CW] Agua Mineral 50cl x24 | Water | €6.8 | 10% | 700 |
-| CW-P03 | [CW] Cava Rosado 75cl | Wine | €15 | 21% | 156 |
-| CW-P05 | [CW] Moscatel 50cl | Wine | €11.2 | 21% | 120 |
-| CW-P04 | [CW] Tinto Utiel 75cl | Wine | €10.9 | 21% | 264 |
+| CW-P01 | [CW] Cerveza Mediterránea 33cl x24 | Beer | €18.9 | 18% | 500 |
+| CW-P02 | [CW] IPA Costera 33cl x24 | Beer | €24 | 18% | 240 |
+| CW-P12 | [CW] Té Frío 33cl x24 | Coffee & Tea | €12.8 | 8% | 288 |
+| CW-P06 | [CW] Agua de Valencia mix 1L | Mixers | €12 | 18% | 108 |
+| CW-P07 | [CW] Horchata 1L x8 | Soft drinks | €15.6 | 8% | 200 |
+| CW-P08 | [CW] Refresco Limón 33cl x24 | Soft drinks | €13.6 | 8% | 336 |
+| CW-P11 | [CW] Ron Añejo 70cl | Spirits | €21.5 | 18% | 90 |
+| CW-P10 | [CW] Vermut de Valencia 1L | Spirits | €9.9 | 18% | 144 |
+| CW-P09 | [CW] Agua Mineral 50cl x24 | Water | €6.8 | 8% | 700 |
+| CW-P03 | [CW] Cava Rosado 75cl | Wine | €15 | 18% | 156 |
+| CW-P05 | [CW] Moscatel 50cl | Wine | €11.2 | 18% | 120 |
+| CW-P04 | [CW] Tinto Utiel 75cl | Wine | €10.9 | 18% | 264 |
 
 ### Client-portal logins
 | Business | Email | Password |

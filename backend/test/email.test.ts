@@ -97,6 +97,14 @@ describe('email links', () => {
     expect((await api('GET', '/auth/link/not-a-real-token-at-all-xx')).body.error.code).toBe('LINK_INVALID')
   })
 
+  test('one address gets at most 3 reset emails in 15 minutes, whoever asks; the answer stays the same', async () => {
+    const ask = (ip: string) => app.inject({ method: 'POST', url: '/auth/forgot', remoteAddress: ip, headers: { 'content-type': 'application/json' }, payload: JSON.stringify({ email: 'quim@leon.es' }) })
+    const answers: number[] = []
+    for (let i = 0; i < 5; i++) answers.push((await ask(`198.51.100.${20 + i}`)).statusCode)
+    expect(answers).toEqual([200, 200, 200, 200, 200])
+    expect(outbox.filter((m) => m.to === 'quim@leon.es')).toHaveLength(3)
+  })
+
   test('a new staff login gets an invite email instead of a temporary password', async () => {
     const r = await api('POST', '/team', { tok: owner, body: { name: 'Besa Gashi', email: 'besa@leon.es', roleKey: 'driver' } })
     expect(r.status).toBe(200)

@@ -44,6 +44,7 @@ export async function signUpOwner(page, { name, email, company, password }) {
   await form.getByLabel('Company / workspace').fill(company)
   await form.getByLabel('Work email').fill(email)
   await form.getByLabel('Password').fill(password)
+  await form.getByRole('checkbox', { name: /I accept the Terms of service/ }).check()
   await Promise.all([
     page.waitForResponse((r) => r.url().endsWith('/auth/signup') && r.status() === 200),
     form.locator('button[type="submit"]').click(),
@@ -86,6 +87,8 @@ export async function inviteEmployee(page, { name, email, role, phone }) {
     modal.getByRole('button', { name: 'Send invite' }).click(),
   ])
   const body = await resp.json()
+  // Without email the temporary password is shown once in its own dialog: close it.
+  if (body?.tempPassword) await page.locator('.modal').getByRole('button', { name: 'Done' }).click()
   await expect(modal).toBeHidden({ timeout: 10_000 })
   return body?.tempPassword || null
 }

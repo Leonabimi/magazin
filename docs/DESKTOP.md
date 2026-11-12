@@ -45,7 +45,7 @@ people open in the browser, e.g. `magazin.yourcompany.com`. A build made with
 | Name | Kind | What it does |
 |---|---|---|
 | `MZ_API_URL` | variable | Server the app uses out of the box (shared with Android) |
-| `MZ_DEMO` | variable | `0` for client builds: hides the demo accounts |
+| `MZ_DEMO` | variable | `1` only for demo builds: shows the one-click demo accounts. Unset: a client build |
 | `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD` | secrets | Windows code-signing certificate (`base64` of the `.pfx`) and its password. Removes the SmartScreen warning |
 | `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD` | secrets | Apple **Developer ID Application** certificate (`base64` of the `.p12`) |
 | `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | secrets | Notarization, so macOS opens the app without warnings |

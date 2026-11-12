@@ -379,9 +379,22 @@ const api = {
   updateClientPlan(id: string, plan: { price?: number; trialEndsOn?: string | null; paidUntil?: string | null; note?: string }) { return this.patch(`/ops/clients/${id}`, plan) },
   markInvoicePaid(id: string, paidOn?: string) { return this.post(`/ops/invoices/${id}/paid`, paidOn ? { paidOn } : {}) },
   voidSubscriptionInvoice(id: string, reason: string) { return this.post(`/ops/invoices/${id}/void`, { reason }) },
-  /** Owner: deletes the workspace (confirm = its name). Others: closes their own login. */
-  deleteAccount(password: string, confirm?: string) { return this.post('/auth/delete-account', { password, confirm }) },
-  logout() { this.token = null; orderSync.cursor = null },
+  /** Owner: the workspace is deleted 30 days from now, unless cancelled (confirm = its name). Others: closes their own login at once. */
+  deleteAccount(password: string, confirm?: string): Promise<{ ok: true; deleted: 'scheduled' | 'login'; on?: string }> { return this.post('/auth/delete-account', { password, confirm }) },
+  /** Owner: keeps the workspace after all. */
+  cancelDeletion() { return this.post('/auth/delete-account/cancel') },
+  /**
+   * Forgets this session here and ends it on the server, so a copy of the token
+   * stops working too. `after` (forgetting the push token) is sent first, while the
+   * session still works. Never throws: signing out works offline.
+   */
+  logout(after?: Promise<unknown>) {
+    const tok = this.token
+    this.token = null; orderSync.cursor = null
+    if (tok) void Promise.resolve(after).catch(() => {}).then(() => this.post('/auth/logout', undefined, { authorization: `Bearer ${tok}` })).catch(() => {})
+  },
+  /** Every device signed in as this person, this one included, has to sign in again. */
+  logoutEverywhere() { return this.post('/auth/logout-everywhere') },
   /** This phone's push token, so the server can notify it with the app closed (native-push.ts). */
   registerPush(token: string, platform: string, lang: string) { return this.post('/push/devices', { token, platform, lang }) },
   forgetPush(token: string) { return this.post('/push/devices/forget', { token }) },
@@ -608,6 +621,8 @@ const api = {
   async updateWorkspace(w: { country?: string; name?: string; vatId?: string; vatNumber?: string; exemptNote?: string; fiscalMode?: string; fiscalUnit?: string; fiscalPos?: string; address?: string; phone?: string; email?: string; iban?: string; invoiceNote?: string; deliveryDays?: number[]; orderCutoff?: string; minOrder?: number }): Promise<WorkspaceInfo> {
     return (await this.patch('/workspace', w)).workspace
   },
+  /** Owner: everything the workspace holds, as one JSON document (backend/src/workspace-data.ts). */
+  exportWorkspace(): Promise<Json> { return this.get('/workspace/export') },
 
   /** Catalog import (see screens/product-import.tsx). dryRun: check only, save nothing. */
   importProducts(rows: Record<string, string>[], dryRun: boolean) { return this.post('/products/import', { rows, dryRun }) },

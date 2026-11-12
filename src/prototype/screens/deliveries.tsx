@@ -18,6 +18,8 @@ function avgMinutes(list, from, to) {
   return d.length ? d.reduce((a, b) => a + b, 0) / d.length : null;
 }
 const isToday = (iso) => !!iso && new Date(iso).toDateString() === new Date().toDateString();
+// Whose stop an order is: by login, since two drivers can share a name. The offline demo has names only.
+const drives = (d, o) => d.userId && o.driverId ? o.driverId === d.userId : o.driver === d.name;
 
 function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
   const drivers = employees.filter(e => e.role === "driver");
@@ -51,8 +53,8 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
     setOrders(prev => prev.map(o => names.has(o.id) ? { ...o, driver: names.get(o.id) } : o));
     return { done: pairs, failed: [] };
   };
-  const dispatch = async (id, driverName) => {
-    const o = orders.find(x => x.id === id), d = drivers.find(x => x.name === driverName);
+  const dispatch = async (id, driverId) => {
+    const o = orders.find(x => x.id === id), d = drivers.find(x => x.id === driverId);
     if (!o || !d) return;
     const { failed } = await assign([[o, d]]);
     if (failed.length) toast(failed[0], { kind: "danger" });
@@ -64,7 +66,7 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
     if (!drivers.length) { toast(t("Invite a driver first (Team → Invite employee)"), { kind: "warn" }); return; }
     if (!readyToDispatch.length) { toast(t("Nothing waiting for a driver")); return; }
     // As on the server: a driver who hasn't joined yet can't take a delivery.
-    const pairs = planDispatch(readyToDispatch, drivers.filter(d => d.status !== "invited"), d => inTransit.filter(o => o.driver === d.name).length);
+    const pairs = planDispatch(readyToDispatch, drivers.filter(d => d.status !== "invited"), d => inTransit.filter(o => drives(d, o)).length);
     setBusy(true);
     try {
       // Only what was really assigned is counted; the rest is reported with its reason.
@@ -76,11 +78,11 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
     finally { setBusy(false); }
   };
 
-  const routes = drivers.map(d => ({ driver: d, stops: inTransit.filter(o => o.driver === d.name) })).filter(r => r.stops.length);
+  const routes = drivers.map(d => ({ driver: d, stops: inTransit.filter(o => drives(d, o)) })).filter(r => r.stops.length);
   // Only the Owner sees Dispatch, and only the Owner may give a delivery to another driver.
-  const move = async (id, driverName) => {
-    const o = orders.find(x => x.id === id), d = drivers.find(x => x.name === driverName);
-    if (!o || !d || o.driver === driverName) return;
+  const move = async (id, driverId) => {
+    const o = orders.find(x => x.id === id), d = drivers.find(x => x.id === driverId);
+    if (!o || !d || drives(d, o)) return;
     const { done, failed } = await assign([[o, d]]);
     if (done.length) toast(t("{code} moved to {name}", { code: o.id, name: d.name }), { kind: "ok" });
     if (failed.length) toast(failed[0], { kind: "danger" });
@@ -125,7 +127,7 @@ function DeliveriesScreen({ orders, setOrders, employees, businesses = [] }) {
                 <td>
                   <select className="mini-select" defaultValue="" onChange={e => e.target.value && dispatch(o.id, e.target.value)}>
                     <option value="">{t("— Pick driver —")}</option>
-                    {drivers.map(d => <option key={d.id} value={d.name}>{d.name}</option>)}
+                    {drivers.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                   </select>
                 </td>
               </tr>
@@ -180,8 +182,8 @@ function DriverRouteCard({ driver, drivers, stops, depot, businesses, onOpen, on
             <div className="route-stop-n">{i + 1}</div>
             <div style={{ flex: 1 }}><div style={{ fontWeight: 500, fontSize: 13 }}>{o.client.name}</div><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{o.client.city} · <span className="mono">{o.id}</span> · {eur(o.total)}</div></div>
             {drivers.length > 1
-              ? <select className="mini-select dsp-move" aria-label={t("Driver for {code}", { code: o.id })} value={driver.name} onClick={e => e.stopPropagation()} onChange={e => onMove(o.id, e.target.value)}>
-                  {drivers.map(d => <option key={d.id} value={d.name}>{d.name}</option>)}
+              ? <select className="mini-select dsp-move" aria-label={t("Driver for {code}", { code: o.id })} value={driver.id} onClick={e => e.stopPropagation()} onChange={e => onMove(o.id, e.target.value)}>
+                  {drivers.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </select>
               : <Pill kind="accent" dot>{t("On route")}</Pill>}
           </div>

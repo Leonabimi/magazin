@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // api.test.ts — the HTTP client: what it sends, how errors come back, the
-// session-ended signal, server addresses, the wire → app adapters, and the
-// order list's delta sync. fetch is faked; no server is needed.
+// session-ended signal, signing out, server addresses, the wire → app adapters,
+// and the order list's delta sync. fetch is faked; no server is needed.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import api, { ApiError, normalizeServer } from './api.ts'
 
@@ -74,6 +74,31 @@ describe('requests', () => {
     await api.login('a@b.c', 'nope').catch(() => {})
     expect(heard).toHaveBeenCalledOnce()
     window.removeEventListener('mz:session-ended', heard)
+  })
+
+  test('signing out forgets the token at once, then ends the session on the server after the push token is forgotten', async () => {
+    serve({ body: { ok: true } })
+    api.token = 'tok-9'
+    let pushForgotten: () => void = () => {}
+    api.logout(new Promise<void>((resolve) => { pushForgotten = resolve }))
+    expect(api.token).toBeNull()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(calls).toHaveLength(0)
+    pushForgotten()
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    expect(sent(0)).toMatchObject({ method: 'POST' })
+    expect(sent(0).url).toMatch(/\/auth\/logout$/)
+    expect(sent(0).headers.authorization).toBe('Bearer tok-9')
+    // Offline, or nothing to end: signing out still works and nothing throws.
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    api.token = 'tok-10'
+    expect(() => api.logout()).not.toThrow()
+    expect(api.token).toBeNull()
+    await new Promise((r) => setTimeout(r, 0))
+    serve()
+    api.logout()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(calls).toHaveLength(0)
   })
 
   test('placeOrder sends the idempotency key, delivery day and channel', async () => {
