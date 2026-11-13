@@ -119,11 +119,13 @@ function sendApns(c: ApnsConfig, token: string, msg: PushMessage): Promise<'ok' 
   })
 }
 
-let transport: Transport = async (platform, token, msg) => {
+/** Sends one message through Firebase or Apple; a platform without its keys is not tried. */
+export const deliver: Transport = async (platform, token, msg) => {
   if (platform === 'android' && fcm) return sendFcm(fcm, token, msg)
   if (platform === 'ios' && apns) return sendApns(apns, token, msg)
   return 'error'
 }
+let transport: Transport = deliver
 /** Tests replace the network with a recorder. */
 export function setTransport(t: Transport, platforms?: Platform[]) { transport = t; if (platforms) testPlatforms = platforms }
 let testPlatforms: Platform[] | null = null
@@ -248,14 +250,13 @@ const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w
 
 /**
  * Tells shops about promotions that became live (active, within their dates)
- * and haven't been announced yet: once per promotion, to the shop logins of the
- * tiers it is for. Run after a promotion is saved and every few minutes (so one
+ * and haven't been announced yet: once per promotion, to every shop login. Run after a promotion is saved and every few minutes (so one
  * starting on a later date is announced that day). Resolves with how many were delivered.
  */
 export async function announcePromotions(workspaceId?: string): Promise<number> {
   if (!(testPlatforms ?? pushPlatforms()).length) return 0
-  const due = db.prepare<unknown[], { id: string; workspace_id: string; name: string; discount_pct: number; min_qty: number; tiers: string; category: string | null; product: string | null }>(`
-    SELECT pr.id, pr.workspace_id, pr.name, pr.discount_pct, pr.min_qty, pr.tiers, pr.category, p.name AS product
+  const due = db.prepare<unknown[], { id: string; workspace_id: string; name: string; discount_pct: number; min_qty: number; category: string | null; product: string | null }>(`
+    SELECT pr.id, pr.workspace_id, pr.name, pr.discount_pct, pr.min_qty, pr.category, p.name AS product
     FROM promotions pr LEFT JOIN products p ON p.id = pr.product_id
     WHERE pr.active = 1 AND pr.announced_at IS NULL ${workspaceId ? 'AND pr.workspace_id = ?' : ''}
   `).all(...(workspaceId ? [workspaceId] : []))
@@ -266,12 +267,10 @@ export async function announcePromotions(workspaceId?: string): Promise<number> 
     if ((row.starts_on && row.starts_on > today) || (row.ends_on && row.ends_on < today)) continue
     // Claim it first, so two runs can't both announce it.
     if (!db.prepare("UPDATE promotions SET announced_at = datetime('now') WHERE id = ? AND announced_at IS NULL").run(pr.id).changes) continue
-    const tiers = pr.tiers ? pr.tiers.split(',').filter(Boolean) : []
-    const users = db.prepare<unknown[], { user_id: string }>(`
+    const users = db.prepare<[string], { user_id: string }>(`
       SELECT m.user_id FROM workspace_members m JOIN businesses b ON b.id = m.business_id
       WHERE m.workspace_id = ? AND m.member_type = 'client_user' AND m.status = 'active'
-        ${tiers.length ? `AND b.tier IN (${tiers.map(() => '?').join(',')})` : ''}
-    `).all(pr.workspace_id, ...tiers).map((r) => r.user_id)
+    `).all(pr.workspace_id).map((r) => r.user_id)
     for (const d of devicesOf(users, pr.workspace_id)) {
       const tx = TEXT[d.lang]
       const msg = {

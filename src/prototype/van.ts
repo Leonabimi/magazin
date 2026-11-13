@@ -23,7 +23,7 @@ export interface PricedLine { productId: string; sku: string; name: string; qty:
  * van; `day` the sale's day ("YYYY-MM-DD", for promotion dates and agreed prices
  * that end). Products not in the van, or with no quantity, are left out.
  */
-export function priceSale(load: VanLoad, pricing: VanPricing | null, shop: { id: string; tier?: string | null }, cart: Record<string, number>, day: string): { lines: PricedLine[]; total: number } {
+export function priceSale(load: VanLoad, pricing: VanPricing | null, shop: { id: string }, cart: Record<string, number>, day: string): { lines: PricedLine[]; total: number } {
   const rules = (pricing?.shopPrices ?? []).filter((r) => r.businessId === shop.id)
   const promos = pricing?.promotions ?? []
   const lines: PricedLine[] = []
@@ -31,7 +31,7 @@ export function priceSale(load: VanLoad, pricing: VanPricing | null, shop: { id:
     const qty = Math.floor(Number(cart[l.product_id]) || 0)
     if (qty <= 0) continue
     const list = l.list_price ?? 0
-    const p = linePriceFor(promos, rules, { productId: l.product_id, category: l.category, list, qty }, { tier: shop.tier ?? null, date: day })
+    const p = linePriceFor(promos, rules, { productId: l.product_id, category: l.category, list, qty }, { date: day })
     lines.push({ productId: l.product_id, sku: l.sku, name: l.name, qty, unit: p.unit, discountPct: p.discountPct, lineTotal: round2(p.unit * qty), vat: l.vat_rate ?? 0 })
   }
   return { lines, total: round2(lines.reduce((s, l) => s + l.lineTotal, 0)) }

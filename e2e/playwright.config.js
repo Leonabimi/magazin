@@ -3,6 +3,8 @@ import { defineConfig } from '@playwright/test'
 // The Magazin UI is a fixed 1440px desktop layout (see index.html viewport).
 export default defineConfig({
   testDir: '.',
+  // flow/ is the full-flow run, with its own servers and config (flow.config.js).
+  testIgnore: ['flow/**'],
   fullyParallel: false,
   workers: 1,
   timeout: 120_000,

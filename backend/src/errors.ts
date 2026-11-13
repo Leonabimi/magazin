@@ -3,9 +3,10 @@
 //
 // The same error (same place, same message once numbers and ids are taken out)
 // is one row with a count, so a crash loop is one line, not ten thousand. The
-// alert goes to ALERT_EMAIL (mail.ts) at most once an hour per error. Nothing
-// leaves this server: the list is read in the app by the operators
-// (OPERATOR_EMAILS, routes/ops.ts).
+// alert goes to ALERT_EMAIL (mail.ts) at most once an hour per error, and at most
+// ALERT_MAX_PER_HOUR (10) times an hour in all; reports from apps that aren't
+// signed in are kept but never emailed. Nothing leaves this server: the list is
+// read in the app by the operators (OPERATOR_EMAILS, routes/ops.ts).
 import { createHash } from 'node:crypto'
 import { db } from './db.ts'
 import { uid, nowIso } from './util.ts'
@@ -31,7 +32,15 @@ export interface ErrorRow {
 }
 
 const ALERT_EVERY_MS = 60 * 60 * 1000
+/** Alert emails the whole server sends per hour, however many different errors there
+ *  are: a flood of made-up reports can't use up the email allowance that password
+ *  resets and invites need. The rest are still listed on Platform → Errors. */
+const ALERTS_PER_HOUR = Number(process.env.ALERT_MAX_PER_HOUR) || 10
+/** New kinds of error from apps that aren't signed in, kept per hour. Anyone can send
+ *  those (the sign-in screen can crash too), so they are kept but never emailed. */
+const ANONYMOUS_NEW_PER_HOUR = 100
 const clip = (s: unknown, n: number) => (s == null ? null : String(s).slice(0, n))
+const hourAgo = () => new Date(Date.now() - ALERT_EVERY_MS).toISOString().replace('T', ' ').slice(0, 19)
 
 /** What makes two reports "the same error": the message without numbers or
  *  ids, and the first line of the stack that points at code. */
@@ -62,6 +71,11 @@ export function recordError(e: ErrorInput, log: { error: (o: object, msg: string
     // Ids that no longer exist (a deleted workspace) are dropped rather than refused.
     const ws = e.workspaceId && db.prepare('SELECT 1 FROM workspaces WHERE id = ?').get(e.workspaceId) ? e.workspaceId : null
     const user = e.userId && db.prepare('SELECT 1 FROM users WHERE id = ?').get(e.userId) ? e.userId : null
+    const anonymous = e.source === 'app' && !user
+    if (anonymous && !db.prepare('SELECT 1 FROM error_reports WHERE fingerprint = ?').get(fp)) {
+      const fresh = db.prepare<[string], { c: number }>("SELECT COUNT(*) c FROM error_reports WHERE source = 'app' AND user_id IS NULL AND first_at >= ?").get(hourAgo())!.c
+      if (fresh >= ANONYMOUS_NEW_PER_HOUR) return null
+    }
     const row = db.prepare<[string, string, string, string, string | null, string | null, string | null, string | null, string | null, string | null, string, string], { id: string }>(`
       INSERT INTO error_reports (id, fingerprint, source, message, stack, path, workspace_id, user_id, user_agent, version, first_at, last_at, count)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
@@ -72,7 +86,7 @@ export function recordError(e: ErrorInput, log: { error: (o: object, msg: string
       RETURNING id
     `).get(uid(), fp, e.source, message, stack, path, ws, user, clip(e.userAgent, 300), clip(e.version, 40), now, now)!
     const saved = db.prepare<[string], ErrorRow>('SELECT * FROM error_reports WHERE id = ?').get(row.id)!
-    maybeAlert(saved, log)
+    if (!anonymous) maybeAlert(saved, log)
     return saved
   } catch (err) {
     log.error({ err }, 'could not record an error')
@@ -83,6 +97,7 @@ function maybeAlert(r: ErrorRow, log: { error: (o: object, msg: string) => void 
   const to = process.env.ALERT_EMAIL
   if (!to || !mailEnabled()) return
   if (r.emailed_at && Date.now() - Date.parse(r.emailed_at.replace(' ', 'T') + 'Z') < ALERT_EVERY_MS) return
+  if (db.prepare<[string], { c: number }>('SELECT COUNT(*) c FROM error_reports WHERE emailed_at >= ?').get(hourAgo())!.c >= ALERTS_PER_HOUR) return
   db.prepare('UPDATE error_reports SET emailed_at = ? WHERE id = ?').run(nowIso(), r.id)
   const ws = r.workspace_id ? db.prepare<[string], { name: string }>('SELECT name FROM workspaces WHERE id = ?').get(r.workspace_id)?.name : null
   const lines = [

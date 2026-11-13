@@ -85,8 +85,8 @@ export interface ProductInput {
 }
 /** Form fields the business editor sends. */
 export interface BusinessInput {
-  name?: string; city?: string; tier?: string; contact?: string; email?: string; phone?: string
-  address?: string; vatId?: string; vatNumber?: string; kind?: 'business' | 'consumer'; notes?: string; limit?: number | string; paymentTerms?: number | string
+  name?: string; city?: string; contact?: string; email?: string; phone?: string
+  address?: string; vatId?: string; vatNumber?: string; kind?: 'business' | 'consumer'; notes?: string; paymentTerms?: number | string
 }
 /** The supplier's own details (Workspace settings); they head every invoice. */
 export interface WorkspaceInfo {
@@ -108,7 +108,7 @@ export interface OrderLineInput { productId: string; qty: number }
 /** A volume discount (backend/src/routes/promotions.ts; rules in prototype/promotions.ts). */
 export interface Promotion {
   id: string; name: string; productId: string | null; productName?: string | null; category: string | null
-  minQty: number; discountPct: number; tiers: string[]; startsOn: string | null; endsOn: string | null; active: boolean
+  minQty: number; discountPct: number; startsOn: string | null; endsOn: string | null; active: boolean
 }
 /** A price agreed with one shop (backend/src/routes/shop-prices.ts; rules in prototype/shop-prices.ts). */
 export interface ShopPriceRow {
@@ -139,7 +139,7 @@ export interface VanLoad {
   lines: VanLine[]; in_van: number; missing: number
 }
 /** What prices a van sale on the phone, also without signal: promotions and every shop's agreed prices. */
-export interface VanPricing { promotions: Promotion[]; shopPrices: (ShopPrice & { businessId: string })[]; /** Shops at or over their credit limit (no amounts): "pay later" warns. */ overLimit: string[] }
+export interface VanPricing { promotions: Promotion[]; shopPrices: (ShopPrice & { businessId: string })[] }
 /** One sale from the van, as the phone sends it (and keeps it while offline). */
 export interface VanSaleInput {
   loadId: string; businessId: string; lines: OrderLineInput[]; cash?: number
@@ -228,10 +228,12 @@ export interface PayTo { name: string; address: string; nui: string; email: stri
 export interface Subscription {
   state: BillingState; dueOn: string | null; lockOn: string | null; price: number; trialEndsOn: string | null; paidUntil: string | null
   coveredUntil: string | null; openInvoice: SubscriptionInvoice | null; payTo: PayTo
+  /** Active + invited staff logins, and how many the plan allows (null = no limit). */
+  staff: number; staffLimit: number | null
 }
 /** One company on the operator's Clients page (GET /ops/clients). */
 export interface PlatformClient {
-  id: string; name: string; created_at: string; plan_price: number; trial_ends_on: string | null; paid_until: string | null; billing_note: string | null
+  id: string; name: string; created_at: string; plan_price: number; trial_ends_on: string | null; paid_until: string | null; staff_limit: number | null; billing_note: string | null
   owner_email: string | null; owner_name: string | null; staff: number; shops: number; orders30: number; last_order: string | null
   state: BillingState; dueOn: string | null; lockOn: string | null; coveredUntil: string | null; openInvoice: SubscriptionInvoice | null
 }
@@ -324,7 +326,6 @@ const api = {
   get(p: string, h?: Headers) { return this.request('GET', p, undefined, h) },
   post(p: string, b?: unknown, h?: Headers) { return this.request('POST', p, b, h) },
   patch(p: string, b?: unknown) { return this.request('PATCH', p, b) },
-  put(p: string, b?: unknown) { return this.request('PUT', p, b) },
   del(p: string) { return this.request('DELETE', p) },
 
   // ── Auth ──
@@ -376,12 +377,25 @@ const api = {
   billing(): Promise<{ subscription: Subscription; invoices: SubscriptionInvoice[] }> { return this.get('/billing') },
   /** Operator: every company with its plan, and the bank details printed on invoices. */
   async opsClients(): Promise<{ clients: PlatformClient[]; payTo: PayTo }> { return this.get('/ops/clients') },
-  updateClientPlan(id: string, plan: { price?: number; trialEndsOn?: string | null; paidUntil?: string | null; note?: string }) { return this.patch(`/ops/clients/${id}`, plan) },
+  updateClientPlan(id: string, plan: { price?: number; trialEndsOn?: string | null; paidUntil?: string | null; staffLimit?: number | null; note?: string }) { return this.patch(`/ops/clients/${id}`, plan) },
   markInvoicePaid(id: string, paidOn?: string) { return this.post(`/ops/invoices/${id}/paid`, paidOn ? { paidOn } : {}) },
   voidSubscriptionInvoice(id: string, reason: string) { return this.post(`/ops/invoices/${id}/void`, { reason }) },
-  /** Owner: deletes the workspace (confirm = its name). Others: closes their own login. */
-  deleteAccount(password: string, confirm?: string) { return this.post('/auth/delete-account', { password, confirm }) },
-  logout() { this.token = null; orderSync.cursor = null },
+  /** Owner: the workspace is deleted 30 days from now, unless cancelled (confirm = its name). Others: closes their own login at once. */
+  deleteAccount(password: string, confirm?: string): Promise<{ ok: true; deleted: 'scheduled' | 'login'; on?: string }> { return this.post('/auth/delete-account', { password, confirm }) },
+  /** Owner: keeps the workspace after all. */
+  cancelDeletion() { return this.post('/auth/delete-account/cancel') },
+  /**
+   * Forgets this session here and ends it on the server, so a copy of the token
+   * stops working too. `after` (forgetting the push token) is sent first, while the
+   * session still works. Never throws: signing out works offline.
+   */
+  logout(after?: Promise<unknown>) {
+    const tok = this.token
+    this.token = null; orderSync.cursor = null
+    if (tok) void Promise.resolve(after).catch(() => {}).then(() => this.post('/auth/logout', undefined, { authorization: `Bearer ${tok}` })).catch(() => {})
+  },
+  /** Every device signed in as this person, this one included, has to sign in again. */
+  logoutEverywhere() { return this.post('/auth/logout-everywhere') },
   /** This phone's push token, so the server can notify it with the app closed (native-push.ts). */
   registerPush(token: string, platform: string, lang: string) { return this.post('/push/devices', { token, platform, lang }) },
   forgetPush(token: string) { return this.post('/push/devices/forget', { token }) },
@@ -391,7 +405,6 @@ const api = {
   // ── Reads ──
   async products(): Promise<Product[]> { return (await this.get('/products')).products.map(adaptProduct) },
   async businesses(): Promise<Business[]> { return (await this.get('/businesses')).businesses.map(adaptBusiness) },
-  async orders(): Promise<Order[]> { return (await this.get('/orders')).orders.map(adaptOrder) },
   /**
    * The order list, kept current cheaply. The first call, and one every 15
    * minutes (to pick up renamed shops or drivers), loads the full list; calls
@@ -414,14 +427,12 @@ const api = {
   async invoice(id: string) { return this.get(`/invoices/${id}`) },
   /** A credit note with its frozen parties and lines (it cancels an invoice). */
   async creditNote(id: string) { return this.get(`/credit-notes/${id}`) },
-  async creditNotes() { return (await this.get('/credit-notes')).creditNotes },
   /** Recompute the fiscal register: has any issued invoice or credit note changed? */
   /** The sales book (backend/src/sales-book.ts) for a month, "YYYY-MM". */
   async salesBook(month: string): Promise<SalesBook> { return (await this.get(`/fiscal/sales-book?month=${encodeURIComponent(month)}`)).salesBook },
   async purchaseBook(month: string): Promise<PurchaseBook> { return (await this.get(`/purchases?month=${encodeURIComponent(month)}`)).purchaseBook },
   async addPurchase(p: PurchaseInput): Promise<PurchaseRow> { return (await this.post('/purchases', p)).purchase },
   deletePurchase(id: string) { return this.del(`/purchases/${id}`) },
-  async vatMonth(month: string): Promise<{ from: string; to: string; sales: number; purchases: number; payable: number }> { return (await this.get(`/fiscal/vat?month=${encodeURIComponent(month)}`)).vat },
   async fiscalJournal(): Promise<{ ok: boolean; documents: number; problems: string[]; beforeRegister: number }> { return (await this.get('/fiscal/journal')).journal },
   /** Fiscal receipts for deliveries to final consumers; orderId narrows to one order. */
   async fiscalReceipts(orderId?: string): Promise<FiscalReceipt[]> { return (await this.get(`/fiscal/receipts${orderId ? `?orderId=${encodeURIComponent(orderId)}` : ''}`)).receipts },
@@ -429,9 +440,7 @@ const api = {
   voidInvoice(id: string, reason: string) { return this.post(`/invoices/${id}/void`, { reason }) },
   /** A payment booked by mistake: undone with the reason, never deleted (fin.payment). */
   undoPayment(id: string, reason: string) { return this.post(`/payments/${encodeURIComponent(id)}/undo`, { reason }) },
-  async dashboard() { return this.get('/analytics/dashboard') },
   async activity(limit = 50): Promise<Json[]> { return (await this.get(`/activity?limit=${limit}`)).activity },
-  async deliveries() { return (await this.get('/deliveries')).deliveries },
   async roles() { return (await this.get('/roles')).roles },
 
   // ── Order lifecycle ──
@@ -608,6 +617,8 @@ const api = {
   async updateWorkspace(w: { country?: string; name?: string; vatId?: string; vatNumber?: string; exemptNote?: string; fiscalMode?: string; fiscalUnit?: string; fiscalPos?: string; address?: string; phone?: string; email?: string; iban?: string; invoiceNote?: string; deliveryDays?: number[]; orderCutoff?: string; minOrder?: number }): Promise<WorkspaceInfo> {
     return (await this.patch('/workspace', w)).workspace
   },
+  /** Owner: everything the workspace holds, as one JSON document (backend/src/workspace-data.ts). */
+  exportWorkspace(): Promise<Json> { return this.get('/workspace/export') },
 
   /** Catalog import (see screens/product-import.tsx). dryRun: check only, save nothing. */
   importProducts(rows: Record<string, string>[], dryRun: boolean) { return this.post('/products/import', { rows, dryRun }) },
@@ -616,10 +627,7 @@ const api = {
   createBusiness(b: BusinessInput) {
     const s = (v: unknown) => { const str = (v == null ? '' : String(v)).trim(); return str || undefined }
     const terms = Number(b.paymentTerms)
-    const body: Body = {
-      name: b.name, city: s(b.city) || '', tier: b.tier || 'Silver',
-      creditLimit: Number(b.limit) || 0,
-    }
+    const body: Body = { name: b.name, city: s(b.city) || '' }
     if (s(b.contact)) body.contactName = s(b.contact)
     if (s(b.email)) body.email = s(b.email)
     if (s(b.phone)) body.phone = s(b.phone)
@@ -638,7 +646,6 @@ const api = {
     const body: Body = {}
     if (b.name != null) body.name = b.name
     if (s(b.city)) body.city = s(b.city)
-    if (b.tier != null) body.tier = b.tier
     if (b.contact != null) body.contactName = s(b.contact) ?? ''
     if (b.email != null) body.email = s(b.email) ?? ''
     if (b.phone != null) body.phone = s(b.phone) ?? ''
@@ -647,7 +654,6 @@ const api = {
     if (b.vatNumber != null) body.vatNumber = s(b.vatNumber) ?? ''
     if (b.kind) body.kind = b.kind
     if (b.notes != null) body.notes = s(b.notes) ?? ''
-    if (b.limit != null) body.creditLimit = Number(b.limit)
     const terms = Number(b.paymentTerms)
     if ([0, 7, 14, 30, 60, 90].includes(terms)) body.paymentTermsDays = terms
     return this.patch(`/businesses/${id}`, body)
@@ -657,7 +663,6 @@ const api = {
   addContact(businessId: string, c: { name?: string; email: string; password?: string }) { return this.post(`/businesses/${businessId}/contacts`, c) },
 
   // ── Team writes ──
-  invite(m: Body) { return this.post('/team', m) },
   /** `zones`: a driver's delivery cities (Owner only); their shops' picked orders go to them. */
   inviteEmployee({ name, email, phone, role, zones }: EmployeeInput) {
     return this.post('/team', {
@@ -722,12 +727,11 @@ function adaptProduct(r: Json) {
 function adaptBusiness(r: Json) {
   return {
     id: r.id, code: r.code, name: r.name, city: r.city,
-    tier: r.tier, contact: r.contactName || r.contact_name || '',
+    contact: r.contactName || r.contact_name || '',
     address: r.address || '', vatId: r.vat_id || '', vatNumber: r.vat_number || '', kind: (r.kind || 'business') as 'business' | 'consumer', terms: Number(r.paymentTermsDays ?? r.payment_terms_days ?? 30),
     email: r.email || '', phone: r.phone || '',
     /** The supplier's internal notes (staff only; a shop's own login never gets them). */
     notes: r.notes || '',
-    limit: Number(r.creditLimit ?? r.credit_limit ?? 0),
     balance: Number(r.balance ?? 0),
     /** Shop credit: what we owe it (backend/src/shop-credit.ts); balance is what it owes. */
     credit: Number(r.credit ?? 0) || 0,
@@ -741,12 +745,13 @@ function adaptOrder(r: Json) {
     ...(l.vat_rate != null && l.vat_rate !== '' ? { vat: Number(l.vat_rate) } : {}),
     ...(Number(l.discount_pct) > 0 ? { listPrice: Number(l.list_price), discountPct: Number(l.discount_pct) } : {}),
     ...(Number(l.returned) > 0 ? { returned: Number(l.returned) } : {}),
+    ...(Number(l.returnable) ? { returnable: true, productId: String(l.product_id) } : {}),
   }))
   return {
     id: r.code,            // human code for display + matching in the UI
     apiId: r.id,           // real uuid for API calls
     clientId: r.business_id,
-    client: { id: r.business_id, name: r.business_name, city: r.city, tier: r.tier || '', color: r.color || colorFor(r.business_id) },
+    client: { id: r.business_id, name: r.business_name, city: r.city, color: r.color || colorFor(r.business_id) },
     total: Number(r.total),
     /** Still to pay on its invoice (null before invoicing): what the driver collects. */
     amountDue: r.amount_due == null ? null : Number(r.amount_due),
@@ -791,8 +796,8 @@ function adaptCredit(c: Json): ShopCredit {
 export type Product = ReturnType<typeof adaptProduct>
 export type Business = ReturnType<typeof adaptBusiness>
 /** price is what the shop pays per unit, VAT included; vat is the rate it was sold at (%); listPrice + discountPct only when a promotion applied;
- *  returned: units the shop gave back at delivery (only when some were). */
-export interface OrderLine { sku: string; name: string; qty: number; price: number; vat?: number; listPrice?: number; discountPct?: number; returned?: number }
+ *  returned: units the shop gave back at delivery (only when some were); returnable + productId: a crate or keg (its empties are counted). */
+export interface OrderLine { sku: string; name: string; qty: number; price: number; vat?: number; listPrice?: number; discountPct?: number; returned?: number; returnable?: boolean; productId?: string }
 export type Order = ReturnType<typeof adaptOrder>
 export type Stage = 'pending' | 'approved' | 'picking' | 'delivery' | 'delivered' | 'cancelled'
 

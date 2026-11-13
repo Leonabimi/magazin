@@ -10,7 +10,7 @@ import { OrderDetail } from './order-detail.tsx'
 import { DeliveryDay, OrderCards } from './order-cards.tsx'
 import { NewOrderModal } from './new-order.tsx'
 import { ReceiveStockDialog } from './scanner.tsx'
-import { atRiskShops, nearCreditLimit } from '../insights.ts'
+import { atRiskShops } from '../insights.ts'
 import { ChangePasswordModal } from './account.tsx'
 import { Avatar, Icon, Pill } from '../ui.tsx'
 import { mzApp, toast } from '../runtime.ts'
@@ -48,10 +48,12 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
   const theme = ROLE_THEME[me.role] || ROLE_THEME.manager;
   const [newOpen, setNewOpen] = React.useState(false);
   const [editing, setEditing] = React.useState(null);
-  // Drivers see their own stops plus ones dispatch hasn't assigned yet.
-  const mine = (o) => me.role !== "driver" || !o.driver || o.driver === me.name;
+  // Drivers see their own stops plus ones dispatch hasn't assigned yet. By login,
+  // since two drivers can share a name; the offline demo has names only.
+  const drivenByMe = (o) => me.id && o.driverId ? o.driverId === me.id : o.driver === me.name;
+  const mine = (o) => me.role !== "driver" || !(o.driverId || o.driver) || drivenByMe(o);
   const myQueue = orders.filter(o => o.stage === theme.from && mine(o));
-  const myDone  = orders.filter(o => STAGES.findIndex(s => s.id === o.stage) > STAGES.findIndex(s => s.id === theme.from) && (me.role !== "driver" || o.driver === me.name));
+  const myDone  = orders.filter(o => STAGES.findIndex(s => s.id === o.stage) > STAGES.findIndex(s => s.id === theme.from) && (me.role !== "driver" || drivenByMe(o)));
   // Today's progress: this step done today (the workspace's day), against what still waits.
   const today = localDay(new Date(), timeZone());
   const doneToday = myDone.filter(o => o.pendingSync || localDay(o[STEP_AT[me.role] || "approvedAt"], timeZone()) === today);
@@ -80,17 +82,22 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
       const at = new Date().toISOString();
       const kept = order.stage === "delivery" ? {
         apiId: order.apiId, code: order.id, shop: order.client?.name, at,
-        names: Object.fromEntries([...(order.lines || []).map(l => [l.sku, l.name]), ...(products || []).filter(p => p.id && proof?.empties?.[p.id] != null).map(p => [p.id, p.name])]),
+        names: Object.fromEntries([...(order.lines || []).map(l => [l.sku, l.name]), ...(order.lines || []).filter(l => l.productId).map(l => [l.productId, l.name]), ...(products || []).filter(p => p.id && proof?.empties?.[p.id] != null).map(p => [p.id, p.name])]),
         signedByName: proof?.signedByName || order.client?.contact, notes: proof?.notes, cash: Number(proof?.cash) || 0, empties: proof?.empties, returns: proof?.returns,
       } : null;
       mark(id, true);
+      let notSaved = false;
       try { await api.advanceOrder(order, kept ? { ...proof, at } : proof); await mzApp.current.reload(); toast(`${order.id} · ${theme.done}`, { kind: "ok" }); }
       catch (ex) {
         if ((ex?.status === 0 || ex?.status >= 500) && kept) {
           // No signal at the door, or the server can't be reached: keep the delivery
           // on the phone and sync it later.
-          queueDelivery(kept);
-          toast(t("{code} saved on this phone — it will sync when you're back online", { code: order.id }), { kind: "ok", ttl: 7000 });
+          if (queueDelivery(kept)) toast(t("{code} saved on this phone — it will sync when you're back online", { code: order.id }), { kind: "ok", ttl: 7000 });
+          else {
+            // The phone is full: say so, and leave the delivery open with what was typed.
+            notSaved = true;
+            toast(t("No signal, and this phone's storage is full: {code} was not saved. Confirm it again where there is signal.", { code: order.id }), { kind: "danger", ttl: 15000 });
+          }
         } else if (ex?.status === 0) {
           toast(t("You're offline — try again when you have a connection"), { kind: "warn" });
         } else if (ex?.code === "WRONG_STAGE") {
@@ -104,7 +111,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
           toast(ex.code === "FORBIDDEN" ? t("Your role can't perform this step") : t(ex.message || "Action failed"), { kind: "danger" });
         }
       } finally { mark(id, false); }
-      setOpen(null); setSel(new Set());
+      if (!notSaved) { setOpen(null); setSel(new Set()); }
       return;
     }
     const actorName = me.role === "driver" ? me.name : null;
@@ -114,6 +121,18 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
     setSel(new Set());
   };
   const bulkAdvance = () => { sel.forEach(advance); };
+  // The General Manager approves and cancels (ord.approve), until the order leaves the warehouse.
+  const cancelOrder = async (id: string) => {
+    const order = orders.find(o => o.id === id);
+    if (!order?.apiId) return;
+    try {
+      const r = await api.cancel(order.apiId, "cancelled by the general manager");
+      await mzApp.current?.reload();
+      toast(r?.credited > 0 ? t("{code} cancelled — {amount} paid goes to the shop's credit", { code: order.id, amount: eur(r.credited) }) : t("{code} cancelled", { code: order.id }), { kind: "warn" });
+    } catch (ex) { toast(t(ex.message || "Could not cancel the order"), { kind: "danger" }); }
+    setOpen(null);
+  };
+  const cancellable = (o) => me.role === "manager" && !!mzApp.current?.live && can(user, "ord.approve") && ["pending", "approved", "picking"].includes(o.stage);
 
   const filteredQueue = myQueue.filter(o => {
     if (filter === "high" && o.priority !== "High") return false;
@@ -143,7 +162,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
     ...(vanSales && me.role === "driver" && can(user, "log.van") ? [{ id: "van", label: t("My van"), short: t("Van"), icon: "boxes" }] : []),
     ...(vanSales && me.role !== "driver" && can(user, "inv.adjust", "inv.receive") ? [{ id: "vans", label: t("Vans"), icon: "truck" }] : []),
     ...(me.role === "finance"   ? [{ id: "drivercash", label: t("Driver cash"), short: t("Cash"), icon: "truck" }] : []),
-    // Shops: the General Manager adds them and their logins, Finance sets credit (backend/src/routes/businesses.ts).
+    // Shops: the General Manager adds them and their logins, Finance sets payment terms (backend/src/routes/businesses.ts).
     ...(can(user, "adm.users", "ord.approve", "fin.credit") ? [{ id: "shops", label: t("Businesses"), icon: "company" }] : []),
     { id: "history", label: t("Activity"), icon: "history" },
   ];
@@ -207,7 +226,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
 
         {route === "tasks" && (
           <>
-            {me.role === "manager" && <ManagerAttention orders={orders} products={products} businesses={businesses} onJump={(o) => setOpen(o)} />}
+            {me.role === "manager" && <ManagerAttention orders={orders} products={products} onJump={(o) => setOpen(o)} />}
             <section className="emp-kpi-grid" style={{ gridTemplateColumns: `repeat(${kpis.length}, 1fr)` }}>
               {kpis.map((k, i) => (
                 <div key={i} className="emp-kpi">
@@ -233,15 +252,15 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
               <OrderCards orders={filteredQueue} onOpen={setOpen} actionLabel={theme.action} onAction={o => advance(o.id)} />
               <div className="tbl-scroll only-wide"><table className="emp-table">
                 <thead><tr>
-                  <th style={{ width: 36 }}><input type="checkbox" onChange={e => setSel(e.target.checked ? new Set(filteredQueue.map(o => o.id)) : new Set())} /></th>
+                  <th style={{ width: 36 }}><label className="row-check"><input type="checkbox" aria-label={t("Select all")} onChange={e => setSel(e.target.checked ? new Set(filteredQueue.map(o => o.id)) : new Set())} /></label></th>
                   <th>{t("Order")}</th><th>{t("Business")}</th><th className="num">{t("Items")}</th><th className="num">{t("Total")}</th><th>{t("Priority")}</th><th style={{ width: 170 }}></th>
                 </tr></thead>
                 <tbody>
                   {filteredQueue.map(o => (
                     <tr key={o.id} onClick={() => setOpen(o)} className="emp-row">
-                      <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} /></td>
+                      <td onClick={e => e.stopPropagation()}><label className="row-check"><input type="checkbox" aria-label={t("Select {code}", { code: o.id })} checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} /></label></td>
                       <td><b className="mono">{o.id}</b><div style={{ fontSize: 12, color: "var(--ink-3)", display: "flex", gap: 8, alignItems: "center" }}>{o.placed}<DeliveryDay order={o} /></div></td>
-                      <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={26} /><div><div style={{ fontWeight: 500, fontSize: 13 }}>{o.client.name}</div><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{[o.client.city, o.client.tier && t(o.client.tier)].filter(Boolean).join(" · ")}</div></div></div></td>
+                      <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={26} /><div><div style={{ fontWeight: 500, fontSize: 13 }}>{o.client.name}</div><div style={{ fontSize: 12, color: "var(--ink-3)" }}>{[o.client.city].filter(Boolean).join(" · ")}</div></div></div></td>
                       <td className="num">{o.items}</td>
                       <td className="num"><b>{eur(o.total)}</b></td>
                       <td>{o.priority === "High" ? <Pill kind="warn">{t("High")}</Pill> : <Pill>{t("Normal")}</Pill>}</td>
@@ -295,7 +314,8 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "history" && <AuditLogScreen embedded />}
       </main>
 
-      {open && <OrderDetail order={orders.find(o => o.id === open.id) || open} role={me.role} products={products} businesses={businesses} busy={busy.has(open.id)} onClose={() => setOpen(null)} onAdvance={advance} onEdit={me.role === "manager" && mzApp.current?.live ? setEditing : null} />}
+      {open && <OrderDetail order={orders.find(o => o.id === open.id) || open} role={me.role} products={products} businesses={businesses} busy={busy.has(open.id)} onClose={() => setOpen(null)} onAdvance={advance} onEdit={me.role === "manager" && mzApp.current?.live ? setEditing : null}
+        onCancel={cancellable(orders.find(o => o.id === open.id) || open) ? (() => cancelOrder(open.id)) : null} />}
     </div>
   );
 }
@@ -324,7 +344,7 @@ function routeSub(r, role, q, d) {
   if (r === "van") return t("What is in your van, and selling from it at the shop");
   if (r === "vans") return t("Load drivers' vans in the morning, count what comes back in the evening");
   if (r === "drivercash") return t("Count each driver's cash against what they took at the door");
-  if (r === "shops") return role === "finance" ? t("Credit limits and payment terms of the shops you supply") : t("The shops you supply, and their portal logins");
+  if (r === "shops") return role === "finance" ? t("Payment terms of the shops you supply") : t("The shops you supply, and their portal logins");
   if (r === "returns") return t("Goods shops gave back: count them, and refused goods go back into stock");
   if (r === "route") return t("Shortest loop from the warehouse, with live road directions");
   // Without the audit log (adm.audit) the server sends only the role's own areas.
@@ -364,17 +384,15 @@ function roleKpis(role, queue, done, products) {
 }
 function tabIcon(role) { return role === "driver" ? "truck" : role === "warehouse" ? "boxes" : role === "finance" ? "invoice" : "cart"; }
 
-function ManagerAttention({ orders, products, businesses, onJump }) {
+function ManagerAttention({ orders, products, onJump }) {
   const pending = orders.filter(o => o.stage === "pending");
   const inFlight = orders.filter(o => o.stage === "delivery");
   const lowStock = products.filter(p => p.par && p.stock <= p.par);
-  const nearLimit = nearCreditLimit(businesses);
 
   const tiles = [
     { kind: pending.length > 3 ? "danger" : pending.length > 0 ? "warn" : "", icon: "cart", label: t("Awaiting approval"), val: pending.length, sub: pending.length ? t("Next: {name} · {amount}", { name: displayName(pending[0].client?.name || "—"), amount: eur0(pending[0].total || 0) }) : t("All clear"), onClick: () => pending[0] && onJump(pending[0]) },
     { kind: lowStock.length ? "warn" : "", icon: "alert", label: t("Low stock products"), val: lowStock.length, sub: lowStock.length ? lowStock.slice(0, 2).map(p => displayName(p.name)).join(", ") : t("all at or above par") },
     { kind: "", icon: "truck", label: t("Out for delivery"), val: inFlight.length, sub: inFlight.length ? tn(inFlight.length, "1 active stop", "{n} active stops") : t("No active routes") },
-    { kind: nearLimit.length ? "warn" : "", icon: "invoice", label: t("Near credit limit"), val: nearLimit.length, sub: nearLimit.length ? displayName(nearLimit[0].name) : t("All clients in good standing") },
   ];
 
   if (tiles.every(tile => !tile.val)) return null;
@@ -423,8 +441,6 @@ function managerAlerts(orders, products, businesses) {
   if (out.length) alerts.push({ kind: "warn", title: t("Out of stock"), body: names(out) });
   const low = products.filter(p => p.stock > 0 && p.par && p.stock <= p.par);
   if (low.length) alerts.push({ kind: "info", title: t("Low stock — reorder soon"), body: names(low) });
-  const nearLimit = nearCreditLimit(businesses || []);
-  if (nearLimit.length) alerts.push({ kind: "warn", title: t("Near credit limit"), body: names(nearLimit) });
   const quiet = atRiskShops(orders).map(r => ({ ...r, b: (businesses || []).find(x => x.id === r.clientId) })).filter(r => r.b);
   if (quiet.length) alerts.push({ kind: "warn", title: t("Shops that stopped ordering"), body: quiet.slice(0, 3).map(r => t("{shop}: usually every {n} days, nothing for {d}", { shop: displayName(r.b.name), n: r.everyDays, d: r.silentDays })).join(" · ") + (quiet.length > 3 ? ` +${quiet.length - 3}` : "") });
   if (!alerts.length) alerts.push({ kind: "ok", title: t("All clear"), body: t("Nothing needs your attention right now.") });

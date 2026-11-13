@@ -56,6 +56,14 @@ describe('planRoute', () => {
     expect(r!.stops.map((s) => s.id)).toEqual(['near', 'mid', 'far'])
     expect(r!.km).toBeGreaterThan(50)
   })
+  test('a town the geocoder can not be reached for is not on the map, and is not asked for again', async () => {
+    const fetch = vi.fn(async () => { throw new Error('offline') })
+    vi.stubGlobal('fetch', fetch)
+    expect(await planRoute(stops, 'Shtërpcë e Epërme')).toBeNull()
+    const asked = fetch.mock.calls.length
+    expect(await planRoute(stops, 'Shtërpcë e Epërme')).toBeNull()
+    expect(fetch.mock.calls.filter((c) => String(c[0]).includes('nominatim'))).toHaveLength(asked)
+  })
   test('an unknown depot town that the geocoder cannot find gives no route', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => [] })))
     expect(await planRoute(stops, 'Atlantis')).toBeNull()

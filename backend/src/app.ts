@@ -62,7 +62,9 @@ export async function buildApp({
     trustProxy: trustProxyFor(process.env.TRUST_PROXY),
     rewriteUrl: (req) => {
       const url = req.url || '/'
-      return url === '/api' || url.startsWith('/api/') || url.startsWith('/api?') ? url.slice(4) || '/' : url
+      if (!(url === '/api' || url.startsWith('/api/') || url.startsWith('/api?'))) return url
+      const rest = url.slice(4)
+      return rest.startsWith('/') ? rest : `/${rest}`      // "/api?x" is "/?x", not "?x"
     },
   })
 

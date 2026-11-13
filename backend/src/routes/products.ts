@@ -132,7 +132,8 @@ export default async function productRoutes(app: FastifyInstance) {
   // opening stock), known ones get their name/prices/details updated (stock is
   // left alone; that moves through receiving). All-or-nothing: any row error
   // and nothing is saved. dryRun: true only reports what would happen.
-  app.post<{ Body: { rows?: unknown; dryRun?: boolean } }>('/products/import', { preHandler: requirePerm('inv.edit') }, async (req) => {
+  // 5,000 rows with every column are about 1.4 MB, above Fastify's 1 MB default.
+  app.post<{ Body: { rows?: unknown; dryRun?: boolean } }>('/products/import', { preHandler: requirePerm('inv.edit'), bodyLimit: 8 * 1024 * 1024 }, async (req) => {
     const rows = Array.isArray(req.body?.rows) ? req.body.rows as Record<string, unknown>[] : []
     if (!rows.length) throw badRequest('the file has no product rows')
     if (rows.length > 5000) throw badRequest('import at most 5,000 products at a time')

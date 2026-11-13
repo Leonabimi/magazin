@@ -1,8 +1,9 @@
 // standing.test.ts — standing orders: set up, run once per delivery day,
-// short stock, shops on hold, and who sees what.
+// short stock, shops on hold, and who sees what; products taken off sale or
+// removed named as short, an archived shop skipped, the 5-minute log line.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { describe, test, expect, beforeAll, afterAll } from 'vitest'
+import { describe, test, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
 import { db } from '../src/db.ts'
@@ -38,6 +39,19 @@ describe('standing orders', () => {
   afterAll(async () => { await app?.close(); reseed() })
 
   const ordersOf = (soId: string) => db.prepare('SELECT * FROM orders WHERE standing_order_id = ?').all(soId) as Json[]
+
+  test('the server checks every 5 minutes; a run that fails is logged, and the next one still comes', async () => {
+    const { scheduleStandingOrders } = await import('../src/routes/standing.ts')
+    const every = vi.spyOn(globalThis, 'setInterval')
+    const prepare = db.prepare.bind(db)
+    const broken = vi.spyOn(db, 'prepare').mockImplementation(((sql: string) => { if (/FROM standing_orders/.test(sql)) throw new Error('database is locked'); return prepare(sql) }) as typeof db.prepare)
+    const logs: string[] = []
+    try {
+      scheduleStandingOrders((m) => logs.push(m))
+      expect(logs).toEqual(['standing orders failed: database is locked'])
+      expect(every).toHaveBeenCalledWith(expect.any(Function), 5 * 60_000)
+    } finally { broken.mockRestore(); every.mockRestore() }
+  })
 
   test('a shop sets one up; it orders once for each matching delivery day', async () => {
     const r = await api('POST', '/standing-orders', client, { days: [3], lines: [{ productId: a.id, qty: 2 }, { productId: b.id, qty: 1 }], notes: 'Si us plau abans de les 10' })
@@ -86,6 +100,15 @@ describe('standing orders', () => {
     expect(runStandingOrders(new Date('2026-10-09T08:00:00Z')).find((d) => d.standingOrderId === paused.id)).toBeUndefined()
   })
 
+  test('the shop changes what it orders each time; an empty list is refused', async () => {
+    const so = (await api('POST', '/standing-orders', client, { days: [2], lines: [{ productId: a.id, qty: 1 }] })).body.standingOrder
+    const r = await api('PATCH', `/standing-orders/${so.id}`, client, { lines: [{ productId: a.id, qty: 4 }] })
+    expect(r.status).toBe(200)
+    expect(r.body.standingOrder.lines).toEqual([expect.objectContaining({ productId: a.id, qty: 4 })])
+    expect((await api('PATCH', `/standing-orders/${so.id}`, client, { lines: [] })).status).toBe(400)
+    expect((await api('DELETE', `/standing-orders/${so.id}`, client)).status).toBe(200)
+  })
+
   test('days must be delivery days; lines must be real products', async () => {
     expect((await api('POST', '/standing-orders', client, { days: [7], lines: [{ productId: a.id, qty: 1 }] })).status).toBe(400)
     expect((await api('POST', '/standing-orders', client, { days: [], lines: [{ productId: a.id, qty: 1 }] })).status).toBe(400)
@@ -126,5 +149,31 @@ describe('standing orders', () => {
       expect(JSON.stringify(shown)).not.toMatch(/Secret Lager|77\.7/)
     }
     expect((await api('DELETE', `/standing-orders/${so.id}`, client)).status).toBe(200)
+  })
+  test('a product taken off sale, or removed, is named as short; a shop archived is skipped and says so; a run that places one logs its code', async () => {
+    const off = (await api('POST', '/products', owner, { name: 'Lëng sezonal', sku: 'SEZ-1', salePrice: 3, openingStock: 50 })).body.product
+    const gone = (await api('POST', '/products', owner, { name: 'Lëng i vjetër', sku: 'OLD-1', salePrice: 3, openingStock: 50 })).body.product
+    const so = (await api('POST', '/standing-orders', manager, { businessId: biz.id, days: [5], lines: [{ productId: a.id, qty: 1 }, { productId: off.id, qty: 2 }, { productId: gone.id, qty: 3 }] })).body.standingOrder
+    db.prepare('UPDATE products SET active = 0 WHERE id = ?').run(off.id)
+    db.prepare("UPDATE products SET deleted_at = datetime('now') WHERE id = ?").run(gone.id)
+    const THU_10AM = new Date('2026-10-08T08:00:00Z')      // → next delivery Friday
+    const { scheduleStandingOrders } = await import('../src/routes/standing.ts')
+    const every = vi.spyOn(globalThis, 'setInterval').mockReturnValue({ unref() {} } as never)
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(THU_10AM)
+    const logs: string[] = []
+    try { scheduleStandingOrders((m) => logs.push(m)) } finally { vi.useRealTimers(); every.mockRestore() }
+    const mine = logs.find((m) => m.startsWith(`standing order ${so.id}`))!
+    expect(mine).toMatch(/→ partial for 2026-10-09 \(\S+\)$/)
+    const [o] = ordersOf(so.id)
+    expect(o.notes).toContain('Lëng sezonal (0/2)')
+    expect(o.notes).toContain('a removed product (0/3)')
+
+    const later = (await api('POST', '/standing-orders', manager, { businessId: biz.id, days: [6], lines: [{ productId: a.id, qty: 1 }] })).body.standingOrder
+    db.prepare("UPDATE businesses SET status = 'archived' WHERE id = ?").run(biz.id)
+    try {
+      expect(runStandingOrders(new Date('2026-10-09T08:00:00Z')).find((d) => d.standingOrderId === later.id)?.status).toBe('skipped')
+      const note = db.prepare("SELECT message FROM activity_log WHERE kind = 'standing.skipped' ORDER BY rowid DESC LIMIT 1").get() as { message: string }
+      expect(note.message).toMatch(/the shop is archived$/)
+    } finally { db.prepare("UPDATE businesses SET status = 'active' WHERE id = ?").run(biz.id) }
   })
 })

@@ -25,19 +25,19 @@ const EMPLOYEES = [
 const PALETTE = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
 const pc = (i: number) => PALETTE[i % PALETTE.length]
 
-const CLIENTS: [name: string, city: string, tier: string, contact: string, email: string, creditLimit: number][] = [
-  ['Bar Cremat', 'Barcelona', 'Gold', 'Aleix Marí', 'aleix@barcremat.com', 12000],
-  ['El Xampanyet', 'Barcelona', 'Platinum', 'Rosa Casals', 'rosa@xampanyet.cat', 25000],
-  ['Tapas del Born', 'Barcelona', 'Silver', 'Pol Aragó', 'pol@tapasborn.com', 8000],
-  ['Hotel Casa Llotja', 'Barcelona', 'Platinum', 'Carla Vidal', 'carla@casallotja.com', 35000],
-  ['Cervecería Lluna', 'Sabadell', 'Gold', 'Berta Tomàs', 'berta@lluna.es', 15000],
-  ['Restaurant Mar i Cel', 'Sitges', 'Gold', 'Genís Roca', 'genis@maricel.cat', 14000],
-  ['Bodega Sant Antoni', 'Barcelona', 'Silver', 'Ferran Llull', 'ferran@santantoni.es', 9000],
-  ['Café Granada', 'Granollers', 'Bronze', 'Marina Vila', 'marina@cafegranada.es', 4500],
-  ['Vermutería Reina', 'Badalona', 'Gold', 'Joana Riera', 'joana@vermutreina.com', 11000],
-  ['Hotel Solana', 'Castelldefels', 'Gold', 'Èric Pons', 'eric@solana.com', 16000],
-  ['Bar Cinquè', 'Terrassa', 'Bronze', 'Naia Ortiz', 'naia@cinque.cat', 3500],
-  ['Marisquería Atún', 'Mataró', 'Silver', 'Toni Bargalló', 'toni@atun.es', 7500],
+const CLIENTS: [name: string, city: string, contact: string, email: string][] = [
+  ['Bar Cremat', 'Barcelona', 'Aleix Marí', 'aleix@barcremat.com'],
+  ['El Xampanyet', 'Barcelona', 'Rosa Casals', 'rosa@xampanyet.cat'],
+  ['Tapas del Born', 'Barcelona', 'Pol Aragó', 'pol@tapasborn.com'],
+  ['Hotel Casa Llotja', 'Barcelona', 'Carla Vidal', 'carla@casallotja.com'],
+  ['Cervecería Lluna', 'Sabadell', 'Berta Tomàs', 'berta@lluna.es'],
+  ['Restaurant Mar i Cel', 'Sitges', 'Genís Roca', 'genis@maricel.cat'],
+  ['Bodega Sant Antoni', 'Barcelona', 'Ferran Llull', 'ferran@santantoni.es'],
+  ['Café Granada', 'Granollers', 'Marina Vila', 'marina@cafegranada.es'],
+  ['Vermutería Reina', 'Badalona', 'Joana Riera', 'joana@vermutreina.com'],
+  ['Hotel Solana', 'Castelldefels', 'Èric Pons', 'eric@solana.com'],
+  ['Bar Cinquè', 'Terrassa', 'Naia Ortiz', 'naia@cinque.cat'],
+  ['Marisquería Atún', 'Mataró', 'Toni Bargalló', 'toni@atun.es'],
 ]
 
 // [sku, name, category, sale_price, on_hand, par_level, vat_rate]
@@ -134,15 +134,15 @@ function run() {
 
     // ── businesses + client portal users ──
     const insBiz = db.prepare(`
-      INSERT INTO businesses (id, workspace_id, code, name, city, contact_name, email, phone, tier, credit_limit, payment_terms_days, color)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+      INSERT INTO businesses (id, workspace_id, code, name, city, contact_name, email, phone, payment_terms_days, color)
+      VALUES (?,?,?,?,?,?,?,?,?,?)
     `)
     const bizIds: string[] = []
     CLIENTS.forEach((c, i) => {
-      const [name, city, tier, contact, email, limit] = c
+      const [name, city, contact, email] = c
       const id = uid()
       const code = `C-${String(i + 1).padStart(3, '0')}`
-      insBiz.run(id, wsId, code, name, city, contact, email, '+34 93 000 00 0' + (i % 10), tier, limit, 30, pc(i))
+      insBiz.run(id, wsId, code, name, city, contact, email, '+34 93 000 00 0' + (i % 10), 30, pc(i))
       bizIds.push(id)
       // client user keyed on the business's contact email
       const uId = uid()

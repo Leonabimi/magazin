@@ -96,7 +96,7 @@ function ClientsPanel() {
   }, []);
   React.useEffect(() => { load(); }, [load]);
 
-  const shown = (rows || []).filter(c => !q || matches(`${c.name} ${c.owner_email || ""}`, q));
+  const shown = (rows || []).filter(c => matches(q, c.name, c.owner_email));
   const due = (rows || []).filter(c => c.state === "overdue" || c.state === "locked").length;
 
   const paid = async (c: PlatformClient) => {
@@ -125,7 +125,7 @@ function ClientsPanel() {
               <button type="button" className="btn btn-sm" onClick={() => setEditing(editing === c.id ? null : c.id)}><Icon name="settings" size={11} />{t("Plan")}</button>
             </div>
             <div className="plat-meta">
-              {c.owner_email || "—"} · {tn(c.staff, "1 staff", "{n} staff")} · {tn(c.shops, "1 shop", "{n} shops")} · {tn(c.orders30, "1 order in 30 days", "{n} orders in 30 days")}
+              {c.owner_email || "—"} · {c.staff_limit ? t("{n} of {limit} staff", { n: c.staff, limit: c.staff_limit }) : tn(c.staff, "1 staff", "{n} staff")} · {tn(c.shops, "1 shop", "{n} shops")} · {tn(c.orders30, "1 order in 30 days", "{n} orders in 30 days")}
             </div>
             <div className="plat-meta">
               {c.plan_price > 0
@@ -148,8 +148,12 @@ function ClientsPanel() {
   );
 }
 
+// Magazin's plans (the launch plan, 2026-10-23): a month, VAT included, and the staff logins each allows.
+const PLANS = [{ name: "Start", price: 49, staff: 10 }, { name: "Biznes", price: 99, staff: 30 }, { name: "Pro", price: 199, staff: null }];
+
 function PlanForm({ client: c, onDone }: { client: PlatformClient; onDone: () => void }) {
   const [price, setPrice] = React.useState(c.plan_price ? String(c.plan_price) : "");
+  const [staffLimit, setStaffLimit] = React.useState(c.staff_limit ? String(c.staff_limit) : "");
   const [trial, setTrial] = React.useState(c.trial_ends_on || "");
   const [paidUntil, setPaidUntil] = React.useState(c.paid_until || "");
   const [note, setNote] = React.useState(c.billing_note || "");
@@ -158,7 +162,7 @@ function PlanForm({ client: c, onDone }: { client: PlatformClient; onDone: () =>
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true);
     try {
-      await api.updateClientPlan(c.id, { price: Number(String(price).replace(",", ".")) || 0, trialEndsOn: trial || null, paidUntil: paidUntil || null, note });
+      await api.updateClientPlan(c.id, { price: Number(String(price).replace(",", ".")) || 0, trialEndsOn: trial || null, paidUntil: paidUntil || null, staffLimit: Number(staffLimit) || null, note });
       toast(t("Plan saved for {name}", { name: c.name }), { kind: "ok" }); onDone();
     } catch (ex) { toast(t(ex.message || "Could not save"), { kind: "danger" }); }
     finally { setBusy(false); }
@@ -169,7 +173,19 @@ function PlanForm({ client: c, onDone }: { client: PlatformClient; onDone: () =>
   };
   return (
     <form className="plat-form" onSubmit={save}>
+      <div className="fchips plat-plans" role="group" aria-label={t("Plan")}>
+        {PLANS.map(p => (
+          <button key={p.name} type="button" className="fchip" aria-pressed={Number(String(price).replace(",", ".")) === p.price && (Number(staffLimit) || null) === p.staff}
+            onClick={() => { setPrice(String(p.price)); setStaffLimit(p.staff ? String(p.staff) : ""); }}>
+            {p.name} · {eur(p.price)} · {p.staff ? tn(p.staff, "1 staff", "{n} staff") : t("no staff limit")}
+          </button>
+        ))}
+      </div>
       <FormField label={t("Monthly price (VAT included)")}><DecimalInput value={price} onChange={setPrice} placeholder="0,00" /></FormField>
+      <FormField label={t("Staff logins allowed")}>
+        <input type="number" inputMode="numeric" min={1} step={1} value={staffLimit} onChange={e => setStaffLimit(e.target.value)} placeholder={t("No limit")}
+          title={t("Lowering it switches nobody off; it only stops new invites.")} />
+      </FormField>
       <FormField label={t("Free trial until")}><input type="date" value={trial} onChange={e => setTrial(e.target.value)} /></FormField>
       <FormField label={t("Paid until")}><input type="date" value={paidUntil} onChange={e => setPaidUntil(e.target.value)} /></FormField>
       <FormField label={t("Note (only you see it)")}><input value={note} onChange={e => setNote(e.target.value)} maxLength={500} /></FormField>

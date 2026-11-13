@@ -36,7 +36,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos =
     setScanned({ ok: true, text: t("{name} — added to the cart", { name: p.name }) });
   };
   // A deal is only worth a badge when it beats the price this shop already pays.
-  const dealOf = (p) => promosFor(promos, { productId: p.id, category: p.cat }, { tier: biz?.tier, date: today })
+  const dealOf = (p) => promosFor(promos, { productId: p.id, category: p.cat }, { date: today })
     .filter(d => p.ownPrice == null || discounted(p.price, d.discountPct) < p.ownPrice)
     .sort((a, b) => b.discountPct - a.discountPct)[0];
   const [q, setQ] = React.useState("");
@@ -129,7 +129,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos =
                   <div className="cat-card-cat">{t(p.cat)}</div>
                   {outOfStock && <div className="stock-badge out">{t("Out of stock")}</div>}
                   {lowStock && <div className="stock-badge low">{t("Low · {n} left", { n: stock })}</div>}
-                  <button className={`cat-card-fav ${fav ? "on" : ""}`} onClick={e => { e.stopPropagation(); toggleFav(p.sku); }} aria-label={t("Favorite")}>
+                  <button className={`cat-card-fav ${fav ? "on" : ""}`} onClick={e => { e.stopPropagation(); toggleFav(p.sku); }} aria-label={t("Favorite")} aria-pressed={fav}>
                     <Icon name="heart" size={13} />
                   </button>
                   {!p.image && <div className="cat-card-glyph"><CatIcon cat={p.cat} size={56} /></div>}

@@ -20,6 +20,13 @@ let listening = false
 /** The order a tapped notification asked for, until a screen has it loaded and opens it. */
 let pendingOrder: string | null = null
 
+/** Opens an order by its code on the screen that lists orders, as soon as that screen has it
+ *  (a tapped notification, an order picked in the command palette). */
+export function openOrder(code: string) {
+  pendingOrder = code
+  window.dispatchEvent(new CustomEvent('mz:open-order', { detail: code }))
+}
+
 /** Opens the order from a tapped notification as soon as `orders` contains it. */
 export function useOrderFromPush(orders: { id: string }[], open: (o: any) => void) {
   React.useEffect(() => {
@@ -57,8 +64,7 @@ export async function setupPush(user: { live?: boolean; push?: string[] } | null
       await PushNotifications.addListener('pushNotificationActionPerformed', ({ notification }) => {
         const code = notification.data?.code
         if (!code) return
-        pendingOrder = code
-        window.dispatchEvent(new CustomEvent('mz:open-order', { detail: code }))
+        openOrder(code)
         mzApp.current?.reload?.()   // the order may be newer than the last sync
       })
     }

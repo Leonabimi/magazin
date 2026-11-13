@@ -2,7 +2,8 @@
 // address, contact, bank account and invoice footer. Everything here is printed
 // at the top and foot of every invoice (PATCH /workspace, adm.billing).
 // Also the delivery schedule shops order against: delivery weekdays, the daily
-// order cut-off and a minimum order (backend/src/delivery.ts).
+// order cut-off and a minimum order (backend/src/delivery.ts). "Your data"
+// downloads everything in the workspace as one file (GET /workspace/export).
 
 import * as React from 'react'
 import api from '../../api.ts'
@@ -13,6 +14,7 @@ import { toast } from '../runtime.ts'
 import { dayLabel, eur, groupIban } from '../format.ts'
 import { t } from '../../i18n.ts'
 import { SubscriptionPanel } from './subscription.tsx'
+import { DownloadDataButton } from './account.tsx'
 
 // deliveryDays is "1,2,3" (ISO weekdays, 1 = Monday) so the dirty check can compare strings.
 type Form = { country: string; name: string; vatId: string; vatNumber: string; exemptNote: string; address: string; phone: string; email: string; iban: string; invoiceNote: string; deliveryDays: string; orderCutoff: string; minOrder: string }
@@ -99,7 +101,9 @@ export function WorkspaceSettingsScreen({ live, onSaved }: { live: boolean; onSa
         </section>
         <section className="od-section">
           <h3>{t("Deliveries")}</h3>
-          <FormField label={t("Days you deliver")}>
+          {/* Not a <label>: it would name the first weekday button after itself. */}
+          <div className="form-field">
+            <span className="form-lbl">{t("Days you deliver")}</span>
             <div className="settings-days" role="group" aria-label={t("Days you deliver")}>
               {WEEKDAYS.map(([d, label]) => {
                 const days = form.deliveryDays.split(",").filter(Boolean).map(Number);
@@ -111,7 +115,7 @@ export function WorkspaceSettingsScreen({ live, onSaved }: { live: boolean; onSa
                 return <button key={d} type="button" aria-pressed={on} onClick={toggle}>{label}</button>;
               })}
             </div>
-          </FormField>
+          </div>
           <div className="settings-pair">
             <FormField label={t("Order cut-off")}><input type="time" value={form.orderCutoff} onChange={set("orderCutoff")} required /></FormField>
             <FormField label={t("Minimum order (€, 0 = none)")}><DecimalInput value={form.minOrder} onChange={v => { setForm({ ...form, minOrder: v }); setErr(null); }} placeholder="0" /></FormField>
@@ -150,6 +154,11 @@ export function WorkspaceSettingsScreen({ live, onSaved }: { live: boolean; onSa
         )}
         <FiscalRegister />
         <ConsumerReceipts />
+        <section className="od-section">
+          <h3>{t("Your data")}</h3>
+          <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.5, color: "var(--ink-3)" }}>{t("Everything in this workspace as one file: products, shops, orders, invoices, payments, stock and the activity log. Keep it as a copy, or take it to another program.")}</p>
+          <DownloadDataButton />
+        </section>
       </aside>
     </form>
   </>);

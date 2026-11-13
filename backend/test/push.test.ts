@@ -1,10 +1,11 @@
 // push.test.ts — notifications to closed phone apps (push.ts). The network
 // is replaced by a recorder; what's checked is who gets told what, in which
-// language, and that dead tokens are forgotten.
+// language, and that dead tokens are forgotten; a whole-catalog deal, one that has
+// ended, a send that fails, and the 5-minute runner.
 import { execFileSync } from 'node:child_process'
 import { generateKeyPairSync, createVerify } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { describe, test, expect, beforeAll, afterAll } from 'vitest'
+import { describe, test, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
 import { db } from '../src/db.ts'
@@ -95,14 +96,11 @@ describe('push notifications', () => {
     expect(sent.map((s) => s.msg.title)).toEqual([`Order ${code} was delivered`])
   })
 
-  test('a new promotion is announced once, to the shops of its tiers', async () => {
+  test('a new promotion is announced once, to every shop', async () => {
     const p = (await api('GET', '/products', { tok: client })).body.products[0]
     const toShop = () => sent.filter((s) => s.token === tokenFor('client'))
     sent.length = 0
-    await api('POST', '/promotions', { tok: owner, body: { name: 'Platinum only', productId: p.id, minQty: 5, discountPct: 10, tiers: ['Platinum'] } })
-    await settle()
-    expect(toShop()).toHaveLength(0)                               // Bar Cremat is Gold
-    const gold = (await api('POST', '/promotions', { tok: owner, body: { name: 'Gold deal', productId: p.id, minQty: 6, discountPct: 12, tiers: ['Gold'] } })).body.promotion
+    const gold = (await api('POST', '/promotions', { tok: owner, body: { name: 'Gold deal', productId: p.id, minQty: 6, discountPct: 12 } })).body.promotion
     await settle()
     expect(toShop().map((s) => s.msg.title)).toEqual(['New deal: Gold deal'])
     expect(toShop()[0].msg.body).toBe(`12% off ${p.name} from 6 units`)
@@ -120,6 +118,36 @@ describe('push notifications', () => {
     expect(await announcePromotions()).toBeGreaterThan(0)
     expect(toShop().at(-1)!.msg.body).toBe(`5% off ${p.category} from 2 units`)
     expect(await announcePromotions()).toBe(0)
+  })
+
+  test('a whole-catalog deal says so; one that has ended is never announced; a send that fails keeps the phone; the 5-minute runner logs', async () => {
+    const toShop = () => sent.filter((s) => s.token === tokenFor('client'))
+    sent.length = 0
+    const ended = (await api('POST', '/promotions', { tok: owner, body: { name: 'Last month', minQty: 2, discountPct: 4, startsOn: '2099-01-01' } })).body.promotion
+    await settle()
+    db.prepare("UPDATE promotions SET starts_on = '2000-01-01', ends_on = '2000-01-31' WHERE id = ?").run(ended.id)
+    expect(await announcePromotions()).toBe(0)
+    expect(db.prepare('SELECT announced_at FROM promotions WHERE id = ?').get(ended.id)).toEqual({ announced_at: null })
+    // The phone answers with an error once: nothing counted, the phone kept.
+    setTransport(async () => 'error')
+    const all = (await api('POST', '/promotions', { tok: owner, body: { name: 'Everything', minQty: 3, discountPct: 7, startsOn: '2099-01-01' } })).body.promotion
+    await settle()                                                  // its own check on save: not live yet
+    db.prepare('UPDATE promotions SET starts_on = NULL WHERE id = ?').run(all.id)
+    expect(await announcePromotions()).toBe(0)
+    expect(db.prepare('SELECT COUNT(*) AS c FROM push_devices WHERE token = ?').get(tokenFor('client'))).toEqual({ c: 1 })
+    setTransport(async (platform, token, msg) => { if (dead.has(token)) return 'gone'; sent.push({ platform, token, msg }); return 'ok' })
+    const again = (await api('POST', '/promotions', { tok: owner, body: { name: 'Everything again', minQty: 3, discountPct: 7, startsOn: '2099-01-01' } })).body.promotion
+    await settle()
+    db.prepare('UPDATE promotions SET starts_on = NULL WHERE id = ?').run(again.id)
+    const { schedulePromotionPush } = await import('../src/push.ts')
+    const logs: string[] = []
+    vi.useFakeTimers()
+    try {
+      schedulePromotionPush((m) => logs.push(m))
+      await vi.advanceTimersByTimeAsync(5 * 60_000)
+    } finally { vi.useRealTimers() }
+    await vi.waitFor(() => expect(logs).toEqual([expect.stringMatching(/^announced promotions to \d+ phones$/)]))
+    expect(toShop().at(-1)!.msg.body).toBe('7% off the whole catalog from 3 units')
   })
 
   test('dead tokens are forgotten; signing out and password resets stop notifications', async () => {
@@ -148,3 +176,4 @@ describe('push notifications', () => {
     expect(createVerify('SHA256').update(unsigned).verify({ key: publicKey, dsaEncoding: 'ieee-p1363' }, sig, 'base64url')).toBe(true)
   })
 })
+

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // van-queue.test.ts — van sales on the phone: sent at once with signal, kept
 // and sent later without; a sale the server refuses for good is kept with the
-// reason (its cash must reach Finance); the van is cached per person.
+// reason (its cash must reach Finance); the van is cached per person. A sale
+// the phone has no room to keep is refused, never reported as kept.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import api, { ApiError } from '../api.ts'
 import { cacheVan, cachedVan, clearVanQueue, dismissUnsentSale, flushVanQueue, onVanChange, queueSale, queuedSales, sell, unsentSales } from './van-queue.ts'
@@ -44,6 +45,14 @@ describe('sell', () => {
     vi.spyOn(api, 'sellFromVan').mockRejectedValue(new ApiError(409, 'VAN_SHORTAGE'))
     await expect(sell(sale('k1'))).rejects.toMatchObject({ code: 'VAN_SHORTAGE' })
     expect(queuedSales()).toEqual([])
+  })
+  test('no signal and no room on the phone, even after dropping its copies of server data: refused as NOT_KEPT', async () => {
+    vi.spyOn(api, 'sellFromVan').mockRejectedValue(new ApiError(0, 'NETWORK'))
+    localStorage.setItem('mz_cache:valon@d.test:products', 'p'.repeat(500))
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('quota', 'QuotaExceededError') })
+    await expect(sell(sale('k1'))).rejects.toMatchObject({ code: 'NOT_KEPT' })
+    expect(queuedSales()).toEqual([])
+    expect(localStorage.getItem('mz_cache:valon@d.test:products')).toBeNull()
   })
 })
 

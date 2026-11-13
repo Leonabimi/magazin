@@ -1,7 +1,8 @@
-// barcode.test.ts — check digits, matching a code to a product, and telling a
-// hardware scanner's keystrokes from a person typing.
-import { describe, expect, test } from 'vitest'
-import { findByCode, validEan, wedgeReader } from './barcode.ts'
+// barcode.test.ts — check digits, matching a code to a product, telling a
+// hardware scanner's keystrokes from a person typing, and the camera scanner
+// with the browser's own detector.
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { cameraAvailable, findByCode, startCameraScan, validEan, wedgeReader } from './barcode.ts'
 
 describe('validEan', () => {
   test('EAN-13, EAN-8 and UPC-A check digits', () => {
@@ -46,5 +47,35 @@ describe('wedgeReader', () => {
     const read = wedgeReader()
     type(read, '99999', 0, 5)        // leftover without Enter is dropped
     expect(type(read, 'BIR-001', 10_000, 5)).toBe('BIR-001')
+  })
+})
+
+describe('the camera', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+  test('the browser’s own detector when it reads EAN-13; each new code once, the same again only after 1.5 s; stop ends it', async () => {
+    vi.useFakeTimers()
+    const frames: ({ rawValue: string }[] | 'unreadable')[] = [
+      [{ rawValue: '4006381333931' }], [{ rawValue: '4006381333931' }], 'unreadable', [], [{ rawValue: '96385074' }],
+    ]
+    let n = 0
+    const read = vi.fn(async () => { const f = frames[Math.min(n++, frames.length - 1)]; if (f === 'unreadable') throw new Error('frame'); return f })
+    const made: unknown[] = []
+    vi.stubGlobal('BarcodeDetector', class { static getSupportedFormats = async () => ['qr_code', 'ean_13', 'aztec']; detect = read; constructor(o: unknown) { made.push(o) } })
+    const stopTrack = vi.fn()
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: stopTrack }] })) } })
+    expect(cameraAvailable()).toBe(true)
+    const video = { srcObject: null as unknown, readyState: 4, setAttribute: vi.fn(), play: vi.fn(async () => { throw new Error('autoplay blocked') }) }
+    const codes: string[] = []
+    const stop = await startCameraScan(video as unknown as HTMLVideoElement, (c) => codes.push(c))
+    expect(made).toEqual([{ formats: ['ean_13', 'qr_code'] }])     // only what it can read, in our order
+    expect(video.setAttribute).toHaveBeenCalledWith('playsinline', '')
+    for (let k = 0; k < 6; k++) await vi.advanceTimersByTimeAsync(200)
+    expect(codes).toEqual(['4006381333931', '96385074'])
+    stop()
+    expect(stopTrack).toHaveBeenCalled()
+    expect(video.srcObject).toBeNull()
+    const reads = read.mock.calls.length
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(read.mock.calls.length).toBe(reads)
   })
 })

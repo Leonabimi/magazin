@@ -44,6 +44,10 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   }, [cartKey, cart, note]);
   const [cartOpen, setCartOpen] = React.useState(false);
   const [toast, setToast] = React.useState(null);
+  // One message at a time: a new one cancels the old one's timer, which would otherwise hide it early.
+  const toastTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flash = (text, ms) => { clearTimeout(toastTimer.current); setToast(text); toastTimer.current = setTimeout(() => setToast(null), ms); };
+  React.useEffect(() => () => clearTimeout(toastTimer.current), []);
   const [openOrder, setOpenOrder] = React.useState(null);
   const [editing, setEditing] = React.useState(null);
   useOrderFromPush(orders, setOpenOrder);
@@ -66,7 +70,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   const [promos, setPromos] = React.useState<Promotion[]>([]);
   React.useEffect(() => { if (live) api.promotions().then(setPromos).catch(() => {}); }, [live]);
   const todayLocal = `${localDay()}`;   // a plain string, so the memo below can depend on it
-  const promoCtx = { tier: biz?.tier, date: todayLocal };
+  const promoCtx = { date: todayLocal };
   // Prices agreed with this shop (Businesses → Prices); the cheaper of those and a promotion wins.
   const [shopRules, setShopRules] = React.useState<ShopPriceRow[]>([]);
   React.useEffect(() => { if (live) api.shopPrices().then(setShopRules).catch(() => {}); }, [live]);
@@ -78,11 +82,10 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   };
   // The catalog shows what one unit costs this shop when its own price sets it,
   // exactly as the cart will charge it (a cheaper promotion for 1 unit wins there too).
-  const tier = biz?.tier;
   const shopProducts = React.useMemo(() => !shopRules.length ? products : products.map(p => {
-    const lp = linePriceFor(promos, shopRules, { productId: p.id, category: p.cat, list: p.price, qty: 1 }, { tier, date: todayLocal });
+    const lp = linePriceFor(promos, shopRules, { productId: p.id, category: p.cat, list: p.price, qty: 1 }, { date: todayLocal });
     return lp.by === "shop" ? { ...p, ownPrice: lp.unit } : p;
-  }), [products, promos, shopRules, tier, todayLocal]);
+  }), [products, promos, shopRules, todayLocal]);
   const chosenDate = sched && deliveryDate && sched.dates.includes(deliveryDate) ? deliveryDate : sched?.dates[0] || null;
   const placingRef = React.useRef(false);   // synchronous double-submit guard
   const idemKeyRef = React.useRef(null);     // stable across retries of one checkout
@@ -101,7 +104,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
       const avail = roomFor(sku);
       if (avail <= 0) {
         const p = products.find(p => p.sku === sku);
-        setToast(t("{name} is out of stock", { name: p?.name || t("Item") })); setTimeout(() => setToast(null), 1800);
+        flash(t("{name} is out of stock", { name: p?.name || t("Item") }), 1800);
         return;
       }
       qty = Math.min(qty, avail);
@@ -118,7 +121,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
       if (qty <= 0) return c;
       return [...c, { sku, qty }];
     });
-    if (qty > 0) { setToast(t("Added to cart")); setTimeout(() => setToast(null), 1400); }
+    if (qty > 0) { flash(t("Added to cart"), 1400); }
   };
 
   const updateQty = (sku, qty) => setCart(c => qty <= 0 ? c.filter(x => x.sku !== sku) : c.map(x => x.sku === sku ? { ...x, qty } : x));
@@ -129,12 +132,17 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
 
   const placeOrder = async () => {
     if (placingRef.current) return;            // synchronous guard vs. double-tap
+    // A saved cart can hold a product the supplier has since taken out of the catalog.
+    const gone = cart.find(l => !products.some(p => p.sku === l.sku));
+    if (gone) {
+      flash(t("{sku} is no longer in the catalog — remove it from your cart.", { sku: gone.sku }), 2600);
+      return;
+    }
     // Final stock check
     const shortage = cart.find(l => l.qty > stockOf(l.sku));
     if (shortage) {
       const p = products.find(p => p.sku === shortage.sku);
-      setToast(t("Only {n} left of {name}", { n: stockOf(shortage.sku), name: p?.name }));
-      setTimeout(() => setToast(null), 2600);
+      flash(t("Only {n} left of {name}", { n: stockOf(shortage.sku), name: p.name }), 2600);
       return;
     }
     if (mzApp.current?.live) {
@@ -144,8 +152,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         const apiLines = cart.map(l => ({ productId: products.find(p => p.sku === l.sku)?.id, qty: l.qty }))
           .filter(l => l.productId);
         if (apiLines.length === 0) {
-          setToast(t("These items aren't available to order right now."));
-          setTimeout(() => setToast(null), 2600);
+          flash(t("These items aren't available to order right now."), 2600);
           return;
         }
         // Stable idempotency key for this checkout — a retry of the same cart
@@ -164,17 +171,16 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
         await mzApp.current.reload();
         setCart([]); setNote(""); setCartOpen(false); setRoute("orders");
         const when = r.order?.delivery_date ? dayLabel(r.order.delivery_date) : "";
-        setToast((when ? t("Order {code} placed — delivery {when}", { code: r.order?.code || "", when }) : t("Order {code} placed — stock reserved", { code: r.order?.code || "" })) + repeatMsg); setTimeout(() => setToast(null), 3200);
+        flash((when ? t("Order {code} placed — delivery {when}", { code: r.order?.code || "", when }) : t("Order {code} placed — stock reserved", { code: r.order?.code || "" })) + repeatMsg, 3200);
       } catch (ex) {
-        if (ex.code === "STOCK_SHORTAGE") { setToast(t("Some items are out of stock — adjust your cart.")); idemKeyRef.current = null; }
+        if (ex.code === "STOCK_SHORTAGE") { flash(t("Some items are out of stock — adjust your cart."), 2800); idemKeyRef.current = null; }
         else if (ex.code === "BELOW_MINIMUM" || ex.code === "DELIVERY_DATE") {
           // The supplier changed the schedule since the cart opened: show the new one.
           idemKeyRef.current = null;
           api.workspace().then(w => setSched({ dates: w.deliveryDates || [], minOrder: Number(w.minOrder) || 0, cutoff: w.orderCutoff || "", days: w.deliveryDays || [] })).catch(() => {});
-          setToast(ex.code === "BELOW_MINIMUM" ? t("This order is below the supplier's minimum.") : t("That delivery day is no longer available — pick another."));
+          flash(ex.code === "BELOW_MINIMUM" ? t("This order is below the supplier's minimum.") : t("That delivery day is no longer available — pick another."), 2800);
         }
-        else setToast(ex?.status === 0 ? t("Can't reach the server — try again when you're online.") : t(ex.message || "Could not place the order"));
-        setTimeout(() => setToast(null), 2800);
+        else flash(ex?.status === 0 ? t("Can't reach the server — try again when you're online.") : t(ex.message || "Could not place the order"), 2800);
       } finally {
         placingRef.current = false;
         setPlacing(false);
@@ -196,7 +202,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
       return { ...p, reserved: (p.reserved || 0) + line.qty };
     }));
     setCart([]); setNote(""); setCartOpen(false); setRoute("orders");
-    setToast(t("Order {code} placed — stock reserved", { code: id })); setTimeout(() => setToast(null), 2600);
+    flash(t("Order {code} placed — stock reserved", { code: id }), 2600);
   };
 
   const NAV = [
@@ -220,7 +226,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
           <Avatar name={biz.name} color={biz.color} size={34} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{biz.name}</div>
-            <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{biz.city} · {t(biz.tier)}</div>
+            <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{biz.city}</div>
           </div>
         </div>
 
@@ -234,14 +240,14 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
           ))}
         </nav>
 
-        <div className="port-cart-mini" onClick={() => setCartOpen(true)}>
-          <div className="port-cart-ic"><Icon name="cart" size={16} /></div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 600, fontSize: 12.5 }}>{t("Cart")}</div>
-            <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{tn(cartCount, "1 item", "{n} items")} · {eur(cartTotal)}</div>
-          </div>
+        <button type="button" className="port-cart-mini" onClick={() => setCartOpen(true)}>
+          <span className="port-cart-ic"><Icon name="cart" size={16} /></span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: "block", fontWeight: 600, fontSize: 12.5 }}>{t("Cart")}</span>
+            <span className="mono" style={{ display: "block", fontSize: 11, color: "var(--ink-3)" }}>{tn(cartCount, "1 item", "{n} items")} · {eur(cartTotal)}</span>
+          </span>
           <Icon name="chevron" size={12} />
-        </div>
+        </button>
 
         <div className="port-side-foot">
           {user.live && <button className="port-foot-btn" onClick={() => { setPwOpen(true); setNavOpen(false); }}><Icon name="lock" size={13} />{t("Change password")}</button>}
@@ -279,13 +285,15 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
                   <div key={l.sku} className="cp-cart-row">
                     <div className="cp-cart-sw" style={{ background: `linear-gradient(135deg, ${biz.color}, color-mix(in srgb, ${biz.color} 40%, #000))` }}>{p?.cat?.[0] || "·"}</div>
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 500, fontSize: 13 }}>{p?.name}</div>
-                      <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{l.sku} · {promo || own ? <><s>{eur(p?.price)}</s> {eur(unit)}</> : eur(p?.price)}/u</div>
+                      <div style={{ fontWeight: 500, fontSize: 13 }}>{p ? p.name : t("No longer in the catalog")}</div>
+                      <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{l.sku}{p && <> · {promo || own ? <><s>{eur(p.price)}</s> {eur(unit)}</> : eur(p.price)}/u</>}</div>
                       {own && <div className="cart-save">{t("Your price · you save {amount}", { amount: eur((p.price - unit) * l.qty) })}</div>}
                       {promo && <div className="cart-save">{t("{rule} · you save {amount}", { rule: promoLabel(promo), amount: eur((p.price - unit) * l.qty) })}</div>}
                       {next && <button type="button" className="linkbtn cart-next" onClick={() => updateQty(l.sku, l.qty + next.more)}>{t("Add {n} more for −{pct}%", { n: next.more, pct: next.promo.discountPct })}</button>}
                     </div>
-                    <div className="qty"><button onClick={() => updateQty(l.sku, l.qty - 1)}>−</button><span>{l.qty}</span><button onClick={() => updateQty(l.sku, l.qty + 1)}>+</button></div>
+                    {p
+                      ? <div className="qty"><button onClick={() => updateQty(l.sku, l.qty - 1)}>−</button><span>{l.qty}</span><button onClick={() => updateQty(l.sku, l.qty + 1)}>+</button></div>
+                      : <button type="button" className="btn btn-sm" onClick={() => updateQty(l.sku, 0)}>{t("Remove")}</button>}
                     <div className="mono" style={{ width: 70, textAlign: "right", fontWeight: 600 }}>{eur(unit * l.qty)}</div>
                   </div>
                 );
@@ -317,7 +325,6 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
               )}
             </div>
             <div className="cp-cart-foot">
-              <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{eur0(biz.limit||0)}</div></div>
               <div><div className="lbl">{t("Order total")}</div><div className="val mono">{eur(cartTotal)}</div>{cartSavings > 0.004 && <div className="cart-save">{t("You save {amount}", { amount: eur(cartSavings) })}</div>}</div>
               <button className="btn-accent btn btn-lg" disabled={cart.length === 0 || placing || shortOfMin > 0} onClick={placeOrder}><Icon name="check" size={13} />{placing ? t("Placing…") : t("Place order")}</button>
             </div>
@@ -484,8 +491,6 @@ function ClientAccountView({ biz, orders: allOrders, user, onChangePassword, onD
         <div className="od-section"><h3>{t("Business")}</h3><div className="od-kv">
           <div><div className="lbl">{t("Name")}</div><div className="val">{biz.name}</div></div>
           <div><div className="lbl">{t("City")}</div><div className="val">{biz.city}</div></div>
-          <div><div className="lbl">{t("Tier")}</div><div className="val">{t(biz.tier)}</div></div>
-          <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{eur0(biz.limit||0)}</div></div>
           <div><div className="lbl">{t("Contact")}</div><div className="val">{biz.contact || "—"}</div></div>
           <div><div className="lbl">{t("Email")}</div><div className="val">{biz.email || "—"}</div></div>
         </div></div>

@@ -118,7 +118,8 @@ const inspect = (page, touch, width) => page.evaluate(({ touch, width }) => {
   const small = []
   if (touch) {
     for (const el of document.querySelectorAll('button, a[href], [role=button], input[type=checkbox], select')) {
-      const r = el.getBoundingClientRect()
+      // A checkbox in a label is as big as its label: a tap anywhere on it ticks the box.
+      const r = (el.matches('input') && el.closest('label') || el).getBoundingClientRect()
       const st = getComputedStyle(el)
       if (!r.width || st.visibility === 'hidden' || r.bottom < 0 || r.top > window.innerHeight) continue
       if (Math.min(r.width, r.height) < 32) small.push(`${sel(el)} ${Math.round(r.width)}×${Math.round(r.height)}`)

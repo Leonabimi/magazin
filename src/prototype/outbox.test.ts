@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // outbox.test.ts — deliveries a driver confirms without signal wait on the
 // phone and sync later with their real time; one the server refuses is kept,
-// with the reason, until the driver has handed over what it held.
+// with the reason, until the driver has handed over what it held. A full phone
+// makes room, and says so when it can't keep a delivery.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import api, { ApiError } from '../api.ts'
 import { clearOutbox, dismissUnsent, flushOutbox, keepUnsent, onOutboxChange, queueDelivery, queued, unsent, whyUnsent, withOutbox } from './outbox.ts'
@@ -138,5 +139,42 @@ describe('flushOutbox', () => {
     queueDelivery(d('o1'))
     await flushOutbox()
     expect(post).not.toHaveBeenCalled()
+  })
+})
+
+/** Storage that holds only `room` characters (keys and values), like a full phone. */
+function fullPhone(room: number) {
+  const real = Storage.prototype.setItem
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+    let used = 0
+    for (let i = 0; i < this.length; i++) { const k = this.key(i)!; if (k !== key) used += k.length + (this.getItem(k) || '').length }
+    if (used + key.length + value.length > room) throw new DOMException('quota', 'QuotaExceededError')
+    real.call(this, key, value)
+  })
+}
+
+describe('a phone with full storage', () => {
+  test('makes room by dropping its copies of server data, the orders last', () => {
+    localStorage.setItem('mz_cache:valon@d.test:products', 'p'.repeat(3000))
+    localStorage.setItem('mz_cache:valon@d.test:orders', 'o'.repeat(1000))
+    fullPhone(2000)
+    expect(queueDelivery(d('o1'))).toBe(true)
+    expect(queued().map((q) => q.apiId)).toEqual(['o1'])
+    expect(localStorage.getItem('mz_cache:valon@d.test:products')).toBeNull()
+    expect(localStorage.getItem('mz_cache:valon@d.test:orders')).toHaveLength(1000)
+  })
+  test('still no room: says it was not saved', () => {
+    fullPhone(40)
+    expect(queueDelivery(d('o1'))).toBe(false)
+    expect(queued()).toEqual([])
+  })
+  test('a refusal with no room left to list it stays queued, and the driver is told to write it down', async () => {
+    queueDelivery(d('o1'))
+    vi.spyOn(api, 'post').mockRejectedValue(new ApiError(422, 'WRONG_STAGE', 'x', { stage: 'delivered' }))
+    fullPhone(0)
+    await flushOutbox()
+    expect(queued().map((q) => q.apiId)).toEqual(['o1'])
+    expect(unsent()).toEqual([])
+    expect(toasts).toEqual([["O1 was already delivered by someone else. The €20.00 you collected wasn't recorded: hand it to Finance. This phone's storage is full, so it isn't kept in the list: write it down.", 'danger']])
   })
 })

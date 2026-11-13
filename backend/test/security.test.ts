@@ -1,9 +1,11 @@
 // security.test.ts — attacks tried as real logins, kept as tests so they stay
 // refused: a shop acting on another shop's orders, lists, statement, standing
-// orders or replayed idempotency key; client-sent prices; bad quantities;
-// forged tokens (alg none, the default secret); staff above their role; the
-// sign-in lockout, including a forged X-Forwarded-For behind one proxy;
-// SQL-ish ids and __proto__ bodies; security headers.
+// orders or replayed idempotency key; client-sent prices; bad quantities; text
+// typed at the door; forged tokens (alg none, the default secret); staff above
+// their role; the sign-in lockout, including a forged X-Forwarded-For behind one
+// proxy, and a flood of made-up emails from one address; signing out (one
+// session, or everywhere); a shop login without a shop; SQL-ish ids and
+// __proto__ bodies; security headers.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
@@ -80,6 +82,26 @@ describe('attacks stay refused', () => {
     for (const qty of [-5, 0, 1e9, 'NaN', null]) expect((await api('POST', '/orders', shopA, { lines: [{ productId: product.id, qty }] })).status, String(qty)).toBeGreaterThanOrEqual(400)
   })
 
+  test('a token signed with the real key but with no member, or pointing at another workspace, is refused', async () => {
+    const secret = process.env.JWT_SECRET!
+    const claims = jwt.decode(owner) as Record<string, unknown>
+    delete claims.iat; delete claims.exp                  // re-signed below with their own times
+    expect((await api('GET', '/me', jwt.sign({ wid: claims.wid }, secret, { algorithm: 'HS256' }))).status).toBe(401)
+    expect((await api('GET', '/me', jwt.sign({ ...claims, mid: 42 }, secret, { algorithm: 'HS256' }))).status).toBe(401)
+    const elsewhere = jwt.sign({ ...claims, wid: 'another-workspace' }, secret, { algorithm: 'HS256', expiresIn: '1h' })
+    const r = await api('GET', '/me', elsewhere)
+    expect(r.status).toBe(401)
+    expect(r.body.error.message).toBe('token/workspace mismatch')
+  })
+
+  test('text typed at the door is kept to a sensible length', async () => {
+    const o = (await api('POST', '/orders', owner, { businessId: shops[0].id, lines: [{ productId: product.id, qty: 1 }] })).body.order
+    for (const step of ['approve', 'invoice', 'pick']) expect((await api('POST', `/orders/${o.id}/${step}`, owner, {})).status, step).toBe(200)
+    expect((await api('POST', `/orders/${o.id}/deliver`, owner, { signedByName: 'x'.repeat(10_000), notes: 'y'.repeat(10_000) })).status).toBe(200)
+    const d = db.prepare('SELECT signed_by_name, notes FROM deliveries WHERE order_id = ?').get(o.id) as Json
+    expect([d.signed_by_name.length, d.notes.length]).toEqual([120, 500])
+  })
+
   test('forged tokens are refused: alg none, and one signed with the default development secret', async () => {
     expect((await api('GET', '/me', jwt.sign({ mid: 'x' }, '', { algorithm: 'none' as never }))).status).toBe(401)
     expect((await api('GET', '/me', jwt.sign(jwt.decode(owner) as object, 'magazin-dev-secret-change-me'))).status).toBe(401)
@@ -133,6 +155,66 @@ describe('the sign-in lockout behind a proxy (TRUST_PROXY)', () => {
     } finally {
       delete process.env.TRUST_PROXY
       await proxied.close()
+    }
+  })
+})
+
+describe('a flood of sign-ins with made-up emails', () => {
+  beforeAll(async () => { reseed(); app = await buildApp({ logger: false }) })
+  afterAll(async () => { await app?.close(); reseed() })
+  const attempt = (ip: string, email: string, password = 'wrong-password') => app.inject({
+    method: 'POST', url: '/auth/login', remoteAddress: ip, headers: { 'content-type': 'application/json' },
+    payload: JSON.stringify({ email, password, portal: 'owner' }),
+  })
+
+  test('one address is stopped after 30 failures whatever the emails, before any more passwords are checked', async () => {
+    for (let i = 0; i < 30; i++) expect((await attempt('203.0.113.9', `nobody-${i}@flood.test`)).statusCode).toBe(401)
+    const locked = await attempt('203.0.113.9', 'someone-new@flood.test')
+    expect(locked.statusCode).toBe(429)
+    expect(JSON.parse(locked.body).error.code).toBe('TOO_MANY_ATTEMPTS')
+    // The right password from that address waits too; another address signs in as usual.
+    expect((await attempt('203.0.113.9', 'owner@leon.es', 'demo1234')).statusCode).toBe(429)
+    expect((await attempt('203.0.113.10', 'owner@leon.es', 'demo1234')).statusCode).toBe(200)
+  })
+})
+
+describe('signing out', () => {
+  beforeAll(async () => { reseed(); app = await buildApp({ logger: false }) })
+  afterAll(async () => { await app?.close(); reseed() })
+
+  test('"Sign out" ends that session on the server; the same login on another device stays signed in', async () => {
+    const phone = await login('nuria@leon.es', 'staff')
+    const laptop = await login('nuria@leon.es', 'staff')
+    expect((await api('POST', '/auth/logout', phone)).status).toBe(200)
+    expect((await api('GET', '/me', phone)).status).toBe(401)
+    expect((await api('GET', '/me', laptop)).status).toBe(200)
+    // No token, or a broken one: the same answer, and nothing else happens.
+    expect((await api('POST', '/auth/logout')).status).toBe(200)
+    expect((await api('POST', '/auth/logout', 'not-a-token')).status).toBe(200)
+  })
+
+  test('"Sign out everywhere" ends every session of that login, and no one else\'s', async () => {
+    const phone = await login('pau@leon.es', 'staff')
+    const laptop = await login('pau@leon.es', 'staff')
+    const colleague = await login('nuria@leon.es', 'staff')
+    expect((await api('POST', '/auth/logout-everywhere', phone)).status).toBe(200)
+    expect((await api('GET', '/me', phone)).status).toBe(401)
+    expect((await api('GET', '/me', laptop)).status).toBe(401)
+    expect((await api('GET', '/me', colleague)).status).toBe(200)
+    expect((await api('POST', '/auth/logout-everywhere')).status).toBe(401)
+    expect((await api('GET', '/me', await login('pau@leon.es', 'staff'))).status).toBe(200)
+  })
+
+  test("a shop login that has lost its shop is refused, never shown every shop's orders", async () => {
+    const shop = db.prepare("SELECT u.email, wm.id AS member, wm.business_id FROM workspace_members wm JOIN users u ON u.id = wm.user_id WHERE wm.member_type = 'client_user' AND wm.status = 'active' LIMIT 1").get() as Json
+    const tok = await login(shop.email, 'client')
+    expect((await api('GET', '/orders', tok)).status).toBe(200)
+    db.prepare('UPDATE workspace_members SET business_id = NULL WHERE id = ?').run(shop.member)
+    try {
+      expect((await api('GET', '/orders', tok)).status).toBe(401)
+      expect((await api('GET', '/invoices', tok)).status).toBe(401)
+    } finally {
+      db.prepare('UPDATE workspace_members SET business_id = ? WHERE id = ?').run(shop.business_id, shop.member)
     }
   })
 })

@@ -5,9 +5,10 @@
 // mistake is undone with a reason (or says why it can't be). And the
 // offline Invoices screen (#68): on phones each invoice is a card (customer,
 // codes, total, status) that opens the invoice; wider screens keep the table.
+// Payments from a phone card, and what is said when the server refuses.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import api from '../../api.ts'
+import api, { ApiError } from '../../api.ts'
 import { mzApp, registerToast } from '../runtime.ts'
 import { SEED_ORDERS, sampleInvoiceOf } from '../data.tsx'
 import { InvoicesScreen } from './invoices.tsx'
@@ -139,5 +140,57 @@ describe('Invoices: undo a payment', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     await waitFor(() => expect(said).toHaveBeenCalledWith("The driver's cash for that day is counted", { kind: 'danger' }))
     unregister()
+  })
+})
+
+describe('Invoices: payments and refusals', () => {
+  const live = () => {
+    mzApp.current = { live: true, reload: vi.fn(async () => {}), user: { type: 'owner' } } as never
+    vi.spyOn(api, 'workspace').mockResolvedValue({ name: 'Dardania Pije' })
+    vi.spyOn(api, 'invoice').mockResolvedValue({ payments: [] })
+    vi.spyOn(api, 'shopCredit').mockResolvedValue({ available: 0, movements: [] })
+  }
+  const said: string[] = []
+  const listen = () => { said.length = 0; return registerToast((m: string) => { said.push(m); return 1 }) }
+
+  test('a payment recorded from a phone card; one the server refuses is said in words', async () => {
+    live()
+    const off = listen()
+    const refresh = vi.fn()
+    const pay = vi.spyOn(api, 'payInvoice').mockResolvedValueOnce({} as never).mockRejectedValueOnce(new ApiError(422, 'OVERPAID', 'That is more than is still due'))
+    render(<InvoicesScreen live invoices={LIST} orders={[]} setOrders={() => {}} onRefresh={refresh} />)
+    const card = [...document.querySelectorAll<HTMLElement>('.ocards.only-phone .ocard')].find((c) => c.textContent!.includes('INV-A'))!
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(within(card).getByRole('button', { name: /Record payment/ }))
+      const dialog = document.querySelector('.modal')!
+      fireEvent.click([...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Record payment')!)
+      await waitFor(() => expect(said).toHaveLength(i + 1))
+    }
+    expect(pay.mock.calls[0].slice(0, 2)).toEqual(['INV-A', '100.00'])
+    expect(said).toEqual(['Payment of €100.00 recorded', 'That is more than is still due'])
+    expect(refresh).toHaveBeenCalledTimes(1)
+    off()
+  })
+
+  test('a cancel the server refuses is said in words, and can be tried again', async () => {
+    live()
+    const off = listen()
+    vi.spyOn(window, 'prompt').mockReturnValue('wrong shop')
+    vi.spyOn(api, 'voidInvoice').mockRejectedValue(new ApiError(422, 'ALREADY_VOID', 'This invoice is already cancelled'))
+    render(<InvoicesScreen live invoices={LIST} orders={[]} setOrders={() => {}} onRefresh={() => {}} />)
+    fireEvent.click([...document.querySelectorAll('table tbody tr')].find((r) => r.textContent!.includes('INV-A'))!)
+    const btn = await screen.findByRole('button', { name: 'Cancel with credit note' })
+    fireEvent.click(btn)
+    await waitFor(() => expect(said).toEqual(['This invoice is already cancelled']))
+    expect((btn as HTMLButtonElement).disabled).toBe(false)
+    off()
+  })
+
+  test('offline, the table\'s View opens the invoice', () => {
+    render(<InvoicesScreen orders={SEED_ORDERS} setOrders={() => {}} />)
+    const row = document.querySelector<HTMLElement>('table tbody tr')!
+    const code = row.querySelector('td')!.textContent!
+    fireEvent.click(within(row).getByRole('button', { name: 'View' }))
+    expect(document.querySelector('.inv-doc')!.textContent).toContain(code)
   })
 })

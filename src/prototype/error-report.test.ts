@@ -53,3 +53,15 @@ describe('reportError', () => {
     expect(appVersion()).toBe('dev')
   })
 })
+
+describe('never throws', () => {
+  test('a page it can’t read is version "dev"; something that can’t be described is skipped', () => {
+    const q = vi.spyOn(document, 'querySelector').mockImplementation(() => { throw new Error('detached') })
+    expect(appVersion()).toBe('dev')
+    q.mockRestore()
+    const loop: Record<string, unknown> = {}
+    loop.self = loop
+    expect(reportError(loop)).toBe(false)
+    expect(sent).toEqual([])
+  })
+})

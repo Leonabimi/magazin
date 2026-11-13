@@ -169,8 +169,6 @@ export function VanSaleDialog({ load, pricing, businesses, driverName, onClose, 
   const cashNum = cash === '' ? 0 : Number(cash)
   const badCash = !(cashNum >= 0)
   const total = priced?.total ?? 0
-  const payLater = !!priced && total - (cashNum || 0) > 0.004
-  const overLimit = !!shop && payLater && (pricing?.overLimit ?? []).includes(shop.id)
   const returnable = lines.filter((l) => l.returnable)
 
   const confirm = async () => {
@@ -190,6 +188,7 @@ export function VanSaleDialog({ load, pricing, businesses, driverName, onClose, 
       await onSold()
     } catch (ex) {
       if (ex?.code === 'VAN_SHORTAGE') { toast(t("There isn't that much in the van any more."), { kind: 'danger' }); await onSold() }
+      else if (ex?.code === 'NOT_KEPT') toast(t("No signal, and this phone's storage is full: the sale was not saved. Try again where there is signal."), { kind: 'danger', ttl: 15000 })
       else toast(t(ex?.message || 'Could not save'), { kind: 'danger' })
     }
     setBusy(false)
@@ -264,7 +263,6 @@ export function VanSaleDialog({ load, pricing, businesses, driverName, onClose, 
             <button type="button" className="btn btn-sm" onClick={() => setCash('')}>{t("Pay later")}</button>
           </div>
         </FormField>
-        {overLimit && <div className="hint-box"><Icon name="alert" size={14} /><div>{t("{shop} is over its credit limit: ask for cash if you can.", { shop: shop!.name })}</div></div>}
         <FormField label={t("Received by")}><input value={signedBy} onChange={(e) => setSignedBy(e.target.value)} placeholder={shop?.contact || ''} /></FormField>
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           <button className="btn" onClick={onClose}>{t("Cancel")}</button>

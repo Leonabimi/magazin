@@ -1,5 +1,5 @@
 // auth.ts — password hashing, JWT, and the request auth/permission guards.
-import { argon2Sync, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { argon2, argon2Sync, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import type { FastifyRequest } from 'fastify'
@@ -43,16 +43,46 @@ export function hashPassword(pw: unknown): string {
   return `$argon2id$v=19$${ARGON2_PARAMS}$${b64(salt)}$${b64(argon2id(pw, salt, ARGON2))}`
 }
 
+/** A stored Argon2id hash taken apart: its salt, the expected hash and the settings it was made with. */
+function parseArgon2(hash: string): { salt: Buffer; expected: Buffer; params: Argon2Params } | null {
+  const m = /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/.exec(hash)
+  if (!m) return null
+  const expected = Buffer.from(m[5], 'base64')
+  return { salt: Buffer.from(m[4], 'base64'), expected, params: { memory: Number(m[1]), passes: Number(m[2]), parallelism: Number(m[3]), tagLength: expected.length } }
+}
+
 export function verifyPassword(pw: unknown, hash: string | null | undefined): boolean {
   if (!hash) return false
   if (hash.startsWith('$2')) return bcrypt.compareSync(String(pw), hash)
-  const m = /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/.exec(hash)
-  if (!m) return false
-  const expected = Buffer.from(m[5], 'base64')
-  const actual = argon2id(pw, Buffer.from(m[4], 'base64'), {
-    memory: Number(m[1]), passes: Number(m[2]), parallelism: Number(m[3]), tagLength: expected.length,
-  })
-  return timingSafeEqual(actual, expected)
+  const p = parseArgon2(hash)
+  return !!p && timingSafeEqual(argon2id(pw, p.salt, p.params), p.expected)
+}
+
+// Sign-in checks run on libuv's thread pool (argon2, not argon2Sync), so a burst of
+// them never stops the server answering everyone else. At most HASH_SLOTS run at
+// once; the rest wait their turn, and a freed slot passes straight to the next.
+const HASH_SLOTS = 2
+let hashing = 0
+const waiting: (() => void)[] = []
+async function inSlot<T>(work: () => Promise<T>): Promise<T> {
+  if (hashing < HASH_SLOTS) hashing++
+  else await new Promise<void>((resolve) => waiting.push(resolve))
+  try { return await work() } finally {
+    const next = waiting.shift()
+    if (next) next(); else hashing--
+  }
+}
+const argon2idAsync = (pw: unknown, nonce: Buffer, { memory, passes, parallelism, tagLength }: Argon2Params) =>
+  inSlot(() => new Promise<Buffer>((resolve, reject) => {
+    argon2('argon2id', { message: String(pw), nonce, memory, passes, parallelism, tagLength }, (err, key) => (err ? reject(err) : resolve(key)))
+  }))
+
+/** verifyPassword without blocking the server: for the routes anyone can hit (sign-in). */
+export async function verifyPasswordAsync(pw: unknown, hash: string | null | undefined): Promise<boolean> {
+  if (!hash) return false
+  if (hash.startsWith('$2')) return bcrypt.compare(String(pw), hash)
+  const p = parseArgon2(hash)
+  return !!p && timingSafeEqual(await argon2idAsync(pw, p.salt, p.params), p.expected)
 }
 
 // A throwaway hash, made once at startup. Signing in with an email that has no
@@ -66,6 +96,13 @@ const DUMMY_HASH = hashPassword(randomBytes(16).toString('base64'))
 export function verifyLoginPassword(pw: unknown, hash: string | null | undefined): boolean {
   const real = !!hash && (hash.startsWith('$2') || hash.startsWith('$argon2id$'))
   const ok = verifyPassword(pw, real ? hash : DUMMY_HASH)
+  return real && ok
+}
+
+/** verifyLoginPassword off the main thread (POST /auth/login). */
+export async function verifyLoginPasswordAsync(pw: unknown, hash: string | null | undefined): Promise<boolean> {
+  const real = !!hash && (hash.startsWith('$2') || hash.startsWith('$argon2id$'))
+  const ok = await verifyPasswordAsync(pw, real ? hash : DUMMY_HASH)
   return real && ok
 }
 
@@ -119,8 +156,9 @@ export function setPassword(userId: string, pw: string): void {
 /** True when a stored hash should be upgraded to the current Argon2id settings. */
 export const needsRehash = (hash: string) => !String(hash).startsWith(`$argon2id$v=19$${ARGON2_PARAMS}$`)
 
-/** JWT payload. Only `mid` is trusted; everything else is re-read from the DB. */
-interface Claims { uid: string; wid: string; mid: string; type: string; role: string | null; bid: string | null; tv: number }
+/** JWT payload. Only `mid` is trusted; everything else is re-read from the DB.
+ *  `jti` names this one session, so "Sign out" can end it (revokeToken). */
+interface Claims { uid: string; wid: string; mid: string; type: string; role: string | null; bid: string | null; tv: number; jti: string; exp: number }
 
 const tokenVersionStmt = db.prepare<[string], { token_version: number }>('SELECT token_version FROM users WHERE id = ?')
 
@@ -136,8 +174,30 @@ export function signToken(member: MemberRow): string {
       tv: tokenVersionStmt.get(member.user_id)?.token_version ?? 0,
     },
     JWT_SECRET,
-    { expiresIn: JWT_TTL, algorithm: JWT_ALG },
+    { expiresIn: JWT_TTL, algorithm: JWT_ALG, jwtid: randomUUID() },
   )
+}
+
+const revokedStmt = db.prepare<[string], { jti: string }>('SELECT jti FROM revoked_tokens WHERE jti = ?')
+
+/** The bearer token of a request, or null. */
+export const bearerOf = (req: FastifyRequest) => {
+  const h = req.headers.authorization || ''
+  return h.startsWith('Bearer ') ? h.slice(7) : null
+}
+
+/** Ends one session on the server (POST /auth/logout): its token is refused from now
+ *  on, until it would have expired anyway. Tokens signed before sessions had an id
+ *  can't be ended one by one; "sign out everywhere" (token_version) ends those too.
+ *  Returns whether a valid token was ended. */
+export function revokeToken(token: string | null): boolean {
+  if (!token) return false
+  let claims: Partial<Claims> | string
+  try { claims = jwt.verify(token, JWT_SECRET, { algorithms: [JWT_ALG] }) as Partial<Claims> | string } catch { return false }
+  if (!claims || typeof claims === 'string' || typeof claims.jti !== 'string' || typeof claims.exp !== 'number') return false
+  db.prepare('INSERT OR IGNORE INTO revoked_tokens (jti, expires_at) VALUES (?, ?)').run(claims.jti, claims.exp)
+  db.prepare('DELETE FROM revoked_tokens WHERE expires_at < ?').run(Math.floor(Date.now() / 1000))
+  return true
 }
 
 /** Writes that still work in a read-only workspace: your own login, phone
@@ -159,8 +219,7 @@ const memberByIdStmt = db.prepare<[string], MemberWithUser>(`
 // req.auth = { userId, workspaceId, memberId, memberType, role, businessId,
 // name, email, perms:Set }.
 export function authenticate(req: FastifyRequest): void {
-  const h = req.headers.authorization || ''
-  const token = h.startsWith('Bearer ') ? h.slice(7) : null
+  const token = bearerOf(req)
   if (!token) throw unauthorized()
   let claims: Partial<Claims> | string
   try {
@@ -169,15 +228,20 @@ export function authenticate(req: FastifyRequest): void {
     throw unauthorized('invalid or expired token')
   }
   if (!claims || typeof claims === 'string' || typeof claims.mid !== 'string') throw unauthorized('malformed token')
+  // Signed out on that device (POST /auth/logout).
+  if (typeof claims.jti === 'string' && revokedStmt.get(claims.jti)) throw unauthorized('your session was ended — sign in again')
   const m = memberByIdStmt.get(claims.mid)
   if (!m || m.status === 'disabled') throw unauthorized('membership not active')
+  // A shop login always belongs to one shop, and every shop-side query filters on
+  // it. One without a shop would see every shop's orders, so it is refused instead.
+  if (m.member_type === 'client_user' && !m.business_id) throw unauthorized('this shop login has no shop')
   // The token's own workspace claim must still match the membership's workspace
   // (defence in depth against a re-pointed membership row).
   if (claims.wid && claims.wid !== m.workspace_id) throw unauthorized('token/workspace mismatch')
-  // A password change or reset signs out every device that signed in before it
-  // (a lost phone, a former employee's laptop).
+  // A password change or reset, or "sign out everywhere", signs out every device
+  // that signed in before it (a lost phone, a former employee's laptop).
   if ((claims.tv ?? 0) !== m.user_tv) {
-    throw unauthorized('your password was changed — sign in again')
+    throw unauthorized('your session was ended — sign in again')
   }
   // An unpaid subscription 14 days past due makes the workspace read-only
   // (billing.ts): reading works, writing doesn't, except one's own account.

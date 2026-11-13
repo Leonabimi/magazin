@@ -28,7 +28,7 @@ import { t as tr, tActor, tChannel, tMsg, tn } from '../i18n.ts'
 import { announce, askForNotifications, needsMe, setBadge, startLivePolling } from './live.ts'
 import { lazyScreen, preload } from './lazy.ts'
 import { loadFeatures, useFeatures } from './features.ts'
-import { SubscriptionBanner } from './app-chrome.tsx'
+import { DeletionBanner, SubscriptionBanner } from './app-chrome.tsx'
 import { forgetPush, setupPush, useOrderFromPush } from '../native-push.ts'
 
 // Each portal and owner screen loads on first use (see lazy.ts).
@@ -262,8 +262,7 @@ function App() {
 
   // Sign-out forgets the token and this user's data, then returns to sign-in.
   function signOut() {
-    forgetPush();   // reads the session token before logout() clears it
-    api.logout();
+    api.logout(forgetPush());   // forgetPush reads the session token before logout() clears it
     clearSession();
     setEmployees(SEED_EMPLOYEES || []); setBusinesses(SEED_CLIENTS || []); setProducts(SEED_PRODUCTS || []);
     setOrders(SEED_ORDERS); setInvoices(SEED_INVOICES); setRoute("dashboard");
@@ -281,6 +280,12 @@ function App() {
     };
     window.addEventListener("mz:session-ended", onEnded);
     return () => window.removeEventListener("mz:session-ended", onEnded);
+  });
+  // The Owner asked for the workspace to be deleted, or kept it after all (DeletionBanner).
+  React.useEffect(() => {
+    const onDeletion = (e: Event) => { if (user) setUser({ ...user, deletion: (e as CustomEvent<{ on: string } | null>).detail }); };
+    window.addEventListener("mz:deletion", onDeletion);
+    return () => window.removeEventListener("mz:deletion", onDeletion);
   });
 
   // A link from an email (?link=…): set a password, then sign in as that person.
@@ -435,6 +440,7 @@ function App() {
 
         <div className="page">
           <SubscriptionBanner billing={live ? user.billing : null} owner onOpen={() => go("settings")} />
+          <DeletionBanner deletion={live ? user.deletion : null} />
           <React.Suspense fallback={<div className="page-loading" aria-busy="true" />}>
           {route === "dashboard"  && <OwnerDashboard isLive={live} user={user} businesses={businesses} employees={employees} products={products} orders={orders} invoices={invoices} onNav={setRoute} />}
           {route === "businesses" && <BusinessesScreen businesses={businesses} setBusinesses={setBusinesses} products={products} />}
@@ -618,14 +624,14 @@ function SupplierOrdersScreen({ orders, setOrders, products, setProducts, busine
         <div className="card only-wide" style={{ overflow: "hidden" }}>
           <table className="emp-table ord-table">
             <thead><tr>
-              <th style={{ width: 36 }}><input type="checkbox" aria-label={tr("Select all open orders")} checked={openRows.length > 0 && openRows.every(o => sel.has(o.id))} onChange={e => setSel(e.target.checked ? new Set(openRows.map(o => o.id)) : new Set())} /></th>
+              <th style={{ width: 36 }}><label className="row-check"><input type="checkbox" aria-label={tr("Select all open orders")} checked={openRows.length > 0 && openRows.every(o => sel.has(o.id))} onChange={e => setSel(e.target.checked ? new Set(openRows.map(o => o.id)) : new Set())} /></label></th>
               <th>{tr("Order")}</th><th>{tr("Business")}</th><th>{tr("Placed")}</th><th className="num">{tr("Items")}</th><th className="num">{tr("Total")}</th><th>{tr("Stage")}</th><th style={{ width: 170 }}></th>
             </tr></thead>
             <tbody>{rows.map(o => {
               const closed = o.stage === "delivered" || o.stage === "cancelled";
               return (
                 <tr key={o.id} className="emp-row" onClick={() => setOpenOrder(o)}>
-                  <td onClick={e => e.stopPropagation()}>{!closed && <input type="checkbox" aria-label={tr("Select {code}", { code: o.id })} checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} />}</td>
+                  <td onClick={e => e.stopPropagation()}>{!closed && <label className="row-check"><input type="checkbox" aria-label={tr("Select {code}", { code: o.id })} checked={sel.has(o.id)} onChange={e => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} /></label>}</td>
                   <td><b className="mono">{o.id}</b><div className="prod-sub">{o.standingOrderId ? tr("Standing order") : tChannel(o.channel)}{o.priority === "High" ? ` · ${tr("High priority")}` : ""}</div></td>
                   <td><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Avatar name={o.client.name} color={o.client.color} size={28} /><div><div style={{ fontWeight: 500 }}>{o.client.name}</div><div className="prod-sub">{o.client.city}</div></div></div></td>
                   <td style={{ color: "var(--ink-2)" }}>{o.placed}<div className="prod-sub"><DeliveryDay order={o} /></div></td>
@@ -720,7 +726,7 @@ function OwnerDashboard({ user, businesses, employees, products, orders, invoice
     ...pendingOrders.slice(0, 3).map(o => ({ key: o.id, tone: "warn", icon: "cart", title: tr("Approve {code}", { code: o.id }), sub: `${displayName(o.client.name)} · ${eur(o.total)}`, route: "orders" })),
     ...overdueInv.slice(0, 3).map(i => ({ key: i.id, tone: "bad", icon: "invoice", title: tr("{code} overdue", { code: i.code }), sub: `${displayName(i.business_name)} · ${tr("{amount} due {date}", { amount: eur(due(i)), date: fmtDate(i.due_date) })}`, route: "invoices" })),
     ...(unassigned.length ? [{ key: "dispatch", tone: "warn", icon: "truck", title: tn(unassigned.length, "1 order needs a driver", "{n} orders need a driver"), sub: unassigned.map(o => o.client.city).filter((c, i, a) => a.indexOf(c) === i).join(", "), route: "deliveries" }] : []),
-    ...low.slice(0, 3).map(p => ({ key: p.id, tone: p.stock === 0 ? "bad" : "warn", icon: "alert", title: `${displayName(p.name)} · ${p.stock === 0 ? tr("out of stock") : tr("low stock")}`, sub: tr("{n} on hand · par {par}", { n: p.stock, par: p.par }), route: "inventory" })),
+    ...low.slice(0, 3).map(p => ({ key: p.id ?? p.sku, tone: p.stock === 0 ? "bad" : "warn", icon: "alert", title: `${displayName(p.name)} · ${p.stock === 0 ? tr("out of stock") : tr("low stock")}`, sub: tr("{n} on hand · par {par}", { n: p.stock, par: p.par }), route: "inventory" })),
   ];
   // Shops that stopped ordering (insights.ts): worth a call before they buy elsewhere.
   const quiet = atRiskShops(orders, now).flatMap(r => { const b = businesses.find(x => x.id === r.clientId); return b ? [{ ...r, b }] : []; });

@@ -46,20 +46,20 @@ const SEED_EMPLOYEES = [
 ];
 
 // ── BUSINESSES (the shops it supplies) ──────────────────────
-const shop = (i: number, name: string, city: string, address: string, contact: string, login: string, tier: string, limit: number, terms: number) =>
+const shop = (i: number, name: string, city: string, address: string, contact: string, login: string, terms: number) =>
   ({ id: `C-${String(i + 1).padStart(3, "0")}`, name, city, address, contact, email: `${login}${D}`, phone: `+383 44 3${String(10 + i).padStart(2, "0")} 1${String(10 + i * 7).padStart(2, "0")}`,
-     tier, limit, terms, kind: "business" as "business" | "consumer", balance: 0, color: pickColor(i) });
+     terms, kind: "business" as "business" | "consumer", balance: 0, color: pickColor(i) });
 const SEED_CLIENTS = [
-  shop(0, "Market Liria",      "Prishtinë",    "Rr. Agim Ramadani 15",        "Besnik Rexhepi",   "liria",    "Gold",     6000, 30),
-  shop(1, "Kafe Bar Sheshi",   "Prishtinë",    "Sheshi Skënderbeu 3",          "Edona Bytyqi",     "sheshi",   "Silver",   2500, 15),
-  shop(2, "Restorant Te Ura",  "Prizren",      "Rr. Shën Kolli 8",             "Ilir Kabashi",     "teura",    "Platinum", 9000, 30),
-  shop(3, "Market Arbëria",    "Pejë",         "Rr. Mbretëresha Teutë 41",     "Shpresa Lleshi",   "arberia",  "Gold",     5000, 30),
-  shop(4, "Hotel Bjeshkët",    "Pejë",         "Rr. e Rugovës 2",              "Gent Haxhiu",      "bjeshket", "Platinum", 8000, 45),
-  shop(5, "Pizzeria Napoli",   "Gjakovë",      "Rr. Nëna Terezë 22",           "Arta Dervishi",    "napoli",   "Silver",   2000, 15),
-  shop(6, "Kafe Diamond",      "Ferizaj",      "Rr. Dëshmorët e Kombit 7",     "Kujtim Sylejmani", "diamond",  "Bronze",   1500, 7),
-  shop(7, "Market Ylli",       "Gjilan",       "Rr. Adem Jashari 104",         "Teuta Musliu",     "ylli",     "Gold",     4500, 30),
-  shop(8, "Mini Market Besa",  "Mitrovicë",    "Rr. Mbretëreshë Teuta 9",      "Fisnik Osmani",    "besa",     "Silver",   2000, 15),
-  shop(9, "Restorant Lisi",    "Fushë Kosovë", "Rr. Nënë Tereza 56",           "Mimoza Ahmeti",    "lisi",     "Gold",     4000, 30),
+  shop(0, "Market Liria",      "Prishtinë",    "Rr. Agim Ramadani 15",        "Besnik Rexhepi",   "liria", 30),
+  shop(1, "Kafe Bar Sheshi",   "Prishtinë",    "Sheshi Skënderbeu 3",          "Edona Bytyqi",     "sheshi", 15),
+  shop(2, "Restorant Te Ura",  "Prizren",      "Rr. Shën Kolli 8",             "Ilir Kabashi",     "teura", 30),
+  shop(3, "Market Arbëria",    "Pejë",         "Rr. Mbretëresha Teutë 41",     "Shpresa Lleshi",   "arberia", 30),
+  shop(4, "Hotel Bjeshkët",    "Pejë",         "Rr. e Rugovës 2",              "Gent Haxhiu",      "bjeshket", 45),
+  shop(5, "Pizzeria Napoli",   "Gjakovë",      "Rr. Nëna Terezë 22",           "Arta Dervishi",    "napoli", 15),
+  shop(6, "Kafe Diamond",      "Ferizaj",      "Rr. Dëshmorët e Kombit 7",     "Kujtim Sylejmani", "diamond", 7),
+  shop(7, "Market Ylli",       "Gjilan",       "Rr. Adem Jashari 104",         "Teuta Musliu",     "ylli", 30),
+  shop(8, "Mini Market Besa",  "Mitrovicë",    "Rr. Mbretëreshë Teuta 9",      "Fisnik Osmani",    "besa", 15),
+  shop(9, "Restorant Lisi",    "Fushë Kosovë", "Rr. Nënë Tereza 56",           "Mimoza Ahmeti",    "lisi", 30),
 ];
 
 // ── PRODUCTS (catalog) ──────────────────────────────────────
@@ -98,8 +98,12 @@ const SEED_PRODUCTS = [
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 const placedAt = (daysAgo: number, hour: number, min: number) => {
-  const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(hour, min, 0, 0);
-  return d;
+  const now = new Date();
+  const d = new Date(now); d.setDate(d.getDate() - daysAgo); d.setHours(hour, min, 0, 0);
+  if (d <= now) return d;
+  // Early in the day, today's later orders haven't happened yet: spread them over the hours so far.
+  const midnight = new Date(now); midnight.setHours(0, 0, 0, 0);
+  return new Date(midnight.getTime() + (now.getTime() - midnight.getTime()) * (hour * 60 + min) / (24 * 60));
 };
 const shown = (d: Date) => {
   const today = new Date();
@@ -123,7 +127,8 @@ const ord = (ci: number, lines: [sku: string, qty: number][], stage: string, cha
   const total = expanded.reduce((s, l) => s + l.price * l.qty, 0);
   const driver = driverIdx != null ? SEED_EMPLOYEES.filter(e => e.role === "driver")[driverIdx]?.name : null;
   const at = placedAt(daysAgo, hour, min);
-  const steps: Record<string, string> = Object.fromEntries(STEP_AT[stage].map((k, i) => [k, new Date(at.getTime() + (i + 1) * 2 * HOUR).toISOString()]));
+  // Each step a couple of hours after the last, but not later than now.
+  const steps: Record<string, string> = Object.fromEntries(STEP_AT[stage].map((k, i) => [k, new Date(Math.min(at.getTime() + (i + 1) * 2 * HOUR, Date.now())).toISOString()]));
   return {
     id: "", clientId: c.id, client: c, total: Math.round(total * 100) / 100, items: expanded.reduce((s, l) => s + l.qty, 0),
     // Delivered the day it was ordered; still open: due today (a new one tomorrow), so none shows as late.

@@ -33,16 +33,16 @@ const STAFF = [
 ]
 
 const SHOPS = [
-  { name: 'Market Liria', city: 'Prishtinë', address: 'Rr. Agim Ramadani 15', contact: 'Besnik Rexhepi', tier: 'Gold', limit: 6000, terms: 30, login: 'liria' },
-  { name: 'Kafe Bar Sheshi', city: 'Prishtinë', address: 'Sheshi Skënderbeu 3', contact: 'Edona Bytyqi', tier: 'Silver', limit: 2500, terms: 15, login: 'sheshi' },
-  { name: 'Restorant Te Ura', city: 'Prizren', address: 'Rr. Shën Kolli 8', contact: 'Ilir Kabashi', tier: 'Platinum', limit: 9000, terms: 30, login: 'teura' },
-  { name: 'Market Arbëria', city: 'Pejë', address: 'Rr. Mbretëresha Teutë 41', contact: 'Shpresa Lleshi', tier: 'Gold', limit: 5000, terms: 30, login: 'arberia' },
-  { name: 'Hotel Bjeshkët', city: 'Pejë', address: 'Rr. e Rugovës 2', contact: 'Gent Haxhiu', tier: 'Platinum', limit: 8000, terms: 45, login: 'bjeshket' },
-  { name: 'Pizzeria Napoli', city: 'Gjakovë', address: 'Rr. Nëna Terezë 22', contact: 'Arta Dervishi', tier: 'Silver', limit: 2000, terms: 15, login: 'napoli' },
-  { name: 'Kafe Diamond', city: 'Ferizaj', address: 'Rr. Dëshmorët e Kombit 7', contact: 'Kujtim Sylejmani', tier: 'Bronze', limit: 1500, terms: 7, login: 'diamond' },
-  { name: 'Market Ylli', city: 'Gjilan', address: 'Rr. Adem Jashari 104', contact: 'Teuta Musliu', tier: 'Gold', limit: 4500, terms: 30, login: 'ylli' },
-  { name: 'Mini Market Besa', city: 'Mitrovicë', address: 'Rr. Mbretëreshë Teuta 9', contact: 'Fisnik Osmani', tier: 'Silver', limit: 2000, terms: 15, login: 'besa' },
-  { name: 'Restorant Lisi', city: 'Fushë Kosovë', address: 'Rr. Nënë Tereza 56', contact: 'Mimoza Ahmeti', tier: 'Gold', limit: 4000, terms: 30, login: 'lisi' },
+  { name: 'Market Liria', city: 'Prishtinë', address: 'Rr. Agim Ramadani 15', contact: 'Besnik Rexhepi', terms: 30, login: 'liria' },
+  { name: 'Kafe Bar Sheshi', city: 'Prishtinë', address: 'Sheshi Skënderbeu 3', contact: 'Edona Bytyqi', terms: 15, login: 'sheshi' },
+  { name: 'Restorant Te Ura', city: 'Prizren', address: 'Rr. Shën Kolli 8', contact: 'Ilir Kabashi', terms: 30, login: 'teura' },
+  { name: 'Market Arbëria', city: 'Pejë', address: 'Rr. Mbretëresha Teutë 41', contact: 'Shpresa Lleshi', terms: 30, login: 'arberia' },
+  { name: 'Hotel Bjeshkët', city: 'Pejë', address: 'Rr. e Rugovës 2', contact: 'Gent Haxhiu', terms: 45, login: 'bjeshket' },
+  { name: 'Pizzeria Napoli', city: 'Gjakovë', address: 'Rr. Nëna Terezë 22', contact: 'Arta Dervishi', terms: 15, login: 'napoli' },
+  { name: 'Kafe Diamond', city: 'Ferizaj', address: 'Rr. Dëshmorët e Kombit 7', contact: 'Kujtim Sylejmani', terms: 7, login: 'diamond' },
+  { name: 'Market Ylli', city: 'Gjilan', address: 'Rr. Adem Jashari 104', contact: 'Teuta Musliu', terms: 30, login: 'ylli' },
+  { name: 'Mini Market Besa', city: 'Mitrovicë', address: 'Rr. Mbretëreshë Teuta 9', contact: 'Fisnik Osmani', terms: 15, login: 'besa' },
+  { name: 'Restorant Lisi', city: 'Fushë Kosovë', address: 'Rr. Nënë Tereza 56', contact: 'Mimoza Ahmeti', terms: 30, login: 'lisi' },
 ]
 
 // sku, name, category, price (with VAT), VAT %, cost, stock, par, unit, units per case, brand, volume
@@ -136,15 +136,15 @@ const imported = await call('POST', '/products/import', owner, {
 })
 if (!imported.applied) throw new Error(`product import failed: ${JSON.stringify(imported.errors)}`)
 
-const shops: { id: string; name: string; token: string; tier: string }[] = []
+const shops: { id: string; name: string; token: string }[] = []
 for (const [i, s] of SHOPS.entries()) {
   const b = (await call('POST', '/businesses', owner, {
-    name: s.name, city: s.city, address: s.address, contactName: s.contact, tier: s.tier,
+    name: s.name, city: s.city, address: s.address, contactName: s.contact,
     vatId: String(810000100 + i * 1371), email: `${s.login}@${DOMAIN}`, phone: `+383 49 ${300 + i} ${String(100 + i * 7).padStart(3, '0')}`,
-    creditLimit: s.limit, paymentTermsDays: s.terms,
+    paymentTermsDays: s.terms,
   })).business
   await call('POST', `/businesses/${b.id}/contacts`, owner, { name: s.contact, email: `${s.login}@${DOMAIN}`, password: PW })
-  shops.push({ id: b.id, name: s.name, token: await login(`${s.login}@${DOMAIN}`, 'client'), tier: s.tier })
+  shops.push({ id: b.id, name: s.name, token: await login(`${s.login}@${DOMAIN}`, 'client') })
 }
 
 const [manager, finance, warehouse, driver1, driver2] = await Promise.all(STAFF.map((s) => login(s.email, 'staff')))
@@ -219,7 +219,6 @@ for (const inv of invoices) {
 const bySku = (sku: string) => products.find((p) => p.sku === sku)!.id
 await call('POST', '/promotions', owner, { name: 'Birra Peja 10+', productId: bySku('BIR-001'), minQty: 10, discountPct: 8 })
 await call('POST', '/promotions', owner, { name: 'Ujë me shumicë', category: 'Water', minQty: 20, discountPct: 5 })
-await call('POST', '/promotions', owner, { name: 'Klientët Gold & Platinum', minQty: 1, discountPct: 2, tiers: ['Gold', 'Platinum'] })
 
 // Market Liria restocks every Monday and Thursday without asking (routes/standing.ts).
 const liria = shops[SHOPS.findIndex((x) => x.login === 'liria')]

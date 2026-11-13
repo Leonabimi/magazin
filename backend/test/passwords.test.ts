@@ -6,7 +6,7 @@ import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import bcrypt from 'bcryptjs'
 import type { FastifyInstance } from 'fastify'
 import { buildApp } from '../src/app.ts'
-import { hashPassword, verifyPassword, verifyLoginPassword, needsRehash } from '../src/auth.ts'
+import { hashPassword, verifyPassword, verifyLoginPassword, verifyPasswordAsync, verifyLoginPasswordAsync, needsRehash } from '../src/auth.ts'
 import { db } from '../src/db.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
@@ -38,6 +38,20 @@ describe('password hashing', () => {
     expect(verifyPassword('x', '')).toBe(false)
     expect(verifyPassword('x', null)).toBe(false)
     expect(verifyPassword('x', '$argon2id$v=19$bogus')).toBe(false)
+  })
+
+  test('the checks sign-in uses, off the main thread, answer exactly as the others', async () => {
+    const real = hashPassword('pw-123456')
+    const legacy = bcrypt.hashSync('old-password', 4)
+    expect(await verifyPasswordAsync('pw-123456', real)).toBe(true)
+    expect(await verifyPasswordAsync('pw-123457', real)).toBe(false)
+    expect(await verifyPasswordAsync('old-password', legacy)).toBe(true)
+    expect(await verifyPasswordAsync('x', '$argon2id$v=19$bogus')).toBe(false)
+    expect(await verifyLoginPasswordAsync('pw-123456', real)).toBe(true)
+    for (const missing of [undefined, null, '', '!']) expect(await verifyLoginPasswordAsync('pw-123456', missing)).toBe(false)
+    // Many at once wait their turn (two at a time) and each gets its own answer.
+    const many = await Promise.all(Array.from({ length: 7 }, (_, i) => verifyPasswordAsync(i % 2 ? 'pw-123456' : 'nope', real)))
+    expect(many).toEqual([false, true, false, true, false, true, false])
   })
 })
 

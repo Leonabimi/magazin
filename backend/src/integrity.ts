@@ -40,11 +40,11 @@ export function checkIntegrity(workspaceId?: string): Problem[] {
       if (!near(o.total, o.lines)) add('order.total', o.code, `total ${o.total}, lines add up to ${money(o.lines)}`)
     }
 
-    // Invoices: amount_paid = their payments; whatever was paid and credited beyond the
+    // Invoices: amount_paid = their payments (not those undone); whatever was paid and credited beyond the
     // total became the shop's credit from this invoice (a return after paying), never lost.
     for (const i of db.prepare(`
       SELECT i.code, i.status, i.total, i.amount_paid, i.amount_credited,
-        (SELECT TOTAL(amount) FROM payments p WHERE p.invoice_id = i.id) AS paid,
+        (SELECT TOTAL(amount) FROM payments p WHERE p.invoice_id = i.id AND p.undone_at IS NULL) AS paid,
         (SELECT TOTAL(amount) FROM shop_credits sc WHERE sc.invoice_id = i.id AND sc.kind = 'return') AS returned_credit
       FROM invoices i WHERE i.workspace_id = ?`).all(ws) as { code: string; status: string; total: number; amount_paid: number; amount_credited: number; paid: number; returned_credit: number }[]) {
       if (!near(i.amount_paid, i.paid)) add('invoice.paid', i.code, `amount_paid ${i.amount_paid}, payments add up to ${money(i.paid)}`)

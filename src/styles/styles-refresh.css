@@ -271,7 +271,7 @@ html, body {
 .pill.ok { background: var(--ok-soft) !important; color: var(--ok) !important; }
 .pill.warn { background: var(--warn-soft) !important; color: var(--warn) !important; }
 .pill.danger, .pill.bad { background: var(--danger-soft) !important; color: var(--danger) !important; }
-.pbar, .stockbar { border-radius: 999px !important; background: var(--surface-3) !important; }
+.pbar { border-radius: 999px !important; background: var(--surface-3) !important; }
 .pbar > *, .pbar-fill, .rank-bar > * { border-radius: 999px !important; }
 .pbar i:not(.is-warn):not(.is-bad), .credit-bar i:not(.is-warn):not(.is-bad) {
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, #fff), var(--accent)) !important;

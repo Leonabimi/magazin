@@ -17,11 +17,14 @@ function textEl(tag: 'div' | 'span', text: string, className = ''): HTMLElement 
   return el;
 }
 
+// A tap on a stop shows its shop: on touch screens it is a 40px target, as the CSS draws it.
+const coarse = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 function pinIcon(label: string, kind: 'stop' | 'depot') {
+  const size = coarse() ? 40 : 30;
   return L.divIcon({
     className: '',
     html: textEl('div', label, `rm-pin rm-pin-${kind}`),
-    iconSize: [30, 30], iconAnchor: [15, 15],
+    iconSize: [size, size], iconAnchor: [size / 2, size / 2],
   });
 }
 

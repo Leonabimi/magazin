@@ -42,9 +42,9 @@ describe('the price rule', () => {
     expect(priceLine(14, null, shopPriceFor(rules, 'p1', '2026-10-10', 14))).toEqual({ unit: 13.3, discountPct: 5, by: 'shop' })
   })
   test('linePriceFor: the promotion for the quantity, the shop rule, and which one set the price', () => {
-    const promo = { id: 'pr', name: 'x', productId: 'p1', category: null, minQty: 10, discountPct: 10, tiers: [], startsOn: null, endsOn: null, active: true }
+    const promo = { id: 'pr', name: 'x', productId: 'p1', category: null, minQty: 10, discountPct: 10, startsOn: null, endsOn: null, active: true }
     const rules = [rule({ id: 'all', value: 3 })]
-    const at = (qty: number) => linePriceFor([promo], rules, { productId: 'p1', list: 20, qty }, { tier: 'Gold', date: '2026-10-10' })
+    const at = (qty: number) => linePriceFor([promo], rules, { productId: 'p1', list: 20, qty }, { date: '2026-10-10' })
     expect(at(1)).toMatchObject({ unit: 19.4, by: 'shop', promo: null, rule: { id: 'all' } })
     expect(at(10)).toMatchObject({ unit: 18, by: 'promo', promo: { id: 'pr' }, rule: null })
   })

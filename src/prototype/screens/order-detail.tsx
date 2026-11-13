@@ -43,7 +43,7 @@ const when = (iso) => iso ? `${fmtDate(iso)} · ${hm(iso)}` : null;
 function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, onEdit = null, products = [], businesses = [], invoices: given = null, busy = false }) {
   // The order row only carries the customer's name/city; the business record has the rest.
   const biz = businesses.find(b => b.id === (order.clientId || order.client.id)) || {};
-  const client = { ...order.client, ...biz, name: order.client.name || biz.name, city: order.client.city || biz.city, tier: biz.tier || order.client.tier };
+  const client = { ...order.client, ...biz, name: order.client.name || biz.name, city: order.client.city || biz.city };
   // Screens that don't keep the invoice list (staff, Dispatch) get it here, for the
   // Invoice tab and the customer's open and overdue invoices.
   const wantsInvoices = !given && (role === "finance" || role === "manager") && !!order.apiId && !!mzApp.current?.live && can(mzApp.current?.user as SessionUser, "fin.view");
@@ -69,13 +69,9 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, on
     return avail < l.qty;
   });
   const stockOk = shortLines.length === 0;
-  // A shop's credit limit, balance and terms are for the Owner, the General Manager and Finance
+  // A shop's balance and terms are for the Owner, the General Manager and Finance
   // (fin.view); the server leaves them out for Warehouse and Drivers, so nothing is shown as 0 there.
   const seesMoney = can(mzApp.current?.user as SessionUser, "fin.view");
-  const limit = Number(client.limit) || 0;
-  const balance = Number(client.balance) || 0;
-  const exposure = balance + (order.stage === "pending" || order.stage === "approved" ? order.total : 0);
-  const overCredit = limit > 0 && exposure > limit;
 
   const tabs = [
     role === "warehouse" ? "Pick list" : "Overview",
@@ -155,8 +151,9 @@ function OrderDrawer({ order, role = "manager", onClose, onAdvance, onCancel, on
         </nav>
 
         <div className="od-body">
-          {order.stage === "delivered" && order.apiId && <OrderReceipts order={order} canCancel={role === "finance" || mzApp.current?.user?.type === "owner"} />}
-          {tab === "Overview" && <OverviewTab order={order} client={client} products={products} stockOk={stockOk} shortLines={shortLines} overCredit={overCredit} exposure={exposure} limit={limit} overdue={overdue} seesMoney={seesMoney} />}
+          {/* Receipts are for fin.view and the shop itself (the server refuses everyone else). */}
+          {order.stage === "delivered" && order.apiId && (seesMoney || role === "client") && <OrderReceipts order={order} canCancel={role === "finance" || mzApp.current?.user?.type === "owner"} />}
+          {tab === "Overview" && <OverviewTab order={order} client={client} products={products} stockOk={stockOk} shortLines={shortLines} overdue={overdue} seesMoney={seesMoney} />}
           {tab === "Lines"    && <LinesTab order={order} products={products} />}
           {tab === "Pick list"&& <PickTab order={order} products={products} />}
           {tab === "Layout"   && <LayoutTab order={order} products={products} />}
@@ -179,7 +176,7 @@ function actionLabel(role, stage) {
   return t("Next step →");
 }
 
-function OverviewTab({ order, client, products, stockOk, shortLines, overCredit, exposure, limit, overdue, seesMoney }) {
+function OverviewTab({ order, client, products, stockOk, shortLines, overdue, seesMoney }) {
   const totals = computeOrderTotals(order, products);
   return (
     <div className="od-grid-2">
@@ -187,9 +184,8 @@ function OverviewTab({ order, client, products, stockOk, shortLines, overCredit,
         <h3>{t("Customer")}</h3>
         <div className="od-kv">
           <div><div className="lbl">{t("Business")}</div><div className="val">{client.name}</div></div>
-          <div><div className="lbl">{t("Tier")}</div><div className="val">{client.tier ? t(client.tier) : "—"}</div></div>
           <div><div className="lbl">{t("City")}</div><div className="val">{client.city || "—"}</div></div>
-          {seesMoney && <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{limit ? eur(limit) : "—"}</div></div>}
+          {seesMoney && <div><div className="lbl">{t("Balance")}</div><div className="val mono">{eur(Number(client.balance) || 0)}</div></div>}
         </div>
       </div>
       <div className="od-section">
@@ -205,7 +201,6 @@ function OverviewTab({ order, client, products, stockOk, shortLines, overCredit,
         <h3>{t("Checks")}</h3>
         <div className="od-checks">
           <CheckRow ok={stockOk} ok_text={t("Every line is in stock")} warn_text={tn(shortLines.length, "Short on 1 line", "Short on {n} lines")} detail={stockOk ? null : shortLines.map(l => `${l.name} ×${l.qty}`).join(", ")} />
-          {seesMoney && <CheckRow ok={!overCredit} ok_text={limit ? t("Within credit · {used} of {limit}", { used: eur(exposure), limit: eur(limit) }) : t("No credit limit set")} warn_text={t("Over credit limit · {used} of {limit}", { used: eur(exposure), limit: eur(limit) })} />}
           {overdue && <CheckRow ok={overdue.length === 0} ok_text={t("No overdue invoices")} warn_text={tn(overdue.length, "1 overdue invoice", "{n} overdue invoices")} detail={overdue.length ? overdue.map(i => i.code).join(", ") : null} />}
           {order.notes && <CheckRow ok={true} ok_text={t("Customer note")} detail={order.notes} />}
         </div>
@@ -232,7 +227,7 @@ function LinesTab({ order, products }) {
                 <td style={{textAlign:"right"}} className="mono">{l.qty}</td>
                 <td style={{textAlign:"right"}} className="mono">{l.discountPct ? <><s style={{ color: "var(--ink-3)" }}>{eur(l.listPrice)}</s> {eur(l.price)}<div className="cart-save">−{l.discountPct}%</div></> : eur(l.price)}</td>
                 <td style={{textAlign:"right"}} className="mono"><b>{eur(l.price * l.qty)}</b></td>
-                <td>{!p ? "—" : low ? <Pill kind="warn" dot>Low · {p.stock}</Pill> : <Pill kind="ok" dot>{p.stock}</Pill>}</td>
+                <td>{!p ? "—" : low ? <Pill kind="warn" dot>{t("Low · {n} left", { n: p.stock })}</Pill> : <Pill kind="ok" dot>{p.stock}</Pill>}</td>
               </tr>
             );
           })}
@@ -336,7 +331,7 @@ function LayoutTab({ order, products }) {
           <li key={l.sku}><span className="wh-stop">{i + 1}</span><span className="mono wh-code">{l.slot.code}</span><span className="wh-name">{l.name}</span><b className="mono">×{l.qty}</b></li>
         ))}
       </ol>
-      {missing.length > 0 && <div className="fmeta">Not in the current catalog: {missing.map(l => l.name).join(", ")}</div>}
+      {missing.length > 0 && <div className="fmeta">{t("Not in the current catalog: {names}", { names: missing.map(l => l.name).join(", ") })}</div>}
     </div>
   );
 }
@@ -392,7 +387,6 @@ function CustomerTab({ client, invoices, overdue, seesMoney }) {
         <h3>{t("Profile")}</h3>
         <div className="od-kv">
           <div><div className="lbl">{t("Business")}</div><div className="val">{client.name}</div></div>
-          <div><div className="lbl">{t("Tier")}</div><div className="val">{client.tier ? t(client.tier) : "—"}</div></div>
           <div><div className="lbl">{t("City")}</div><div className="val">{client.city || "—"}</div></div>
           <div><div className="lbl">{t("Contact")}</div><div className="val">{client.contact || "—"}</div></div>
           <div><div className="lbl">{t("Email")}</div><div className="val">{client.email || "—"}</div></div>
@@ -402,7 +396,6 @@ function CustomerTab({ client, invoices, overdue, seesMoney }) {
       {seesMoney && <div className="od-section">
         <h3>{t("Account")}</h3>
         <div className="od-kv">
-          <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{client.limit ? eur(client.limit) : "—"}</div></div>
           <div><div className="lbl">{t("Balance")}</div><div className="val mono">{eur(client.balance || 0)}</div></div>
           <div><div className="lbl">{t("Payment terms")}</div><div className="val">{t("pay within {n} days", { n: client.terms || 30 })}</div></div>
           {open && <div><div className="lbl">{t("Open invoices")}</div><div className="val mono">{open.length} · {eur(sum(open, "balance"))}</div></div>}
@@ -450,8 +443,10 @@ function EmptiesReturned({ order, products, value, onChange }) {
   const bySku = new Map<string, { id: string; name: string; returnable?: boolean }>((products || []).map(p => [p.sku, p]));
   const rows = new Map();
   for (const l of order.lines || []) {
+    // The line says it is a crate or keg too: drivers don't get the catalog.
     const p = bySku.get(l.sku);
-    if (p?.returnable) rows.set(p.id, { id: p.id, name: p.name, held: 0, now: (rows.get(p.id)?.now || 0) + l.qty });
+    const id = p?.id ?? l.productId;
+    if (id && (p?.returnable || l.returnable)) rows.set(id, { id, name: p?.name ?? l.name, held: 0, now: (rows.get(id)?.now || 0) + l.qty });
   }
   for (const b of held) rows.set(b.product_id, { id: b.product_id, name: b.name, now: 0, ...rows.get(b.product_id), held: b.qty });
   if (!rows.size) return null;

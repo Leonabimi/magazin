@@ -2,6 +2,7 @@
 // client-catalog.test.tsx — the shop's catalog shows what it can order (on hand less reserved),
 // and deals follow the shop's own calendar day, as the cart does. The product drawer: stock state,
 // specs, order history, related products and adding a chosen quantity to the cart.
+// Scanning (or typing) a code, sorting, favourites, and nothing matching.
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { ClientCatalog, ProductDrawer } from './client-catalog.tsx'
@@ -9,7 +10,7 @@ import { ClientCatalog, ProductDrawer } from './client-catalog.tsx'
 beforeAll(() => { process.env.TZ = 'Europe/Belgrade' })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
 
-const biz = { id: 'b1', tier: 'Gold' }
+const biz = { id: 'b1' }
 const p = (over: Record<string, unknown>) => ({ id: 'p1', sku: 'VER-002', name: 'Verë e bardhë', cat: 'Wine', price: 22.8, stock: 160, reserved: 2, ...over })
 const catalog = (products: unknown[], promos: unknown[] = []) =>
   render(<ClientCatalog products={products} addToCart={() => {}} cart={[]} biz={biz} onOpenProduct={() => {}} promos={promos as never} />)
@@ -53,7 +54,7 @@ describe('the product drawer', () => {
 })
 
 describe('deals on the shop\'s own day', () => {
-  const promo = (over: Record<string, unknown>) => ({ id: 'd1', name: 'Deal', productId: 'p1', category: null, tier: null, minQty: 1, discountPct: 10, tiers: [], startsOn: null, endsOn: null, active: true, ...over })
+  const promo = (over: Record<string, unknown>) => ({ id: 'd1', name: 'Deal', productId: 'p1', category: null, minQty: 1, discountPct: 10, startsOn: null, endsOn: null, active: true, ...over })
   // 00:30 on 12 Oct in Kosovo is still 11 Oct in UTC
   const at = (iso: string) => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(iso)) }
 
@@ -66,6 +67,44 @@ describe('deals on the shop\'s own day', () => {
     at('2026-10-11T22:30:00Z')
     catalog([p({})], [promo({ endsOn: '2026-10-11' })])
     expect(document.querySelector('.cat-card-promo')).toBeNull()
+  })
+})
+
+describe('finding products', () => {
+  const shelf = [
+    p({ id: 'a', sku: 'BIR-001', name: 'Birra Peja', cat: 'Beer', price: 14.4, barcode: '3870000000017' }),
+    p({ id: 'b', sku: 'UJE-001', name: 'Ujë Rugove', cat: 'Water', price: 3.6 }),
+    p({ id: 'c', sku: 'VER-002', name: 'Verë e bardhë', cat: 'Wine', price: 22.8 }),
+  ]
+  const names = () => [...document.querySelectorAll('.cat-card')].map((c) => c.querySelector('.cat-card-name, h4, b')?.textContent ?? '')
+  test('a scanned or typed code adds one to the cart; a code nothing has says so', () => {
+    const addToCart = vi.fn()
+    render(<ClientCatalog products={shelf} addToCart={addToCart} cart={[]} biz={biz} onOpenProduct={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Scan barcodes' }))
+    const code = screen.getByPlaceholderText('Scan, or type and press Enter')
+    fireEvent.change(code, { target: { value: '3870000000017' } })
+    fireEvent.submit(code.closest('form')!)
+    expect(addToCart).toHaveBeenCalledWith('BIR-001', 1)
+    expect(screen.getByRole('status').textContent).toBe('Birra Peja — added to the cart')
+    fireEvent.change(code, { target: { value: '000' } })
+    fireEvent.submit(code.closest('form')!)
+    expect(screen.getByRole('status').textContent).toBe('No product with the code 000')
+    expect(addToCart).toHaveBeenCalledTimes(1)
+  })
+  test('sorted by name and by price high to low; favourites only; nothing matching says so', () => {
+    render(<ClientCatalog products={shelf} addToCart={() => {}} cart={[]} biz={biz} onOpenProduct={() => {}} />)
+    const sort = document.querySelector('.cat-sort select') as HTMLSelectElement
+    fireEvent.change(sort, { target: { value: 'price-desc' } })
+    expect(document.querySelector('.cat-card')!.textContent).toContain('Verë e bardhë')
+    fireEvent.change(sort, { target: { value: 'name' } })
+    expect(document.querySelector('.cat-card')!.textContent).toContain('Birra Peja')
+    void names
+    const heart = (i: number) => document.querySelectorAll<HTMLElement>('.cat-card button[aria-pressed]')[i]
+    fireEvent.click(heart(1))
+    fireEvent.click(screen.getByRole('button', { name: /^Favorites/ }))
+    expect(document.querySelectorAll('.cat-card')).toHaveLength(1)
+    fireEvent.click(heart(0))                                       // un-favourited: nothing left to show
+    expect(screen.getByText('Nothing matches')).toBeTruthy()
   })
 })
 
@@ -124,5 +163,20 @@ describe('product drawer', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     fireEvent.click(screen.getByLabelText('Close'))
     expect(onClose).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('favorites', () => {
+  test('the heart marks a product (pressed, counted on the Favorites filter) and unmarks it, without opening it', () => {
+    const openProduct = vi.fn()
+    render(<ClientCatalog products={[p({}), p({ id: 'p2', sku: 'UJE-001', name: 'Ujë' })]} addToCart={() => {}} cart={[]} biz={biz} onOpenProduct={openProduct} promos={[]} />)
+    const heart = screen.getAllByRole('button', { name: 'Favorite' })[0]
+    expect(heart.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(heart)
+    expect(heart.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: /Favorites 1/ })).toBeTruthy()
+    fireEvent.click(heart)
+    expect(heart.getAttribute('aria-pressed')).toBe('false')
+    expect(openProduct).not.toHaveBeenCalled()
   })
 })
