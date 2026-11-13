@@ -129,7 +129,7 @@ function ClientCatalog({ products, addToCart, cart, biz, onOpenProduct, promos =
                   <div className="cat-card-cat">{t(p.cat)}</div>
                   {outOfStock && <div className="stock-badge out">{t("Out of stock")}</div>}
                   {lowStock && <div className="stock-badge low">{t("Low · {n} left", { n: stock })}</div>}
-                  <button className={`cat-card-fav ${fav ? "on" : ""}`} onClick={e => { e.stopPropagation(); toggleFav(p.sku); }} aria-label={t("Favorite")}>
+                  <button className={`cat-card-fav ${fav ? "on" : ""}`} onClick={e => { e.stopPropagation(); toggleFav(p.sku); }} aria-label={t("Favorite")} aria-pressed={fav}>
                     <Icon name="heart" size={13} />
                   </button>
                   {!p.image && <div className="cat-card-glyph"><CatIcon cat={p.cat} size={56} /></div>}

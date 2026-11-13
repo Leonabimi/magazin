@@ -78,7 +78,8 @@ export function PromotionsScreen({ products, live }: { products: Product[]; live
 function PromotionForm({ initial, products, onClose, onSaved }: { initial: Promotion | null; products: Product[]; onClose: () => void; onSaved: () => void }) {
   const cats = [...new Set(products.map(p => p.cat))].sort();
   const [name, setName] = React.useState(initial?.name || "");
-  const [scope, setScope] = React.useState<"product" | "category" | "all">(initial?.productId ? "product" : initial?.category ? "category" : "product");
+  // A saved promotion with neither a product nor a category is for the whole catalog.
+  const [scope, setScope] = React.useState<"product" | "category" | "all">(initial?.productId ? "product" : initial?.category ? "category" : initial ? "all" : "product");
   const [productId, setProductId] = React.useState(initial?.productId || "");
   const [category, setCategory] = React.useState(initial?.category || cats[0] || "");
   const [minQty, setMinQty] = React.useState(String(initial?.minQty ?? 10));

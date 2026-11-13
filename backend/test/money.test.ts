@@ -142,6 +142,35 @@ describe('a Kosovo workspace used for real', () => {
     expect(typeof dash.dso).toBe('number')
   })
 
+  test('receivables by age: each unpaid invoice in its bucket by days past due', async () => {
+    const before = (await ok(api('GET', '/receivables/aging', owner))).buckets
+    const ages = [45, 75, 120]
+    const invs: Json[] = []
+    for (let i = 0; i < ages.length; i++) {
+      const o = await deliver(shop, [{ productId: beer.id, qty: 1 }])
+      invs.push(db.prepare('SELECT id, total, due_date FROM invoices WHERE order_id = ?').get(o.id))
+    }
+    const set = db.prepare('UPDATE invoices SET due_date = ? WHERE id = ?')
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
+    try {
+      ages.forEach((n, i) => set.run(daysAgo(n), invs[i].id))
+      const { buckets, outstanding } = await ok(api('GET', '/receivables/aging', owner))
+      const each = invs[0].total
+      expect(buckets['31-60']).toBeCloseTo(before['31-60'] + each, 2)
+      expect(buckets['61-90']).toBeCloseTo(before['61-90'] + each, 2)
+      expect(buckets['90+']).toBeCloseTo(before['90+'] + each, 2)
+      expect(buckets['0-30']).toBeCloseTo(before['0-30'], 2)
+      expect(outstanding).toBeCloseTo(Object.values(buckets as Record<string, number>).reduce((a, b) => a + b, 0), 2)
+      // The shop's own statement ages the same invoices the same way.
+      const st = await ok(api('GET', `/businesses/${shop.id}/statement?from=2026-01-01&to=${daysAgo(0)}`, owner))
+      expect(st.statement?.aging ?? st.aging).toMatchObject({ d31_60: expect.any(Number), d61_90: expect.any(Number), d90: expect.any(Number) })
+      const aging = st.statement?.aging ?? st.aging
+      for (const k of ['d31_60', 'd61_90', 'd90']) expect(aging[k]).toBeGreaterThanOrEqual(each - 0.01)
+    } finally {
+      invs.forEach((i) => set.run(i.due_date, i.id))     // issued invoices are not changed for real
+    }
+  })
+
   test('the owner can still delete everything: invoices, credit notes, receipts, returns, empties and the rest', async () => {
     // A paid, then cancelled invoiced order (credit note, shop credit), a promotion, a standing order and a purchase invoice.
     const o = (await ok(api('POST', '/orders', owner, { businessId: shop.id, lines: [{ productId: beer.id, qty: 1 }] }))).order

@@ -17,7 +17,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `platform.ts` | where the app runs: browser, installed PWA, Capacitor (`isNative`), Electron (`isDesktop`) |
 | `server-policy.ts` | which servers the app may use (https anywhere, plain http only on this computer or the local network) and the Content-Security-Policy the build adds to `index.html` |
 | `native.ts` | phone-app-only setup: system bars, Android back button, haptics, splash |
-| `native-push.ts` | push registration and "tap opens the order" (`useOrderFromPush`) |
+| `native-push.ts` | push registration and "tap opens the order" (`useOrderFromPush`; `openOrder`, which Ctrl/⌘+K uses too) |
 | `pwa.ts` | service worker, "new version" prompt, install prompt |
 
 ## `prototype/` — shell, state and helpers
@@ -54,7 +54,7 @@ one-line header saying what it is; this list mirrors those headers.
 | `receipt-print.ts` | fiscal receipt on 58–80 mm paper, laid out like ATK's examples, with the QR drawn by zxing's writer |
 | `improvements.tsx` | toast host, command palette (Ctrl/⌘+K), activity drawer |
 | `tweaks-panel.tsx`, `use-tweaks.ts` | the design tweaks panel: dark mode, density, accent colour, sidebar width, assistant button |
-| `ui.tsx` | icons and small atoms: `Icon`, `Avatar`, `Pill`, `StagePill` (an order's stage, Cancelled in red), `Pipeline`, `StockBar` |
+| `ui.tsx` | icons and small atoms: `Icon`, `Avatar`, `Pill`, `StagePill` (an order's stage, Cancelled in red), `Pipeline` |
 | `use-escape.ts`, `use-scroll-top.ts` | Escape closes a dialog; a new screen starts at its top |
 
 ## `prototype/screens/` — one file per screen or dialog

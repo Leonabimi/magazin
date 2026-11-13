@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-// promotions.test.tsx — the Owner's Promotions screen: the list, pause, and
-// creating one with exactly what the server needs.
+// promotions.test.tsx — the Owner's Promotions screen: the list, pause,
+// creating one with exactly what the server needs, and editing one.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import api from '../../api.ts'
+import api, { ApiError } from '../../api.ts'
+import { registerToast } from '../runtime.ts'
 import type { Product, Promotion } from '../../api.ts'
 import { PromotionsScreen } from './promotions.tsx'
 
@@ -54,5 +55,44 @@ describe('Promotions screen', () => {
     expect(save.disabled).toBe(true)
     fireEvent.change(screen.getByLabelText('Product'), { target: { value: 'p1' } })
     expect(save.disabled).toBe(false)
+  })
+
+  test('editing a whole-catalog promotion opens it as the whole catalog and saves it unchanged', async () => {
+    const all: Promotion = { ...peja, id: 'x3', name: 'Everything 50+', productId: null, productName: null, minQty: 50, discountPct: 3 }
+    vi.spyOn(api, 'promotions').mockResolvedValue([all])
+    const update = vi.spyOn(api, 'updatePromotion').mockResolvedValue(all)
+    render(<PromotionsScreen products={products} live />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    expect(screen.getByRole('button', { name: 'Whole catalog' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: 'One product' }).getAttribute('aria-pressed')).toBe('false')
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    expect(save.disabled).toBe(false)
+    fireEvent.click(save)
+    await waitFor(() => expect(update).toHaveBeenCalledWith('x3', expect.objectContaining({ productId: null, category: null, minQty: 50, discountPct: 3 })))
+  })
+})
+
+describe('Promotions: refusals', () => {
+  test('a pause, a removal and a save the server refuses are said in words; a removal can be called off', async () => {
+    const said: string[] = []
+    const off = registerToast((m: string) => { said.push(m); return 1 })
+    vi.spyOn(api, 'promotions').mockResolvedValue([peja])
+    vi.spyOn(api, 'updatePromotion').mockRejectedValue(new ApiError(403, 'FORBIDDEN', 'missing permission prm.manage'))
+    const del = vi.spyOn(api, 'deletePromotion').mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'promotion not found'))
+    const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
+    render(<PromotionsScreen products={products} live />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Pause' }))
+    await waitFor(() => expect(said).toEqual(['missing permission prm.manage']))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(del).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(said).toEqual(['missing permission prm.manage', 'promotion not found']))
+    // Saving: the reason shows in the dialog, which stays open.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('missing permission prm.manage')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy()
+    off()
   })
 })

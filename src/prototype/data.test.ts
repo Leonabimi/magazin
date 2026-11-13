@@ -1,6 +1,7 @@
 // data.test.ts — the offline demo's order pipeline: VAT split per line and the
-// stage transitions (stock leaves the shelf at picking → delivery).
-import { afterEach, describe, expect, test } from 'vitest'
+// stage transitions (stock leaves the shelf at picking → delivery); the sample
+// workspace's orders, never in the future, even just after midnight.
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { applyOrderTransition, computeOrderTotals, SEED_CLIENTS, SEED_EMPLOYEES, SEED_ORDERS, SEED_PRODUCTS, STAGES, stageLabel } from './data.tsx'
 import { DEMO_ACCOUNTS } from './session.ts'
 import { orderNet } from './margin.ts'
@@ -81,5 +82,23 @@ describe('the sample workspace', () => {
     for (const p of SEED_PRODUCTS) expect(p.reserved).toBe(open.reduce((s, o) => s + (o.lines.find((l) => l.sku === p.sku)?.qty || 0), 0))
     expect(SEED_CLIENTS.some((c) => c.balance > 0)).toBe(true)
     expect(new Set(SEED_ORDERS.map((o) => o.id)).size).toBe(SEED_ORDERS.length)
+  })
+  test('just after midnight nothing is placed or moved on later than now; today keeps its orders', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const at = async (d: Date) => { vi.setSystemTime(d); vi.resetModules(); return (await import('./data.tsx')).SEED_ORDERS }
+    const ofToday = (orders: typeof SEED_ORDERS) => orders.filter((o) => new Date(o.placedAt).toDateString() === new Date().toDateString())
+    try {
+      const noon = ofToday(await at(new Date(2026, 10, 3, 12, 0)))
+      const night = await at(new Date(2026, 10, 3, 0, 26))
+      const now = Date.now()
+      for (const o of night) {
+        for (const when of [o.placedAt, o.approvedAt, o.invoicedAt, o.pickedAt, o.deliveredAt]) if (when) expect(Date.parse(when)).toBeLessThanOrEqual(now)
+      }
+      const today = ofToday(night)
+      expect(today.map((o) => o.stage)).toEqual(noon.map((o) => o.stage))
+      expect(today.every((o) => /^00:[0-2]\d$/.test(o.placed))).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

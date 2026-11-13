@@ -96,7 +96,7 @@ function ClientsPanel() {
   }, []);
   React.useEffect(() => { load(); }, [load]);
 
-  const shown = (rows || []).filter(c => !q || matches(`${c.name} ${c.owner_email || ""}`, q));
+  const shown = (rows || []).filter(c => matches(q, c.name, c.owner_email));
   const due = (rows || []).filter(c => c.state === "overdue" || c.state === "locked").length;
 
   const paid = async (c: PlatformClient) => {

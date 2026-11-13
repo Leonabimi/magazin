@@ -115,6 +115,15 @@ try {
   step('owner signs in')
   await signIn('Owner', 'owner@leon.es')
   await page.waitForSelector('.main', { timeout: 30000 })
+  // An Owner who hasn't accepted the current Terms is asked first (terms-gate.tsx).
+  const gate = page.locator('[aria-labelledby="terms-title"]')
+  if (await gate.isVisible({ timeout: 3000 }).catch(() => false)) {
+    check(await gate.locator('button.btn-accent').isDisabled(), 'the terms must be ticked before continuing')
+    await gate.locator('.terms-check input').check()
+    await gate.locator('button.btn-accent').click()
+    await gate.waitFor({ state: 'hidden', timeout: 10000 })
+    check(true, 'the Owner accepts the terms')
+  }
   await page.waitForTimeout(2500)
   check(await page.locator('.kpi, .dcard').count() > 0, 'owner dashboard renders')
   await shot('owner-dashboard')

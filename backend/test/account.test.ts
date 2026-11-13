@@ -4,14 +4,15 @@
 // nothing else; a staff or client deletion anonymises that login at once and
 // keeps the supplier's records intact. An owner who also works for another
 // company is disabled there, so nobody dispatches to a login that can't sign in.
+// The hourly pass that deletes them reports a failure to the operator.
 // The export holds the workspace's own data and no secrets, for the Owner only.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { describe, test, expect, beforeAll, afterAll } from 'vitest'
+import { describe, test, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
 import { db } from '../src/db.ts'
-import { runScheduledDeletions } from '../src/workspace-data.ts'
+import { runScheduledDeletions, scheduleDeletions } from '../src/workspace-data.ts'
 import { runBilling, kosovoToday } from '../src/billing.ts'
 import { addDays } from '../src/util.ts'
 
@@ -139,6 +140,26 @@ describe('delete account', () => {
     expect((await login('twohats@newco.test', 'owner-pass-1', 'staff')).status).toBe(401)
     expect(db.prepare('SELECT name, password_hash FROM users WHERE id = ?').get(me.id)).toEqual({ name: 'Deleted user', password_hash: '!' })
     expect(db.prepare('SELECT status FROM workspace_members WHERE user_id = ? AND workspace_id = ?').get(me.id, leon.id)).toEqual({ status: 'disabled' })
+  })
+
+  test('the hourly pass says how many it deleted; one that fails is reported to the operator like a crash', async () => {
+    const su = await api('POST', '/auth/signup', { body: { email: 'hourly@newco.test', password: 'owner-pass-1', name: 'Hana', company: 'Hourly SH' } })
+    const wsId = (await api('GET', '/me', { tok: su.body.token })).body.workspace.id
+    db.prepare("UPDATE workspaces SET deletion_requested_at = datetime('now', '-31 days') WHERE id = ?").run(wsId)
+    const every = vi.spyOn(globalThis, 'setInterval').mockImplementation((() => ({ unref() {} })) as never)
+    const logs: string[] = []
+    try {
+      scheduleDeletions((m) => logs.push(m))
+      expect(logs).toEqual(['deleted 1 workspace(s) whose 30 days were over'])
+      expect(count('SELECT COUNT(*) c FROM workspaces WHERE id = ?', wsId)).toBe(0)
+      expect(every).toHaveBeenCalledWith(expect.any(Function), 60 * 60 * 1000)
+      scheduleDeletions((m) => logs.push(m))                       // nothing due: nothing said
+      expect(logs).toHaveLength(1)
+      vi.spyOn(db, 'prepare').mockImplementationOnce(() => { throw new Error('disk I/O error') })
+      scheduleDeletions((m) => logs.push(m))
+      expect(logs.at(-1)).toBe('scheduled workspace deletion failed: disk I/O error')
+    } finally { vi.restoreAllMocks() }
+    expect(db.prepare("SELECT source, message FROM error_reports WHERE path = 'deletion'").get()).toEqual({ source: 'server', message: 'scheduled workspace deletion failed: disk I/O error' })
   })
 
   test('a driver deletes their login; the deliveries they made stay on record', async () => {

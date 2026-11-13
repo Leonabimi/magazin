@@ -82,6 +82,18 @@ describe('attacks stay refused', () => {
     for (const qty of [-5, 0, 1e9, 'NaN', null]) expect((await api('POST', '/orders', shopA, { lines: [{ productId: product.id, qty }] })).status, String(qty)).toBeGreaterThanOrEqual(400)
   })
 
+  test('a token signed with the real key but with no member, or pointing at another workspace, is refused', async () => {
+    const secret = process.env.JWT_SECRET!
+    const claims = jwt.decode(owner) as Record<string, unknown>
+    delete claims.iat; delete claims.exp                  // re-signed below with their own times
+    expect((await api('GET', '/me', jwt.sign({ wid: claims.wid }, secret, { algorithm: 'HS256' }))).status).toBe(401)
+    expect((await api('GET', '/me', jwt.sign({ ...claims, mid: 42 }, secret, { algorithm: 'HS256' }))).status).toBe(401)
+    const elsewhere = jwt.sign({ ...claims, wid: 'another-workspace' }, secret, { algorithm: 'HS256', expiresIn: '1h' })
+    const r = await api('GET', '/me', elsewhere)
+    expect(r.status).toBe(401)
+    expect(r.body.error.message).toBe('token/workspace mismatch')
+  })
+
   test('text typed at the door is kept to a sensible length', async () => {
     const o = (await api('POST', '/orders', owner, { businessId: shops[0].id, lines: [{ productId: product.id, qty: 1 }] })).body.order
     for (const step of ['approve', 'invoice', 'pick']) expect((await api('POST', `/orders/${o.id}/${step}`, owner, {})).status, step).toBe(200)

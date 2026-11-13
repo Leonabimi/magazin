@@ -4,10 +4,10 @@
 // is faked; what matters is what the screen sends.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import api from '../../api.ts'
+import api, { ApiError } from '../../api.ts'
 import type { Business, Order, Product } from '../../api.ts'
 import { NewOrderModal } from './new-order.tsx'
-import { mzApp } from '../runtime.ts'
+import { mzApp, registerToast } from '../runtime.ts'
 
 const P = (id: string, name: string, price: number, available = 100, extra: Partial<Product> = {}) =>
   ({ id, sku: id, name, price, available, stock: available, reserved: 0, cat: 'Beer', brand: '', volume: '', active: true, minOrder: 1, ...extra }) as Product
@@ -96,6 +96,38 @@ describe('New order', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Thu' }))
     fireEvent.click(screen.getByRole('button', { name: 'Create order' }))
     await waitFor(() => expect(standing).toHaveBeenCalledWith({ businessId: 'b1', days: [4], lines: [{ productId: 'BIR-001', qty: 2 }], notes: undefined }))
+  })
+})
+
+describe('when the server refuses', () => {
+  test('the order is placed but its repeat is refused: said so, and the order still goes', async () => {
+    const said: string[] = []
+    const off = registerToast((m: string) => { said.push(m); return 1 })
+    vi.spyOn(api, 'placeOrder').mockResolvedValue({ order: { code: 'ORD-9', delivery_date: '2099-01-03' } })
+    vi.spyOn(api, 'createStanding').mockRejectedValue(new ApiError(409, 'DUPLICATE', 'Market Liria already has a standing order on Thursdays'))
+    const close = vi.fn()
+    render(<NewOrderModal products={products} businesses={shops} onClose={close} />)
+    fireEvent.change(screen.getByLabelText('Shop', { selector: 'select' }), { target: { value: 'b1' } })
+    paste('2 peja')
+    fireEvent.click(await screen.findByRole('button', { name: 'Thu' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create order' }))
+    await waitFor(() => expect(close).toHaveBeenCalled())
+    expect(said[0]).toBe("The order was placed, but the repeat couldn't be saved: Market Liria already has a standing order on Thursdays")
+    expect(said[1]).toMatch(/^Order ORD-9 created for Market Liria/)
+    off()
+  })
+
+  test('not enough stock: said in the dialog, and the retry is a new order (a new idempotency key)', async () => {
+    const place = vi.spyOn(api, 'placeOrder').mockRejectedValueOnce(new ApiError(409, 'STOCK_SHORTAGE', 'short', { shortages: [] }))
+      .mockRejectedValueOnce(new ApiError(0, 'NETWORK', 'cannot reach API'))
+    render(<NewOrderModal products={products} businesses={shops} onClose={() => {}} />)
+    fireEvent.change(screen.getByLabelText('Shop', { selector: 'select' }), { target: { value: 'b1' } })
+    paste('2 peja')
+    fireEvent.click(await screen.findByRole('button', { name: 'Create order' }))
+    expect(await screen.findByText('Not enough stock for some lines — lower the quantities marked in red.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Create order' }))
+    expect(await screen.findByText("Can't reach the server — try again when you're online.")).toBeTruthy()
+    expect(place.mock.calls[1][2]).not.toBe(place.mock.calls[0][2])
   })
 })
 

@@ -502,7 +502,9 @@ Signed in as `marc@northwind.test`.
 
 ![Manager tasks](screenshots/20-manager-tasks.png)
 **My tasks** — orders awaiting approval, plus a "Needs your attention" strip
-(pending approvals, low stock, out-for-delivery) unique to this role.
+(pending approvals, low stock, out-for-delivery) unique to this role. An
+order's drawer also has **Cancel order** until the order leaves the
+warehouse (its reserved stock is released).
 
 ![Manager team load](screenshots/21-manager-team-load.png)
 **Team load** — live order count and value per pipeline stage, so a manager
@@ -588,7 +590,8 @@ stop. Drivers are the narrowest role in the system (`ord.view`, `log.view`
 and `log.van` only: no finance or inventory at all). Their stops are given to
 them by zone (Owner → Dispatch); they can't take or pass on a delivery. On each stop's **Proof** tab
 the driver records the signature, cash received, goods the shop gives back
-(see Owner → Returns) and the empty crates it returns. It shows what is still
+(see Owner → Returns) and the empty crates it returns (each order line says
+whether it is a crate or keg, so this works without the catalog). It shows what is still
 to collect (after any payment in advance and the returns); cash typed above
 that is flagged before confirming, because it becomes the shop's credit.
 Without signal, **Confirm delivery** keeps the delivery on the phone and sends
@@ -642,7 +645,9 @@ details from the right: price, stock (in stock / low / out of stock), how it is
 sold, the shop's own history with it, and more from the same category, with a
 quantity stepper and **Add to cart**. The
 cart offers the next delivery days and shows how far the order is from the
-supplier's minimum. **Repeat every…** turns the cart into a **standing order**
+supplier's minimum. The cart is kept on the phone; a product the supplier has
+since taken out of the catalog shows as **No longer in the catalog** with a
+**Remove** button, and the order waits until it is removed. **Repeat every…** turns the cart into a **standing order**
 (`backend/src/routes/standing.ts`): the server checks every 5 minutes and
 places a pending order whenever the next delivery day is one of its weekdays
 (once per day, capped at available stock, skipped for shops on hold), so the
@@ -731,7 +736,7 @@ The same emulator test runs locally (docs/TESTING.md).
 - `desktop/preload.cjs` exposes `window.magazinDesktop`. `isDesktop()` / `isApp()` in
   `src/platform.ts` make the sign-in screen ask for the server, as on phones.
 - The window size is remembered, only one instance runs, and links open outside the app. The menu has
-  Ctrl/⌘+K, refresh and zoom.
+  Ctrl/⌘+K (search; an order found there opens on Orders), refresh and zoom.
 - CI (`.github/workflows/desktop.yml`) builds `.exe`, `.dmg`, `.AppImage` and `.deb`, and runs
   `e2e/desktop-smoke.mjs` against the packaged Linux app under xvfb.
 

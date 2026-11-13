@@ -2,11 +2,14 @@
 // driver sells from it at the shop (order, invoice, cash, in one go, safe to
 // send twice; offline sales sync later with their day), and in the evening the
 // warehouse counts what came back. Who may do each step, and other tenants.
+// Also: an empty line in a load, a product with no category, a free product sold
+// for cash, back twice, and a count of 0.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
+import { db } from '../src/db.ts'
 import { checkIntegrity } from '../src/integrity.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
@@ -123,8 +126,40 @@ describe('van sales', () => {
     expect((await api('GET', `/van/sales/${sale.order.id}/invoice`, finance)).status).toBe(403)
   })
 
+  test('an Idempotency-Key longer than 200 characters is refused; a sale whose invoice is gone has none to print', async () => {
+    const long = await api('POST', '/van/sales', driver, { loadId: load.id, businessId: shop.id, lines: [{ productId: a.id, qty: 1 }] }, { 'idempotency-key': 'k'.repeat(201) })
+    expect(long.status).toBe(400)
+    expect(long.body.error.message).toBe('Idempotency-Key is too long')
+    db.pragma('foreign_keys = OFF')
+    const inv = db.prepare('SELECT id, order_id FROM invoices WHERE order_id = ?').get(sale.order.apiId ?? sale.order.id) as { id: string; order_id: string } | undefined
+    try {
+      if (inv) db.prepare('UPDATE invoices SET order_id = NULL WHERE id = ?').run(inv.id)
+      expect((await api('GET', `/van/sales/${sale.order.apiId ?? sale.order.id}/invoice`, driver)).status).toBe(404)
+    } finally {
+      if (inv) db.prepare('UPDATE invoices SET order_id = ? WHERE id = ?').run(inv.order_id, inv.id)
+      db.pragma('foreign_keys = ON')
+    }
+  })
+
+  test('a product held by open orders can\'t be deleted until those orders are done', async () => {
+    expect((await stock(b.id)).reserved).toBeGreaterThan(0)
+    const r = await api('DELETE', `/products/${b.id}`, owner)
+    expect(r.status).toBe(400)
+    expect(r.body.error.message).toBe('product has reserved stock on open orders — cancel those orders first')
+  })
+
   test('a product in a van can\'t be deleted until the van is counted', async () => {
-    expect((await api('DELETE', `/products/${b.id}`, owner)).status).toBe(400)
+    // A product of its own, in Ivet's van (nothing ordered of it, so only the van holds it).
+    const ivet = (await ok(api('GET', '/team', wh))).members.find((m: Json) => m.email === 'ivet@leon.es')
+    const fresh = (await ok(api('POST', '/products', owner, { name: 'Lëng mollë 1L', sku: 'VAN-ONLY', salePrice: 2, openingStock: 10 }))).product
+    const ivetVan = (await ok(api('POST', '/van/loads', wh, { driverUserId: ivet.user_id, lines: [{ productId: fresh.id, qty: 4 }] }))).load
+    const r = await api('DELETE', `/products/${fresh.id}`, owner)
+    expect(r.status).toBe(400)
+    expect(r.body.error.message).toBe('this product is in a van — count the van at the warehouse first')
+    // Back and counted: now it can go.
+    await ok(api('POST', '/van/mine/back', driver2))
+    await ok(api('POST', `/van/loads/${ivetVan.id}/check`, wh, { counts: { [fresh.id]: 4 } }))
+    expect((await api('DELETE', `/products/${fresh.id}`, owner)).status).toBe(200)
   })
 
   test('back at the warehouse: no new load until the van is counted', async () => {
@@ -187,4 +222,49 @@ describe('van sales switched off', () => {
     expect(roles.permissions.map((p: Json) => p.id)).toContain('log.route')
     await ok(api('GET', '/products', wh))
   })
+})
+
+describe('van sales: the rest', () => {
+  let owner: string, wh: string, driver: string, andreu: Json, shop: Json, plain: Json, free: Json
+  beforeAll(async () => {
+    reseed(); app = await buildApp({ logger: false })
+    ;[owner, wh, driver] = await Promise.all([login('owner@leon.es', 'owner'), login('sergi@leon.es', 'staff'), login('andreu@leon.es', 'staff')])
+    andreu = (await ok(api('GET', '/team', wh))).members.find((m: Json) => m.email === 'andreu@leon.es')
+    shop = (await ok(api('GET', '/businesses', owner))).businesses.find((x: Json) => x.name === 'Bar Cremat')
+    plain = (await ok(api('POST', '/products', owner, { name: 'Pa kategori', sku: 'PLAIN-1', salePrice: 2, openingStock: 20 }))).product
+    free = (await ok(api('POST', '/products', owner, { name: 'Mostër falas', sku: 'FREE-1', salePrice: 0.01, openingStock: 20 }))).product
+    db.prepare("UPDATE products SET category = NULL WHERE id = ?").run(plain.id)
+    db.prepare('UPDATE products SET sale_price = 0 WHERE id = ?').run(free.id)
+  })
+  afterAll(async () => { await app?.close(); reseed() })
+
+  test('a load with an empty line in it; a product with no category; nobody named as loader', async () => {
+    const load = (await ok(api('POST', '/van/loads', wh, { driverUserId: andreu.user_id, lines: [null, { productId: plain.id, qty: 5 }, { productId: free.id, qty: 5 }] }))).load
+    expect(load.lines.find((l: Json) => l.product_id === plain.id)).toMatchObject({ category: null, loaded: 5 })
+    db.prepare('UPDATE van_loads SET loaded_by = NULL WHERE id = ?').run(load.id)
+    expect((await mine()).load).toMatchObject({ id: load.id, loaded_by_name: null })
+  })
+
+  test('a free product sold for cash: all of the cash is the shop\'s credit; the note is kept', async () => {
+    const load = (await mine()).load
+    const r = await ok(api('POST', '/van/sales', driver, { loadId: load.id, businessId: shop.id, lines: [{ productId: free.id, qty: 1 }], cash: 5, notes: '  Mostër për provë  ' }))
+    const o = db.prepare('SELECT notes, total FROM orders WHERE id = ?').get(r.order.apiId ?? r.order.id) as Json
+    expect(o).toEqual({ notes: 'Mostër për provë', total: 0 })
+    expect(db.prepare("SELECT COUNT(*) c FROM payments WHERE invoice_id = (SELECT id FROM invoices WHERE order_id = ?)").get(r.order.apiId ?? r.order.id)).toEqual({ c: 0 })
+    expect(db.prepare("SELECT amount FROM shop_credits WHERE business_id = ? AND kind = 'overpaid' ORDER BY rowid DESC LIMIT 1").get(shop.id)).toEqual({ amount: 5 })
+  })
+
+  test('back twice is still back (no second note); a count of 0 puts nothing back', async () => {
+    const id = (await ok(api('POST', '/van/mine/back', driver))).load.id
+    const notes = () => (db.prepare("SELECT COUNT(*) c FROM activity_log WHERE kind = 'stock.van_back'").get() as { c: number }).c
+    const before = notes()
+    expect((await ok(api('POST', '/van/mine/back', driver))).load).toMatchObject({ id, status: 'back' })
+    expect(notes()).toBe(before)
+    const onHand = (await ok(api('GET', `/products/${plain.id}`, owner))).product.on_hand
+    const checked = (await ok(api('POST', `/van/loads/${id}/check`, wh, { counts: { [plain.id]: 0 } }))).load
+    expect(checked.lines.find((l: Json) => l.product_id === plain.id)).toMatchObject({ counted: 0, missing: 5 })
+    expect((await ok(api('GET', `/products/${plain.id}`, owner))).product.on_hand).toBe(onHand)
+  })
+
+  const mine = async () => ok(api('GET', '/van/mine', driver))
 })

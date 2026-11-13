@@ -326,7 +326,6 @@ const api = {
   get(p: string, h?: Headers) { return this.request('GET', p, undefined, h) },
   post(p: string, b?: unknown, h?: Headers) { return this.request('POST', p, b, h) },
   patch(p: string, b?: unknown) { return this.request('PATCH', p, b) },
-  put(p: string, b?: unknown) { return this.request('PUT', p, b) },
   del(p: string) { return this.request('DELETE', p) },
 
   // ── Auth ──
@@ -406,7 +405,6 @@ const api = {
   // ── Reads ──
   async products(): Promise<Product[]> { return (await this.get('/products')).products.map(adaptProduct) },
   async businesses(): Promise<Business[]> { return (await this.get('/businesses')).businesses.map(adaptBusiness) },
-  async orders(): Promise<Order[]> { return (await this.get('/orders')).orders.map(adaptOrder) },
   /**
    * The order list, kept current cheaply. The first call, and one every 15
    * minutes (to pick up renamed shops or drivers), loads the full list; calls
@@ -429,14 +427,12 @@ const api = {
   async invoice(id: string) { return this.get(`/invoices/${id}`) },
   /** A credit note with its frozen parties and lines (it cancels an invoice). */
   async creditNote(id: string) { return this.get(`/credit-notes/${id}`) },
-  async creditNotes() { return (await this.get('/credit-notes')).creditNotes },
   /** Recompute the fiscal register: has any issued invoice or credit note changed? */
   /** The sales book (backend/src/sales-book.ts) for a month, "YYYY-MM". */
   async salesBook(month: string): Promise<SalesBook> { return (await this.get(`/fiscal/sales-book?month=${encodeURIComponent(month)}`)).salesBook },
   async purchaseBook(month: string): Promise<PurchaseBook> { return (await this.get(`/purchases?month=${encodeURIComponent(month)}`)).purchaseBook },
   async addPurchase(p: PurchaseInput): Promise<PurchaseRow> { return (await this.post('/purchases', p)).purchase },
   deletePurchase(id: string) { return this.del(`/purchases/${id}`) },
-  async vatMonth(month: string): Promise<{ from: string; to: string; sales: number; purchases: number; payable: number }> { return (await this.get(`/fiscal/vat?month=${encodeURIComponent(month)}`)).vat },
   async fiscalJournal(): Promise<{ ok: boolean; documents: number; problems: string[]; beforeRegister: number }> { return (await this.get('/fiscal/journal')).journal },
   /** Fiscal receipts for deliveries to final consumers; orderId narrows to one order. */
   async fiscalReceipts(orderId?: string): Promise<FiscalReceipt[]> { return (await this.get(`/fiscal/receipts${orderId ? `?orderId=${encodeURIComponent(orderId)}` : ''}`)).receipts },
@@ -444,9 +440,7 @@ const api = {
   voidInvoice(id: string, reason: string) { return this.post(`/invoices/${id}/void`, { reason }) },
   /** A payment booked by mistake: undone with the reason, never deleted (fin.payment). */
   undoPayment(id: string, reason: string) { return this.post(`/payments/${encodeURIComponent(id)}/undo`, { reason }) },
-  async dashboard() { return this.get('/analytics/dashboard') },
   async activity(limit = 50): Promise<Json[]> { return (await this.get(`/activity?limit=${limit}`)).activity },
-  async deliveries() { return (await this.get('/deliveries')).deliveries },
   async roles() { return (await this.get('/roles')).roles },
 
   // ── Order lifecycle ──
@@ -669,7 +663,6 @@ const api = {
   addContact(businessId: string, c: { name?: string; email: string; password?: string }) { return this.post(`/businesses/${businessId}/contacts`, c) },
 
   // ── Team writes ──
-  invite(m: Body) { return this.post('/team', m) },
   inviteEmployee({ name, email, phone, role }: EmployeeInput) {
     return this.post('/team', {
       name, email, phone: phone || undefined,
@@ -750,6 +743,7 @@ function adaptOrder(r: Json) {
     ...(l.vat_rate != null && l.vat_rate !== '' ? { vat: Number(l.vat_rate) } : {}),
     ...(Number(l.discount_pct) > 0 ? { listPrice: Number(l.list_price), discountPct: Number(l.discount_pct) } : {}),
     ...(Number(l.returned) > 0 ? { returned: Number(l.returned) } : {}),
+    ...(Number(l.returnable) ? { returnable: true, productId: String(l.product_id) } : {}),
   }))
   return {
     id: r.code,            // human code for display + matching in the UI
@@ -800,8 +794,8 @@ function adaptCredit(c: Json): ShopCredit {
 export type Product = ReturnType<typeof adaptProduct>
 export type Business = ReturnType<typeof adaptBusiness>
 /** price is what the shop pays per unit, VAT included; vat is the rate it was sold at (%); listPrice + discountPct only when a promotion applied;
- *  returned: units the shop gave back at delivery (only when some were). */
-export interface OrderLine { sku: string; name: string; qty: number; price: number; vat?: number; listPrice?: number; discountPct?: number; returned?: number }
+ *  returned: units the shop gave back at delivery (only when some were); returnable + productId: a crate or keg (its empties are counted). */
+export interface OrderLine { sku: string; name: string; qty: number; price: number; vat?: number; listPrice?: number; discountPct?: number; returned?: number; returnable?: boolean; productId?: string }
 export type Order = ReturnType<typeof adaptOrder>
 export type Stage = 'pending' | 'approved' | 'picking' | 'delivery' | 'delivered' | 'cancelled'
 

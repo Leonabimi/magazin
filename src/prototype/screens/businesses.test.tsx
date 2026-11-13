@@ -4,11 +4,12 @@
 // terms; the General Manager adds and removes shops and their portal logins and
 // edits their details, with the terms read-only ("Set by Finance"). No tiers or
 // credit limits: the card shows what the shop owes.
+// A shop in credit opens its credit; the offline sample edits and removes (with Undo) on the device.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import api from '../../api.ts'
 import type { Business } from '../../api.ts'
-import { mzApp } from '../runtime.ts'
+import { mzApp, registerToast } from '../runtime.ts'
 import { BusinessesScreen } from './businesses.tsx'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); mzApp.current = null })
@@ -136,5 +137,39 @@ describe('saving a shop', () => {
     fireEvent.change(screen.getByDisplayValue('liria@shop.test'), { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
     await waitFor(() => expect(update).toHaveBeenCalledWith('b1', expect.objectContaining({ email: '' })))
+  })
+})
+
+describe('shop credit on the card, and the offline sample', () => {
+  test('a shop the supplier owes money shows its credit, which opens the credit dialog', async () => {
+    mzApp.current = { live: true, reload: vi.fn(async () => {}), user: { type: 'owner', permissions: [] } } as never
+    vi.spyOn(api, 'empties').mockResolvedValue({ balances: [] } as never)
+    vi.spyOn(api, 'shopCredit').mockResolvedValue({ available: 30, movements: [] })
+    render(<BusinessesScreen businesses={[{ ...liria, credit: 30 } as Business]} setBusinesses={() => {}} products={[]} />)
+    const row = document.querySelector<HTMLElement>('.biz-card .sc-row-btn') ?? document.querySelector<HTMLElement>('button.sc-row-btn')!
+    expect(row.textContent).toContain('€30.00')
+    fireEvent.click(row)
+    expect(await screen.findByText(/Market Liria/, { selector: '.modal *' })).toBeTruthy()
+  })
+
+  test('offline: an edit and a removal happen on the device; Undo brings the shop back', () => {
+    mzApp.current = { live: false, reload: vi.fn(async () => {}), user: { type: 'owner', permissions: [] } } as never
+    const toasts: { msg: string; undo?: () => void }[] = []
+    const off = registerToast((msg: string, o?: { undo?: () => void }) => { toasts.push({ msg, undo: o?.undo }); return 1 })
+    const set = vi.fn()
+    render(<BusinessesScreen businesses={[liria]} setBusinesses={set} products={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.change(screen.getByDisplayValue('back door'), { target: { value: 'front door' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    const [edited] = set.mock.calls[0][0]([liria])
+    expect(edited).toMatchObject({ id: 'b1', notes: 'front door', balance: 1200, color: '#A8552B' })
+    expect(toasts[0].msg).toBe('Market Liria updated')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Market Liria' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(set.mock.calls[1][0]([liria])).toEqual([])
+    expect(toasts[1].msg).toBe('Market Liria removed')
+    toasts[1].undo!()
+    expect(set.mock.calls[2][0]([])).toEqual([liria])
+    off()
   })
 })

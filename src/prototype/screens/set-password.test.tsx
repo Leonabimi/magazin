@@ -61,6 +61,33 @@ describe('invite link', () => {
   })
 })
 
+describe('saving the password refused', () => {
+  test('too many tries, another refusal, and a link used up meanwhile each say what to do', async () => {
+    let n = 0
+    const replies = [
+      { status: 429, body: { error: { code: 'TOO_MANY_ATTEMPTS', message: 'x' } } },
+      { status: 500, body: { error: { code: 'INTERNAL', message: 'internal server error' } } },
+      { status: 422, body: { error: { code: 'LINK_INVALID', message: 'used' } } },
+    ]
+    server({
+      'GET /auth/link/tok-invite-123456789012': { body: { purpose: 'invite', name: 'Besa Gashi', email: 'besa@example.com', workspace: 'Dardania Pije' } },
+      'POST /auth/link/tok-invite-123456789012': () => replies[n++],
+    })
+    render(<SetPasswordScreen token="tok-invite-123456789012" onDone={() => {}} onCancel={() => {}} />)
+    await screen.findByText('Welcome, Besa Gashi')
+    const [pw, pw2] = screen.getAllByDisplayValue('').filter(el => (el as HTMLInputElement).type === 'password')
+    fireEvent.change(pw, { target: { value: 'driver-pass-1' } })
+    fireEvent.change(pw2, { target: { value: 'driver-pass-1' } })
+    const save = () => fireEvent.click(screen.getByRole('button', { name: /Save and sign in/ }))
+    save()
+    expect(await screen.findByText('Too many attempts. Try again in a few minutes.')).toBeTruthy()
+    save()
+    expect(await screen.findByText('Could not save the password. Try again.')).toBeTruthy()
+    save()
+    expect(await screen.findByText('This link no longer works')).toBeTruthy()
+  })
+})
+
 describe('reset link', () => {
   test('an expired or used link says so and offers sign-in', async () => {
     server({ 'GET /auth/link/tok-old-1234567890123456': { status: 422, body: { error: { code: 'LINK_INVALID', message: 'expired' } } } })

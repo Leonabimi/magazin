@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 // account.test.tsx — your own account: "Sign out on all devices", deleting a
 // login (at once) or the Owner's workspace (30 days later, with the banner that
-// keeps it), and "Download all data".
+// keeps it), and "Download all data"; and the buttons on a person's row in Team
+// and on a shop's logins: "Send invite again" (a new link, or the refusal in
+// words) and "Reset password" (asked first, then the temporary password shown once).
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import api from '../../api.ts'
-import { ChangePasswordModal, DeleteAccountModal, DownloadDataButton } from './account.tsx'
+import { ChangePasswordModal, DeleteAccountModal, DownloadDataButton, ResendInviteButton, ResetPasswordButton } from './account.tsx'
 import { DeletionBanner } from '../app-chrome.tsx'
 import { mzApp, registerToast } from '../runtime.ts'
 
@@ -114,5 +116,40 @@ describe('download all data', () => {
     fireEvent.click(screen.getByRole('button', { name: /Download all data/ }))
     await waitFor(() => expect(toasts).toEqual(['forbidden']))
     expect(downloadJson).not.toHaveBeenCalled()
+  })
+})
+
+describe('Send invite again', () => {
+  test('a new link is sent; a refusal is toasts in words', async () => {
+    const resend = vi.spyOn(api, 'resendInvite').mockResolvedValueOnce({} as never).mockRejectedValueOnce(new api.ApiError(503, 'MAIL_OFF', 'Email is not set up on this server'))
+    render(<ResendInviteButton memberId="m1" email="arta@d.test" />)
+    const btn = screen.getByRole('button', { name: 'Send invite again' })
+    fireEvent.click(btn)
+    await waitFor(() => expect(toasts).toEqual(['Invite sent again to arta@d.test']))
+    fireEvent.click(btn)
+    await waitFor(() => expect(toasts).toEqual(['Invite sent again to arta@d.test', 'Email is not set up on this server']))
+    expect(resend).toHaveBeenCalledWith('m1')
+    expect((btn as HTMLButtonElement).disabled).toBe(false)
+  })
+})
+
+describe('Reset password', () => {
+  test('asked first ("No" leaves it); then the temporary password, shown once; a refusal in words', async () => {
+    const reset = vi.spyOn(api, 'resetPassword').mockResolvedValueOnce({ email: 'arta@d.test', tempPassword: 'Tmp-4821-xyz' })
+      .mockRejectedValueOnce(new api.ApiError(403, 'FORBIDDEN', 'Only the owner resets passwords'))
+    render(<ResetPasswordButton memberId="m1" name="Arta Krasniqi" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Reset password' }))
+    expect(screen.getByText('Reset Arta’s password?')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'No' }))
+    expect(reset).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Reset password' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(await screen.findByText('Tmp-4821-xyz')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByText('Tmp-4821-xyz')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Reset password' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    await waitFor(() => expect(toasts).toEqual(['Only the owner resets passwords']))
+    expect(screen.getByRole('button', { name: 'Reset password' })).toBeTruthy()
   })
 })

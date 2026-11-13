@@ -99,6 +99,7 @@ npm run team                         # start a /team session (dev servers stoppe
 
 # browser checks (app running, demo data loaded)
 cd e2e && WEB_URL=http://localhost:5173 node responsive-audit.mjs   # every screen × 5 sizes
+cd e2e && npm run flow               # the whole app from an empty database, every role (own servers, ~15 min; flow:webkit for Safari, flow:coverage measures lines run)
 ```
 
 ## Rules

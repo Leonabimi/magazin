@@ -4,7 +4,8 @@
 // standing-orders list with pause / stop.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import api from '../../api.ts'
+import api, { ApiError } from '../../api.ts'
+import { registerToast } from '../runtime.ts'
 import type { StandingOrder } from '../../api.ts'
 import { WorkspaceSettingsScreen } from './settings.tsx'
 import { DeliveryDay } from './order-cards.tsx'
@@ -88,5 +89,33 @@ describe('standing orders', () => {
     const { container } = render(<StandingOrdersList />)
     await waitFor(() => expect(list).toHaveBeenCalled())
     expect(container.textContent).toBe('')
+  })
+})
+
+describe('settings and standing orders refused', () => {
+  test('company details that can not be loaded say why', async () => {
+    vi.spyOn(api, 'workspace').mockRejectedValue(new ApiError(0, 'NETWORK', 'cannot reach API'))
+    render(<WorkspaceSettingsScreen live />)
+    expect(await screen.findByText('cannot reach API')).toBeTruthy()
+  })
+
+  test('receipt settings and a standing order change the server refuses are said in words', async () => {
+    const said: string[] = []
+    const off = registerToast((m: string) => { said.push(m); return 1 })
+    const ws = { name: 'Dardania Pije', vat_id: '811234567', address: 'Prishtinë', country: 'XK', deliveryDays: [1, 2, 3, 4, 5], orderCutoff: '16:00', minOrder: 0, deliveryDates: [], fiscal_mode: 'off' }
+    vi.spyOn(api, 'workspace').mockResolvedValue(ws)
+    vi.spyOn(api, 'updateWorkspace').mockRejectedValue(new ApiError(422, 'FISCAL_NOT_CERTIFIED', 'Live reporting needs a certified device'))
+    render(<WorkspaceSettingsScreen live />)
+    fireEvent.change(await screen.findByLabelText('Fiscal receipts'), { target: { value: 'test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save receipt settings' }))
+    await waitFor(() => expect(said).toEqual(['Live reporting needs a certified device']))
+    cleanup()
+    const so = { id: 'so1', businessId: 'b1', businessName: 'Market Liria', days: [2], lines: [{ productId: 'p1', qty: 2, sku: 'A', name: 'Birra Peja', price: 14.4 }], notes: null, active: true, lastRun: null } as unknown as StandingOrder
+    vi.spyOn(api, 'standingOrders').mockResolvedValue([so])
+    vi.spyOn(api, 'updateStanding').mockRejectedValue(new ApiError(404, 'NOT_FOUND', 'standing order not found'))
+    render(<StandingOrdersList showShop />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Pause' }))
+    await waitFor(() => expect(said.at(-1)).toBe('standing order not found'))
+    off()
   })
 })

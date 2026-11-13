@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // i18n.sq.test.ts — the app in Albanian: translations, counts, the activity
-// feed, and Kosovo-style money and dates. The language is fixed when the
+// feed, Kosovo-style money and dates, and switching language. The language is fixed when the
 // modules load, so it is chosen before importing them.
-import { beforeAll, describe, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test, vi } from 'vitest'
 
 let i18n: typeof import('./i18n.ts')
 let format: typeof import('./prototype/format.ts')
@@ -10,6 +10,19 @@ beforeAll(async () => {
   localStorage.setItem('mz_lang', 'sq')
   i18n = await import('./i18n.ts')
   format = await import('./prototype/format.ts')
+})
+
+describe('switching language', () => {
+  test('the same language does nothing; another is saved and the app reloads in it', () => {
+    const reload = vi.fn()
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true })
+    i18n.setLang('sq')
+    expect(reload).not.toHaveBeenCalled()
+    i18n.setLang('en')
+    expect(localStorage.getItem('mz_lang')).toBe('en')
+    expect(reload).toHaveBeenCalledTimes(1)
+    localStorage.setItem('mz_lang', 'sq')
+  })
 })
 
 describe('Albanian', () => {

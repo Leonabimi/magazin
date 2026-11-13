@@ -110,6 +110,28 @@ describe('editing an order', () => {
     expect(reserved(a.id)).toBe(held - 3)
   })
 
+  test("a shop's change is held to the minimum and the delivery days on offer; staff may go under it and pick any day ahead", async () => {
+    const owner = await login('owner@leon.es', 'owner')
+    const was = (await api('GET', '/workspace', owner)).body.workspace.minOrder
+    const o = await place([{ productId: a.id, qty: 3 }])
+    expect((await api('PATCH', '/workspace', owner, { minOrder: 100000 })).status).toBe(200)
+    try {
+      const small = await api('PATCH', `/orders/${o.id}`, client, { lines: [{ productId: a.id, qty: 1 }] })
+      expect(small.status).toBe(422)
+      expect(small.body.error).toMatchObject({ code: 'BELOW_MINIMUM', details: { minimum: 100000 } })
+      expect((await api('PATCH', `/orders/${o.id}`, manager, { lines: [{ productId: a.id, qty: 1 }] })).status).toBe(200)
+    } finally {
+      await api('PATCH', '/workspace', owner, { minOrder: was })
+    }
+    const far = await api('PATCH', `/orders/${o.id}`, client, { deliveryDate: '2099-01-05' })
+    expect(far.status).toBe(422)
+    expect(far.body.error.code).toBe('DELIVERY_DATE')
+    expect(far.body.error.details.options.length).toBeGreaterThan(0)
+    const moved = await api('PATCH', `/orders/${o.id}`, manager, { deliveryDate: '2099-01-05' })
+    expect(moved.status).toBe(200)
+    expect(moved.body.order.delivery_date).toBe('2099-01-05')
+  })
+
   test("another shop's order is invisible", async () => {
     const o = await place([{ productId: a.id, qty: 1 }])
     const owner = await login('owner@leon.es', 'owner')

@@ -82,7 +82,7 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
       const at = new Date().toISOString();
       const kept = order.stage === "delivery" ? {
         apiId: order.apiId, code: order.id, shop: order.client?.name, at,
-        names: Object.fromEntries([...(order.lines || []).map(l => [l.sku, l.name]), ...(products || []).filter(p => p.id && proof?.empties?.[p.id] != null).map(p => [p.id, p.name])]),
+        names: Object.fromEntries([...(order.lines || []).map(l => [l.sku, l.name]), ...(order.lines || []).filter(l => l.productId).map(l => [l.productId, l.name]), ...(products || []).filter(p => p.id && proof?.empties?.[p.id] != null).map(p => [p.id, p.name])]),
         signedByName: proof?.signedByName || order.client?.contact, notes: proof?.notes, cash: Number(proof?.cash) || 0, empties: proof?.empties, returns: proof?.returns,
       } : null;
       mark(id, true);
@@ -121,6 +121,18 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
     setSel(new Set());
   };
   const bulkAdvance = () => { sel.forEach(advance); };
+  // The General Manager approves and cancels (ord.approve), until the order leaves the warehouse.
+  const cancelOrder = async (id: string) => {
+    const order = orders.find(o => o.id === id);
+    if (!order?.apiId) return;
+    try {
+      const r = await api.cancel(order.apiId, "cancelled by the general manager");
+      await mzApp.current?.reload();
+      toast(r?.credited > 0 ? t("{code} cancelled — {amount} paid goes to the shop's credit", { code: order.id, amount: eur(r.credited) }) : t("{code} cancelled", { code: order.id }), { kind: "warn" });
+    } catch (ex) { toast(t(ex.message || "Could not cancel the order"), { kind: "danger" }); }
+    setOpen(null);
+  };
+  const cancellable = (o) => me.role === "manager" && !!mzApp.current?.live && can(user, "ord.approve") && ["pending", "approved", "picking"].includes(o.stage);
 
   const filteredQueue = myQueue.filter(o => {
     if (filter === "high" && o.priority !== "High") return false;
@@ -302,7 +314,8 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
         {route === "history" && <AuditLogScreen embedded />}
       </main>
 
-      {open && <OrderDetail order={orders.find(o => o.id === open.id) || open} role={me.role} products={products} businesses={businesses} busy={busy.has(open.id)} onClose={() => setOpen(null)} onAdvance={advance} onEdit={me.role === "manager" && mzApp.current?.live ? setEditing : null} />}
+      {open && <OrderDetail order={orders.find(o => o.id === open.id) || open} role={me.role} products={products} businesses={businesses} busy={busy.has(open.id)} onClose={() => setOpen(null)} onAdvance={advance} onEdit={me.role === "manager" && mzApp.current?.live ? setEditing : null}
+        onCancel={cancellable(orders.find(o => o.id === open.id) || open) ? (() => cancelOrder(open.id)) : null} />}
     </div>
   );
 }

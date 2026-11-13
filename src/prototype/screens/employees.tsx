@@ -93,7 +93,7 @@ function EmployeesScreen({ employees, setEmployees, businesses = [] }) {
                     <div style={{ fontWeight: 500, fontSize: 14 }}>{e.name}</div>
                     <div style={{ fontSize: 11.5, color: "var(--ink-3)" }}>{e.email}</div>
                   </div>
-                  <button className="iconbtn" style={{ width: 26, height: 26 }} onClick={() => setConfirmRemove(e.id)} aria-label={`Remove ${e.name}`} title={t("Remove from team")}><Icon name="x" size={12} /></button>
+                  <button className="iconbtn" style={{ width: 26, height: 26 }} onClick={() => setConfirmRemove(e.id)} aria-label={t("Remove {name}", { name: e.name })} title={t("Remove from team")}><Icon name="x" size={12} /></button>
                 </div>
                 {confirmRemove === e.id && (
                   <div className="emp-confirm">

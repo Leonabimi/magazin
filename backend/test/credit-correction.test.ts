@@ -131,6 +131,18 @@ describe('correcting door cash entered by mistake', () => {
     expect(c.movements.find((m: Json) => m.kind === 'overpaid').correctable).toBeUndefined()
   })
 
+  test('more than the shop still has (some of it already paid back) is refused, saying what is there', async () => {
+    const { o, inv: next } = await invoiced()
+    await ok(api('POST', `/orders/${o.id}/pick`, wh))
+    await ok(api('POST', `/orders/${o.id}/deliver`, driver, { signedByName: 'Joan', cashCollected: money(next.total + 50) }))
+    const extra = (await credit()).movements.find((m: Json) => m.kind === 'overpaid' && m.order_code === o.code)
+    expect(extra.correctable).toBe(50)
+    const have = (await credit()).available
+    await ok(api('POST', `/businesses/${shop.id}/credit/refund`, finance, { amount: money(have - 10), method: 'cash' }))
+    const r = await correct({ creditId: extra.id, amount: 30, note: 'typed 80 for 30' })
+    expect([r.status, r.body.error.code, r.body.error.details.available]).toEqual([422, 'NOT_ENOUGH_CREDIT', 10])
+  })
+
   test('a ledger made before corrections existed is rebuilt: rows kept, still append-only, corrections accepted', () => {
     const rows = db.prepare('SELECT * FROM shop_credits ORDER BY rowid').all()
     // Put the table back the way #60 created it (no 'correction' or 'unapplied' in its CHECKs), without the corrections.

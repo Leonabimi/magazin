@@ -36,6 +36,8 @@ const check = (cond, label) => { console.log(`  ${cond ? '✓' : '✗'} ${label}
 try {
   step('launch')
   await device.shell(`am force-stop ${PKG}`)
+  // As a new install: no session or language left by an earlier run (repeatable locally).
+  await device.shell(`pm clear ${PKG}`)
   await device.shell('logcat -c')
   await device.shell(`am start -n ${PKG}/.MainActivity`)
   const webview = await device.webView({ pkg: PKG }, { timeout: 60000 })
@@ -43,6 +45,12 @@ try {
   await page.waitForSelector('.login-card', { timeout: 60000 })
   await page.waitForTimeout(1500)
   check(await page.evaluate(() => document.documentElement.getAttribute('data-platform')) === 'android', 'runs as the native Android app')
+  // The app follows the phone's language; this test reads English, so pick it as a person would.
+  if ((await page.getAttribute('html', 'lang').catch(() => 'en')) !== 'en' || !(await page.locator('.portal-card', { hasText: 'Owner' }).count())) {
+    await page.locator('button[lang="en"]').filter({ visible: true }).first().click()
+    await page.waitForSelector('.portal-card:has-text("Owner")', { timeout: 30000 })
+    check(true, 'switched the app to English (the phone is in another language)')
+  }
   await shot('sign-in')
 
   const signIn = async (pg, portal, email) => {
@@ -65,9 +73,22 @@ try {
   step('owner signs in')
   await signIn(page, 'Owner', 'owner@leon.es')
   await page.waitForSelector('.main', { timeout: 30000 })
+  // An Owner who hasn't accepted the current Terms is asked first (terms-gate.tsx).
+  const gate = page.locator('[aria-labelledby="terms-title"]')
+  if (await gate.isVisible({ timeout: 3000 }).catch(() => false)) {
+    check(await gate.locator('button.btn-accent').isDisabled(), 'the terms must be ticked before continuing')
+    await gate.locator('.terms-check input').check()
+    await gate.locator('button.btn-accent').click()
+    await gate.waitFor({ state: 'hidden', timeout: 10000 })
+    check(true, 'the Owner accepts the terms')
+  }
   await page.waitForTimeout(2500)
   check(await page.locator('.kpi, .dcard').count() > 0, 'owner dashboard renders')
   await shot('owner-dashboard')
+  // Typing the password opened the keyboard; once signed in it is gone, and the tab bar is back.
+  const bar = await page.evaluate(() => ({ keyboard: document.documentElement.hasAttribute('data-keyboard'), tabbar: getComputedStyle(document.querySelector('.tabbar')).display }))
+  console.log('  after sign-in:', JSON.stringify(bar))
+  check(bar.tabbar !== 'none', 'the bottom tab bar shows after signing in')
 
   step('owner opens orders and an order')
   await page.locator('.topbar-menu, .mbar button').first().click()

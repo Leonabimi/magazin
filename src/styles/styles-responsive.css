@@ -150,6 +150,9 @@ img, svg, video { max-width: 100%; }
   .cat-card-body { padding: 10px 12px 12px !important; gap: 6px !important; }
   .cat-card-name { font-size: 13px !important; }
   .cat-card-price .big { font-size: 18px !important; }
+  /* In the cart: the − n + stepper gets its own row, else "+" falls off a two-up card. */
+  .cat-card-foot:has(.cat-stepper) { flex-wrap: wrap; }
+  .cat-stepper { flex: 1 1 100%; justify-content: space-between; }
   .od-drawer { width: 100vw !important; max-width: 100vw !important; max-height: 94dvh !important; border-radius: 18px 18px 0 0 !important; }
   .toast-host, .cp-toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 96px) !important; }
   .cp-cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
@@ -468,6 +471,7 @@ button.offline-banner { border: 0; font-family: inherit; text-align: left; curso
   .btn, .btn-sm, .fchip, .fseg button, .seg button, .seg-pill button { min-height: 40px; height: auto !important; }
   .iconbtn { min-width: 40px; min-height: 40px; }
   .cat-card-fav { width: 38px; height: 38px; }
+  .cat-stepper button { width: 40px; height: 40px; }
   .qty button { min-width: 36px; min-height: 36px; }
   input[type=checkbox], input[type=radio] { width: 20px; height: 20px; }
   .leaflet-control-zoom a { width: 40px !important; height: 40px !important; line-height: 40px !important; }

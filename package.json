@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:coverage:source": "MZ_NO_COMPILER=1 vitest run --coverage --coverage.reporter=json --coverage.reporter=text-summary --coverage.thresholds.lines=0 --coverage.thresholds.statements=0 --coverage.thresholds.functions=0 --coverage.thresholds.branches=0",
     "preview": "vite preview",
     "app:build": "vite build && cap sync",
     "app:build:dev": "MZ_DEV_HTTP=1 vite build && MZ_DEV_HTTP=1 cap sync",
