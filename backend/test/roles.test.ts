@@ -29,7 +29,7 @@ async function api(method: NonNullable<InjectOptions['method']>, url: string, to
 const login = async (email: string, portal: string) => (await api('POST', '/auth/login', undefined, { email, password: 'demo1234', portal })).body.token as string
 const stored = (id: string) => db.prepare('SELECT * FROM businesses WHERE id = ?').get(id) as Json
 
-const CREDIT_ONLY = 'only Finance or the Owner can change credit limits and payment terms'
+const CREDIT_ONLY = 'only Finance or the Owner can change payment terms'
 const DETAILS_ONLY = 'only the Owner or General Manager can change shop details'
 
 describe('who may do what with money and shops', () => {
@@ -61,21 +61,24 @@ describe('who may do what with money and shops', () => {
     }
   })
 
-  test('Finance changes credit limits and payment terms, and nothing else', async () => {
-    const r = await api('PATCH', `/businesses/${cremat.id}`, finance, { creditLimit: 20000, paymentTermsDays: 60 })
+  test('Finance changes payment terms, and nothing else', async () => {
+    const r = await api('PATCH', `/businesses/${cremat.id}`, finance, { paymentTermsDays: 60 })
     expect(r.status).toBe(200)
-    expect(r.body.business).toEqual(expect.objectContaining({ credit_limit: 20000, payment_terms_days: 60 }))
+    expect(r.body.business).toEqual(expect.objectContaining({ payment_terms_days: 60 }))
+    // Credit limits and tiers are gone: an older app may still send them, and they are ignored.
+    expect(r.body.business).not.toHaveProperty('credit_limit')
+    expect(r.body.business).not.toHaveProperty('tier')
     // The edit form sends the shop's unchanged details back: that is fine.
-    const form = { name: cremat.name, city: cremat.city, tier: cremat.tier, contactName: cremat.contact_name, email: cremat.email, notes: '', creditLimit: 21000, paymentTermsDays: 60 }
+    const form = { name: cremat.name, city: cremat.city, contactName: cremat.contact_name, email: cremat.email, notes: '', creditLimit: 21000, tier: 'Gold', paymentTermsDays: 14 }
     expect((await api('PATCH', `/businesses/${cremat.id}`, finance, form)).status).toBe(200)
-    expect(stored(cremat.id).credit_limit).toBe(21000)
+    expect(stored(cremat.id).payment_terms_days).toBe(14)
     // A changed detail is refused, and nothing in that request is saved.
-    for (const change of [{ name: 'Bar Nou' }, { tier: 'Platinum' }, { notes: 'pays late' }, { phone: '+34 600 000 000' }]) {
-      const refused = await api('PATCH', `/businesses/${cremat.id}`, finance, { ...change, creditLimit: 22000 })
+    for (const change of [{ name: 'Bar Nou' }, { notes: 'pays late' }, { phone: '+34 600 000 000' }]) {
+      const refused = await api('PATCH', `/businesses/${cremat.id}`, finance, { ...change, paymentTermsDays: 7 })
       expect(refused.status, JSON.stringify(change)).toBe(403)
       expect(refused.body.error).toEqual(expect.objectContaining({ code: 'FORBIDDEN', message: DETAILS_ONLY }))
     }
-    expect(stored(cremat.id)).toEqual(expect.objectContaining({ name: 'Bar Cremat', tier: cremat.tier, credit_limit: 21000 }))
+    expect(stored(cremat.id)).toEqual(expect.objectContaining({ name: 'Bar Cremat', payment_terms_days: 14 }))
   })
 
   test('Finance cannot add or remove shops, or see and create their portal logins', async () => {
@@ -89,63 +92,59 @@ describe('who may do what with money and shops', () => {
     expect(db.prepare("SELECT COUNT(*) c FROM users WHERE email = 'x.finance@barcremat.com'").get()).toEqual({ c: 0 })
   })
 
-  test('the General Manager edits shop details but not credit', async () => {
+  test('the General Manager edits shop details but not payment terms', async () => {
     const r = await api('PATCH', `/businesses/${lluna.id}`, manager, { name: 'Cervecería Lluna Nova', notes: 'back door' })
     expect(r.status).toBe(200)
     expect(r.body.business).toEqual(expect.objectContaining({ name: 'Cervecería Lluna Nova', notes: 'back door' }))
-    // Unchanged credit values sent back with the details are fine…
-    const same = await api('PATCH', `/businesses/${lluna.id}`, manager, { city: 'Terrassa', creditLimit: lluna.credit_limit, paymentTermsDays: lluna.payment_terms_days })
+    // Unchanged terms sent back with the details are fine…
+    const same = await api('PATCH', `/businesses/${lluna.id}`, manager, { city: 'Terrassa', paymentTermsDays: lluna.payment_terms_days })
     expect(same.status).toBe(200)
     expect(same.body.business.city).toBe('Terrassa')
     // …a changed one is refused, with nothing else in that request saved.
-    for (const change of [{ creditLimit: lluna.credit_limit + 1000 }, { paymentTermsDays: 90 }]) {
-      const refused = await api('PATCH', `/businesses/${lluna.id}`, manager, { ...change, city: 'Sabadell' })
-      expect(refused.status, JSON.stringify(change)).toBe(403)
-      expect(refused.body.error).toEqual(expect.objectContaining({ code: 'FORBIDDEN', message: CREDIT_ONLY }))
-    }
-    expect(stored(lluna.id)).toEqual(expect.objectContaining({ city: 'Terrassa', credit_limit: lluna.credit_limit, payment_terms_days: lluna.payment_terms_days }))
+    const refused = await api('PATCH', `/businesses/${lluna.id}`, manager, { paymentTermsDays: 90, city: 'Sabadell' })
+    expect(refused.status).toBe(403)
+    expect(refused.body.error).toEqual(expect.objectContaining({ code: 'FORBIDDEN', message: CREDIT_ONLY }))
+    expect(stored(lluna.id)).toEqual(expect.objectContaining({ city: 'Terrassa', payment_terms_days: lluna.payment_terms_days }))
   })
 
-  test('the General Manager adds a shop with no credit (Finance sets it), its portal login, and removes it', async () => {
-    for (const terms of [{ creditLimit: 5000 }, { paymentTermsDays: 60 }]) {
-      const refused = await api('POST', '/businesses', manager, { name: 'Bar Massa Crèdit', city: 'Reus', ...terms })
-      expect(refused.status, JSON.stringify(terms)).toBe(403)
-      expect(refused.body.error.message).toBe(CREDIT_ONLY)
-    }
+  test('the General Manager adds a shop with the usual terms (Finance changes them), its portal login, and removes it', async () => {
+    const refused = await api('POST', '/businesses', manager, { name: 'Bar Massa Crèdit', city: 'Reus', paymentTermsDays: 60 })
+    expect(refused.status).toBe(403)
+    expect(refused.body.error.message).toBe(CREDIT_ONLY)
     expect(db.prepare("SELECT COUNT(*) c FROM businesses WHERE name = 'Bar Massa Crèdit'").get()).toEqual({ c: 0 })
     // The defaults may be sent as they are.
-    const add = await api('POST', '/businesses', manager, { name: 'Bar Nou Manager', city: 'Reus', creditLimit: 0, paymentTermsDays: 30 })
+    const add = await api('POST', '/businesses', manager, { name: 'Bar Nou Manager', city: 'Reus', paymentTermsDays: 30 })
     expect(add.status).toBe(200)
-    expect(add.body.business).toEqual(expect.objectContaining({ credit_limit: 0, payment_terms_days: 30 }))
+    expect(add.body.business).toEqual(expect.objectContaining({ payment_terms_days: 30 }))
     const biz = add.body.business
     const login = await api('POST', `/businesses/${biz.id}/contacts`, manager, { name: 'Pep', email: 'pep@barnou.test', password: 'long-enough-1' })
     expect(login.status).toBe(200)
     expect((await api('GET', `/businesses/${biz.id}/contacts`, manager)).body.contacts.map((c: Json) => c.email)).toEqual(['pep@barnou.test'])
-    // Finance then sets the credit.
-    expect((await api('PATCH', `/businesses/${biz.id}`, finance, { creditLimit: 3000, paymentTermsDays: 14 })).status).toBe(200)
+    // Finance then sets the terms.
+    expect((await api('PATCH', `/businesses/${biz.id}`, finance, { paymentTermsDays: 14 })).status).toBe(200)
     expect((await api('DELETE', `/businesses/${biz.id}`, manager)).status).toBe(200)
   })
 
   test('warehouse and drivers change no shop', async () => {
     for (const tok of [warehouse, driver]) {
-      expect((await api('PATCH', `/businesses/${cremat.id}`, tok, { creditLimit: 1 })).status).toBe(403)
+      expect((await api('PATCH', `/businesses/${cremat.id}`, tok, { paymentTermsDays: 7 })).status).toBe(403)
       expect((await api('PATCH', `/businesses/${cremat.id}`, tok, { name: 'X' })).status).toBe(403)
       expect((await api('POST', '/businesses', tok, { name: 'X', city: 'Y' })).status).toBe(403)
       expect((await api('GET', `/businesses/${cremat.id}/contacts`, tok)).status).toBe(403)
     }
-    expect((await api('PATCH', `/businesses/${cremat.id}`, shop, { creditLimit: 99999 })).status).toBe(403)
+    expect((await api('PATCH', `/businesses/${cremat.id}`, shop, { paymentTermsDays: 90 })).status).toBe(403)
   })
 
   test('the owner does both, and an unchanged edit writes nothing', async () => {
-    const add = await api('POST', '/businesses', owner, { name: 'Bar Owner', city: 'Vic', creditLimit: 9000, paymentTermsDays: 14 })
+    const add = await api('POST', '/businesses', owner, { name: 'Bar Owner', city: 'Vic', paymentTermsDays: 14 })
     expect(add.status).toBe(200)
-    expect(add.body.business).toEqual(expect.objectContaining({ credit_limit: 9000, payment_terms_days: 14 }))
+    expect(add.body.business).toEqual(expect.objectContaining({ payment_terms_days: 14 }))
     const id = add.body.business.id
-    const r = await api('PATCH', `/businesses/${id}`, owner, { name: 'Bar Owner II', creditLimit: 9500, paymentTermsDays: 30 })
-    expect(r.body.business).toEqual(expect.objectContaining({ name: 'Bar Owner II', credit_limit: 9500, payment_terms_days: 30 }))
+    const r = await api('PATCH', `/businesses/${id}`, owner, { name: 'Bar Owner II', paymentTermsDays: 30 })
+    expect(r.body.business).toEqual(expect.objectContaining({ name: 'Bar Owner II', payment_terms_days: 30 }))
     const logged = () => (db.prepare("SELECT COUNT(*) c FROM activity_log WHERE kind = 'business.updated'").get() as { c: number }).c
     const before = logged()
-    expect((await api('PATCH', `/businesses/${id}`, owner, { name: 'Bar Owner II', creditLimit: 9500 })).status).toBe(200)
+    expect((await api('PATCH', `/businesses/${id}`, owner, { name: 'Bar Owner II', paymentTermsDays: 30 })).status).toBe(200)
     expect(logged()).toBe(before)
   })
 

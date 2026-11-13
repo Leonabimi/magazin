@@ -82,14 +82,15 @@ describe('the order drawer', () => {
       { id: 'i2', code: 'INV-2', business_id: 'b1', order_id: 'x', status: 'open', overdue: false },
       { id: 'i3', code: 'INV-3', business_id: 'b1', order_id: 'y', status: 'void', overdue: true, balance: 99 },
     ]
-    const o = { ...order({ stage: 'delivered', deliveredAt: '2026-10-12T12:00:00Z' }), clientId: undefined, client: { id: 'b1', name: 'Market Liria', city: 'Prishtinë', tier: 'Gold', color: '#345' } }
-    render(<OrderDetail order={o} role="manager" products={[{ ...products[0], available: undefined }, products[1]]} businesses={[{ id: 'b1', name: 'Market Liria', limit: 1000, balance: 0 }]} invoices={invoices} onClose={() => {}} />)
+    const o = { ...order({ stage: 'delivered', deliveredAt: '2026-10-12T12:00:00Z' }), clientId: undefined, client: { id: 'b1', name: 'Market Liria', city: 'Prishtinë', color: '#345' } }
+    render(<OrderDetail order={o} role="manager" products={[{ ...products[0], available: undefined }, products[1]]} businesses={[{ id: 'b1', name: 'Market Liria', balance: 0 }]} invoices={invoices} onClose={() => {}} />)
     expect(document.querySelector('.od-drawer')!.textContent).toContain('No overdue invoices')
     tab('Customer')
     const text = document.querySelector('.od-drawer')!.textContent!
     expect(text).toContain('Open invoices2 · €20.00')
     expect(text).toContain('OverdueNone')
-    expect(text).toContain('TierGold')
+    expect(text).toContain('Payment termspay within 30 days')
+    expect(text).not.toContain('Tier')
   })
 
   test('a receipt still waiting to be reported (no NUIKF yet): OFFLINE; a print that fails says why', async () => {

@@ -4,10 +4,11 @@
 // words), a driver's refused delivery keeps its cash, the sidebar counts
 // today's work only, the order's Invoice tab shows the real invoice (never an
 // invented number), the General Manager cancels from the drawer, the driver
-// counts a shop's first empties without the catalog, a delivered
-// order asks for its fiscal receipts only for
-// those who may read them, Dispatch counts only the assignments that worked,
-// and van sales is in the menu only where the server has it on.
+// counts a shop's first empties without the catalog, a delivered order asks
+// for its fiscal receipts only for those who may read them, Dispatch counts
+// only the assignments that worked, drivers are told apart by login (not by
+// name), a full phone never says "saved", and van sales is in the menu only
+// where the server has it on.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import api, { ApiError } from '../../api.ts'
@@ -86,6 +87,26 @@ describe("a driver's delivery", () => {
     await waitFor(() => expect(queued()).toHaveLength(1))
     expect(queued()[0].at).toBe(step.mock.calls[0][1]!.at)
   })
+  test('no signal and a full phone: never "saved" — the driver is told, and the delivery stays open with what was typed', async () => {
+    vi.spyOn(api, 'advanceOrder').mockRejectedValue(new ApiError(0, 'NETWORK'))
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('quota', 'QuotaExceededError') })
+    await confirmWithCash()
+    await waitFor(() => expect(toasts).toContainEqual(["No signal, and this phone's storage is full: ORD-30157 was not saved. Confirm it again where there is signal.", 'danger']))
+    expect(toasts.some(([m]) => /saved on this phone/.test(m))).toBe(false)
+    expect(queued()).toEqual([])
+    expect((screen.getByPlaceholderText('Only if paid in cash') as HTMLInputElement).value).toBe('20')
+  })
+  test('two drivers with the same name: each sees only the stops given to their own login', () => {
+    const user = { type: 'staff', live: true, email: 'valon@d.test', permissions: ['ord.view', 'log.view'], emp: { id: 'u-valon-1', name: 'Valon', role: 'driver' } }
+    mzApp.current = { live: true, reload, user } as never
+    shell(user, [
+      order({ id: 'ORD-1', apiId: 'o1', stage: 'delivery', driver: 'Valon', driverId: 'u-valon-1' }),
+      order({ id: 'ORD-2', apiId: 'o2', stage: 'delivery', driver: 'Valon', driverId: 'u-valon-2' }),
+      order({ id: 'ORD-3', apiId: 'o3', stage: 'delivery', driver: null, driverId: null }),
+    ])
+    const rows = Array.from(document.querySelectorAll('tr.emp-row')).map((r) => r.querySelector('.mono')?.textContent)
+    expect(rows).toEqual(['ORD-1', 'ORD-3'])
+  })
 })
 
 describe("the sidebar's progress", () => {
@@ -119,20 +140,20 @@ describe("the order's Invoice tab", () => {
 })
 
 describe("the order drawer shows a shop's money only to fin.view", () => {
-  const shop = { id: 'b1', name: 'Market Liria', city: 'Prishtinë', color: '#345', limit: 900, balance: 420, terms: 14 }
+  const shop = { id: 'b1', name: 'Market Liria', city: 'Prishtinë', color: '#345', balance: 420, terms: 14 }
   const open = (role: string) => render(<OrderDetail order={order({ client: shop })} role={role} products={[]} businesses={[]} onClose={() => {}} />)
-  test('the manager sees the credit limit, the credit check and the Account', () => {
+  test('the manager sees what the shop owes and the Account, and no credit limit', () => {
     staff('manager', ['ord.view', 'fin.view'])
     vi.spyOn(api, 'invoices').mockResolvedValue([])
     open('manager')
-    expect(screen.getByText('Credit limit')).toBeTruthy()
-    expect(screen.getByText(/Within credit/)).toBeTruthy()
+    expect(screen.getByText('Balance').nextElementSibling!.textContent).toMatch(/420/)
+    for (const text of ['Credit limit', 'Within credit', 'Tier']) expect(document.body.textContent).not.toContain(text)
     fireEvent.click(screen.getByRole('button', { name: 'Customer' }))
     expect(screen.getByText('Account')).toBeTruthy()
     expect(screen.getByText('Balance')).toBeTruthy()
   })
   for (const [role, perms] of [['driver', ['ord.view', 'log.view', 'log.assign']], ['warehouse', ['inv.view', 'inv.adjust', 'ord.view', 'log.view']]] as const) {
-    test(`the ${role} sees the shop, but no credit limit, balance, terms or credit check`, () => {
+    test(`the ${role} sees the shop, but no balance or terms`, () => {
       staff(role, [...perms])
       // The server leaves these out for them; even if a stale copy had them, nothing shows.
       open(role)
@@ -215,6 +236,23 @@ describe('Dispatch: auto-assign', () => {
       ['1 order assigned to 1 driver', 'ok'],
       ["1 order couldn't be assigned: This order has already moved on.", 'danger'],
     ]))
+  })
+})
+
+describe('Dispatch: two drivers with the same name', () => {
+  test('each has their own route, and a stop moves to the one picked, by login', async () => {
+    mzApp.current = { live: true, reload, user: { type: 'owner' } } as never
+    const assign = vi.spyOn(api, 'assignDriver').mockResolvedValue({} as never)
+    const drivers = [{ id: 'e1', userId: 'u1', name: 'Valon Berisha', role: 'driver' }, { id: 'e2', userId: 'u2', name: 'Valon Berisha', role: 'driver' }]
+    const onRoad = [
+      order({ id: 'ORD-1', apiId: 'o1', stage: 'delivery', driver: 'Valon Berisha', driverId: 'u1' }),
+      order({ id: 'ORD-2', apiId: 'o2', stage: 'delivery', driver: 'Valon Berisha', driverId: 'u2', clientId: 'b2', client: { id: 'b2', name: 'Kafe Sheshi', city: 'Prishtinë', color: '#543' } }),
+    ]
+    render(<DeliveriesScreen orders={onRoad} setOrders={() => {}} employees={drivers} businesses={[]} />)
+    const routes = Array.from(document.querySelectorAll('.dsp-card')).map((c) => Array.from(c.querySelectorAll('.route-stop .mono')).map((m) => m.textContent))
+    expect(routes).toEqual([['ORD-1'], ['ORD-2']])
+    fireEvent.change(screen.getByLabelText('Driver for ORD-1'), { target: { value: 'e2' } })
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('o1', 'u2'))
   })
 })
 

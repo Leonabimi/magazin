@@ -8,6 +8,7 @@ import { describe, test, expect, beforeAll, afterAll } from 'vitest'
 import type { FastifyInstance, InjectOptions } from 'fastify'
 import { buildApp } from '../src/app.ts'
 import { db } from '../src/db.ts'
+import { runScheduledDeletions } from '../src/workspace-data.ts'
 
 const FIXTURE = fileURLToPath(new URL('./fixture.ts', import.meta.url))
 const reseed = () => execFileSync('node', [FIXTURE], { stdio: 'ignore' })
@@ -187,6 +188,9 @@ describe('a Kosovo workspace used for real', () => {
 
     const r = await api('POST', '/auth/delete-account', owner, { password: 'owner-pass-1', confirm: company })
     expect(r.status, JSON.stringify(r.body)).toBe(200)
+    // Nothing goes for 30 days (workspace-data.ts); then all of it does.
+    expect(left().invoices).toBeGreaterThan(0)
+    expect(runScheduledDeletions(new Date(Date.now() + 31 * 86_400_000))).toContain(wsId)
     expect(left()).toEqual({})
     expect((db.prepare('SELECT COUNT(*) c FROM order_lines WHERE order_id NOT IN (SELECT id FROM orders)').get() as { c: number }).c).toBe(0)
     // Other workspaces keep their register intact.

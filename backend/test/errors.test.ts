@@ -176,6 +176,30 @@ describe('error reports', () => {
     }
   })
 
+  test('reports from apps not signed in are kept but never emailed, and all alerts together stop at 10 an hour', async () => {
+    db.prepare("UPDATE error_reports SET emailed_at = datetime('now', '-2 hours')").run()
+    expect((await api('POST', '/errors', { ip: '10.7.7.7', body: { message: 'Signed-out screen broke' } })).status).toBe(202)
+    expect(errors().some((e) => e.message === 'Signed-out screen broke')).toBe(true)
+    expect(outbox).toHaveLength(0)
+    // Twelve different server errors in a row: ten emails, all twelve listed.
+    const letter = (i: number) => String.fromCharCode(97 + i)
+    for (let i = 0; i < 12; i++) recordError({ source: 'server', message: `kind ${letter(i)} of failure`, path: `job ${letter(i)}` })
+    expect(outbox).toHaveLength(10)
+    expect(errors().filter((e) => /^kind . of failure$/.test(e.message))).toHaveLength(12)
+  })
+
+  test('made-up reports from apps not signed in stop being kept after 100 new kinds an hour', () => {
+    const fresh = () => (db.prepare("SELECT COUNT(*) c FROM error_reports WHERE source = 'app' AND user_id IS NULL AND first_at >= datetime('now', '-1 hour')").get() as { c: number }).c
+    const name = (i: number) => String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + Math.floor(i / 26))
+    for (let i = 0; fresh() < 100; i++) expect(recordError({ source: 'app', message: `made up ${name(i)}` })).not.toBeNull()
+    expect(recordError({ source: 'app', message: 'one too many' })).toBeNull()
+    // A kind already kept still counts up, and signed-in reports are always kept.
+    expect(recordError({ source: 'app', message: 'made up aa' })?.count).toBe(2)
+    const user = (db.prepare("SELECT id FROM users WHERE email = 'owner@leon.es'").get() as { id: string }).id
+    expect(recordError({ source: 'app', message: 'one more from a real login', userId: user })).not.toBeNull()
+    db.prepare("DELETE FROM error_reports WHERE message LIKE 'made up %'").run()
+  })
+
   test('errors not seen for 90 days are deleted; a deleted workspace leaves its errors without a name', () => {
     recordError({ source: 'app', message: 'old one', workspaceId: 'no-such-workspace', userId: 'no-such-user' })
     const old = errors().find((e) => e.message === 'old one')

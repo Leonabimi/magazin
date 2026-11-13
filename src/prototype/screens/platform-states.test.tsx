@@ -84,7 +84,7 @@ describe('Platform → Clients', () => {
     expect(said).toEqual(['Could not save', 'Could not save', 'Could not save'])
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(said.at(-1)).toBe('Plan saved for Dardania Pije'))
-    expect(plan.mock.calls[1]).toEqual(['w1', { price: 0, trialEndsOn: null, paidUntil: null, note: '' }])
+    expect(plan.mock.calls[1]).toEqual(['w1', { price: 0, trialEndsOn: null, paidUntil: null, staffLimit: null, note: '' }])
   })
 
   test('a client list that will not load, with no reason given', async () => {

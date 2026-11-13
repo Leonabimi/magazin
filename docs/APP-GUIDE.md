@@ -72,8 +72,9 @@ same figure).
 ### Businesses
 ![Owner businesses](screenshots/02-owner-businesses.png)
 The client roster — every shop/bar/restaurant this magazine supplies. Each
-card shows tier (Bronze/Silver/Gold/Platinum), credit limit, and current
-balance. "Add business" is also where a supplier onboards a new client; the
+card shows what the shop owes (**Outstanding**). There are no shop tiers and no
+credit limits: every shop gets the same deals, and an order is never held back
+for what the shop owes. "Add business" is also where a supplier onboards a new client; the
 shop's people then get a **client-portal login** from the card's **Portal
 logins** button (`POST /businesses/:id/contacts`). A shop you owe money to
 shows **Shop credit** on its card: tap it to see why, use it on an invoice or
@@ -81,14 +82,14 @@ pay it back (see Shop credit below).
 
 Who does what with shops (the server checks it, the screen shows only what is allowed):
 
-| | Add or remove a shop | Portal logins | Shop details | Credit limit and payment terms |
+| | Add or remove a shop | Portal logins | Shop details | Payment terms |
 |---|---|---|---|---|
 | Owner | yes | yes | yes | yes |
 | General Manager | yes | yes | yes | read-only, "Set by Finance" |
 | Finance | — | — | read-only | yes |
 
-A shop the General Manager adds starts with no credit (€0, 30 days) until Finance
-sets it. A portal login needs an email that has no Magazin login yet: an email
+A shop the General Manager adds starts with 30-day terms until Finance
+changes them. A portal login needs an email that has no Magazin login yet: an email
 already used by another supplier's workspace is refused ("this email already has
 a Magazin login — use a different email").
 
@@ -99,6 +100,13 @@ The employee roster. "Invite employee" creates a login with one of 4 roles
 which screens that person gets in the Staff portal (see §2). The email must not
 have a Magazin login already (one login belongs to one workspace); inviting
 someone you removed earlier brings their login back.
+
+The plan sets how many staff logins a company may have (Start 10, Biznes 30,
+Pro no limit). Active and invited staff count; the Owner, shop logins and
+removed staff don't. When the plan is full, a new invite (or bringing a removed
+login back) is refused with "Your plan allows 10 staff logins": remove someone
+first or ask for a bigger plan. Nobody is switched off when a plan is smaller
+than the team. The Owner sees "7 of 10 staff logins" under **Magazin subscription**.
 
 When the server sends email (`SMTP_URL`, `docs/DEPLOY.md`), the new person gets
 an email (Albanian and English) with a link to set their own password. It works
@@ -133,7 +141,7 @@ is the price itself for a product sold by the case, carton, box or pallet, and p
 for one sold by the bottle or can. A save the server refuses (a duplicate SKU, say) keeps the form
 open with what was typed. Clearing a shop's email in Businesses clears it.
 **Import** loads a whole catalog from a CSV (Excel/Sheets, English, Albanian
-or Spanish headers; checked first, all-or-nothing, `POST /products/import`),
+or Spanish headers; up to 5,000 products at a time; checked first, all-or-nothing, `POST /products/import`),
 and **Export** writes the same columns. The template and the export call them
 `price incl. vat` and `cost excl. vat` (`çmimi me tvsh`, `kosto pa tvsh`);
 files with the older `price` / `cost` headings still import. In the phone app, exports open the share sheet
@@ -179,14 +187,14 @@ Android `CAMERA`, iOS `NSCameraUsageDescription`, Electron `media`).
 
 ### Promotions
 Volume discounts: "10+ cases of Birra Peja → 8% off". A promotion targets one
-product, a category or the whole catalog, optionally only some tiers
-(Bronze/Silver/Gold/Platinum) and dates. Each order line gets its single
+product, a category or the whole catalog, for every shop, optionally between
+two dates. Each order line gets its single
 best promotion (they don't add up), priced by the server
 (`backend/src/promotions.ts`; the app's copy `src/prototype/promotions.ts`
 must stay identical, a test checks it). Shops see a badge on each product, the
 cart shows the saving and nudges "Add 2 more for −8%", and orders and invoices
 show the discount per line. Managing them needs `ord.discount`. When a
-promotion goes live, the shops it is for get a push notification, once.
+promotion goes live, every shop gets a push notification, once.
 Below the list, **Special prices this month** shows the discount each shop got
 through its own prices (see below).
 
@@ -410,8 +418,10 @@ weekdays the supplier delivers, the daily order cut-off and a minimum order
 (`backend/src/delivery.ts`, read in the workspace's time zone). Each order
 carries a `delivery_date`: shops choose one of the next delivery days at
 checkout, staff may promise any day from today, and a shop's cart can't go
-below the minimum (staff orders can). Open orders past their day show **Late**. *(The screenshot predates
-the real screen.)*
+below the minimum (staff orders can). Open orders past their day show **Late**. **Your data →
+Download all data** saves everything in the workspace as one file (JSON): products, shops, orders,
+invoices, payments, stock and the activity log (`GET /workspace/export`), to keep or to take to
+another program. *(The screenshot predates the real screen.)*
 
 ### Terms and privacy
 The first time the Owner signs in (or when the texts change), a dialog asks
@@ -420,6 +430,18 @@ them to read the **Terms of service** and the **Privacy policy** and tick
 has the same tick box. Both pages are public at `/privacy` and `/terms`
 (Albanian, then English), linked from the sign-in screen and from **Change
 password** for every role.
+
+### Your account (every role)
+**Change password** (the lock next to your name; on phones, in the side menu)
+also has **Sign out on all devices**: after one more tap, every phone and
+computer signed in as you has to sign in again, this one too. Use it for a lost
+phone or a shared computer. Plain **Sign out** ends the session on the server
+too, so a copy of it stops working. **Delete my account…** closes a staff or
+shop login at once: the name, email and phone are removed, and the orders and
+invoices they handled stay with the company without their name. For the Owner it
+deletes the whole workspace **30 days later**: until then everything works as
+before and nothing is invoiced, and a red bar shows the date with **Download all
+data** and **Keep the workspace**.
 
 ### Magazin subscription
 **Workspace settings → Magazin subscription** shows the monthly price, the free
@@ -437,8 +459,9 @@ Logins named in `OPERATOR_EMAILS` see **Platform** at the bottom of the
 sidebar. **Clients** lists every company with its plan and state (free, trial,
 paid, due soon, overdue, read-only), its owner, how many staff, shops and
 orders it has, and the open invoice: **Print**, **Mark paid** when the bank
-transfer arrives, or **Plan** to set the monthly price (VAT included), the end
-of the free trial, how far it is paid, a private note, or void an invoice
+transfer arrives, or **Plan** to set the monthly price (VAT included), the staff logins it
+allows (the **Start**, **Biznes** and **Pro** buttons fill both; empty means no
+limit), the end of the free trial, how far it is paid, a private note, or void an invoice
 issued by mistake (with a reason). **Errors** lists every crash on the server and in the apps (web,
 phones, desktop): what broke, how many times, when last, for which company and
 login, with the technical details. The same error is one line with a count.
@@ -479,10 +502,9 @@ Signed in as `marc@northwind.test`.
 
 ![Manager tasks](screenshots/20-manager-tasks.png)
 **My tasks** — orders awaiting approval, plus a "Needs your attention" strip
-(pending approvals, low stock, out-for-delivery, near credit limit) unique
-to this role. An order's drawer also has **Cancel order** until the order
-leaves the warehouse (its reserved stock is released). **Near credit limit** is a shop that owes more than 80% of its credit
-limit; a shop without a limit is never near it (the same rule as under Alerts).
+(pending approvals, low stock, out-for-delivery) unique to this role. An
+order's drawer also has **Cancel order** until the order leaves the
+warehouse (its reserved stock is released).
 
 ![Manager team load](screenshots/21-manager-team-load.png)
 **Team load** — live order count and value per pipeline stage, so a manager
@@ -494,11 +516,11 @@ can see where the backlog is building.
 
 ![Manager alerts](screenshots/23-manager-alerts.png)
 **Alerts** — operational signals: approval backlogs, stock nearing par,
-client tier upgrades ready for review, route status.
+shops that stopped ordering, route status.
 
 **Businesses** — the Owner's Businesses screen: add and remove shops, edit their
-details, give their people portal logins. The credit limit and payment terms
-are read-only here ("Set by Finance").
+details, give their people portal logins. The payment terms are read-only
+here ("Set by Finance").
 
 ![Manager completed](screenshots/24-manager-completed.png)
 **Completed** — orders this manager has already approved.
@@ -522,8 +544,8 @@ and its history, with **Use on an invoice** and **Refund**.
 **Driver cash** — count each driver's cash against what they took at the door
 (see Owner → Driver cash and the account statement).
 
-**Businesses** — the shops, where Finance sets each one's credit limit and
-payment terms and opens its statement. The other details, adding and removing
+**Businesses** — the shops, where Finance sets each one's payment terms and
+opens its statement. The other details, adding and removing
 shops and their portal logins stay with the Owner and General Manager.
 
 ![Finance completed](screenshots/32-finance-completed.png) ![Finance activity](screenshots/33-finance-activity.png)
@@ -543,7 +565,7 @@ Warehouse staff add and edit products without purchase prices: the cost, the
 margin and the stock value at cost are the Owner's, the General Manager's and
 Finance's. Their export and import template have no cost column, and a file of
 theirs with costs in it is refused. In an order, they (and drivers) see the
-shop's name, address and phone, but not its credit limit, balance or terms.
+shop's name, address and phone, but not its balance or terms.
 
 **Returns** — goods drivers brought back: count them, and refused goods go
 back into stock (see Owner → Returns). The General Manager has it too.
@@ -572,6 +594,9 @@ the driver records the signature, cash received, goods the shop gives back
 whether it is a crate or keg, so this works without the catalog). It shows what is still
 to collect (after any payment in advance and the returns); cash typed above
 that is flagged before confirming, because it becomes the shop's credit.
+Without signal, **Confirm delivery** keeps the delivery on the phone and sends
+it when the signal is back. A phone too full to keep it says so and leaves the
+delivery open with what was typed: it never says "saved" when it wasn't.
 
 **My cash** — the cash taken at the door today, payment by payment, and
 **Hand over** at the end of the day.
@@ -600,13 +625,13 @@ day: the warehouse then counts the van (see Owner → Vans).
 ## 3. Client portal — the shop's side of the door
 
 Signed in as `client+c-005@nw.test` (the login for **[NW] Brew & Co**, a
-Silver-tier bar). A client only ever sees *their own* business — everything
+bar). A client only ever sees *their own* business — everything
 here is scoped to the signed-in company (`backend` enforces this
 server-side; see the tenant-isolation checks in
 `e2e/report/SUMMARY.md`).
 
 ![Client dashboard](screenshots/60-client-dashboard.png)
-**Dashboard** — spend this month, orders placed, average basket, tier
+**Dashboard** — spend this month, orders placed, average basket,
 savings, a 12-week spend trend, and top categories. Cancelled orders are not counted in
 any of them (they stay in Recent orders, marked **Cancelled**). **Time to reorder** counts the
 days from the dates the orders were placed.

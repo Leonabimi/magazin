@@ -18,7 +18,7 @@ export const PERMISSIONS = [
   { id: 'fin.invoice', group: 'Finance', name: 'Issue & void invoices' },
   { id: 'fin.payment', group: 'Finance', name: 'Record payments' },
   { id: 'fin.vat', group: 'Finance', name: 'Run VAT reports' },
-  { id: 'fin.credit', group: 'Finance', name: 'Set credit limits & terms' },
+  { id: 'fin.credit', group: 'Finance', name: 'Set payment terms' },
 
   { id: 'log.view', group: 'Logistics', name: 'View dispatch & deliver orders' },
   { id: 'log.assign', group: 'Logistics', name: 'Assign drivers' },

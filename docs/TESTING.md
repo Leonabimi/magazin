@@ -55,7 +55,7 @@ are excluded.
 | `delivery.test.ts` | delivery days, cut-off in the workspace time zone, shop vs staff dates, minimum order, settings validation |
 | `edit.test.ts` | changing an order: reservation deltas, kept prices, who may edit when; no cancel once out for delivery |
 | `standing.test.ts` | standing orders: once per delivery day, short stock, shop on hold, paused, validation, isolation |
-| `promotions.test.ts` | volume discounts: best-one-wins, tiers, dates, "add N more", order and invoice prices, re-pricing on change, what a shop sees, validation, permissions; the app's copy of the rules is identical |
+| `promotions.test.ts` | volume discounts: best-one-wins, for every shop (old tiers ignored), dates, "add N more", order and invoice prices, re-pricing on change, what a shop sees, validation, permissions; the app's copy of the rules is identical |
 | `fiscal.test.ts` | invoice numbers without gaps, frozen parties, credit notes (void and cancel), the register detects changes and refuses edits, shops see only their own credit notes |
 | `receipts.test.ts` | consumer receipts: VAT letters, ATK fields, signature verifies, numbering, cancellation, the register, ATK mode refused, isolation |
 | `cash.test.ts` | cash collected at the door becomes a payment |
@@ -66,7 +66,7 @@ are excluded.
 | `account.test.ts` | deleting an account: the owner's removes the workspace; staff/shop logins are anonymised, and so is a login another company's records still name (the deletion goes through); an owner who also works elsewhere is disabled there |
 | `passwords.test.ts` | Argon2id hashing, legacy bcrypt logins upgraded on sign-in |
 | `signup.test.ts` | closed sign-up on production servers |
-| `push.test.ts` | who gets notified for each pipeline step, in which language; promotions announced once, by tier, on their start date |
+| `push.test.ts` | who gets notified for each pipeline step, in which language; promotions announced once, to every shop, on their start date |
 | `shop-credit.test.ts` | shop credit: prepaid returns, a paid order cancelled, a paid invoice voided, cash above what was due (and the driver's day), credit used and paid back, the statement's running balance through it all, refusals (amount, role, other shop or workspace), the ledger can't be changed |
 | `credit-correction.test.ts` | door cash entered by mistake: the credit, the driver's day and its count, the statement, what may be corrected and by whom, the shop's view, an old ledger rebuilt |
 | `undo-payment.test.ts` | undoing a payment: the invoice, order, shop balance, statement, events and activity; the same-day rule (Finance) and the Owner; shop credit given back; door cash until the day is counted; refused on a fiscal receipt, a cancelled invoice, twice, without a reason, for the wrong role or workspace; the shop's view; `db:check` still agrees afterwards (undone payments don't count as paid) |
@@ -179,6 +179,7 @@ All of these need the app running. Most use the Kosovo demo data
 
 ```sh
 cd e2e
+WEB_URL=http://localhost:5173 node golden-path.mjs                      # one order through every role (places a real order)
 WEB_URL=http://localhost:5173 node responsive-audit.mjs                 # 6 roles × 5 sizes (360 → 1920 px)
 ONLY=phone,tablet ROLES=owner,client node responsive-audit.mjs          # a subset
 node shot.mjs driver "My cash" phone                                    # one screen, one role, one size → report/shots/
@@ -189,10 +190,13 @@ node android-smoke.mjs                                                  # the An
 KEEP_DB=1 npx playwright test tour-screenshots.spec.js                  # refresh docs/screenshots
 ```
 
+- `golden-path.mjs` prints PASS or FAIL for each of its 7 steps and exits
+  non-zero on any failure, page error or server error. Run it before merging
+  a change to the order flow.
 - `responsive-audit.mjs` reports, per screen:
   - sideways scrolling, with the elements that cause it;
   - JavaScript errors and failed API calls;
-  - touch targets under 32 px.
+  - touch targets under 32 px (a checkbox in a label counts as its label).
 - Screenshots land in `e2e/report/responsive/` (not committed). Expect 0
   problems before merging layout changes.
 

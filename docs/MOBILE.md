@@ -60,6 +60,8 @@ It isn't run on every push, to save GitHub minutes.
 
 1. Open **GitHub → Actions → Android app → the latest run**.
 2. Download `magazin-android-…` from the **Artifacts** section and unzip it.
+   GitHub keeps these files for 7 days. A release tag's files stay on the
+   **Releases** page.
 3. Copy the `.apk` to the phone and open it. Android asks once to allow
    installs from that source.
 
@@ -216,7 +218,7 @@ open the site in Safari → Share → **Add to Home Screen**.
   | Invoiced | the warehouse |
   | Picked | the assigned driver (or every driver), and the shop: "on its way" |
   | Delivered | the shop |
-  | A promotion goes live (once; on its start date if later) | the shops of its tiers: "New deal: …" |
+  | A promotion goes live (once; on its start date if later) | every shop: "New deal: …" |
 
   Tapping a notification opens that order. Signing out, a password change or reset, or a deleted
   account stops the notifications on that phone. Code: `backend/src/push.ts` (server) and

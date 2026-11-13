@@ -12,7 +12,7 @@ const orders = [
   { id: 'ORD-30104', stage: 'delivered', client: { name: 'Market Fresku' } },
   { id: 'ORD-30101', stage: 'pending', client: { name: 'Kafe Liria' } },
 ]
-const businesses = [{ id: 'b1', name: 'Kafe Liria', city: 'Prishtinë', tier: 'Gold' }]
+const businesses = [{ id: 'b1', name: 'Kafe Liria', city: 'Prishtinë' }]
 
 /** Stands in for the Orders screen: opens what it is asked to. */
 function OrdersScreen({ onOpen }: { onOpen: (o: { id: string }) => void }) {
@@ -48,7 +48,7 @@ describe('the command palette', () => {
     const opened = vi.fn()
     render(<><CommandPalette open onClose={() => {}} onNavigate={nav} orders={orders} businesses={businesses} /><OrdersScreen onOpen={opened} /></>)
     const input = screen.getByPlaceholderText('Search orders, businesses, SKUs, employees, or jump to…')
-    fireEvent.change(input, { target: { value: 'gold' } })
+    fireEvent.change(input, { target: { value: 'prishtine' } })   // by city, accents ignored
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(nav).toHaveBeenCalledWith('businesses')
     expect(opened).not.toHaveBeenCalled()

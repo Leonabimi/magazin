@@ -12,7 +12,7 @@
 // Written against Kosovo Law No. 06/L-082 on Protection of Personal Data; have
 // a lawyer read it before the first paying client.
 
-export const LEGAL_VERSION = '2026-10-20'
+export const LEGAL_VERSION = '2026-10-24'
 
 export interface Operator { name: string; address: string; email: string; nui: string }
 
@@ -59,7 +59,7 @@ const privacy = (o: Operator): Doc => ({
         'Llogaritë dhe të dhënat ruhen sa kohë që hapësira e punës është aktive.',
         'Faturat, notat e kreditit dhe regjistri fiskal ruhen aq sa kërkon ligji tatimor dhe i kontabilitetit, edhe pas mbylljes së një llogarie të vetme.',
         'Raportet e gabimeve fshihen pas 90 ditësh. Kopjet rezervë mbahen 30 ditë.',
-        'Kur Pronari fshin hapësirën e punës, fshihet gjithçka e saj; kopjet rezervë skadojnë brenda 30 ditëve. Faturat tona të abonimit për kompaninë mbeten në kontabilitetin tonë, siç e kërkon ligji.',
+        'Kur Pronari kërkon fshirjen e hapësirës së punës, ajo fshihet 30 ditë më vonë me gjithçka në të; deri atëherë Pronari mund t\'i shkarkojë të gjitha të dhënat ose ta anulojë fshirjen. Kopjet rezervë skadojnë brenda 30 ditëve të tjera. Faturat tona të abonimit për kompaninë mbeten në kontabilitetin tonë, siç e kërkon ligji.',
       ] },
       { h: '6. Të drejtat tuaja', p: [
         'Keni të drejtë të kërkoni qasje, korrigjim, fshirje, kufizim të përpunimit, kundërshtim dhe bartje të të dhënave.',
@@ -105,7 +105,7 @@ const privacy = (o: Operator): Doc => ({
         'Logins and data are kept while the workspace is active.',
         'Invoices, credit notes and the fiscal register are kept as long as tax and accounting law requires, even after one login is closed.',
         'Error reports are deleted after 90 days. Backups are kept for 30 days.',
-        'When the Owner deletes the workspace, everything in it is deleted; backups expire within 30 days. Our own subscription invoices to the company stay in our accounts, as the law requires.',
+        'When the Owner asks for the workspace to be deleted, it is deleted 30 days later with everything in it; until then the Owner can download all of its data or cancel. Backups expire within a further 30 days. Our own subscription invoices to the company stay in our accounts, as the law requires.',
       ] },
       { h: '6. Your rights', p: [
         'You may ask for access, correction, deletion, restriction, objection and portability of your data.',
@@ -143,7 +143,7 @@ const terms = (o: Operator): Doc => ({
       ] },
       { h: '4. Të dhënat e klientit', p: [
         'Të dhënat që fut klienti janë të klientit. Ne i përpunojmë vetëm për të ofruar shërbimin, siç përshkruan Politika e privatësisë, e cila është pjesë e këtyre kushteve.',
-        'Klienti mund t\'i eksportojë të dhënat (CSV, faturat, librat) në çdo kohë.',
+        'Klienti mund t\'i eksportojë të dhënat në çdo kohë: të gjitha së bashku në një skedar (Cilësimet e hapësirës → Të dhënat tuaja), ose si CSV, fatura dhe libra.',
       ] },
       { h: '5. Disponueshmëria', p: [
         'Përpiqemi që shërbimi të jetë në punë gjithmonë dhe bëjmë kopje rezervë çdo ditë, por nuk premtojmë që nuk do të ketë kurrë ndërprerje. Mirëmbajtjet e planifikuara i bëjmë kur ka pak punë dhe i lajmërojmë paraprakisht kur mundemi.',
@@ -181,7 +181,7 @@ const terms = (o: Operator): Doc => ({
       ] },
       { h: '4. The client\'s data', p: [
         'The data the client enters belongs to the client. We process it only to provide the service, as the Privacy Policy describes; the Privacy Policy is part of these terms.',
-        'The client can export its data (CSV, invoices, books) at any time.',
+        'The client can export its data at any time: all of it as one file (Workspace settings → Your data), or as CSV, invoices and books.',
       ] },
       { h: '5. Availability', p: [
         'We aim to keep the service running at all times and back it up every day, but we don\'t promise that it will never be interrupted. Planned maintenance is done at quiet times and announced in advance when we can.',

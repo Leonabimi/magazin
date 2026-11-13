@@ -22,7 +22,9 @@ function Dispatch({ initial }: { initial: typeof waiting[] }) {
   const [orders, setOrders] = React.useState(initial)
   return <DeliveriesScreen orders={orders} setOrders={setOrders} employees={drivers} businesses={[shop]} />
 }
-const pick = (name: string) => fireEvent.change(screen.getByRole('combobox'), { target: { value: name } })
+// The pickers' options are drivers' ids: two drivers may share a name (they are told apart by login).
+const idOf = (name: string) => drivers.find((d) => d.name === name)!.id
+const pick = (name: string) => fireEvent.change(screen.getByRole('combobox'), { target: { value: idOf(name) } })
 
 describe('picking a driver in Awaiting dispatch', () => {
   test('on the device (sample workspace): the order goes to that driver', async () => {
@@ -85,10 +87,10 @@ describe('Dispatch, the rest of the way', () => {
     const done = { ...waiting, id: 'ORD-30100', apiId: 'o0', stage: 'delivered', driver: null, deliveredAt: null, placed: '12 Aug' }
     const { rerender } = render(<DeliveriesScreen orders={[inTransit({}), done, { ...waiting, id: 'ORD-30199', priority: 'High' }]} setOrders={() => {}} employees={drivers} businesses={[shop]} />)
     const move = screen.getByRole('combobox', { name: 'Driver for ORD-30160' })
-    fireEvent.change(move, { target: { value: 'Valon Berisha' } })              // the same driver: nothing to do
-    fireEvent.change(move, { target: { value: 'Kujtim Hoxha' } })
+    fireEvent.change(move, { target: { value: idOf('Valon Berisha') } })        // the same driver: nothing to do
+    fireEvent.change(move, { target: { value: idOf('Kujtim Hoxha') } })
     await waitFor(() => expect(said.at(-1)).toBe('ORD-30160 moved to Kujtim Hoxha'))
-    fireEvent.change(move, { target: { value: 'Kujtim Hoxha' } })
+    fireEvent.change(move, { target: { value: idOf('Kujtim Hoxha') } })
     await waitFor(() => expect(said.at(-1)).toBe('already delivered'))
     fireEvent.click(screen.getByRole('button', { name: /^Completed/ }))
     const row = [...document.querySelectorAll('tbody tr')].find((r) => r.textContent!.includes('ORD-30100'))!

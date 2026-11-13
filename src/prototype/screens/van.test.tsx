@@ -33,8 +33,8 @@ const load = (o: Partial<VanLoad> = {}): VanLoad => ({
   back_at: null, checked_at: null, checked_by_name: null,
   lines: [line('a', 'Birra Peja'), line('b', 'Ujë Rugove', { list_price: 3.6, vat_rate: 8, returnable: true, category: 'Water' })], in_van: 20, missing: 0, ...o,
 })
-const pricing: VanPricing = { promotions: [], shopPrices: [{ id: 's1', businessId: 'shop1', productId: 'a', kind: 'pct', value: 10, endsOn: null }], overLimit: ['shop1'] }
-const shops = [{ id: 'shop1', name: 'Market Liria', city: 'Prishtinë', tier: 'Gold', contact: 'Arta' }, { id: 'shop2', name: 'Kafe Diamond', city: 'Pejë', tier: 'Silver', contact: '' }] as unknown as Business[]
+const pricing: VanPricing = { promotions: [], shopPrices: [{ id: 's1', businessId: 'shop1', productId: 'a', kind: 'pct', value: 10, endsOn: null }] }
+const shops = [{ id: 'shop1', name: 'Market Liria', city: 'Prishtinë', contact: 'Arta' }, { id: 'shop2', name: 'Kafe Diamond', city: 'Pejë', contact: '' }] as unknown as Business[]
 
 const sellTo = async (shop: string, qty: Record<string, string>) => {
   fireEvent.click(await screen.findByRole('button', { name: 'Sell' }))
@@ -49,7 +49,7 @@ describe('My van (driver)', () => {
     expect(await screen.findByText('Your van is empty')).toBeTruthy()
   })
 
-  test('sells at the shop\'s price, warns on pay later over the credit limit, and prints the invoice', async () => {
+  test('sells at the shop\'s price, with no credit limit warning, and prints the invoice', async () => {
     vi.spyOn(api, 'myVan').mockResolvedValue({ load: load(), pricing })
     const send = vi.spyOn(api, 'sellFromVan').mockResolvedValue({ order: { id: 'ORD-7', apiId: 'o7' } as Order, invoice: { invoice: { code: 'INV-2026-00042', status: 'open' }, lines: [], payments: [], supplier: { name: 'Dardania Pije' } } })
     render(<MyVan businesses={shops} orders={[]} driverName="Valon Berisha" />)
@@ -57,9 +57,8 @@ describe('My van (driver)', () => {
     await sellTo('shop1', { 'Birra Peja': '3', 'Ujë Rugove': '2' })
     // Birra at −10% (12.96 × 3 = 38.88) + water 3.60 × 2 = 46.08
     expect(screen.getByText('Total').parentElement!.textContent).toMatch(/46[.,]08/)
-    expect(screen.getByText(/is over its credit limit/)).toBeTruthy()
+    expect(screen.queryByText(/credit limit/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Paid in full' }))
-    expect(screen.queryByText(/is over its credit limit/)).toBeNull()
     fireEvent.change(screen.getByLabelText('Empties given back: Ujë Rugove'), { target: { value: '4' } })
     fireEvent.click(screen.getByRole('button', { name: 'Confirm sale' }))
     await screen.findByText('Order ORD-7, invoice INV-2026-00042.')

@@ -32,7 +32,7 @@ const keysOf = (o: Json, out = new Set<string>()): Set<string> => {
   return out
 }
 const MONEY_KEYS = ['cost_price', 'costPrice', 'credit_limit', 'creditLimit', 'payment_terms_days', 'paymentTermsDays']
-const SHOP_MONEY = ['credit_limit', 'balance', 'payment_terms_days', 'credit', 'notes']
+const SHOP_MONEY = ['balance', 'payment_terms_days', 'credit', 'notes']
 
 describe('what staff without fin.view see and set about money', () => {
   let owner: string, manager: string, finance: string, wh: string, driver: string, client: string
@@ -44,7 +44,7 @@ describe('what staff without fin.view see and set about money', () => {
       login('sergi@leon.es', 'staff'), login('andreu@leon.es', 'staff'), login('orders@barcremat.com', 'client')])
     biz = (await api('GET', '/businesses', owner)).body.businesses.find((b: Json) => b.name === 'Bar Cremat')
     // Give the shop something to hide: notes, a limit and terms.
-    db.prepare("UPDATE businesses SET notes = 'pays late, no more credit', credit_limit = 900, payment_terms_days = 14 WHERE id = ?").run(biz.id)
+    db.prepare("UPDATE businesses SET notes = 'pays late, no more credit', payment_terms_days = 14 WHERE id = ?").run(biz.id)
     product = (await api('GET', '/products', owner)).body.products.find((p: Json) => p.available > 5)
     db.prepare('UPDATE products SET cost_price = 7.25 WHERE id = ?').run(product.id)
     order = (await api('GET', '/orders', owner)).body.orders[0]
@@ -63,7 +63,7 @@ describe('what staff without fin.view see and set about money', () => {
       expect(list.every((b: Json) => SHOP_MONEY.every((k) => !(k in b)))).toBe(true)
     }
     for (const tok of [owner, manager, finance]) {
-      expect((await api('GET', `/businesses/${biz.id}`, tok)).body.business).toMatchObject({ notes: 'pays late, no more credit', credit_limit: 900, payment_terms_days: 14, balance: expect.any(Number), credit: expect.any(Number) })
+      expect((await api('GET', `/businesses/${biz.id}`, tok)).body.business).toMatchObject({ notes: 'pays late, no more credit', payment_terms_days: 14, balance: expect.any(Number), credit: expect.any(Number) })
     }
     expect((await api('GET', `/businesses/${biz.id}`, client)).body.business).not.toHaveProperty('notes')   // unchanged for the shop itself
   })

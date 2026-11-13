@@ -18,6 +18,7 @@ the Playwright builder in `e2e/`.
 | [`CLAUDE.md`](CLAUDE.md) | working in the repo: map, commands, rules, definition of done (agents start here; [`AGENTS.md`](AGENTS.md) points to it) |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | how it is built: request flow, tenancy, data model, order pipeline, invariants, recipes |
 | [`docs/APP-GUIDE.md`](docs/APP-GUIDE.md) | every screen, per role, with screenshots |
+| [`docs/FEATURES.md`](docs/FEATURES.md) | every feature and every login role, in plain language |
 | [`docs/TESTING.md`](docs/TESTING.md) | the four test layers, coverage gates, how to add a test |
 | [`src/README.md`](src/README.md), [`backend/README.md`](backend/README.md) | file-by-file maps; endpoints and environment |
 | [`docs/DEPLOY.md`](docs/DEPLOY.md), [`docs/MOBILE.md`](docs/MOBILE.md), [`docs/DESKTOP.md`](docs/DESKTOP.md) | production, phone apps, desktop apps |

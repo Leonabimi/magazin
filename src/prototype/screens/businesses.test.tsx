@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // businesses.test.tsx — the Businesses screen offers each person only what the
-// server lets them do (backend/src/routes/businesses.ts): Finance sets credit
-// limits and payment terms; the General Manager adds and removes shops and their
-// portal logins and edits their details, with credit read-only ("Set by Finance").
+// server lets them do (backend/src/routes/businesses.ts): Finance sets payment
+// terms; the General Manager adds and removes shops and their portal logins and
+// edits their details, with the terms read-only ("Set by Finance"). No tiers or
+// credit limits: the card shows what the shop owes.
 // A shop in credit opens its credit; the offline sample edits and removes (with Undo) on the device.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -17,8 +18,8 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); mzApp.current = null })
 const MANAGER = ['inv.view', 'inv.edit', 'inv.receive', 'ord.view', 'ord.create', 'ord.approve', 'ord.discount', 'fin.view', 'log.view', 'log.assign', 'log.route', 'adm.users', 'adm.audit']
 const FINANCE = ['inv.view', 'ord.view', 'fin.view', 'fin.invoice', 'fin.payment', 'fin.vat', 'fin.credit', 'adm.audit']
 const liria = {
-  id: 'b1', code: 'C-001', name: 'Market Liria', city: 'Prishtinë', tier: 'Gold', contact: 'Besnik', email: 'liria@shop.test',
-  phone: '', address: '', vatId: '', vatNumber: '', kind: 'business', notes: 'back door', terms: 60, limit: 6000, balance: 1200, color: '#A8552B',
+  id: 'b1', code: 'C-001', name: 'Market Liria', city: 'Prishtinë', contact: 'Besnik', email: 'liria@shop.test',
+  phone: '', address: '', vatId: '', vatNumber: '', kind: 'business', notes: 'back door', terms: 60, balance: 1200, color: '#A8552B',
 } as Business
 
 function openAs(type: string, permissions: string[]) {
@@ -35,32 +36,34 @@ const field = (label: RegExp) => screen.getByLabelText(label) as HTMLInputElemen
 const locked = (el: Element) => el.matches(':disabled')
 
 describe('Finance', () => {
-  test('changes the credit limit and payment terms only: no adding, removing or portal logins', async () => {
+  test('changes the payment terms only: no adding, removing or portal logins', async () => {
     const { update } = openAs('staff', FINANCE)
     for (const hidden of [/Add business/, 'Portal logins', 'Remove Market Liria', 'Prices', 'Empties']) expect(button(hidden), String(hidden)).toBeNull()
     expect(button('Statement')).toBeTruthy()
+    // The card shows what the shop owes; no tier, no credit limit.
+    expect(screen.getByText('Outstanding')).toBeTruthy()
+    for (const gone of [/Credit used/, /^Gold$/, /Credit limit/]) expect(screen.queryByText(gone), String(gone)).toBeNull()
     fireEvent.click(button('Edit')!)
     expect(screen.getByText(/The Owner or General Manager changes the shop's details/)).toBeTruthy()
     expect(locked(screen.getByDisplayValue('Market Liria'))).toBe(true)
-    expect(locked(screen.getByRole('button', { name: 'Platinum' }))).toBe(true)
     expect(locked(screen.getByDisplayValue('back door'))).toBe(true)
     expect(screen.queryByText(/Set by Finance/)).toBeNull()
-    expect(locked(field(/Credit limit/)) || locked(field(/Payment terms/))).toBe(false)
+    expect(screen.queryByLabelText(/Credit limit/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Platinum' })).toBeNull()
+    expect(locked(field(/Payment terms/))).toBe(false)
     expect(field(/Payment terms/).value).toBe('60')            // the shop's own terms, not a default
     fireEvent.change(field(/Payment terms/), { target: { value: '30' } })
-    fireEvent.change(field(/Credit limit/), { target: { value: '8000' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    await waitFor(() => expect(update).toHaveBeenCalledWith('b1', { limit: 8000, paymentTerms: 30 }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith('b1', { paymentTerms: 30 }))
   })
 })
 
 describe('the General Manager', () => {
-  test('edits the details; the credit limit and payment terms are read-only, set by Finance', async () => {
+  test('edits the details; the payment terms are read-only, set by Finance', async () => {
     const { update } = openAs('staff', MANAGER)
     for (const shown of ['Portal logins', 'Remove Market Liria', 'Prices', 'Statement']) expect(button(shown), shown).toBeTruthy()
     fireEvent.click(button('Edit')!)
-    expect(screen.getAllByText(/Set by Finance/)).toHaveLength(2)
-    expect(locked(field(/Credit limit/))).toBe(true)
+    expect(screen.getAllByText(/Set by Finance/)).toHaveLength(1)
     expect(locked(field(/Payment terms/))).toBe(true)
     expect(locked(screen.getByDisplayValue('back door'))).toBe(false)
     fireEvent.change(screen.getByDisplayValue('Market Liria'), { target: { value: 'Market Liria 2' } })
@@ -68,20 +71,19 @@ describe('the General Manager', () => {
     await waitFor(() => expect(update).toHaveBeenCalled())
     const sent = update.mock.calls[0][1]
     expect(sent).toEqual(expect.objectContaining({ name: 'Market Liria 2', city: 'Prishtinë', notes: 'back door' }))
-    expect(sent).not.toHaveProperty('limit')
     expect(sent).not.toHaveProperty('paymentTerms')
   })
 
-  test('adds a shop with no credit, for Finance to set', async () => {
+  test('adds a shop with the usual terms, for Finance to change', async () => {
     const { create } = openAs('staff', MANAGER)
     fireEvent.click(screen.getAllByRole('button', { name: /Add business/ })[0])
     const form = within(document.querySelector<HTMLElement>('.modal')!)
-    expect(form.getByLabelText(/Credit limit/).closest('label')!.textContent).toMatch(/€0.*Set by Finance/)
+    expect(form.getByLabelText(/Payment terms/).closest('label')!.textContent).toMatch(/Set by Finance/)
     fireEvent.change(form.getByPlaceholderText('e.g. Kafe Dardania'), { target: { value: 'Bar Nou' } })
     fireEvent.change(form.getByPlaceholderText('Prishtinë'), { target: { value: 'Pejë' } })
     fireEvent.click(form.getByRole('button', { name: 'Add business' }))
     await waitFor(() => expect(create).toHaveBeenCalledWith({
-      name: 'Bar Nou', city: 'Pejë', contact: '', email: '', phone: '', address: '', vatId: '', vatNumber: '', kind: 'business', tier: 'Silver', notes: '',
+      name: 'Bar Nou', city: 'Pejë', contact: '', email: '', phone: '', address: '', vatId: '', vatNumber: '', kind: 'business', notes: '',
     }))
   })
 
@@ -99,14 +101,14 @@ describe('the General Manager', () => {
 })
 
 describe('the Owner', () => {
-  test('sees every action, and the form sends details and credit together', async () => {
+  test('sees every action, and the form sends details and terms together', async () => {
     const { update } = openAs('owner', [])
     for (const shown of ['Portal logins', 'Remove Market Liria', 'Prices', 'Statement']) expect(button(shown), shown).toBeTruthy()
     expect(screen.getAllByRole('button', { name: /Add business/ }).length).toBeGreaterThan(0)
     fireEvent.click(button('Edit')!)
     expect(screen.queryByText(/Set by Finance/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-    await waitFor(() => expect(update).toHaveBeenCalledWith('b1', expect.objectContaining({ name: 'Market Liria', limit: 6000, paymentTerms: 60, notes: 'back door' })))
+    await waitFor(() => expect(update).toHaveBeenCalledWith('b1', expect.objectContaining({ name: 'Market Liria', paymentTerms: 60, notes: 'back door' })))
   })
 })
 

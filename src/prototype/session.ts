@@ -3,13 +3,14 @@
 
 import api from '../api.ts'
 
-/** Demo helpers (one-click accounts, offline fallback, a live tour account). Off with VITE_DEMO=0;
+/** Demo helpers (one-click accounts, offline fallback, a live tour account). On only with
+ *  VITE_DEMO=1 (dev, tests, the demo link), so a build nobody configured is a client build;
  *  the product tour then runs on the built-in sample data. */
-export const DEMO_MODE: boolean = import.meta.env?.VITE_DEMO !== '0'
+export const DEMO_MODE: boolean = import.meta.env?.VITE_DEMO === '1'
 
 /** One-click logins of the Kosovo demo workspace (backend/src/demo-kosovo.ts),
  *  all with DEMO_PASSWORD. The first of each door is pre-filled; the owner also
- *  runs the product tour. `role` is English (shown through t()); for shops it is the tier. */
+ *  runs the product tour. `role` is English (shown through t()); shops show their town instead. */
 export const DEMO_PASSWORD = 'Dardania-2026'
 const D = '@dardania-demo.com'
 export const DEMO_ACCOUNTS: Record<'owner' | 'staff' | 'client', { name: string; email: string; role: string; place?: string }[]> = {
@@ -22,12 +23,12 @@ export const DEMO_ACCOUNTS: Record<'owner' | 'staff' | 'client', { name: string;
     { name: 'Fatos Morina', email: `shoferi2${D}`, role: 'Driver' },
   ],
   client: [
-    { name: 'Market Liria', email: `liria${D}`, role: 'Gold', place: 'Prishtinë' },
-    { name: 'Kafe Bar Sheshi', email: `sheshi${D}`, role: 'Silver', place: 'Prishtinë' },
-    { name: 'Restorant Te Ura', email: `teura${D}`, role: 'Platinum', place: 'Prizren' },
-    { name: 'Market Arbëria', email: `arberia${D}`, role: 'Gold', place: 'Pejë' },
-    { name: 'Hotel Bjeshkët', email: `bjeshket${D}`, role: 'Platinum', place: 'Pejë' },
-    { name: 'Pizzeria Napoli', email: `napoli${D}`, role: 'Silver', place: 'Gjakovë' },
+    { name: 'Market Liria', email: `liria${D}`, role: 'Shop', place: 'Prishtinë' },
+    { name: 'Kafe Bar Sheshi', email: `sheshi${D}`, role: 'Shop', place: 'Prishtinë' },
+    { name: 'Restorant Te Ura', email: `teura${D}`, role: 'Shop', place: 'Prizren' },
+    { name: 'Market Arbëria', email: `arberia${D}`, role: 'Shop', place: 'Pejë' },
+    { name: 'Hotel Bjeshkët', email: `bjeshket${D}`, role: 'Shop', place: 'Pejë' },
+    { name: 'Pizzeria Napoli', email: `napoli${D}`, role: 'Shop', place: 'Gjakovë' },
   ],
 }
 
@@ -37,7 +38,7 @@ export async function sessionUser() {
   const w = me.workspace || {};
   // The workspace's country: which VAT rates products may carry, what the tax id is called.
   const base = { live: true, email, role: me.role, permissions: me.permissions || [], company: w.name || "", companyAddress: w.address || "",
-    push: me.push || [], operator: me.operator === true, terms: me.terms, billing: me.billing || null, country: w.country || "XK", vatRates: w.vatRates || [0, 8, 18], standardVat: w.standardVat ?? 18, taxIdLabel: w.taxIdLabel || "NUI", timeZone: w.timeZone || "Europe/Belgrade" };
+    push: me.push || [], operator: me.operator === true, terms: me.terms, billing: me.billing || null, deletion: me.deletion || null, country: w.country || "XK", vatRates: w.vatRates || [0, 8, 18], standardVat: w.standardVat ?? 18, taxIdLabel: w.taxIdLabel || "NUI", timeZone: w.timeZone || "Europe/Belgrade" };
   if (me.memberType === "client_user") {
     let biz = me.business ? { ...me.business } : null;
     try {
@@ -47,7 +48,7 @@ export async function sessionUser() {
     return { ...base, type: "client", biz: biz || { id: me.business?.id, name: me.business?.name || "Client", color: "#A8552B" } };
   }
   if (me.memberType === "employee") {
-    return { ...base, type: "staff", emp: { name: me.user.name, email: me.user.email, role: me.role } };
+    return { ...base, type: "staff", emp: { id: me.user.id, name: me.user.name, email: me.user.email, role: me.role } };
   }
   return { ...base, type: "owner", name: me.user.name, company: me.workspace?.name || "Workspace" };
 }
@@ -94,10 +95,29 @@ export function loadSession(): SessionUser | null {
   try { const raw = localStorage.getItem(USER_KEY); return raw ? JSON.parse(raw) : null } catch { return null }
 }
 export function clearSession() {
+  try { localStorage.removeItem(USER_KEY) } catch { /* storage blocked */ }
+  dropCachedData()
+}
+/** Forgets the copies of server data (the next sync downloads them again), except the kinds in `keep`. */
+export function dropCachedData(keep: string[] = []) {
   try {
-    localStorage.removeItem(USER_KEY)
-    Object.keys(localStorage).filter(k => k.startsWith(CACHE_PREFIX)).forEach(k => localStorage.removeItem(k))
+    Object.keys(localStorage).filter(k => k.startsWith(CACHE_PREFIX) && !keep.some(kind => k.endsWith(`:${kind}`))).forEach(k => localStorage.removeItem(k))
   } catch { /* storage blocked */ }
+}
+/**
+ * Keeps something only this device holds: a delivery or a van sale recorded
+ * without signal. When storage is full, the copies of server data make room,
+ * the ones an offline driver needs (orders, the van) last: they can be
+ * downloaded again, a delivery can't. False when it still doesn't fit, or
+ * storage is blocked: the caller must tell the person it was not saved.
+ */
+export function keepOnDevice(key: string, value: unknown): boolean {
+  const text = JSON.stringify(value)
+  for (const spare of [null, ['orders', 'van'], []]) {
+    if (spare) dropCachedData(spare)
+    try { localStorage.setItem(key, text); return true } catch { /* full or blocked */ }
+  }
+  return false
 }
 const cacheKey = (email: string, kind: string) => `${CACHE_PREFIX}${email}:${kind}`
 export function cacheGet<T>(email: string | undefined, kind: string): T | null {

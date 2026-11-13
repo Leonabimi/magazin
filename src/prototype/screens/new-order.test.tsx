@@ -17,8 +17,8 @@ const products = [
   P('ALK-001', 'Raki rrushi 0.7L', 9.5, 3, { volume: '0.7L' }),
 ]
 const shops = [
-  { id: 'b1', name: 'Market Liria', city: 'Prishtinë', limit: 6000, balance: 0 },
-  { id: 'b2', name: 'Kafe Bar Sheshi', city: 'Prishtinë', limit: 100, balance: 90 },
+  { id: 'b1', name: 'Market Liria', city: 'Prishtinë', balance: 0 },
+  { id: 'b2', name: 'Kafe Bar Sheshi', city: 'Prishtinë', balance: 90 },
 ] as Business[]
 
 beforeEach(() => {
@@ -80,11 +80,11 @@ describe('New order', () => {
     expect(create.disabled).toBe(false)
   })
 
-  test('warns when the order takes the shop over its credit limit', () => {
+  test('no credit limit warning, however much the shop owes', () => {
     render(<NewOrderModal products={products} businesses={shops} onClose={() => {}} />)
     fireEvent.change(screen.getByLabelText('Shop', { selector: 'select' }), { target: { value: 'b2' } })
     paste('2 peja')
-    expect(screen.getByText(/over its credit limit/)).toBeTruthy()
+    expect(screen.queryByText(/credit limit/)).toBeNull()
   })
 
   test('repeat days also set up a standing order', async () => {
@@ -133,7 +133,7 @@ describe('when the server refuses', () => {
 
 describe('volume discounts', () => {
   test('lines at or above a promotion minimum show the discounted price and total', async () => {
-    vi.mocked(api.promotions).mockResolvedValue([{ id: 'p1', name: 'Peja 10+', productId: 'BIR-001', category: null, minQty: 10, discountPct: 10, tiers: [], startsOn: null, endsOn: null, active: true }])
+    vi.mocked(api.promotions).mockResolvedValue([{ id: 'p1', name: 'Peja 10+', productId: 'BIR-001', category: null, minQty: 10, discountPct: 10, startsOn: null, endsOn: null, active: true }])
     render(<NewOrderModal products={products} businesses={shops} onClose={() => {}} />)
     fireEvent.change(screen.getByLabelText('Shop', { selector: 'select' }), { target: { value: 'b1' } })
     paste('9 peja')

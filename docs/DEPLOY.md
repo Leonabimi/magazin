@@ -119,7 +119,7 @@ the server real distributors use.
 
 In GitHub, go to **Settings → Secrets and variables → Actions → Variables** and set:
 - `MZ_API_URL` = `https://app.yourcompany.com/api`
-- `MZ_DEMO` = `0`
+- `MZ_DEMO`: leave it unset for your clients' apps (`1` builds a demo app with the one-click demo accounts)
 
 From then on, the Android app built by GitHub opens straight on your server, with no address to type.
 The desktop apps ask for the address once. The apps only talk to `https://` servers, which Caddy
@@ -135,13 +135,16 @@ cd /opt/magazin && docker compose pull && docker compose up -d
 ```
 
 The update restarts the app in a few seconds. Sessions and data stay; database changes apply by
-themselves on start. To pin a version, tag a release (`v1.2.0`) and set
+themselves on start. Before an update changes the database, the app first copies it whole to
+`/data/backups/pre-upgrade-<date and time>.db`, so an update gone wrong can be undone with the
+restore below. To pin a version, tag a release (`v1.2.0`) and set
 `MAGAZIN_IMAGE=ghcr.io/leonabimi/magazin:1.2.0` in `.env`.
 
 ## 7. Backups
 
 - **Every day** the app writes a consistent copy of the database to `/data/backups`, keeping
-  `BACKUP_KEEP` (30) copies. These are on the same server.
+  `BACKUP_KEEP` (30) copies. These are on the same server. A backup that fails is emailed to
+  `ALERT_EMAIL` like any other error.
 - **Off the server:** Hetzner Backups (step 1) snapshot the whole machine daily. Also pull a copy now and
   then:
   ```sh

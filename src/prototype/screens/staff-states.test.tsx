@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // staff-states.test.tsx — the staff portal in the states a quiet demo never
-// reaches: a manager with a pile of orders, stock out and low, a shop near its
-// credit limit and one that stopped ordering; the High-priority filter, a search
+// reaches: a manager with a pile of orders, stock out and low, a shop that owes
+// a lot (no credit-limit alert any more) and one that stopped ordering; the
+// High-priority filter, a search
 // that finds nothing, everything selected at once; the warehouse's stock levels;
 // Finance's late invoices, a payment from shop credit, a list that won't load;
 // and the offline sample, where a step is taken on the device. Also Finance with
@@ -21,8 +22,8 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); off(); mzApp.current = null; 
 
 const DAY = 86_400_000
 const ago = (d: number) => new Date(Date.now() - d * DAY).toISOString()
-const liria = { id: 'b1', name: 'Market Liria', city: 'Prishtinë', color: '#345', limit: 1000, balance: 950 }
-const ylli = { id: 'b2', name: 'Market Ylli', city: 'Gjilan', color: '#543', limit: 1000, balance: 0 }
+const liria = { id: 'b1', name: 'Market Liria', city: 'Prishtinë', color: '#345', balance: 950 }
+const ylli = { id: 'b2', name: 'Market Ylli', city: 'Gjilan', color: '#543', balance: 0 }
 let n = 0
 const order = (o: Record<string, unknown> = {}) => ({
   id: `ORD-${30100 + ++n}`, apiId: `a${n}`, clientId: 'b1', client: liria, total: 20, items: 2, placed: '09:00', placedAt: ago(0),
@@ -46,7 +47,7 @@ const shell = (user: object, orders: object[], setOrders = vi.fn()) => {
 const navTo = (label: RegExp) => fireEvent.click(screen.getAllByRole('button', { name: label }).find((b) => b.classList.contains('port-nav-item'))!)
 
 describe('the General Manager with a lot going on', () => {
-  // Five waiting (one High), a shop near its limit, and Market Ylli that ordered weekly and then stopped.
+  // Five waiting (one High), a shop that owes a lot, and Market Ylli that ordered weekly and then stopped.
   const quiet = [40, 33, 26, 19].map((d) => order({ clientId: 'b2', client: ylli, stage: 'delivered', placedAt: ago(d), deliveredAt: ago(d) }))
   const waiting = () => [order({ priority: 'High' }), order(), order(), order(), order()]
 
@@ -64,7 +65,8 @@ describe('the General Manager with a lot going on', () => {
     expect(screen.getByText('All done')).toBeTruthy()
     navTo(/Alerts/)
     const alerts = document.querySelector('main')!.textContent!
-    for (const s of ['Out of stock', 'Birra Peja', 'Near credit limit', 'Market Liria', 'Shops that stopped ordering', 'Market Ylli']) expect(alerts).toContain(s)
+    for (const s of ['Out of stock', 'Birra Peja', 'Shops that stopped ordering', 'Market Ylli']) expect(alerts).toContain(s)
+    expect(alerts).not.toContain('Near credit limit')
     navTo(/Completed/)
     expect(screen.getByText('Nothing matches these filters.')).toBeTruthy()
   })

@@ -4,7 +4,7 @@ import { expect } from '@playwright/test'
 const API = process.env.API_URL || 'http://localhost:3001'
 
 // Set a React-controlled <input>/<select>/<textarea> value the way a user would,
-// bypassing Playwright's fill() for range inputs.
+// bypassing Playwright's fill().
 export async function setControlled(locator, value) {
   await locator.evaluate((el, value) => {
     const proto = el.tagName === 'SELECT' ? window.HTMLSelectElement.prototype
@@ -44,6 +44,7 @@ export async function signUpOwner(page, { name, email, company, password }) {
   await form.getByLabel('Company / workspace').fill(company)
   await form.getByLabel('Work email').fill(email)
   await form.getByLabel('Password').fill(password)
+  await form.getByRole('checkbox', { name: /I accept the Terms of service/ }).check()
   await Promise.all([
     page.waitForResponse((r) => r.url().endsWith('/auth/signup') && r.status() === 200),
     form.locator('button[type="submit"]').click(),
@@ -86,6 +87,8 @@ export async function inviteEmployee(page, { name, email, role, phone }) {
     modal.getByRole('button', { name: 'Send invite' }).click(),
   ])
   const body = await resp.json()
+  // Without email the temporary password is shown once in its own dialog: close it.
+  if (body?.tempPassword) await page.locator('.modal').getByRole('button', { name: 'Done' }).click()
   await expect(modal).toBeHidden({ timeout: 10_000 })
   return body?.tempPassword || null
 }
@@ -98,8 +101,6 @@ export async function addBusiness(page, b) {
   await modal.getByLabel('City').fill(b.city)
   if (b.contact) await modal.getByLabel('Contact person').fill(b.contact)
   if (b.email) await modal.getByLabel('Contact email').fill(b.email)
-  await modal.locator('.seg button', { hasText: b.tier }).click()
-  await setControlled(modal.locator('input[type="range"]'), b.limit)
   await modal.getByLabel('Payment terms').selectOption(String(b.terms))
   await Promise.all([
     page.waitForResponse((r) => r.url().endsWith('/businesses') && r.request().method() === 'POST' && r.status() === 200),

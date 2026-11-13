@@ -14,7 +14,7 @@ import { ClientPortal } from './client-portal.tsx'
 const printInvoice = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('../invoice-print.ts', async (orig) => ({ ...(await orig<object>()), printInvoice }))
 
-const biz = { id: 'b1', code: 'C-001', name: 'Market Liria', city: 'Prishtinë', tier: 'Gold', color: '#A8552B', limit: 6000, balance: 0, email: 'liria@shop.test', contact: 'Besnik' }
+const biz = { id: 'b1', code: 'C-001', name: 'Market Liria', city: 'Prishtinë', color: '#A8552B', balance: 0, email: 'liria@shop.test', contact: 'Besnik' }
 const user = { name: 'Besnik', email: 'liria@shop.test', company: 'Dardania Pije', type: 'client', live: true, biz }
 const icetea = { id: 'p-ice', sku: 'PIJ-003', name: 'Ice tea pjeshkë 0.5L × 12', cat: 'Soft drinks', price: 9.6, vat: 18, stock: 12, reserved: 0, par: 30, minOrder: 1, unitsPerCase: 12, active: true }
 const wine = { id: 'p-wine', sku: 'VER-002', name: 'Verë e bardhë 0.75L × 6', cat: 'Wine', price: 22.8, vat: 18, stock: 160, reserved: 2, par: 20, minOrder: 1, unitsPerCase: 6, active: true }
@@ -31,7 +31,8 @@ function open(opts: { cart?: { sku: string; qty: number }[]; products?: unknown[
   render(<ClientPortal user={user} businesses={[biz]} setBusinesses={() => {}} products={opts.products ?? [icetea, wine]} setProducts={() => {}} orders={opts.orders ?? []} setOrders={() => {}} onSignOut={() => {}} />)
 }
 const nav = (label: RegExp | string) => fireEvent.click(screen.getAllByRole('button', { name: label }).find(b => b.classList.contains('port-nav-item'))!)
-const openCart = () => fireEvent.click(document.querySelector<HTMLElement>('.port-cart-mini')!)
+// The cart opener is a real button (keyboard, screen readers).
+const openCart = () => fireEvent.click(document.querySelector<HTMLButtonElement>('button.port-cart-mini')!)
 const toast = () => document.querySelector('.cp-toast')?.textContent ?? ''
 
 beforeEach(() => {

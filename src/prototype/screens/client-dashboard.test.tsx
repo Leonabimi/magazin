@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import { registerToast } from '../runtime.ts'
 import { ClientDashboard } from './client-dashboard.tsx'
 
-const biz = { id: 'b1', name: 'Market Liria', tier: 'Gold' }
+const biz = { id: 'b1', name: 'Market Liria' }
 const product = { sku: 'VER-002', name: 'Verë e bardhë', cat: 'Wine', price: 20, stock: 100, reserved: 0 }
 let n = 0
 const order = (stage: string, total: number, placedAt: string, placed = 'Yesterday') => ({

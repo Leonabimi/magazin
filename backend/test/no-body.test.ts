@@ -2,7 +2,8 @@
 // content type, as a bare `curl -X POST` sends), an id that names nothing, and
 // for the order, product, shop, invoice and member endpoints a real id too.
 // Each answers a 4xx with an error code, or does what an empty request means;
-// none answers 500. Then the shapes a client can send that are not an object.
+// none answers 500. Then the shapes a client can send that are not an object, and
+// last the two sign-outs, which end the sessions the other tests use.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -63,7 +64,7 @@ describe('write endpoints sent nothing', () => {
   test('no body and an id that names nothing: never a 500, always an error code when refused', async () => {
     const problems: string[] = []
     for (const [method, path] of writeRoutes()) {
-      if (path.startsWith('/auth/delete-account')) continue          // tried on its own below
+      if (path.startsWith('/auth/delete-account') || path.startsWith('/auth/logout')) continue   // tried on their own below
       const url = path.replace(/:[a-zA-Z]+/g, 'nothing-here')
       for (const tok of [owner, client]) {
         const r = await send(method as InjectOptions['method'] & string, url, tok)
@@ -110,5 +111,14 @@ describe('write endpoints sent nothing', () => {
       }
     }
     expect(problems).toEqual([])
+  })
+
+  test('signing out with nothing sent ends the session; with no login at all it is still a plain yes', async () => {
+    expect(await send('POST', '/auth/logout')).toEqual({ status: 200, body: { ok: true } })
+    expect((await send('POST', '/auth/logout-everywhere')).status).toBe(401)
+    expect(await send('POST', '/auth/logout', client)).toEqual({ status: 200, body: { ok: true } })
+    expect((await send('GET', '/me', client)).status).toBe(401)
+    expect(await send('POST', '/auth/logout-everywhere', owner)).toEqual({ status: 200, body: { ok: true } })
+    expect((await send('GET', '/me', owner)).status).toBe(401)
   })
 })

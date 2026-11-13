@@ -121,12 +121,12 @@ describe("API integration", () => {
   test("businesses", async () => {
     eq((await api('GET', '/businesses', { tok: owner })).body.businesses.length, 12, 'owner sees 12 businesses')
     eq((await api('GET', '/businesses', { tok: client })).body.businesses.length, 1, 'client sees only its own business')
-    bcre = await api('POST', '/businesses', { tok: owner, body: { name: 'Cafè Prova', city: 'Girona', tier: 'Gold', creditLimit: 9000, contactName: 'Ona', email: 'ona@prova.cat', paymentTermsDays: 14 } })
+    bcre = await api('POST', '/businesses', { tok: owner, body: { name: 'Cafè Prova', city: 'Girona', contactName: 'Ona', email: 'ona@prova.cat', paymentTermsDays: 14 } })
     eq(bcre.status, 200, 'create business -> 200')
     eq(bcre.body.business.code, 'C-013', 'business code sequence continues')
     ok(bcre.body.business.color, 'business gets a colour')
     bId = bcre.body.business.id
-    eq((await api('PATCH', `/businesses/${bId}`, { tok: owner, body: { tier: 'Platinum', creditLimit: 20000 } })).body.business.tier, 'Platinum', 'patch business tier')
+    eq((await api('PATCH', `/businesses/${bId}`, { tok: owner, body: { city: 'Figueres' } })).body.business.city, 'Figueres', 'patch business city')
     eq((await api('DELETE', `/businesses/${bId}`, { tok: owner })).status, 200, 'delete business -> 200')
     eq((await api('POST', '/businesses', { tok: driver, body: { name: 'no' } })).status, 403, 'driver cannot create business -> 403')
   })
@@ -348,6 +348,16 @@ describe("API integration", () => {
     ok(n1 && n1.sale_price === 0.8 && n1.vat_rate === 10 && n1.on_hand === 120 && n1.category === 'Water', 'new product with comma decimals and opening stock')
     const ex = after.find((p: Json) => p.sku === existing.sku)
     ok(ex.sale_price === 99.9 && ex.name === existing.name && ex.on_hand === existing.on_hand, 'existing product: price updated, name and stock kept')
+
+    // The most a file may hold, every column filled: about 1.4 MB, above the 1 MB default limit.
+    const big = Array.from({ length: 5000 }, (_, i) => ({
+      sku: `BIG-${String(i).padStart(5, '0')}`, name: `Big import product number ${i} 0.5L × 24`, category: 'Soft drinks', salePrice: '5,00', vatRate: '21',
+      costPrice: '3,10', openingStock: '100', parLevel: '20', unit: 'case', unitsPerCase: '24', brand: `Brand ${i % 40}`, barcode: String(3830000000000 + i), volume: '0.5L',
+    }))
+    ok(JSON.stringify({ rows: big }).length > 1024 * 1024, 'the file is over 1 MB')
+    const bigDry = await imp(big, true)
+    ok(bigDry.status === 200 && bigDry.body.created === 5000 && bigDry.body.errors.length === 0, '5,000 products in one file are checked')
+    eq((await imp([...big, { sku: 'ONE-TOO-MANY', name: 'x', salePrice: '1' }], true)).status, 400, 'more than 5,000 are refused')
   })
 
   test("country: new workspaces are Kosovo (VAT 18/8/0), switchable", async () => {

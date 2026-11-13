@@ -7,12 +7,13 @@
 //   plan_price     monthly price in EUR, VAT included; 0 = free, never invoiced or locked
 //   trial_ends_on  last day of the free trial
 //   paid_until     last day already paid for
+//   staff_limit    staff logins the plan allows (Start 10, Biznes 30); NULL = no limit
 // The paid period ends on whichever of the two is later ("covered until"). An
 // invoice for the next month is issued 7 days before that and is due the day
 // after it. platform_invoices keeps every invoice; they are the operator's
 // records, so deleting a workspace leaves them (with the buyer frozen).
 import { db, tx } from './db.ts'
-import { uid, nowIso, money, addDays, nextSeq } from './util.ts'
+import { uid, nowIso, money, addDays, nextSeq, conflict } from './util.ts'
 import { localToday } from './delivery.ts'
 import { buttonMail, mailEnabled, publicUrl, sendMail } from './mail.ts'
 
@@ -65,14 +66,14 @@ export const kosovoToday = (now = new Date()) => localToday(now, TZ)
 
 // ── Database side ─────────────────────────────────────────────────────
 
-interface WsPlanRow extends Plan { id: string; name: string; address: string | null; vat_id: string | null; email: string | null; owner_email: string | null }
+interface WsPlanRow extends Plan { id: string; name: string; address: string | null; vat_id: string | null; email: string | null; owner_email: string | null; deletion_requested_at: string | null }
 const planRows = db.prepare<[], WsPlanRow>(`
-  SELECT w.id, w.name, w.address, w.vat_id, w.email, w.plan_price, w.trial_ends_on, w.paid_until,
+  SELECT w.id, w.name, w.address, w.vat_id, w.email, w.plan_price, w.trial_ends_on, w.paid_until, w.deletion_requested_at,
          substr(w.created_at, 1, 10) AS created_on, u.email AS owner_email
   FROM workspaces w LEFT JOIN users u ON u.id = w.owner_user_id
 `)
 const planOf = db.prepare<[string], WsPlanRow>(`
-  SELECT w.id, w.name, w.address, w.vat_id, w.email, w.plan_price, w.trial_ends_on, w.paid_until,
+  SELECT w.id, w.name, w.address, w.vat_id, w.email, w.plan_price, w.trial_ends_on, w.paid_until, w.deletion_requested_at,
          substr(w.created_at, 1, 10) AS created_on, u.email AS owner_email
   FROM workspaces w LEFT JOIN users u ON u.id = w.owner_user_id WHERE w.id = ?
 `)
@@ -83,6 +84,22 @@ export const workspacePlan = (workspaceId: string) => planOf.get(workspaceId)
 export function isLocked(workspaceId: string, today = kosovoToday()): boolean {
   const p = planOf.get(workspaceId)
   return !!p && billingState(p, today).state === 'locked'
+}
+
+/** Staff logins that count for the plan: active or invited staff. Not the Owner, not shop logins, not disabled ones. */
+export function staffCount(workspaceId: string): number {
+  return db.prepare<[string], { c: number }>("SELECT COUNT(*) c FROM workspace_members WHERE workspace_id = ? AND member_type = 'employee' AND status != 'disabled'").get(workspaceId)!.c
+}
+export const staffLimit = (workspaceId: string): number | null =>
+  db.prepare<[string], { staff_limit: number | null }>('SELECT staff_limit FROM workspaces WHERE id = ?').get(workspaceId)?.staff_limit ?? null
+
+/** Refuses one more staff login when the plan is full (STAFF_LIMIT). A company already
+ *  over its limit keeps every login it has; only new ones are refused. */
+export function assertStaffRoom(workspaceId: string) {
+  const limit = staffLimit(workspaceId)
+  if (limit == null) return
+  const staff = staffCount(workspaceId)
+  if (staff >= limit) throw conflict('STAFF_LIMIT', `your plan allows ${limit} staff logins`, { limit, staff })
 }
 
 export const openInvoiceOf = (workspaceId: string) =>
@@ -104,6 +121,8 @@ export function payTo() {
 /** Issues the next month's invoice when it is due within REMIND_DAYS and none is open. Inside tx(). */
 function issueIfDue(w: WsPlanRow, today: string): PlatformInvoice | null {
   if (!(w.plan_price > 0)) return null
+  // Waiting to be deleted (workspace-data.ts): no new month is billed.
+  if (w.deletion_requested_at) return null
   const covered = coveredUntil(w)
   const from = addDays(covered, 1)
   if (today < addDays(from, -REMIND_DAYS)) return null

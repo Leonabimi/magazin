@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // businesses-states.test.tsx — Businesses in its other states: no shops yet (for
-// someone who adds them, and someone who only looks); tiers, a search with no
-// match and Clear filters, each sort; credit used near and over the warning
-// lines; empties a shop holds; and Portal logins: a list that won't load, each
+// someone who adds them, and someone who only looks); what each shop owes, a
+// search with no match and Clear filters, each sort; empties a shop holds; and
+// Portal logins: a list that won't load, each
 // status, a login made with a password (shown once) or by invite email, refused.
 // Also logins with a status the app doesn't name, an invite that couldn't be sent,
 // refusals with no reason, the add card from the keyboard, and an offline edit.
@@ -17,12 +17,12 @@ const as = (permissions: string[], type = 'staff') => {
   mzApp.current = { live: true, reload: vi.fn(async () => {}), user: { type, permissions } } as never
   vi.spyOn(api, 'empties').mockResolvedValue({ balances: [{ business_id: 'b2', business_name: 'Kafe Diamond', product_id: 'p1', sku: 'A', name: 'Arkë Peja', deposit: 2, qty: 6, value: 12 }], total: { qty: 6, value: 12 } } as never)
 }
-const shop = (o: Record<string, unknown>) => ({ id: 'b1', code: 'C-1', name: 'Market Liria', city: 'Prishtinë', tier: 'Gold', contact: 'Besnik', email: 'liria@shop.test', limit: 1000, balance: 0, color: '#345', ...o })
+const shop = (o: Record<string, unknown>) => ({ id: 'b1', code: 'C-1', name: 'Market Liria', city: 'Prishtinë', contact: 'Besnik', email: 'liria@shop.test', balance: 0, color: '#345', ...o })
 const shops = [
   shop({}),
-  shop({ id: 'b2', code: 'C-2', name: 'Kafe Diamond', city: 'Pejë', tier: 'Silver', balance: 750 }),     // 75% used
-  shop({ id: 'b3', code: 'C-3', name: 'Hotel Ari', city: 'Gjakovë', tier: 'Platinum', balance: 950, limit: 1000 }), // 95%
-  shop({ id: 'b4', code: 'C-4', name: 'Bar pa limit', city: 'Ferizaj', tier: 'Bronze', balance: 20, limit: 0, contact: '', email: '' }),
+  shop({ id: 'b2', code: 'C-2', name: 'Kafe Diamond', city: 'Pejë', balance: 750 }),
+  shop({ id: 'b3', code: 'C-3', name: 'Hotel Ari', city: 'Gjakovë', balance: 950 }),
+  shop({ id: 'b4', code: 'C-4', name: 'Bar pa limit', city: 'Ferizaj', balance: 20, contact: '', email: '' }),
 ]
 const names = () => [...document.querySelectorAll('.biz-card:not(.emp-add)')].map((c) => c.querySelector('.biz-name, h3, b')?.textContent ?? c.textContent!.slice(0, 20))
 
@@ -37,24 +37,25 @@ describe('Businesses', () => {
     expect(screen.getByText('No clients yet')).toBeTruthy()
   })
 
-  test('tiers, a search with no match and Clear filters, each sort; credit near and over the lines; empties held', async () => {
+  test('what each shop owes, a search with no match and Clear filters, each sort; empties held', async () => {
     as(['adm.users', 'fin.view', 'inv.receive'], 'owner')
     render(<BusinessesScreen businesses={shops} setBusinesses={() => {}} products={[]} />)
     await waitFor(() => expect(document.body.textContent).toContain('Empties out'))
-    expect(document.querySelector('.credit-bar i.is-warn')).toBeTruthy()
-    expect(document.querySelector('.credit-bar i.is-bad')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /^Platinum/ }))
+    const ari = [...document.querySelectorAll('.biz-card:not(.emp-add)')].find((c) => c.textContent!.includes('Hotel Ari'))!
+    expect(ari.textContent).toContain('Outstanding€950')
+    // No tiers and no credit limits any more (#94).
+    for (const gone of ['All tiers', 'Platinum', 'Credit limit']) expect(document.body.textContent).not.toContain(gone)
+    expect(document.querySelector('.credit-bar')).toBeNull()
+    fireEvent.change(screen.getByPlaceholderText('Search name, city or contact'), { target: { value: 'gjakove' } })
     expect(document.querySelectorAll('.biz-card:not(.emp-add)')).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: /^All tiers/ }))
     fireEvent.change(screen.getByPlaceholderText('Search name, city or contact'), { target: { value: 'nothing like it' } })
     expect(screen.getByText('No businesses match these filters.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     expect(document.querySelectorAll('.biz-card:not(.emp-add)')).toHaveLength(4)
     const sort = screen.getByRole('combobox')
     const order = (v: string) => { fireEvent.change(sort, { target: { value: v } }); return [...document.querySelectorAll('.biz-card:not(.emp-add)')].map((c) => c.textContent!.includes('Hotel Ari') ? 'Ari' : c.textContent!.includes('Kafe Diamond') ? 'Diamond' : c.textContent!.includes('Bar pa limit') ? 'Bar' : 'Liria') }
-    expect(order('balance')[0]).toBe('Ari')
-    expect(order('credit')[0]).toBe('Bar')                        // no limit: 20 of "1"
-    expect(order('limit').at(-1)).toBe('Bar')
+    expect(order('balance')).toEqual(['Ari', 'Diamond', 'Bar', 'Liria'])
+    expect(order('name')).toEqual(['Bar', 'Ari', 'Diamond', 'Liria'])
     // A card and "Add" open from the keyboard.
     fireEvent.keyDown(document.querySelector('.biz-card:not(.emp-add)')!, { key: 'Enter' })
     expect(document.querySelector('.modal')).toBeTruthy()

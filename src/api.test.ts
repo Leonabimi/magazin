@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // api.test.ts — the HTTP client: what it sends, how errors come back, the
-// session-ended signal, server addresses, the wire → app adapters, and the
-// order list's delta sync, optional parts sent only when given, storage that
-// throws. fetch is faked; no server is needed.
+// session-ended signal, signing out, server addresses, the wire → app adapters,
+// and the order list's delta sync, optional parts sent only when given, storage
+// that throws. fetch is faked; no server is needed.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import api, { ApiError, normalizeServer } from './api.ts'
 
@@ -67,10 +67,10 @@ describe('what the forms send', () => {
   test('a shop: created with what is filled in; updated, a blank box clears the field and a missing one is left alone', async () => {
     serve({ body: { business: {} } }, { body: { business: {} } }, { body: { business: {} } })
     await api.createBusiness({ name: 'Market Liria', city: '  ', contact: ' Besnik ', email: 'b@l.test', phone: '', address: 'Rr. 1', kind: 'consumer', notes: ' back door ', paymentTerms: 14, vatId: '811' } as never)
-    expect(sent(0).body).toMatchObject({ name: 'Market Liria', city: '', tier: 'Silver', contactName: 'Besnik', address: 'Rr. 1', kind: 'consumer', notes: 'back door', paymentTermsDays: 14 })
-    expect(sent(0).body).not.toHaveProperty('phone')
+    expect(sent(0).body).toMatchObject({ name: 'Market Liria', city: '', contactName: 'Besnik', address: 'Rr. 1', kind: 'consumer', notes: 'back door', paymentTermsDays: 14 })
+    for (const k of ['phone', 'tier', 'creditLimit']) expect(sent(0).body).not.toHaveProperty(k)
     await api.createBusiness({ name: 'Kiosk' } as never)
-    expect(sent(1).body).toMatchObject({ name: 'Kiosk', city: '', tier: 'Silver' })
+    expect(sent(1).body).toEqual({ name: 'Kiosk', city: '' })
     await api.updateBusiness('b1', { contact: '', email: ' x@y.test ', vatId: null, city: '' } as never)
     expect(sent(2).body).toEqual(expect.objectContaining({ contactName: '', email: 'x@y.test' }))
     expect(sent(2).body).not.toHaveProperty('city')
@@ -157,6 +157,31 @@ describe('requests', () => {
     window.removeEventListener('mz:session-ended', heard)
   })
 
+  test('signing out forgets the token at once, then ends the session on the server after the push token is forgotten', async () => {
+    serve({ body: { ok: true } })
+    api.token = 'tok-9'
+    let pushForgotten: () => void = () => {}
+    api.logout(new Promise<void>((resolve) => { pushForgotten = resolve }))
+    expect(api.token).toBeNull()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(calls).toHaveLength(0)
+    pushForgotten()
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    expect(sent(0)).toMatchObject({ method: 'POST' })
+    expect(sent(0).url).toMatch(/\/auth\/logout$/)
+    expect(sent(0).headers.authorization).toBe('Bearer tok-9')
+    // Offline, or nothing to end: signing out still works and nothing throws.
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+    api.token = 'tok-10'
+    expect(() => api.logout()).not.toThrow()
+    expect(api.token).toBeNull()
+    await new Promise((r) => setTimeout(r, 0))
+    serve()
+    api.logout()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(calls).toHaveLength(0)
+  })
+
   test('placeOrder sends the idempotency key, delivery day and channel', async () => {
     serve({ body: { order: {} } })
     await api.placeOrder('b1', [{ productId: 'p1', qty: 2 }], 'key-1', 'note', { deliveryDate: '2026-10-10', channel: 'Phone' })
@@ -224,8 +249,8 @@ describe('catalog and business edits', () => {
 
   test('a field the form did not send is left alone', async () => {
     serve({ body: {} })
-    await api.updateBusiness('b1', { limit: 8000, paymentTerms: 30 })   // Finance's form
-    expect(sent().body).toEqual({ creditLimit: 8000, paymentTermsDays: 30 })
+    await api.updateBusiness('b1', { paymentTerms: 30 })   // Finance's form
+    expect(sent().body).toEqual({ paymentTermsDays: 30 })
   })
 })
 
@@ -266,8 +291,8 @@ describe('adapters', () => {
     expect(p).toMatchObject({ price: 14.4, stock: 10, reserved: 3, available: 7, cat: 'Other', unit: 'bottle', minOrder: 1, active: true })
   })
   test('business: both API spellings, stable colour', () => {
-    const b = adaptBusiness({ id: 'b1', name: 'Liria', contact_name: 'Besnik', credit_limit: '6000', payment_terms_days: 15 })
-    expect(b).toMatchObject({ contact: 'Besnik', limit: 6000, terms: 15 })
+    const b = adaptBusiness({ id: 'b1', name: 'Liria', contact_name: 'Besnik', payment_terms_days: 15 })
+    expect(b).toMatchObject({ contact: 'Besnik', terms: 15 })
     expect(b.color).toBe(adaptBusiness({ id: 'b1' }).color)
   })
   test('business: the shop credit we owe it, 0 when the server sends none', () => {

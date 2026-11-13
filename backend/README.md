@@ -42,19 +42,21 @@ The app's dev server proxies `/api` here.
 | `SIGNUP` | `open` in dev, `closed` in production | whether the sign-in screen can create workspaces |
 | `CORS_ORIGIN` | dev origins | allowed web origins, comma-separated (the desktop app's `app://magazin` is always allowed) |
 | `TRUST_PROXY` | off | how many proxies sit in front (`1` behind Caddy): only the address the nearest one added is believed, so a client can't forge its IP past the sign-in lockout |
-| `BACKUP_DIR`, `BACKUP_KEEP` | off, 14 | daily backups and how many to keep |
+| `BACKUP_DIR`, `BACKUP_KEEP` | off, 14 | daily backups and how many to keep; also where a database is copied before an upgrade changes it (`pre-upgrade-<time>.db`) |
 | `SERVE_WEB`, `WEB_DIST` | on if `../dist` exists | serve the built app at `/` (from `WEB_DIST`) |
 | `NODE_ENV` | — | `production`: closed sign-up, strict `JWT_SECRET`, no `/_db` |
 | `LOG_LEVEL` | `info` | Fastify log level (`silent` in tests) |
 | `DB_VIEWER` | local-only | `/_db` browser; `off` in the Docker image |
 | `FCM_SERVICE_ACCOUNT`, `APNS_*` | off | push notifications ([`../docs/MOBILE.md`](../docs/MOBILE.md)) |
 | `AUTH_MAX_FAILURES` | 8 | failed sign-ins per IP+email per 15 min before a lock |
+| `AUTH_MAX_IP_FAILURES` | 30 | failed sign-ins from one IP per 15 min, whatever the emails, before that IP's sign-ins lock. Behind a proxy it needs `TRUST_PROXY` set, or every visitor shares the proxy's address |
 | `SMTP_URL`, `MAIL_FROM`, `PUBLIC_URL` | off | email: "Forgot password?" links and invites (`mail.ts`). `SMTP_URL` like `smtps://user:password@smtp-relay.brevo.com:465`; `PUBLIC_URL` is where the links open. All three, or none |
 | `MAIL_TRANSPORT` | — | `memory`: keep emails in `outbox` instead of sending (tests) |
 | `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `OPERATOR_EMAIL`, `OPERATOR_NUI` | placeholders | the company that runs the service, in the Privacy Policy and Terms (`legal.ts`) |
 | `OPERATOR_IBAN`, `OPERATOR_BANK`, `OPERATOR_VAT_RATE` | empty, 0 | printed on the monthly invoice to each company (`billing.ts`); the VAT rate splits the price on it |
 | `OPERATOR_EMAILS` | none | Owner logins (comma-separated) that run this server: they get Platform (`routes/ops.ts`); anyone else gets 404 there. Sign-up and invites refuse these emails, so create that login with `npm run create-owner` |
 | `ALERT_EMAIL` | off | where server and app errors are emailed, at most once an hour per error (`errors.ts`; needs email) |
+| `ALERT_MAX_PER_HOUR` | 10 | alert emails an hour in all, whatever the errors |
 | `VAN_SALES` | off | `on`: van sales (Vans, My van, `/van/*`; `features.ts`). Off, its endpoints answer 404 and the app hides it. Read at start-up |
 
 ## Files
@@ -63,7 +65,7 @@ The app's dev server proxies `/api` here.
 src/
   server.ts        start: listen, daily backups, standing-order runner (every 5 min)
   app.ts           buildApp(): /api prefix, security headers + CSP, CORS, compression, error envelope, static web app, routes
-  db.ts            SQLite connection, tx(), migrate(): schema.sql + addColumn() for later columns
+  db.ts            SQLite connection, tx(), migrate(): a copy of the database first when it will change, then schema.sql + ADDED_COLUMNS
   schema.sql       every table (see ARCHITECTURE.md §2.3)
   auth.ts          Argon2id passwords (bcrypt upgraded), JWT, authenticate / requireAuth / requirePerm / requireStaff, existingLogin (EMAIL_IN_USE)
   permissions.ts   the 25 permissions and the grants per role (source of truth)
@@ -87,14 +89,15 @@ src/
   sales-book.ts    the monthly sales book: invoices and credit notes, buyer NUI, taxable amount and VAT per rate; periodOf()
   purchase-book.ts supplier invoices for the purchase book: checks (rate, VAT, duplicates), totals per rate
   push.ts          FCM / APNs: who to notify for each order event, in their language
-  ratelimit.ts     sign-in failure counting and lockout
+  ratelimit.ts     sign-in failure counting and lockout (per IP+email, and per IP)
   mail.ts          email out through SMTP (off until set); buttonMail(): one-button emails in Albanian + English
   auth-links.ts    one-time links in emails: "Forgot password?" (30 min) and invites (7 days); only token hashes stored
   legal.ts         the Privacy Policy and Terms (Albanian + English), LEGAL_VERSION, legalPage(): the HTML served at /privacy and /terms
   billing.ts       Magazin's own subscription: billingState() (free/trial/active/due_soon/overdue/locked), monthly invoices (runBilling, hourly), markPaid, isLocked
-  errors.ts        server and app crashes: one row per distinct error (fingerprint) with a count, hourly alert email, 90-day prune, process watch
+  errors.ts        server and app crashes: one row per distinct error (fingerprint) with a count, hourly alert email (10 an hour in all), 90-day prune, process watch
   integrity.ts     checkIntegrity(): the stored numbers read back against the invariants (ARCHITECTURE.md §4)
-  backup.ts        online SQLite backups
+  backup.ts        online SQLite backups; one that fails is reported like a crash
+  workspace-data.ts  a workspace as a whole: the full export, and deletion 30 days after the Owner asks (hourly job)
   types.ts         Auth, row and request types
   create-owner.ts · reset-password.ts · demo-kosovo.ts · seed.ts · migrate.ts · db-view.ts · db-check.ts   hand-run scripts
   routes/
@@ -141,19 +144,22 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | Endpoint | Guard | Notes |
 |---|---|---|
 | `GET /health` | — | `{ ok, signup }` |
-| `POST /auth/signup` · `/auth/login` · `/auth/logout` | — | login takes `portal` (owner/staff/client); an unknown email gets the same 401 after the same hashing work |
+| `POST /auth/signup` · `/auth/login` · `/auth/logout` | — | login takes `portal` (owner/staff/client); an unknown email gets the same 401 after the same hashing work; logout ends the session it is sent with (that token is refused from then on) |
+| `POST /auth/logout-everywhere` | signed in | every session of this login ends, this one too; its phones stop getting push |
 | `GET /me` | signed in | user, membership, permissions, workspace country, address and `timeZone` (the app's "today") |
-| `POST /auth/password` · `/auth/delete-account` | signed in | password change signs out other devices |
+| `POST /auth/password` · `/auth/delete-account` | signed in | password change signs out other devices. delete-account: staff and shops close their login at once; the Owner (typing the workspace name) schedules the workspace's deletion 30 days ahead: `{ deleted: 'scheduled', on }`, and `/me` carries `deletion: { requestedAt, on }` |
+| `POST /auth/delete-account/cancel` | the Owner | keeps the workspace; works while it is read-only |
 | `GET /pulse` | signed in | version stamp for live refresh |
 | `POST /push/devices` · `/push/devices/forget` | signed in | phone push tokens |
 | `GET /workspace` | signed in | company details, delivery schedule, next delivery dates |
+| `GET /workspace/export` | `adm.billing` | everything in the workspace as one JSON file (`workspace-data.ts`): every table, no password hashes, tokens or keys |
 | `PATCH /workspace` | `adm.billing` | IBAN checked; `deliveryDays`, `orderCutoff`, `minOrder`; `vatNumber`, `exemptNote`; `fiscalMode` (off/test; atk refused), `fiscalUnit`, `fiscalPos` |
 | `GET /products` · `GET /products/:id` | `inv.view` | `cost_price` only for `fin.view` (a shop gets no `supplier` either) |
 | `POST /products` · `PATCH/DELETE /products/:id` · `POST /products/import` | `inv.edit` | import is checked first, all-or-nothing (`dryRun`); a cost (`costPrice`) needs `fin.view`, else 403, even unchanged |
 | `POST /products/:id/receive` | `inv.receive` | adds stock |
-| `GET /businesses` · `GET /businesses/:id` | `ord.view` | `credit`: the shop credit it has now (money we owe it); `credit_limit`, `balance`, `payment_terms_days`, `credit` and `notes` only for `fin.view` (a shop's own login: all but `notes`) |
-| `POST /businesses` · `DELETE /businesses/:id` · `GET/POST /businesses/:id/contacts` | `adm.users` or `ord.approve` | contacts = the shop's portal logins; a new shop keeps credit 0 and 30 days unless the caller has `fin.credit` (else 403); a contact email that has a login outside this workspace → 409 `EMAIL_IN_USE` |
-| `PATCH /businesses/:id` | `adm.users`, `ord.approve` or `fin.credit` | checked per field: `creditLimit` / `paymentTermsDays` need `fin.credit`, the rest `adm.users` or `ord.approve`; unchanged values pass; a refused change → 403 and nothing is saved |
+| `GET /businesses` · `GET /businesses/:id` | `ord.view` | `credit`: the shop credit it has now (money we owe it); `balance`, `payment_terms_days`, `credit` and `notes` only for `fin.view` (a shop's own login: all but `notes`) |
+| `POST /businesses` · `DELETE /businesses/:id` · `GET/POST /businesses/:id/contacts` | `adm.users` or `ord.approve` | contacts = the shop's portal logins; a new shop gets 30 days unless the caller has `fin.credit` (else 403); no tiers or credit limits (sent ones are ignored); a contact email that has a login outside this workspace → 409 `EMAIL_IN_USE` |
+| `PATCH /businesses/:id` | `adm.users`, `ord.approve` or `fin.credit` | checked per field: `paymentTermsDays` needs `fin.credit`, the rest `adm.users` or `ord.approve`; unchanged values pass; a refused change → 403 and nothing is saved |
 | `GET /orders` | `ord.view` | `?since=<cursor>` delta; shops see their own |
 | `GET /orders/:id` | `ord.view` | with its events |
 | `POST /orders` | `ord.create` | `Idempotency-Key`; `deliveryDate`, `channel`; shops get the minimum |
@@ -166,7 +172,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /standing-orders` | `ord.view` | shops see their own; staff `?businessId=` |
 | `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days; lines must be this workspace's products (POST 400, PATCH 404) |
 | `GET /promotions` | signed in | staff: all; a shop: only those that apply to it today |
-| `POST /promotions` · `PATCH/DELETE /promotions/:id` | `ord.discount` | product / category / all, `minQty`, `discountPct` (≤ 90), `tiers`, dates |
+| `POST /promotions` · `PATCH/DELETE /promotions/:id` | `ord.discount` | product / category / all, `minQty`, `discountPct` (≤ 90), dates; every deal is for every shop (`tiers` is ignored) |
 | `GET /shop-prices` | `ord.discount`, `ord.create` with `?businessId=`, or the shop's own | drivers / warehouse / finance get 403; a shop sees only its own |
 | `POST /shop-prices` · `DELETE /shop-prices/:id` | `ord.discount` | `{ businessId, productId \| null, kind: 'price' \| 'pct', value, endsOn? }`; one per shop and product (replaces); a fixed price needs a product and must be below its catalog price |
 | `GET /shop-prices/report?month=` | `ord.discount` | per shop: its prices, orders and the discount they gave |
@@ -184,7 +190,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /empties/adjust` | `inv.receive` | `{ businessId, productId, count }` (the counted balance) or `qty` (a change), optional `note` |
 | `GET /returns` | `ord.view` | `?open=1` (not yet checked) or `?month=` / `from`/`to`; a shop sees only its own |
 | `POST /returns/:id/receive` | `inv.receive` | `{ qty }` counted on the truck; refused/wrong goods go back into stock; `ALREADY_CHECKED` |
-| `GET /van/mine` | `log.van` | the driver's van not counted yet (`load`: lines with `loaded`, `sold`, `in_van`, `list_price`, `vat_rate`) and `pricing` (`promotions`, every shop's `shopPrices` for what is in it, `overLimit`: shop ids at or over their credit limit, no amounts); `{ load: null }` when empty |
+| `GET /van/mine` | `log.van` | the driver's van not counted yet (`load`: lines with `loaded`, `sold`, `in_van`, `list_price`, `vat_rate`) and `pricing` (`promotions`, every shop's `shopPrices` for what is in it); `{ load: null }` when empty |
 | `POST /van/mine/back` | `log.van` | the driver is back: the load waits for the count (`status: 'back'`) |
 | `POST /van/sales` | `log.van` | `{ loadId, businessId, lines, cash?, emptiesReturned?, signedByName?, notes?, at? }` from the driver's own load: a delivered order (`van_load_id`) with its invoice, cash and empties at once → `{ order, invoice }` (the printable invoice). `Idempotency-Key` replays a resend. `at` (within 7 days): a sale made offline, with that day as the date of supply and the cash day. `VAN_SHORTAGE` (`details.shortages`), `VAN_CLOSED` (counted, and the sale isn't from before the count) |
 | `GET /van/sales/:id/invoice` | `log.van` | the printable invoice of one of the driver's own van sales (the Owner: any) |
@@ -204,16 +210,16 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `GET /privacy` · `GET /terms` | — | public HTML pages, Albanian first (`?lang=en`: English first), naming `OPERATOR_*` |
 | `POST /legal/accept` | the Owner | `{ version }` must be `LEGAL_VERSION` (else 400); records it on the workspace; staff and shops 403. `/me` carries `terms: { version, accepted, acceptedAt }` for the Owner; `POST /auth/signup` takes `acceptTerms: true` |
 | `GET /ops/clients` | operator, else 404 | every company: plan, `state`, `coveredUntil`, `openInvoice`, staff/shops/orders in 30 days; `payTo` (bank details); runs the billing pass first |
-| `PATCH /ops/clients/:id` | operator | `{ price?, trialEndsOn?, paidUntil?, note? }` (dates `YYYY-MM-DD`); a first price with no trial and nothing paid starts today; issues the invoice when it is due within 7 days |
+| `PATCH /ops/clients/:id` | operator | `{ price?, trialEndsOn?, paidUntil?, staffLimit?, note? }` (dates `YYYY-MM-DD`; `staffLimit` a whole number, `null` = no limit); a first price with no trial and nothing paid starts today; issues the invoice when it is due within 7 days |
 | `GET /ops/invoices` · `POST /ops/invoices/:id/paid` · `POST /ops/invoices/:id/void` | operator | `?workspaceId=`; paid `{ paidOn? }` covers the workspace to the invoice's period end; void `{ reason }` (required); not open → 409 `NOT_OPEN` |
-| `GET /billing` | the Owner (staff 403) | `{ subscription, invoices }` (voided left out). `/me` carries `billing` for everyone in a paying workspace (the invoice only for the Owner) |
+| `GET /billing` | the Owner (staff 403) | `{ subscription, invoices }` (voided left out; `subscription.staff` / `staffLimit`). `/me` carries `billing` for everyone in a paying workspace (the invoice only for the Owner) |
 | any write in a workspace whose invoice is 14+ days late | — | 402 `SUBSCRIPTION_LOCKED`, except `/auth/*`, `/push/*`, `/errors`, `/legal/*`, `/ops/*` (`auth.ts → authenticate`) |
 | `POST /errors` | — | the app reports a crash: `{ message, stack?, path?, version? }` → 202; the signed-in login is attached when the token is valid; 30 per IP per 10 min (`TOO_MANY_REPORTS`) |
 | `GET /ops/errors` · `POST /ops/errors/:id/resolve` | operator (`OPERATOR_EMAILS`), else 404 | open errors newest first (`?all=1`: fixed too), with company and login; resolve = "Mark fixed", reopened when it happens again |
-| `POST /auth/forgot` | — | `{ email }`: emails a 30-minute link when that email has a login; the same `{ ok: true }` either way; `MAIL_OFF` when the server sends no email; counted by the sign-in lockout |
+| `POST /auth/forgot` | — | `{ email }`: emails a 30-minute link when that email has a login; the same `{ ok: true }` either way; `MAIL_OFF` when the server sends no email; counted by the sign-in lockout; one address gets at most 3 emails in 15 minutes |
 | `GET /auth/link/:token` · `POST /auth/link/:token` | — (the link) | GET: `{ purpose: 'reset' \| 'invite', name, email, workspace }`; POST `{ password }` sets it, accepts waiting invites and signs in (like `/auth/login`); `LINK_INVALID` when expired or used |
 | `POST /members/:id/invite` | `adm.users` or `ord.approve` | sends a staff or shop login's invite again (a new link, the old one ends); staff only for a role you may give (403); `ALREADY_JOINED`, `MAIL_OFF` |
-| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | `POST /team` (and `POST /businesses/:id/contacts`) answer `invited` / `emailed`: with email on and no password typed, an invite email instead of `tempPassword`; an email that has a login outside this workspace → 409 `EMAIL_IN_USE`; a disabled member is re-enabled. Not the Owner: only a member (and a role to give) whose grants the caller all holds, else 403 (a General Manager can't create, reset, re-role or disable a Finance login). `PATCH` `{ zones: [city…] }` sets a driver's delivery zones: Owner only (403), drivers only (400); `GET /team` returns `zones` |
+| `POST /team` · `PATCH/DELETE /team/:id` · `POST /members/:id/reset-password` | `adm.users` | A full plan refuses `POST /team` and turning a disabled login back on: 409 `STAFF_LIMIT`. `POST /team` (and `POST /businesses/:id/contacts`) answer `invited` / `emailed`: with email on and no password typed, an invite email instead of `tempPassword`; an email that has a login outside this workspace → 409 `EMAIL_IN_USE`; a disabled member is re-enabled. Not the Owner: only a member (and a role to give) whose grants the caller all holds, else 403 (a General Manager can't create, reset, re-role or disable a Finance login). `PATCH` `{ zones: [city…] }` sets a driver's delivery zones: Owner only (403), drivers only (400); `GET /team` returns `zones` |
 | `GET /analytics/dashboard` | `fin.view` | revenue, margin, receivables |
 | `GET /activity` · `/deliveries` | staff | activity: staff without `adm.audit` get only their areas; deliveries: order totals and shop names, which every staff role's `ord.view` covers (drivers collect cash) |
 | `GET /roles` | signed in | the permission catalog |

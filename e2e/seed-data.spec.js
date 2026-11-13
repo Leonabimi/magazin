@@ -60,14 +60,14 @@ for (const mag of MAGAZINES) {
     // 3. Businesses — add each via the Businesses screen
     await gotoSection(page, 'Businesses')
     for (const biz of mag.businesses) await addBusiness(page, biz)
-    await page.locator('.biz-grid').first().screenshot({ path: `${SHOTS}/${mag.tag}-1-businesses.png` })
+    await page.locator('.page').screenshot({ path: `${SHOTS}/${mag.tag}-1-businesses.png` })
 
     // 4. Products — add each via the Products screen (readable SKUs like NW-P01)
     await gotoSection(page, 'Products')
     for (const [i, prod] of mag.products.entries()) {
       await addProduct(page, { ...prod, sku: `${mag.tag}-P${String(i + 1).padStart(2, '0')}` })
     }
-    await page.locator('.biz-grid').first().screenshot({ path: `${SHOTS}/${mag.tag}-2-products.png` })
+    await page.locator('.page').screenshot({ path: `${SHOTS}/${mag.tag}-2-products.png` })
 
     // 5. Read back through the API and assert the counts landed
     const bizList = (await apiCall(page, ownerToken, 'GET', '/businesses')).body.businesses
@@ -79,7 +79,7 @@ for (const mag of MAGAZINES) {
     expect(prodList.length, 'products created').toBe(mag.products.length)
     expect(staffCount, 'employees invited').toBe(mag.employees.length)
 
-    rec.businesses = bizList.map((b) => ({ code: b.code, name: b.name, city: b.city, tier: b.tier, credit_limit: b.credit_limit, terms: b.payment_terms_days }))
+    rec.businesses = bizList.map((b) => ({ code: b.code, name: b.name, city: b.city, terms: b.payment_terms_days }))
     rec.products = prodList.map((p) => ({ sku: p.sku, name: p.name, category: p.category, price: p.sale_price, vat: p.vat_rate, on_hand: p.on_hand, par: p.par_level }))
 
     bag[mag.tag] = { ownerToken, workspaceId: rec.workspaceId, bizList, prodList, teamList, rec, mag }
@@ -135,8 +135,18 @@ test('Order pipeline — clients place orders, staff move them through stages', 
         () => apiCall(page, staffTok.finance, 'POST', `/orders/${orderId}/invoice`),
         () => apiCall(page, staffTok.warehouse, 'POST', `/orders/${orderId}/pick`),
         async () => {
-          await apiCall(page, staffTok.manager, 'POST', `/orders/${orderId}/assign-driver`, { driverUserId })
-          return apiCall(page, staffTok.driver, 'POST', `/orders/${orderId}/deliver`, { signedByName: `${biz.contact || 'Receiver'}` })
+          // Picking already gave it a driver (the shop's zone, else the least busy);
+          // only the Owner assigns one, and only when none was free. That driver delivers it.
+          const picked = (await apiCall(page, b.ownerToken, 'GET', `/orders/${orderId}`)).body.order
+          let driverId = picked.driver_user_id
+          if (!driverId) {
+            await apiCall(page, b.ownerToken, 'POST', `/orders/${orderId}/assign-driver`, { driverUserId })
+            driverId = driverUserId
+          }
+          const email = b.teamList.find((m) => m.user_id === driverId)?.email
+          const emp = b.rec.employees.find((e) => e.email === email)
+          const tok = emp ? (await apiCall(page, null, 'POST', '/auth/login', { email: emp.email, password: emp.tempPassword, portal: 'staff' })).body.token : staffTok.driver
+          return apiCall(page, tok, 'POST', `/orders/${orderId}/deliver`, { signedByName: `${biz.contact || 'Receiver'}` })
         },
       ]
       for (let s = 0; s < target; s++) {
@@ -161,7 +171,7 @@ test('Owner UI renders live data — screenshots of Orders / Dispatch / Invoices
   await expect(page.locator('.sb-org b')).toHaveText(mag.name)
 
   await gotoSection(page, 'Orders')
-  await expect(page.locator('.cp-order').first()).toBeVisible()
+  await expect(page.locator('tr:visible', { hasText: /ORD-\d+/ }).first()).toBeVisible()
   await page.locator('.page').screenshot({ path: `${SHOTS}/${mag.tag}-3-orders.png` })
 
   await gotoSection(page, 'Dispatch')
@@ -242,13 +252,6 @@ test('write report/', async () => {
         + 'which were also dropped). Backend PATCH now also accepts abv.',
     },
     {
-      area: 'tier options mismatch',
-      finding: 'The Add business form offers Silver / Gold / Platinum, but the DB (and the old demo '
-        + 'seed) also used a "Bronze" tier — not selectable in the UI.',
-      fix: 'Dataset avoids Bronze. Flagged for the team to either add Bronze to the form or drop it '
-        + 'from the allowed set.',
-    },
-    {
       area: 'client provisioning',
       finding: 'The owner UI has no screen to create a client-portal login for a business — '
         + 'businesses could be added but their contacts could never sign in.',
@@ -305,9 +308,9 @@ function renderSummary(r) {
     for (const e of m.employees) L.push(`| ${e.name} | ${e.email} | ${e.role} | \`${e.tempPassword || '—'}\` |`)
     L.push('')
     L.push('### Client companies')
-    L.push('| Code | Name | City | Tier | Credit | Terms |')
-    L.push('| --- | --- | --- | --- | --- | --- |')
-    for (const b of m.businesses) L.push(`| ${b.code} | ${b.name} | ${b.city} | ${b.tier} | €${b.credit_limit} | NET ${b.terms} |`)
+    L.push('| Code | Name | City | Terms |')
+    L.push('| --- | --- | --- | --- |')
+    for (const b of m.businesses) L.push(`| ${b.code} | ${b.name} | ${b.city} | NET ${b.terms} |`)
     L.push('')
     L.push('### Products')
     L.push('| SKU | Name | Category | Price | VAT | On hand |')

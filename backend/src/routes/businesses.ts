@@ -3,29 +3,28 @@
 // Who does what (permissions.ts): anyone with ord.view reads them (a shop only
 // its own record). Adding or removing a shop, and its portal logins, needs
 // adm.users or ord.approve (Owner, General Manager). An edit is checked field by
-// field: the credit limit and payment terms need fin.credit (Owner, Finance),
+// field: the payment terms need fin.credit (Owner, Finance),
 // every other field adm.users or ord.approve. Only fields whose value changes
 // are checked, because the edit form sends the unchanged ones back.
 // Reading: staff without fin.view (Warehouse, Drivers) get a shop's details but
-// not its money (credit limit, balance, payment terms, shop credit) or the
+// not its money (balance, payment terms, shop credit) or the
 // supplier's notes about it (auth.ts → seesMoney).
 import type { FastifyInstance } from 'fastify'
 import type { Auth, IdParams, JsonBody } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
-  uid, money, businessCode, nowIso, badRequest, forbidden, notFound, oneOf } from '../util.ts'
+  uid, businessCode, nowIso, badRequest, forbidden, notFound, oneOf } from '../util.ts'
 import { requirePerm, existingLogin, refuseOperatorEmail, MIN_PASSWORD, seesMoney } from '../auth.ts'
 import { newLoginPassword, sendInvite } from '../auth-links.ts'
 import { logActivity } from '../events.ts'
 
 const PALETTE = ['#A8552B', '#3F5A8C', '#5C6B3D', '#7A4A6E', '#2E6B6B', '#B8541C', '#465A30', '#8B4A4A', '#3D6B5A']
-const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum']
 const TERMS = [0, 7, 14, 30, 60, 90]
 const DEFAULT_TERMS = 30
 
 // credit: the shop credit it has now (shop-credit.ts), money we owe it; balance is what it owes.
-const COLS = `id, code, name, city, address, vat_id, vat_number, kind, contact_name, email, phone, tier,
-  credit_limit, balance, payment_terms_days, color, notes, status, created_at, updated_at,
+const COLS = `id, code, name, city, address, vat_id, vat_number, kind, contact_name, email, phone,
+  balance, payment_terms_days, color, notes, status, created_at, updated_at,
   ROUND(MAX(0, (SELECT TOTAL(sc.amount) FROM shop_credits sc WHERE sc.workspace_id = businesses.workspace_id AND sc.business_id = businesses.id)), 2) AS credit`
 
 /** Add or remove a shop, and its portal logins. */
@@ -34,12 +33,12 @@ const canManage = requirePerm('adm.users', 'ord.approve')
 const canEdit = requirePerm('adm.users', 'ord.approve', 'fin.credit')
 
 /** The columns that are Finance's to change; the rest are the shop's details. */
-const CREDIT_COLS = ['credit_limit', 'payment_terms_days']
+const CREDIT_COLS = ['payment_terms_days']
 /** May this person change credit terms (`credit`) or the shop's details? The owner may do both. */
 const mayChange = (auth: Auth, credit: boolean) => auth.memberType === 'owner' ||
   (credit ? auth.perms.has('fin.credit') : auth.perms.has('adm.users') || auth.perms.has('ord.approve'))
 const refused = (credit: boolean) => credit
-  ? forbidden('only Finance or the Owner can change credit limits and payment terms', { required_perm: ['fin.credit'] })
+  ? forbidden('only Finance or the Owner can change payment terms', { required_perm: ['fin.credit'] })
   : forbidden('only the Owner or General Manager can change shop details', { required_perm: ['adm.users', 'ord.approve'] })
 
 /** A shop's own login reads its record without the supplier's internal notes about it. */
@@ -47,8 +46,8 @@ const forShop = <T extends Record<string, unknown> | undefined>(row: T): T => {
   if (row) delete row.notes
   return row
 }
-/** What staff who don't see money never get: what the shop owes and may owe, its terms, its credit, our notes on it. */
-const MONEY_COLS = ['credit_limit', 'balance', 'payment_terms_days', 'credit', 'notes']
+/** What staff who don't see money never get: what the shop owes, its terms, its credit, our notes on it. */
+const MONEY_COLS = ['balance', 'payment_terms_days', 'credit', 'notes']
 const withoutMoney = <T extends Record<string, unknown> | undefined>(row: T): T => {
   if (row) for (const k of MONEY_COLS) delete row[k]
   return row
@@ -87,21 +86,19 @@ export default async function businessRoutes(app: FastifyInstance) {
     const b: JsonBody = req.body ?? {}
     const name = String(b.name || '').trim()
     if (!name) throw badRequest('name is required')
-    const tier = oneOf(TIERS, b.tier) ? b.tier : 'Silver'
     const terms = oneOf(TERMS, Number(b.paymentTermsDays)) ? Number(b.paymentTermsDays) : DEFAULT_TERMS
-    const creditLimit = money(b.creditLimit || 0)
-    // A new shop starts with no credit and the usual terms; only Finance (or the owner) sets others.
-    if ((creditLimit !== 0 || terms !== DEFAULT_TERMS) && !mayChange(req.auth, true)) throw refused(true)
+    // A new shop starts with the usual terms; only Finance (or the owner) sets others.
+    if (terms !== DEFAULT_TERMS && !mayChange(req.auth, true)) throw refused(true)
     const row = tx(() => {
       const count = db.prepare('SELECT COUNT(*) c FROM businesses WHERE workspace_id = ?').get(req.auth.workspaceId)!.c
       const id = uid()
       const code = businessCode(req.auth.workspaceId)
       db.prepare(`
         INSERT INTO businesses
-          (id, workspace_id, code, name, city, address, vat_id, vat_number, kind, contact_name, email, phone, tier,
-           credit_limit, payment_terms_days, color, notes)
-        VALUES (@id, @ws, @code, @name, @city, @address, @vat_id, @vat_number, @kind, @contact_name, @email, @phone, @tier,
-           @credit_limit, @terms, @color, @notes)
+          (id, workspace_id, code, name, city, address, vat_id, vat_number, kind, contact_name, email, phone,
+           payment_terms_days, color, notes)
+        VALUES (@id, @ws, @code, @name, @city, @address, @vat_id, @vat_number, @kind, @contact_name, @email, @phone,
+           @terms, @color, @notes)
       `).run({
         id, ws: req.auth.workspaceId, code, name,
         city: String(b.city || '').trim(),
@@ -112,8 +109,6 @@ export default async function businessRoutes(app: FastifyInstance) {
         contact_name: b.contactName || null,
         email: b.email || null,
         phone: b.phone || null,
-        tier,
-        credit_limit: creditLimit,
         terms,
         color: PALETTE[count % PALETTE.length],
         notes: b.notes || null,
@@ -141,8 +136,6 @@ export default async function businessRoutes(app: FastifyInstance) {
       vat_number: b.vatNumber != null ? String(b.vatNumber).replace(/\s/g, '').toUpperCase() : null,
       kind: b.kind === 'consumer' || b.kind === 'business' ? b.kind : null,
       contact_name: b.contactName, email: b.email, phone: b.phone, notes: b.notes,
-      tier: b.tier != null && oneOf(TIERS, b.tier) ? b.tier : null,
-      credit_limit: b.creditLimit != null ? money(b.creditLimit) : null,
       payment_terms_days: b.paymentTermsDays != null && oneOf(TERMS, Number(b.paymentTermsDays)) ? Number(b.paymentTermsDays) : null,
     }
     // Only real changes are checked and written: the edit form sends unchanged values back.

@@ -22,27 +22,27 @@ async function api(method: NonNullable<InjectOptions['method']>, url: string, to
 }
 const login = async (email: string, portal: string) => (await api('POST', '/auth/login', undefined, { email, password: 'demo1234', portal })).body.token as string
 
-const P = (o: Partial<Promo>): Promo => ({ id: 'x', name: 'x', productId: null, category: null, minQty: 1, discountPct: 5, tiers: [], startsOn: null, endsOn: null, active: true, ...o })
+const P = (o: Partial<Promo>): Promo => ({ id: 'x', name: 'x', productId: null, category: null, minQty: 1, discountPct: 5, startsOn: null, endsOn: null, active: true, ...o })
 
 describe('pricing rules', () => {
-  const ctx = { tier: 'Gold', date: '2026-10-09' }
+  const ctx = { date: '2026-10-09' }
   const promos = [
     P({ id: 'peja10', productId: 'peja', minQty: 10, discountPct: 8 }),
     P({ id: 'peja20', productId: 'peja', minQty: 20, discountPct: 12 }),
     P({ id: 'beer5', category: 'Beer', minQty: 5, discountPct: 5 }),
-    P({ id: 'gold', minQty: 1, discountPct: 3, tiers: ['Gold', 'Platinum'] }),
+    P({ id: 'all', minQty: 1, discountPct: 3 }),
     P({ id: 'old', productId: 'peja', minQty: 1, discountPct: 50, endsOn: '2026-01-01' }),
     P({ id: 'off', productId: 'peja', minQty: 1, discountPct: 60, active: false }),
   ]
   test('the biggest discount the line qualifies for wins; they do not stack', () => {
-    expect(bestPromo(promos, { productId: 'peja', category: 'Beer', qty: 4 }, ctx)?.id).toBe('gold')
+    expect(bestPromo(promos, { productId: 'peja', category: 'Beer', qty: 4 }, ctx)?.id).toBe('all')
     expect(bestPromo(promos, { productId: 'peja', category: 'Beer', qty: 5 }, ctx)?.id).toBe('beer5')
     expect(bestPromo(promos, { productId: 'peja', category: 'Beer', qty: 10 }, ctx)?.id).toBe('peja10')
     expect(bestPromo(promos, { productId: 'peja', category: 'Beer', qty: 25 }, ctx)?.id).toBe('peja20')
   })
-  test('tiers, dates and paused promotions', () => {
-    expect(bestPromo(promos, { productId: 'water', category: 'Water', qty: 1 }, { tier: 'Silver', date: '2026-10-09' })).toBeNull()
-    expect(bestPromo(promos, { productId: 'peja', qty: 1 }, { tier: null, date: '2025-12-31' })?.id).toBe('old')
+  test('dates and paused promotions', () => {
+    expect(bestPromo(promos.filter((p) => p.id !== 'all'), { productId: 'water', category: 'Water', qty: 1 }, ctx)).toBeNull()
+    expect(bestPromo(promos, { productId: 'peja', qty: 1 }, { date: '2025-12-31' })?.id).toBe('old')
   })
   test('nextPromo says how many more for a better price', () => {
     expect(nextPromo(promos, { productId: 'peja', category: 'Beer', qty: 7 }, ctx)).toEqual({ promo: expect.objectContaining({ id: 'peja10' }), more: 3 })
@@ -71,7 +71,7 @@ describe('promotions in the API', () => {
 
   test('an order line at or above the minimum is priced with the discount; below it, at list price', async () => {
     const promo = (await api('POST', '/promotions', owner, { name: 'Volume', productId: beer.id, minQty: 10, discountPct: 10 })).body.promotion
-    expect(promo).toMatchObject({ productId: beer.id, minQty: 10, discountPct: 10, tiers: [], active: true })
+    expect(promo).toMatchObject({ productId: beer.id, minQty: 10, discountPct: 10, active: true })
 
     const small = (await api('POST', '/orders', client, { lines: [{ productId: beer.id, qty: 9 }] })).body.order
     expect(small.lines[0]).toMatchObject({ price: beer.sale_price, list_price: beer.sale_price, discount_pct: 0 })
@@ -91,22 +91,23 @@ describe('promotions in the API', () => {
     await api('PATCH', `/promotions/${promo.id}`, owner, { active: false })
   })
 
-  test('tier and date limits; a shop only sees the promotions that apply to it', async () => {
-    await api('POST', '/promotions', owner, { name: 'Platinum only', category: other.category, minQty: 1, discountPct: 20, tiers: ['Platinum'] })
+  test('date limits; a shop only sees the promotions that apply today, and every deal is for every shop', async () => {
     await api('POST', '/promotions', owner, { name: 'Expired', productId: other.id, minQty: 1, discountPct: 30, startsOn: '2001-01-01', endsOn: '2001-12-31' })
-    await api('POST', '/promotions', owner, { name: 'Gold welcome', minQty: 1, discountPct: 2, tiers: ['Gold'] }) // Bar Cremat is Gold
+    await api('POST', '/promotions', owner, { name: 'Welcome', minQty: 1, discountPct: 2 })
+    // An older app may still send shop tiers: they are ignored, the deal is for everyone.
+    const old = (await api('POST', '/promotions', owner, { name: 'Was Platinum only', category: other.category, minQty: 1, discountPct: 20, tiers: ['Platinum'] })).body.promotion
+    expect(old.tiers).toBeUndefined()
     const seen = (await api('GET', '/promotions', client)).body.promotions.map((p: Json) => p.name)
-    expect(seen).toEqual(['Gold welcome'])
+    expect(seen.sort()).toEqual(['Was Platinum only', 'Welcome'])
     expect((await api('GET', '/promotions', owner)).body.promotions.length).toBeGreaterThanOrEqual(4)
     const o = (await api('POST', '/orders', client, { lines: [{ productId: other.id, qty: 1 }] })).body.order
-    expect(o.lines[0].discount_pct).toBe(2)
+    expect(o.lines[0].discount_pct).toBe(20)
   })
 
   test('validation and permissions', async () => {
     expect((await api('POST', '/promotions', owner, { name: '', minQty: 1, discountPct: 5 })).status).toBe(400)
     expect((await api('POST', '/promotions', owner, { name: 'x', minQty: 1, discountPct: 95 })).status).toBe(400)
     expect((await api('POST', '/promotions', owner, { name: 'x', minQty: 0, discountPct: 5 })).status).toBe(400)
-    expect((await api('POST', '/promotions', owner, { name: 'x', minQty: 1, discountPct: 5, tiers: ['Diamond'] })).status).toBe(400)
     expect((await api('POST', '/promotions', owner, { name: 'x', minQty: 1, discountPct: 5, startsOn: '2026-10-10', endsOn: '2026-10-01' })).status).toBe(400)
     expect((await api('POST', '/promotions', owner, { name: 'x', minQty: 1, discountPct: 5, productId: 'nope' })).status).toBe(400)
     expect((await api('POST', '/promotions', client, { name: 'x', minQty: 1, discountPct: 5 })).status).toBe(403)

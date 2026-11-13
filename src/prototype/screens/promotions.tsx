@@ -1,6 +1,6 @@
 // screens/promotions.tsx — volume discounts the supplier runs: "10+ cases of
-// Peja → 8% off", for one product, a category or everything, optionally only
-// for some tiers and between two dates (backend/src/routes/promotions.ts).
+// Peja → 8% off", for one product, a category or everything, for every shop,
+// optionally between two dates (backend/src/routes/promotions.ts).
 // Shops see them as badges in the catalog and as savings in the cart.
 
 import * as React from 'react'
@@ -14,7 +14,6 @@ import { toast } from '../runtime.ts'
 import { ShopPriceReport } from './shop-prices.tsx'
 import { t } from '../../i18n.ts'
 
-const TIERS = ['Bronze', 'Silver', 'Gold', 'Platinum'];
 
 
 function target(p: Promotion) {
@@ -58,7 +57,7 @@ export function PromotionsScreen({ products, live }: { products: Product[]; live
               <span className="promo-badge">{promoLabel(p)}</span>
               <div className="promo-main">
                 <b>{p.name}</b>
-                <small>{target(p)}{p.tiers.length ? ` · ${p.tiers.map(x => t(x)).join(", ")}` : ` · ${t("every shop")}`}{p.startsOn || p.endsOn ? ` · ${p.startsOn ? fmtDate(p.startsOn, { year: false }) : "…"} – ${p.endsOn ? fmtDate(p.endsOn, { year: false }) : "…"}` : ""}</small>
+                <small>{target(p)}{p.startsOn || p.endsOn ? ` · ${p.startsOn ? fmtDate(p.startsOn, { year: false }) : "…"} – ${p.endsOn ? fmtDate(p.endsOn, { year: false }) : "…"}` : ""}</small>
               </div>
               {!p.active && <Pill>{t("Paused")}</Pill>}
               <div className="promo-actions">
@@ -85,7 +84,6 @@ function PromotionForm({ initial, products, onClose, onSaved }: { initial: Promo
   const [category, setCategory] = React.useState(initial?.category || cats[0] || "");
   const [minQty, setMinQty] = React.useState(String(initial?.minQty ?? 10));
   const [pct, setPct] = React.useState(String(initial?.discountPct ?? 5));
-  const [tiers, setTiers] = React.useState<string[]>(initial?.tiers || []);
   const [startsOn, setStartsOn] = React.useState(initial?.startsOn || "");
   const [endsOn, setEndsOn] = React.useState(initial?.endsOn || "");
   const [busy, setBusy] = React.useState(false);
@@ -101,7 +99,7 @@ function PromotionForm({ initial, products, onClose, onSaved }: { initial: Promo
     setBusy(true); setErr(null);
     const body: PromotionInput = {
       name: name.trim(), productId: scope === "product" ? productId : null, category: scope === "category" ? category : null,
-      minQty: Number(minQty), discountPct: pctN, tiers, startsOn: startsOn || null, endsOn: endsOn || null,
+      minQty: Number(minQty), discountPct: pctN, startsOn: startsOn || null, endsOn: endsOn || null,
     };
     try {
       if (initial) await api.updatePromotion(initial.id, body); else await api.createPromotion(body);
@@ -137,12 +135,6 @@ function PromotionForm({ initial, products, onClose, onSaved }: { initial: Promo
         <div className="settings-pair">
           <FormField label={t("From quantity")}><input type="number" inputMode="numeric" min={1} value={minQty} onChange={e => setMinQty(e.target.value)} /></FormField>
           <FormField label={t("Discount (%)")}><input inputMode="decimal" value={pct} onChange={e => setPct(e.target.value)} /></FormField>
-        </div>
-        <div className="form-field">
-          <span className="form-lbl">{t("For shops in tier")}<small className="repeat-hint">{tiers.length ? "" : t("Every shop")}</small></span>
-          <div className="settings-days" role="group" aria-label={t("For shops in tier")}>
-            {TIERS.map(x => <button key={x} type="button" aria-pressed={tiers.includes(x)} onClick={() => setTiers(tiers.includes(x) ? tiers.filter(y => y !== x) : [...tiers, x])}>{t(x)}</button>)}
-          </div>
         </div>
         <div className="settings-pair">
           <FormField label={t("Starts (optional)")}><input type="date" value={startsOn} onChange={e => setStartsOn(e.target.value)} /></FormField>

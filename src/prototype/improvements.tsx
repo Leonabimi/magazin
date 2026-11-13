@@ -187,7 +187,7 @@ function CommandPaletteDialog({ onClose, businesses = [], products = [], orders 
       { type: t("Go to"), label: t("Roles & permissions"), route: "permissions", icon: "lock" },
       { type: t("Go to"), label: t("Workspace settings"), route: "settings", icon: "settings" },
     ];
-    const biz = businesses.map(b => ({ type: t("Business"), label: b.name, sub: `${b.city} · ${t(b.tier)}`, route: "businesses", icon: "company" }));
+    const biz = businesses.map(b => ({ type: t("Business"), label: b.name, sub: b.city, route: "businesses", icon: "company" }));
     const prod = products.map(p => ({ type: t("Product"), label: p.name, sub: `${p.sku} · ${eur(p.price)}`, route: "inventory", icon: "box" }));
     const ord = orders.map(o => ({ type: t("Order"), label: o.id, sub: `${o.client?.name || "—"} · ${STAGES.find(s => s.id === o.stage)?.label || t(o.stage === "cancelled" ? "Cancelled" : o.stage)}`, route: "orders", icon: "invoice", order: o.id }));
     const emp = employees.map(e => ({ type: t("Employee"), label: e.name, sub: `${ROLE_OPTIONS.find(r => r.id === e.role)?.name || e.role} · ${e.email || ""}`, route: "employees", icon: "user" }));

@@ -70,7 +70,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   const [promos, setPromos] = React.useState<Promotion[]>([]);
   React.useEffect(() => { if (live) api.promotions().then(setPromos).catch(() => {}); }, [live]);
   const todayLocal = `${localDay()}`;   // a plain string, so the memo below can depend on it
-  const promoCtx = { tier: biz?.tier, date: todayLocal };
+  const promoCtx = { date: todayLocal };
   // Prices agreed with this shop (Businesses → Prices); the cheaper of those and a promotion wins.
   const [shopRules, setShopRules] = React.useState<ShopPriceRow[]>([]);
   React.useEffect(() => { if (live) api.shopPrices().then(setShopRules).catch(() => {}); }, [live]);
@@ -82,11 +82,10 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
   };
   // The catalog shows what one unit costs this shop when its own price sets it,
   // exactly as the cart will charge it (a cheaper promotion for 1 unit wins there too).
-  const tier = biz?.tier;
   const shopProducts = React.useMemo(() => !shopRules.length ? products : products.map(p => {
-    const lp = linePriceFor(promos, shopRules, { productId: p.id, category: p.cat, list: p.price, qty: 1 }, { tier, date: todayLocal });
+    const lp = linePriceFor(promos, shopRules, { productId: p.id, category: p.cat, list: p.price, qty: 1 }, { date: todayLocal });
     return lp.by === "shop" ? { ...p, ownPrice: lp.unit } : p;
-  }), [products, promos, shopRules, tier, todayLocal]);
+  }), [products, promos, shopRules, todayLocal]);
   const chosenDate = sched && deliveryDate && sched.dates.includes(deliveryDate) ? deliveryDate : sched?.dates[0] || null;
   const placingRef = React.useRef(false);   // synchronous double-submit guard
   const idemKeyRef = React.useRef(null);     // stable across retries of one checkout
@@ -227,7 +226,7 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
           <Avatar name={biz.name} color={biz.color} size={34} />
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{biz.name}</div>
-            <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{biz.city} · {t(biz.tier)}</div>
+            <div style={{ fontSize: 11, color: "var(--ink-3)" }}>{biz.city}</div>
           </div>
         </div>
 
@@ -241,14 +240,14 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
           ))}
         </nav>
 
-        <div className="port-cart-mini" onClick={() => setCartOpen(true)}>
-          <div className="port-cart-ic"><Icon name="cart" size={16} /></div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 600, fontSize: 12.5 }}>{t("Cart")}</div>
-            <div className="mono" style={{ fontSize: 11, color: "var(--ink-3)" }}>{tn(cartCount, "1 item", "{n} items")} · {eur(cartTotal)}</div>
-          </div>
+        <button type="button" className="port-cart-mini" onClick={() => setCartOpen(true)}>
+          <span className="port-cart-ic"><Icon name="cart" size={16} /></span>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: "block", fontWeight: 600, fontSize: 12.5 }}>{t("Cart")}</span>
+            <span className="mono" style={{ display: "block", fontSize: 11, color: "var(--ink-3)" }}>{tn(cartCount, "1 item", "{n} items")} · {eur(cartTotal)}</span>
+          </span>
           <Icon name="chevron" size={12} />
-        </div>
+        </button>
 
         <div className="port-side-foot">
           {user.live && <button className="port-foot-btn" onClick={() => { setPwOpen(true); setNavOpen(false); }}><Icon name="lock" size={13} />{t("Change password")}</button>}
@@ -326,7 +325,6 @@ function ClientPortal({ user, businesses, setBusinesses, products, setProducts, 
               )}
             </div>
             <div className="cp-cart-foot">
-              <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{eur0(biz.limit||0)}</div></div>
               <div><div className="lbl">{t("Order total")}</div><div className="val mono">{eur(cartTotal)}</div>{cartSavings > 0.004 && <div className="cart-save">{t("You save {amount}", { amount: eur(cartSavings) })}</div>}</div>
               <button className="btn-accent btn btn-lg" disabled={cart.length === 0 || placing || shortOfMin > 0} onClick={placeOrder}><Icon name="check" size={13} />{placing ? t("Placing…") : t("Place order")}</button>
             </div>
@@ -493,8 +491,6 @@ function ClientAccountView({ biz, orders: allOrders, user, onChangePassword, onD
         <div className="od-section"><h3>{t("Business")}</h3><div className="od-kv">
           <div><div className="lbl">{t("Name")}</div><div className="val">{biz.name}</div></div>
           <div><div className="lbl">{t("City")}</div><div className="val">{biz.city}</div></div>
-          <div><div className="lbl">{t("Tier")}</div><div className="val">{t(biz.tier)}</div></div>
-          <div><div className="lbl">{t("Credit limit")}</div><div className="val mono">{eur0(biz.limit||0)}</div></div>
           <div><div className="lbl">{t("Contact")}</div><div className="val">{biz.contact || "—"}</div></div>
           <div><div className="lbl">{t("Email")}</div><div className="val">{biz.email || "—"}</div></div>
         </div></div>

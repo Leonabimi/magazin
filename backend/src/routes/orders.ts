@@ -32,7 +32,7 @@ const iso = (s: string | null | undefined) => (s ? String(s).replace(' ', 'T') +
 // cancelled its invoice, and a line's `returned`: units given back at delivery;
 // revenue counts neither (src/prototype/margin.ts → soldLines).
 const ORDER_SELECT = `
-  SELECT o.*, b.name AS business_name, b.city, b.color, b.tier, u.name AS driver_name,
+  SELECT o.*, b.name AS business_name, b.city, b.color, u.name AS driver_name,
     (SELECT MAX(0, i.total - i.amount_paid - i.amount_credited) FROM invoices i WHERE i.order_id = o.id AND i.status != 'void' LIMIT 1) AS amount_due,
     ${invoiceCancelledSql('o')} AS invoice_cancelled
   FROM orders o
@@ -54,7 +54,6 @@ function shapeOrder(o: Row, rawLines: Row[]) {
     business_name: o.business_name,
     city: o.city,
     color: o.color,
-    tier: o.tier,
     channel: o.channel,
     priority: o.priority,
     stage: o.stage,
@@ -107,7 +106,7 @@ export function insertOrder(actor: Actor, biz: Row, merged: Map<string, number>,
   }
   if (shortages.length) throw conflict('STOCK_SHORTAGE', 'one or more lines exceed available stock', { shortages })
 
-  // Volume discounts: each line gets its best promotion for this shop's tier, today,
+  // Volume discounts: each line gets its best promotion today,
   // unless the shop's own price is cheaper (shop-prices.ts); they never add up.
   const promos = activePromos(actor.workspaceId)
   const shopRules = shopPricesOf(actor.workspaceId, biz.id)
@@ -116,7 +115,7 @@ export function insertOrder(actor: Actor, biz: Row, merged: Map<string, number>,
   let vatTotal = 0
   let total = 0
   const lineRows = products.map(({ p, qty }) => {
-    const priced = linePriceFor(promos, shopRules, { productId: p.id, category: p.category, list: p.sale_price, qty }, { tier: biz.tier, date: today })
+    const priced = linePriceFor(promos, shopRules, { productId: p.id, category: p.category, list: p.sale_price, qty }, { date: today })
     const unit = priced.unit
     const lineTotal = money(unit * qty) // prices are VAT-inclusive
     const sub = lineTotal / (1 + p.vat_rate / 100)
@@ -369,7 +368,6 @@ export default async function orderRoutes(app: FastifyInstance) {
         // the new quantity, and the shop's own price applies when it is cheaper.
         const promos = activePromos(req.auth.workspaceId)
         const shopRules = shopPricesOf(req.auth.workspaceId, o.business_id)
-        const biz = db.prepare('SELECT tier FROM businesses WHERE id = ?').get(o.business_id)
         const today = localToday(new Date(), tz)
         let subtotal = 0, vatTotal = 0, total = 0
         for (const { p, qty, old } of rows) {
@@ -377,7 +375,7 @@ export default async function orderRoutes(app: FastifyInstance) {
           const kept = old && old.qty === qty
           const priced = kept
             ? { unit: old.unit_price, discountPct: old.discount_pct ?? 0, promo: old.promotion_id ? { id: old.promotion_id } : null, rule: old.shop_price_id ? { id: old.shop_price_id } : null }
-            : linePriceFor(promos, shopRules, { productId: p.id, category: p.category, list, qty }, { tier: biz?.tier, date: today })
+            : linePriceFor(promos, shopRules, { productId: p.id, category: p.category, list, qty }, { date: today })
           const price = priced.unit
           const vat = old ? old.vat_rate : p.vat_rate
           const lineTotal = kept ? old.line_total : money(price * qty)
@@ -517,6 +515,9 @@ export default async function orderRoutes(app: FastifyInstance) {
     assertStage(o, 'delivery')
     const cash = money(Number(body.cashCollected) || 0)
     if (!Number.isFinite(cash)) throw badRequest('cashCollected must be an amount')
+    // Typed at the door: kept to a sensible length, and always text.
+    const signedBy = String(body.signedByName ?? '').trim().slice(0, 120) || 'Signed on delivery'
+    const deliveryNotes = String(body.notes ?? '').trim().slice(0, 500) || null
     tx(() => {
       const driver = o.driver_user_id || req.auth.userId
       db.prepare("UPDATE orders SET stage = 'delivered', driver_user_id = ?, delivered_at = COALESCE(?, datetime('now')) WHERE id = ?")
@@ -527,7 +528,7 @@ export default async function orderRoutes(app: FastifyInstance) {
         ON CONFLICT (order_id) DO UPDATE SET
           signed_by_name = excluded.signed_by_name, notes = excluded.notes,
           exception = excluded.exception, delivered_at = datetime('now')
-      `).run(o.id, body.signedByName || 'Signed on delivery', body.notes || null,
+      `).run(o.id, signedBy, deliveryNotes,
         oneOf(['none', 'damaged', 'refused', 'partial'], body.exception) ? body.exception : 'none', driver)
       // Goods the shop gave back are credited first (returns.ts), so the cash
       // below is paid against what the shop actually kept.
@@ -546,7 +547,7 @@ export default async function orderRoutes(app: FastifyInstance) {
       }
       orderEvent(o.id, req.auth, {
         kind: 'delivered', fromStage: 'delivery', toStage: 'delivered',
-        payload: { signed_by: body.signedByName || 'Signed on delivery' },
+        payload: { signed_by: signedBy },
       })
       logActivity(req.auth, {
         kind: 'order.delivered', message: `Order ${o.code} delivered`,
