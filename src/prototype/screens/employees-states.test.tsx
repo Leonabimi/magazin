@@ -3,7 +3,8 @@
 // on the server (a temporary password, shown once, from the empty Team and from
 // a full one); an invite whose email could not be sent; refusals with no reason;
 // someone already gone when removed; a role the app doesn't know; and a driver's
-// zones with none set, a city unticked, no cities at all, or the Owner-only refusal.
+// zones with none set, a city unticked, no shop cities (one typed in), or the
+// Owner-only refusal.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import api, { ApiError } from '../../api.ts'
@@ -97,10 +98,16 @@ describe("a driver's zones", () => {
     await waitFor(() => expect(said.at(-1)).toEqual(['Could not save', 'danger']))
   })
 
-  test('no shop has a city yet: nothing to pick, Save is off', () => {
+  test('no shop has a city yet: nothing to tick, but a city can be typed in and saved', async () => {
+    const save = vi.spyOn(api, 'updateMember').mockResolvedValue({} as never)
     render(<EmployeesScreen employees={[driver]} setEmployees={() => {}} />)
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
-    expect(screen.getByText('No cities yet')).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Save zones' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByRole('group', { name: 'Delivery zones' })).toBeNull()
+    expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(true)   // nothing typed yet
+    fireEvent.change(screen.getByLabelText('Add a city'), { target: { value: '  Ferizaj ' } })
+    fireEvent.keyDown(screen.getByLabelText('Add a city'), { key: 'Enter' })
+    expect(screen.getByRole('button', { name: 'Ferizaj' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Save zones' }))
+    await waitFor(() => expect(save).toHaveBeenCalledWith('m2', { zones: ['Ferizaj'] }))
   })
 })

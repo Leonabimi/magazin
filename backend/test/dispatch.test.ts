@@ -150,3 +150,31 @@ describe('a picked order gets a driver', () => {
     expect((await api('PATCH', `/team/${member('marc@leon.es').id}`, other, { zones: ['Sitges'] })).status).toBe(404)
   })
 })
+
+describe('a driver invited with a delivery zone', () => {
+  let owner: string, manager: string, finance: string, wh: string
+  beforeAll(async () => {
+    reseed(); app = await buildApp({ logger: false })
+    ;[owner, manager, finance, wh] = await Promise.all([
+      login('owner@leon.es', 'owner'), login('marta@leon.es', 'staff'), login('nuria@leon.es', 'staff'), login('sergi@leon.es', 'staff')])
+  })
+  afterAll(async () => { await app.close(); reseed() })
+
+  test('gets the picked orders of shops in that city from the start', async () => {
+    const r = await api('POST', '/team', owner, { name: 'Pol Vidal', email: 'pol@leon.es', roleKey: 'driver', password: 'pol-pass-123', zones: ['mataró ', 'Mataró'] })
+    expect(r.status).toBe(200)
+    expect(r.body.member.zones).toEqual(['mataró'])
+    const shop = (await api('GET', '/businesses', owner)).body.businesses.find((b: Json) => b.city === 'Mataró')
+    const prod = (await api('GET', '/products', owner)).body.products.sort((x: Json, y: Json) => y.available - x.available)[0]
+    const o = (await api('POST', '/orders', owner, { businessId: shop.id, lines: [{ productId: prod.id, qty: 1 }] })).body.order
+    await api('POST', `/orders/${o.id}/approve`, manager)
+    await api('POST', `/orders/${o.id}/invoice`, finance)
+    expect((await api('POST', `/orders/${o.id}/pick`, wh)).body.order.driver_name).toBe('Pol Vidal')
+  })
+
+  test('only the Owner gives zones with an invite, and only to a driver', async () => {
+    expect((await api('POST', '/team', manager, { name: 'Jan', email: 'jan@leon.es', roleKey: 'driver', password: 'jan-pass-123', zones: ['Sitges'] })).status).toBe(403)
+    expect((await api('POST', '/team', owner, { name: 'Jan', email: 'jan@leon.es', roleKey: 'warehouse', password: 'jan-pass-123', zones: ['Sitges'] })).status).toBe(400)
+    expect((await api('GET', '/team', owner)).body.members.some((m: Json) => m.email === 'jan@leon.es')).toBe(false)
+  })
+})

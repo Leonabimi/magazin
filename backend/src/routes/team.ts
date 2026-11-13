@@ -81,6 +81,10 @@ export default async function teamRoutes(app: FastifyInstance) {
     if (!mayManage(req.auth, roleKey)) throw beyondYou()
     refuseOperatorEmail(email)
     if (b.password && String(b.password).length < MIN_PASSWORD) throw badRequest(`the password must be at least ${MIN_PASSWORD} characters`)
+    // A driver's delivery zones can come with the invite; only the Owner sets them, as in PATCH.
+    if (b.zones !== undefined && roleKey !== 'driver') throw badRequest('delivery zones are for drivers')
+    if (b.zones !== undefined && req.auth.memberType !== 'owner') throw forbidden('only the owner sets delivery zones')
+    const zones = b.zones !== undefined ? JSON.stringify(cleanZones(b.zones)) : null
 
     const out = tx(() => {
       // An email that already has a login: only this workspace's own member can be
@@ -107,13 +111,13 @@ export default async function teamRoutes(app: FastifyInstance) {
 
       const memberId = existing ? existing.id : uid()
       if (existing) {
-        db.prepare("UPDATE workspace_members SET member_type = 'employee', role_key = ?, status = 'active', phone = ? WHERE id = ?")
-          .run(roleKey, b.phone || null, memberId)
+        db.prepare("UPDATE workspace_members SET member_type = 'employee', role_key = ?, status = 'active', phone = ?, zones = COALESCE(?, zones) WHERE id = ?")
+          .run(roleKey, b.phone || null, zones, memberId)
       } else {
         db.prepare(`
-          INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, status, phone, joined_at)
-          VALUES (?, ?, ?, 'employee', ?, ?, ?, ?)
-        `).run(memberId, req.auth.workspaceId, userId, roleKey, invite ? 'invited' : 'active', b.phone || null, invite ? null : nowIso())
+          INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_key, status, phone, joined_at, zones)
+          VALUES (?, ?, ?, 'employee', ?, ?, ?, ?, ?)
+        `).run(memberId, req.auth.workspaceId, userId, roleKey, invite ? 'invited' : 'active', b.phone || null, invite ? null : nowIso(), zones)
       }
       logActivity(req.auth, {
         kind: 'team.invited', message: `${name} invited as ${roleKey}`,
