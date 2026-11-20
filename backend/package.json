@@ -30,13 +30,13 @@
   },
   "dependencies": {
     "@fastify/compress": "^9.3.0",
-    "@fastify/cors": "^11.4.0",
-    "@fastify/static": "^10.1.8",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/static": "^10.1.11",
     "bcryptjs": "^3.0.3",
-    "better-sqlite3": "^13.0.3",
+    "better-sqlite3": "^13.2.0",
     "fastify": "^5.12.8",
     "jsonwebtoken": "^9.0.2",
-    "nodemailer": "10.3.1"
+    "nodemailer": "10.6.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
