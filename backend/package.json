@@ -30,20 +30,20 @@
   },
   "dependencies": {
     "@fastify/compress": "^9.3.0",
-    "@fastify/cors": "^11.4.0",
-    "@fastify/static": "^10.1.8",
+    "@fastify/cors": "^11.4.3",
+    "@fastify/static": "^10.1.12",
     "bcryptjs": "^3.0.3",
-    "better-sqlite3": "^13.0.3",
+    "better-sqlite3": "^13.2.0",
     "fastify": "^5.12.8",
     "jsonwebtoken": "^9.0.2",
-    "nodemailer": "10.3.1"
+    "nodemailer": "10.6.1"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^24.19.2",
     "@types/nodemailer": "8.0.2",
-    "@vitest/coverage-v8": "^5.1.0",
+    "@vitest/coverage-v8": "^5.1.1",
     "typescript": "^7.0.2",
     "vitest": "^5.0.3"
   }
