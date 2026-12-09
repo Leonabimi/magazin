@@ -117,6 +117,7 @@ describe('flushOutbox', () => {
     expect(why({ code: 'WRONG_STAGE', stage: 'cancelled' })).toBe('ORD-1 was cancelled.')
     expect(why({ code: 'WRONG_STAGE', stage: 'delivered' })).toBe('ORD-1 was already delivered by someone else.')
     expect(why({ code: 'WRONG_STAGE' })).toBe('ORD-1 has already moved on.')
+    expect(why({ code: 'NOT_YOUR_DELIVERY', message: "this delivery is another driver's" })).toBe("ORD-1 is now another driver's delivery.")
     expect(why({ code: 'BAD_REQUEST', message: 'more Birra returned than delivered' })).toBe("ORD-1 couldn't be synced: more Birra returned than delivered")
   })
   test('without cash the message is only the reason; Done takes it off the list; the same one twice is kept once', () => {

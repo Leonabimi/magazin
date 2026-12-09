@@ -6,7 +6,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Actor, IdParams, JsonBody, Row } from '../types.ts'
 import { db, tx } from '../db.ts'
 import {
-  uid, money, orderCode,
+  uid, money, orderCode, ApiError,
   badRequest, notFound, conflict, unprocessable, oneOf } from '../util.ts'
 import { requirePerm } from '../auth.ts'
 import { logActivity, orderEvent } from '../events.ts'
@@ -513,6 +513,11 @@ export default async function orderRoutes(app: FastifyInstance) {
       return { order: buildOrder(o.id) }
     }
     assertStage(o, 'delivery')
+    // A driver confirms only their own stops; only the Owner (log.assign) gives them
+    // out, and may mark any one done. An order no driver has yet goes to whoever delivers it.
+    if (o.driver_user_id && o.driver_user_id !== req.auth.userId && !req.auth.perms.has('log.assign')) {
+      throw new ApiError(403, 'NOT_YOUR_DELIVERY', "this delivery is another driver's")
+    }
     const cash = money(Number(body.cashCollected) || 0)
     if (!Number.isFinite(cash)) throw badRequest('cashCollected must be an amount')
     tx(() => {

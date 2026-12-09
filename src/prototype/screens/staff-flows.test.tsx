@@ -77,6 +77,23 @@ describe("a driver's delivery", () => {
     expect(unsent()[0]).toMatchObject({ apiId: 'a1', code: 'ORD-30157', shop: 'Market Liria', cash: 20, names: { 'BIR-001': 'Birra Peja' } })
     expect(toasts).toContainEqual(["ORD-30157 was already delivered by someone else. The €20.00 you collected wasn't recorded: hand it to Finance.", 'danger'])
   })
+  test('refused because the Owner gave it to another driver: the cash is kept on the phone and the driver is told', async () => {
+    vi.spyOn(api, 'advanceOrder').mockRejectedValue(new ApiError(403, 'NOT_YOUR_DELIVERY', "this delivery is another driver's"))
+    await confirmWithCash()
+    await waitFor(() => expect(unsent()).toHaveLength(1))
+    expect(unsent()[0]).toMatchObject({ apiId: 'a1', cash: 20, error: { code: 'NOT_YOUR_DELIVERY' } })
+    expect(toasts).toContainEqual(["ORD-30157 is now another driver's delivery. The €20.00 you collected wasn't recorded: hand it to Finance.", 'danger'])
+  })
+  test('refused because it is another driver\'s, holding nothing: only told, nothing kept', async () => {
+    vi.spyOn(api, 'empties').mockResolvedValue({ balances: [] } as never)
+    vi.spyOn(api, 'advanceOrder').mockRejectedValue(new ApiError(403, 'NOT_YOUR_DELIVERY', "this delivery is another driver's"))
+    shell(staff('driver', ['ord.view', 'log.view']), [order({ stage: 'delivery', driver: 'Valon' })])
+    fireEvent.click(document.querySelector('tr.emp-row')!)
+    fireEvent.click(await screen.findByRole('button', { name: 'Proof' }))
+    fireEvent.click(document.querySelector('.od-hd-r .btn-accent')!)
+    await waitFor(() => expect(toasts).toContainEqual(["This delivery is now another driver's.", 'warn']))
+    expect(unsent()).toEqual([])
+  })
   test('no signal: queued with the same time the server was sent, so a lost answer replays as the same delivery', async () => {
     const step = vi.spyOn(api, 'advanceOrder').mockRejectedValue(new ApiError(0, 'NETWORK'))
     await confirmWithCash()

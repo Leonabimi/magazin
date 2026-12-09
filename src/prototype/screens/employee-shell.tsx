@@ -93,12 +93,13 @@ function EmployeeShell({ user, orders: rawOrders, setOrders, products, setProduc
           toast(t("{code} saved on this phone — it will sync when you're back online", { code: order.id }), { kind: "ok", ttl: 7000 });
         } else if (ex?.status === 0) {
           toast(t("You're offline — try again when you have a connection"), { kind: "warn" });
-        } else if (ex?.code === "WRONG_STAGE") {
-          // Someone moved it on first. A delivery that held cash, returns or empties
-          // is kept on the phone (outbox.ts) so they still reach Finance.
+        } else if (ex?.code === "WRONG_STAGE" || ex?.code === "NOT_YOUR_DELIVERY") {
+          // Someone moved it on first, or the Owner gave the stop to another driver. A
+          // delivery that held cash, returns or empties is kept on the phone (outbox.ts)
+          // so they still reach Finance.
           const holds = kept && (kept.cash > 0 || Object.values(kept.returns || {}).some((r: { qty?: unknown }) => Number(r?.qty) > 0) || Object.values(kept.empties || {}).some(n => Number(n) > 0));
           if (holds) keepUnsent(kept, ex);
-          else toast(t("This order has already moved on."), { kind: "warn" });
+          else toast(ex.code === "NOT_YOUR_DELIVERY" ? t("This delivery is now another driver's.") : t("This order has already moved on."), { kind: "warn" });
           mzApp.current?.reload?.();
         } else {
           toast(ex.code === "FORBIDDEN" ? t("Your role can't perform this step") : t(ex.message || "Action failed"), { kind: "danger" });

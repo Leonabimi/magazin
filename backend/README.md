@@ -133,7 +133,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 |---|---|
 | 400 | bad input |
 | 401 | no, expired or revoked session |
-| 403 | missing permission |
+| 403 | missing permission; `NOT_YOUR_DELIVERY` (another driver's delivery) |
 | 404 | not found, or another tenant's id |
 | 409 | `STOCK_SHORTAGE` |
 | 422 | `WRONG_STAGE` (`details: { stage, expected }`: where the order is now), `DELIVERY_DATE`, `BELOW_MINIMUM`, `NOT_ENOUGH_CREDIT` |
@@ -162,7 +162,7 @@ Errors are `{ "error": { "code", "message", "details" } }`:
 | `POST /orders/:id/invoice` | `fin.invoice` | creates the invoice |
 | `POST /orders/:id/pick` | `inv.adjust` | stock leaves; the driver is chosen (`dispatch.ts`) |
 | `POST /orders/:id/assign-driver` | `log.assign` (Owner only) | `{ driverUserId }`: sets or changes the driver of an order at "delivery"; `/pick` already chose one (`dispatch.ts`) |
-| `POST /orders/:id/deliver` | `log.view` | proof, `cashCollected` (above what is due: a cash payment without an invoice and shop credit), `deliveredAt` (offline), `returns: [{ sku, qty, reason }]` (credited before the cash; above what was due when prepaid: shop credit). Sent again by the person it is booked to with the same `deliveredAt` (a lost answer, the outbox): 200 with the order, nothing changes; otherwise `WRONG_STAGE` |
+| `POST /orders/:id/deliver` | `log.view` | only the order's driver or a `log.assign` login (the Owner), else `403 NOT_YOUR_DELIVERY`; an order with no driver goes to the login that delivers it. Proof, `cashCollected` (above what is due: a cash payment without an invoice and shop credit), `deliveredAt` (offline), `returns: [{ sku, qty, reason }]` (credited before the cash; above what was due when prepaid: shop credit). Sent again by the person it is booked to with the same `deliveredAt` (a lost answer, the outbox): 200 with the order, nothing changes; otherwise `WRONG_STAGE` |
 | `GET /standing-orders` | `ord.view` | shops see their own; staff `?businessId=` |
 | `POST /standing-orders` · `PATCH/DELETE /standing-orders/:id` | `ord.create` | days must be delivery days; lines must be this workspace's products (POST 400, PATCH 404) |
 | `GET /promotions` | signed in | staff: all; a shop: only those that apply to it today |

@@ -149,6 +149,9 @@ for (const [i, s] of SHOPS.entries()) {
 
 const [manager, finance, warehouse, driver1, driver2] = await Promise.all(STAFF.map((s) => login(s.email, 'staff')))
 const driverIds = STAFF.filter((s) => s.role === 'driver').map((s) => (db.prepare('SELECT id FROM users WHERE email = ?').get(s.email) as { id: string }).id)
+/** The login of the driver /pick gave the order (dispatch.ts): only they may deliver it. */
+const driverOf = (orderId: string) =>
+  (db.prepare('SELECT driver_user_id FROM orders WHERE id = ?').get(orderId) as { driver_user_id: string | null }).driver_user_id === driverIds[1] ? driver2 : driver1
 // Delivery zones (dispatch.ts): Valon drives the Prishtinë area, Fatos the west.
 // Ferizaj and Gjilan have no driver, so their orders go to whoever is less busy.
 const team = (await call('GET', '/team', owner)).members as { id: string; email: string }[]
@@ -187,9 +190,9 @@ for (const [daysAgo, upTo] of plan) {
   const steps: [Stop, () => Promise<unknown>][] = [
     ['approved', () => call('POST', `/orders/${id}/approve`, manager)],
     ['picking', () => call('POST', `/orders/${id}/invoice`, finance)],
-    // Picking gives the order its driver: the shop's zone, else the less busy one.
+    // Picking gives the order its driver: the shop's zone, else the less busy one; only that driver delivers it.
     ['delivery', () => call('POST', `/orders/${id}/pick`, warehouse)],
-    ['delivered', () => call('POST', `/orders/${id}/deliver`, randomInt(2) ? driver1 : driver2, { signedByName: pick(['Besnik', 'Edona', 'Ilir', 'Shpresa', 'Gent', 'Arta']), emptiesReturned: emptiesBack(shop.id) })],
+    ['delivered', () => call('POST', `/orders/${id}/deliver`, driverOf(id), { signedByName: pick(['Besnik', 'Edona', 'Ilir', 'Shpresa', 'Gent', 'Arta']), emptiesReturned: emptiesBack(shop.id) })],
   ]
   const order: Stop[] = ['pending', 'approved', 'picking', 'delivery', 'delivered']
   let h = 0
@@ -256,7 +259,7 @@ await call('POST', '/standing-orders', liria.token, {
   const inv = (await call('POST', `/orders/${o.id}/invoice`, finance)).invoice
   await call('POST', `/invoices/${inv.id}/payments`, finance, { amount: o.total, method: 'transfer', reference: `PAG-${randomInt(10000, 99999)}` })
   await call('POST', `/orders/${o.id}/pick`, warehouse)
-  await call('POST', `/orders/${o.id}/deliver`, driver1, { signedByName: 'Besnik', returns: [{ sku: juice.sku, qty: 1, reason: 'damaged' }] })
+  await call('POST', `/orders/${o.id}/deliver`, driverOf(o.id), { signedByName: 'Besnik', returns: [{ sku: juice.sku, qty: 1, reason: 'damaged' }] })
 }
 
 // Valon's van was loaded this morning and he has sold from it once (van.ts):

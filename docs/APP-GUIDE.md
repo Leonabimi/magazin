@@ -565,7 +565,11 @@ done.
 on a map with the total distance and time, and a Call and a Directions button per
 stop. Drivers are the narrowest role in the system (`ord.view`, `log.view`
 and `log.van` only: no finance or inventory at all). Their stops are given to
-them by zone (Owner → Dispatch); they can't take or pass on a delivery. On each stop's **Proof** tab
+them by zone (Owner → Dispatch); they can't take or pass on a delivery, and the
+server refuses a delivery confirmed by anyone but the stop's driver or the Owner.
+If the Owner gives a stop to another driver while it is open on a phone, its
+**Confirm delivery** says so; one that held cash, returns or empties goes to the
+"couldn't be sent" list with that reason, to hand to Finance. On each stop's **Proof** tab
 the driver records the signature, cash received, goods the shop gives back
 (see Owner → Returns) and the empty crates it returns. It shows what is still
 to collect (after any payment in advance and the returns); cash typed above

@@ -78,6 +78,8 @@ export function whyUnsent(u: Pick<UnsentDelivery, 'code' | 'error'>): string {
     if (e.stage === 'delivered') return t('{code} was already delivered by someone else.', { code: u.code })
     return t('{code} has already moved on.', { code: u.code })
   }
+  // The Owner gave the stop to another driver (backend/src/routes/orders.ts → /deliver).
+  if (e.code === 'NOT_YOUR_DELIVERY') return t("{code} is now another driver's delivery.", { code: u.code })
   return t("{code} couldn't be synced: {reason}", { code: u.code, reason: t(e.message || 'error') })
 }
 

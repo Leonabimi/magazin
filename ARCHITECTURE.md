@@ -87,6 +87,11 @@ in the same change.
   `ord.view`, `log.view` and `log.van` (sell from the van; the General
   Manager holds it too, so they can still add drivers). `log.assign` (change a
   delivery's driver) is the Owner's alone.
+- Only the order's driver confirms its delivery (`POST /orders/:id/deliver`);
+  the Owner (`log.assign`) may mark any one done. Anyone else with `log.view`
+  (another driver, Warehouse, the General Manager) gets `403 NOT_YOUR_DELIVERY`
+  and nothing is written. An order with no driver yet goes to the login that
+  delivers it. `backend/test/deliver-own.test.ts` proves this.
 - A picked order gets its driver inside the `/pick` transaction
   (`backend/src/dispatch.ts`): the active driver whose `workspace_members.zones`
   (JSON list of shop cities, compared without accents or case) include the
@@ -600,7 +605,8 @@ What protects the app itself, on each platform. The server's side is §2.2 and
 8. **Retries are safe:** `POST /orders` with the same `Idempotency-Key` replays
    the stored result; `POST /orders/:id/deliver` from the person it is booked to,
    with the same `deliveredAt`, answers 200 and changes nothing. Any other
-   `WRONG_STAGE` is a real refusal, which the delivery outbox keeps on the phone.
+   `WRONG_STAGE`, and `NOT_YOUR_DELIVERY`, is a real refusal, which the delivery
+   outbox keeps on the phone.
 9. **Every visible text** goes through `t()` and has Albanian
    (`node scripts/i18n-check.mjs` fails CI otherwise).
 10. **Data never becomes markup or script.** HTML built as strings escapes every

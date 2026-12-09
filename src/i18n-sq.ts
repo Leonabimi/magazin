@@ -2037,4 +2037,7 @@ export const SQ: Record<string, string> = {
   "No cities yet": "Ende pa qytete",
   "Add shops with their city in Businesses first.": "Shtoni fillimisht dyqanet me qytetin e tyre te Bizneset.",
   "Save zones": "Ruaj zonat",
+  "{code} is now another driver's delivery.": "{code} tani i përket një shoferi tjetër.",
+  "This delivery is now another driver's.": "Kjo dërgesë tani i përket një shoferi tjetër.",
+  "this delivery is another driver's": "Kjo dërgesë i përket një shoferi tjetër.",
 }
